@@ -14,6 +14,7 @@ export type FailureKind = "crash" | "regression"
 export type FailureClass =
   | "locator_drift" | "timing" | "test_data" | "runtime_error"
   | "visual" | "interaction_change" | "regression" | "unknown"
+  | "skipped_already_done" | "blocked_uncertain"   // replay: not-performed markers (see trails-replay-precheck.ts)
 export type FindingKind = "regression" | "visual" | "amber_heal" | "accessibility"
 export type FindingStatus = "queued" | "auto_filed" | "filed" | "dismissed"
 export type TrailViewportPreset = "desktop" | "mobile"
@@ -103,6 +104,8 @@ export interface Checkpoint {
   /** Defaults to "visible" for legacy rows that never persisted a kind. */
   kind?: CheckpointKind
   value?: string     // textEquals / textContains
+  /** Optional record identity: the matched element must sit in the row/item containing record.id (R3 record-level outcome proof). */
+  record?: { id: string; field?: string }
   regex?: string     // urlMatches
   count?: number     // elementCount
 }
