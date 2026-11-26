@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Disposable demo app for the AutoSims end-to-end demonstration (objective -> clarification -> execution -> Trail -> replay).
+     Pending actions table; select a row and press COMPLETE. State lives in memory only: reloading resets it, so a replay is always safe.
+     No network, no real data. Serve it over http (tools/serve-fixture.mjs) so the cross-origin guard applies like for a real app. -->
+<html><head><meta charset="utf-8"><title>Pending Actions (demo)</title>
+<style>body{font:14px sans-serif;margin:24px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px 10px}.done{color:#2a7}</style></head>
+<body>
+<h1>Pending Actions</h1>
+<table id="tbl"><thead><tr><th></th><th>Action</th><th>Status</th></tr></thead><tbody>
+  <tr><td><input type="checkbox" id="c1" aria-label="Select action A-1"></td><td>A-1 Review onboarding checklist</td><td id="s1">Pending</td></tr>
+  <tr><td><input type="checkbox" id="c2" aria-label="Select action A-2"></td><td>A-2 Approve vendor profile</td><td id="s2">Pending</td></tr>
+  <tr><td><input type="checkbox" id="c3" aria-label="Select action A-3"></td><td>A-3 Confirm renewal date</td><td id="s3">Pending</td></tr>
+</tbody></table>
+<p><button id="complete" type="button">COMPLETE</button></p>
+<p id="status" role="status">Completed: 0</p>
+<script>
+  document.getElementById("complete").addEventListener("click", function () {
+    var n = 0
+    ;[1, 2, 3].forEach(function (i) {
+      var c = document.getElementById("c" + i), s = document.getElementById("s" + i)
+      if (c.checked && s.textContent === "Pending") { s.textContent = "Completed"; s.className = "done"; c.checked = false; c.disabled = true }
+      if (s.textContent === "Completed") n++
+    })
+    document.getElementById("status").textContent = "Completed: " + n
+  })
+</script>
+</body></html>

@@ -1543,6 +1543,10 @@ export async function applySchema(c: Client) {
   // KLA-104: pause-for-secret — opaque key stored while a walk is paused; cleared on resume or expiry.
   if (needCol("trail_runs", "paused_secret_key")) await c.execute("ALTER TABLE trail_runs ADD COLUMN paused_secret_key TEXT")
     .catch((e: any) => console.warn("trail_runs.paused_secret_key ALTER skipped:", e?.message || e))
+  // R8 Step B: per-execution ownership token. Nullable, no default, no backfill, no index: NULL = a legacy row (created before this column / by old code) and is
+  // always treated as "owned by whoever runs it" - see walkOwnerPredicate. Purely additive and idempotent; old code ignores the column.
+  if (needCol("trail_runs", "owner_id")) await c.execute("ALTER TABLE trail_runs ADD COLUMN owner_id TEXT")
+    .catch((e: any) => console.warn("trail_runs.owner_id ALTER skipped:", e?.message || e))
   // KLA-121: share-token lifecycle — revocation timestamp (NULL = active).
   if (needCol("walk_share_tokens", "revoked_at")) await c.execute("ALTER TABLE walk_share_tokens ADD COLUMN revoked_at INTEGER")
     .catch((e: any) => console.warn("walk_share_tokens.revoked_at ALTER skipped:", e?.message || e))
@@ -2281,23 +2285,102 @@ export async function sweepOrphanedAuthorSessions(c: Client, freshMs = DEFAULT_S
 // KLA-55: Boot sweep for trail_runs — finalize any walk left 'running' from a previous process.
 // At boot no walk can legitimately be in flight (single-process, walk slot model), so every
 // 'running' row is from a crashed/OOM-killed process. Mark them red with a clear reason.
-export async function sweepOrphanedWalks(c: Client): Promise<{ swept: number }> {
-  const now = Date.now()
-  const r = await c.execute({
-    sql: `UPDATE trail_runs SET status='red', finished_at=?,
-            summary_json=JSON_OBJECT('failureKind','crash','error','interrupted by a server restart')
-          WHERE status='running'`,
-    args: [now],
-  })
-  const swept = Number(r.rowsAffected ?? 0)
+// R5 (A4, same rule as authoring): blue/green deploys run two processes against one DB, so a running walk with a FRESH heartbeat
+// may belong to the OTHER slot - it is left alone (the stale reaper takes it if its beat stops). No beat at all -> swept.
+export async function sweepOrphanedWalks(c: Client, freshMs = DEFAULT_STALE_MS): Promise<{ swept: number }> {
+  const swept = await endRunningWalks(c, { kind: "server_restart", error: "interrupted by a server restart" },
+    "(last_beat_at IS NULL OR last_beat_at < ?)", [Date.now() - freshMs])
   if (swept) console.log(`[trail-runs] swept ${swept} orphaned running walk(s) → red`)
   return { swept }
 }
 
+// ── R5: accurate, idempotent, race-safe ending of a walk whose worker is gone ─────────────────────────────────────────────
+export type WalkInterruptKind = "worker_killed" | "worker_crashed" | "heartbeat_stale" | "server_restart"
+export interface WalkInterruption { kind: WalkInterruptKind; error: string; detail?: Record<string, unknown> }
+
+/** What the interrupted walk had durably recorded. The step AFTER the last recorded one may have been mid-flight: if it was a
+ *  business-changing action its result is UNKNOWN, so the summary says so instead of implying it did or did not happen. */
+export async function interruptedWalkSummary(c: Client, runId: string, why: WalkInterruption): Promise<Record<string, unknown>> {
+  const rs = await c.execute({ sql: `SELECT idx, verdict, diagnosis FROM run_steps WHERE run_id=? ORDER BY idx`, args: [runId] }).catch(() => ({ rows: [] as any[] }))
+  const rows = rs.rows as any[]
+  const outcomes: Record<string, number> = { executed: 0, skipped_already_done: 0, failed: 0, blocked_uncertain: 0 }
+  for (const r of rows) {
+    const o = r.diagnosis === "blocked_uncertain" ? "blocked_uncertain" : r.diagnosis === "skipped_already_done" ? "skipped_already_done" : String(r.verdict) === "red" ? "failed" : "executed"
+    outcomes[o]++
+  }
+  const last = rows.length ? Number(rows[rows.length - 1].idx) : null
+  return {
+    failureKind: "crash", error: why.error, interruptedBy: why.kind, ...(why.detail ? { interruption: why.detail } : {}),
+    stepOutcomes: outcomes, recordedSteps: rows.length, lastRecordedStepIdx: last,
+    // honest about what is NOT known (R5): the in-flight step is neither "executed" nor "failed".
+    inFlightStepUnknown: true,
+    outcomeUncertain: `the run ended abnormally (${why.error}); the step after the last recorded one (${last == null ? "the first step" : "step index " + (last + 1)}) may have been in progress, so if it was a business-changing action it is unknown whether it was applied. Nothing was retried. Replaying is safe: the replay re-checks the live state before every business-changing action and will not repeat one that is already done.`,
+  }
+}
+
+/** End ONE running walk as interrupted. Idempotent and race-safe: the UPDATE re-asserts status='running' and the caller's
+ *  liveness predicate, so a walk that finished, was already ended, or beat again in the meantime is left alone. Returns true if THIS call ended it. */
+export async function finalizeInterruptedWalk(c: Client, runId: string, why: WalkInterruption, beatSql = "1=1", beatArgs: any[] = []): Promise<boolean> {
+  const summary = await interruptedWalkSummary(c, runId, why)
+  const r = await c.execute({
+    sql: `UPDATE trail_runs SET status='red', finished_at=?, summary_json=? WHERE id=? AND status='running' AND ${beatSql}`,
+    args: [Date.now(), JSON.stringify(summary), runId, ...beatArgs],
+  })
+  return Number(r.rowsAffected ?? 0) > 0
+}
+
+async function endRunningWalks(c: Client, why: WalkInterruption, beatSql: string, beatArgs: any[]): Promise<number> {
+  const rows = await c.execute({ sql: `SELECT id FROM trail_runs WHERE status='running' AND ${beatSql}`, args: beatArgs })
+  let swept = 0
+  for (const row of rows.rows as any[]) if (await finalizeInterruptedWalk(c, String(row.id), why, beatSql, beatArgs)) swept++
+  return swept
+}
+
 // KLA-55: Heartbeat touches — updated at the start of each step/iteration so the stale-reaper
 // can distinguish a live walk from a crashed one without needing a restart signal.
-export async function touchWalkHeartbeat(runId: string, c?: Client): Promise<void> {
-  await (c ?? db!).execute({ sql: `UPDATE trail_runs SET last_beat_at=? WHERE id=?`, args: [Date.now(), runId] })
+/** R8 Step B: is the ownership fence switched on? Read per call so a flag flip needs no restart. OFF by default. */
+export function walkOwnerFenceFlag(env: NodeJS.ProcessEnv = process.env): boolean {
+  const v = String(env.WALK_OWNER_FENCE ?? "").trim().toLowerCase()
+  return v === "1" || v === "true" || v === "on"
+}
+let _ownerColKnown = false
+/** Does trail_runs have owner_id yet? (migration not run => false => the whole feature behaves as legacy instead of erroring). Only a positive answer is cached. */
+export async function walkOwnerColumnPresent(c?: Client): Promise<boolean> {
+  if (_ownerColKnown) return true
+  try {
+    const r = await (c ?? db!).execute("PRAGMA table_info(trail_runs)")
+    if (r.rows.some((x: any) => String(x.name) === "owner_id")) { _ownerColKnown = true; return true }
+  } catch { /* unknown => legacy */ }
+  return false
+}
+/** Test hook: forget the cached column probe (a test DB created without the column). */
+export function _resetWalkOwnerColumnProbe(): void { _ownerColKnown = false }
+/** The fence is only enforced when the flag is on AND the column exists. */
+export async function walkOwnerFenceActive(c?: Client): Promise<boolean> {
+  return walkOwnerFenceFlag() && await walkOwnerColumnPresent(c)
+}
+/** A fresh, unguessable token for ONE walk execution: "<slot>:<uuid>". The slot prefix is diagnostic only (never parsed). The token is a capability: never log it. */
+export function mintWalkOwnerId(): string {
+  const slot = String(process.env.WALK_SLOT_ID || process.env.DEPLOY_SLOT || `pid${process.pid}`).replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 32) || "slot"
+  return `${slot}:${crypto.randomUUID()}`
+}
+/** Non-reversible short label for logs / errors (the raw token must never be printed). */
+export function walkOwnerLabel(ownerId: string | null | undefined): string { return ownerId ? `owner#${sha256hex(ownerId).slice(0, 6)}` : "owner#none" }
+/**
+ * SQL fragment for the executor-side fence (heartbeat / finish / retry re-arm). Fence OFF => no extra condition (R8 Step A behaviour, byte for byte).
+ * Fence ON  => the row must be legacy (owner_id IS NULL) or owned by THIS token. An old-style writer (no token) passes null, and "owner_id = NULL" is never true,
+ * so it can only touch legacy rows - it can never corrupt a row that carries an owner.
+ */
+export function walkOwnerPredicate(active: boolean, ownerId: string | null | undefined): { sql: string; args: any[] } {
+  return active ? { sql: " AND (owner_id IS NULL OR owner_id = ?)", args: [ownerId ?? null] } : { sql: "", args: [] }
+}
+
+export async function touchWalkHeartbeat(runId: string, c?: Client, ownerId?: string | null): Promise<void> {
+  // R5 fence: only a still-running walk takes heartbeats (a reaped / finished row is never touched by its stale worker).
+  // R8 (D3): a PAUSED walk (waiting for a secret) is alive too; only terminal rows are fenced out.
+  // R8 Step B: with WALK_OWNER_FENCE on, only the row's owner (or anyone, for a legacy NULL-owner row) beats.
+  const o = walkOwnerPredicate(await walkOwnerFenceActive(c), ownerId)
+  await (c ?? db!).execute({ sql: `UPDATE trail_runs SET last_beat_at=? WHERE id=? AND status IN ('running','paused')${o.sql}`, args: [Date.now(), runId, ...o.args] })
 }
 
 export async function touchAuthorHeartbeat(sessionId: string, c?: Client): Promise<void> {
@@ -2312,14 +2395,10 @@ const DEFAULT_STALE_MS = Number(process.env.WALK_STALE_MS) || 3 * 60 * 1000
 
 export async function sweepStaleWalks(c: Client, thresholdMs = DEFAULT_STALE_MS): Promise<{ swept: number }> {
   const cutoff = Date.now() - thresholdMs
-  const now = Date.now()
-  const r = await c.execute({
-    sql: `UPDATE trail_runs SET status='red', finished_at=?,
-            summary_json=JSON_OBJECT('failureKind','crash','error','stale heartbeat — process may have crashed')
-          WHERE status='running' AND last_beat_at IS NOT NULL AND last_beat_at < ?`,
-    args: [now, cutoff],
-  })
-  const swept = Number(r.rowsAffected ?? 0)
+  // R5: a walk whose worker died BEFORE its first beat has no heartbeat at all; a live walk beats at its first step, so once the
+  // row is older than the stale window with still no beat it is dead (previously only a restart could ever clear it).
+  const swept = await endRunningWalks(c, { kind: "heartbeat_stale", error: "the walk worker stopped reporting progress (no heartbeat), so the run was ended" },
+    "((last_beat_at IS NOT NULL AND last_beat_at < ?) OR (last_beat_at IS NULL AND started_at < ?))", [cutoff, cutoff])
   if (swept) console.log(`[trail-runs] stale reaper swept ${swept} walk(s) → red`)
   return { swept }
 }

@@ -19,7 +19,7 @@ import type { FailureKind, Fingerprint, Tier, Verdict, TrailStep } from "./trail
 import { expandModuleSteps } from "./trails-modules"
 import {
   getTrail, listTrailSteps, getCacheForStep, upsertLocatorCache,
-  startWalk, addRunStep, mergeRunStepEvidence, finishWalk, recordFinding,
+  startWalk, startWalkOwned, addRunStep, mergeRunStepEvidence, finishWalk, recordFinding,
   resolveEnvironmentUrl, pauseWalk, resumeWalk, getWalk, resetWalkForRetry,
 } from "./trails"
 import { touchWalkHeartbeat, db, incrementUsageMeter, accountIdForAiCall, accountPlan, getProjectA11yEnabled } from "./db"
@@ -32,6 +32,11 @@ import { makeFileResolver } from "./trails-attachments"
 import { decideFromVision, type VisionResolver, type VisionInput, type VisionResult, type VisionDecision } from "./trails-vision"
 import { setupReplayCapture, saveReplay, type ReplayCapture } from "./trails-replay"
 import { hasCredRef, resolveCredRefs, type CredResolver } from "./trails-creds"
+import { replayMutationVerbOf } from "./trails-author-guards"
+import { planReplayPrechecks, decideReplayPrecheck, countReplayOutcomes, replayStepOutcomeOf, type ReplayStepOutcome } from "./trails-replay-precheck"
+import { detectAuthState, isAuthSubmitLabel, waitForAuthTransition } from "./trails-auth-wait"
+// How long a sign-in submit may take to reach the code page / signed-in app before the walk stops (AUTOSIM_AUTH_WAIT_MS overrides it - used by tests).
+const AUTH_TRANSITION_WAIT_MS = Number(process.env.AUTOSIM_AUTH_WAIT_MS) > 0 ? Number(process.env.AUTOSIM_AUTH_WAIT_MS) : 20_000
 import { contentSigFor } from "./trails-findings-dedup"
 import { captureKrefSnapshot, stableSelectorFor, structuralPathFor, isKrefSelector, recordedStepState } from "./trails-snapshot"
 import { clickWithTransitionFallback, selectOptionAnyWidget, gotoPastRedirect } from "./trails-click"
@@ -43,9 +48,15 @@ import { endLiveWatchRun, publishLiveWatchFrame, startLiveWatchRun } from "./tra
 import { RunRecorder, shouldRecordWalk, captureAndPersistRecording } from "./trails-recording"
 import { WalkEvidenceCollector, type EvidenceOffsets, type WalkEvidenceSummary } from "./trails-walk-evidence"
 
+export interface PriorAttempt { reasons: string[]; stepOutcomes: Record<string, number>; executedStepIdx: number[]; uncertainStepIdx: number[] }
+
 export interface WalkOptions {
   /** Internal (walkTrailWithBrowserRetry): hold the infra "lost the browser" alert because a retry is about to run. */
   _deferInfraAlert?: boolean
+  /** R4 (walkTrailWithBrowserRetry): what the FIRST attempt did before its browser was lost, so the retry keeps the history and never presents it as new work. */
+  _priorAttempt?: PriorAttempt
+  /** R8 Step B: the ownership token of THIS execution (minted by startWalkOwned). Used for the owner-fenced heartbeat / finish / retry re-arm. Never logged. */
+  _ownerId?: string | null
   _resolvedCreds?: Set<string>
   /** Concrete URL to walk against (overrides the trail's baseUrl). file:// or http(s)://. */
   fixtureUrl: string
@@ -254,6 +265,11 @@ export interface WalkStepSummary {
   verdict: Verdict
   healed: boolean
   failureKind?: FailureKind
+  /** true when the step was NOT executed because its outcome was already in place (see trails-replay-precheck); never an executed success */
+  skipped?: boolean
+  skipReason?: string
+  /** accurate per-step classification: executed / skipped_already_done / failed / blocked_uncertain (always set; derived when absent) */
+  outcome?: ReplayStepOutcome
 }
 
 export interface WalkSummary {
@@ -737,6 +753,16 @@ export function scaledWalkDeadlineMs(baseMs: number, stepCount: number): number 
  * With a pre-created runId (manual/scheduled run) the same Walk row is re-armed so the UI that is polling it shows the retry;
  * without one the retry is a new Walk row and the crashed one stays as the record of what happened.
  */
+export function priorAttemptOf(first: WalkSummary): PriorAttempt {
+  const steps = first.steps ?? []
+  return {
+    reasons: (first.reasons ?? []).slice(0, 5),
+    stepOutcomes: countReplayOutcomes(steps),
+    executedStepIdx: steps.filter((x) => replayStepOutcomeOf(x) === "executed").map((x) => x.idx),
+    uncertainStepIdx: steps.filter((x) => replayStepOutcomeOf(x) === "blocked_uncertain").map((x) => x.idx),
+  }
+}
+
 export async function walkTrailWithBrowserRetry(
   projectId: string,
   trailId: string,
@@ -749,8 +775,15 @@ export async function walkTrailWithBrowserRetry(
     return first
   }
   console.warn(`[trails-runner] walk ${first.runId} lost its browser mid-run; retrying once on a fresh browser`)
-  if (opts.runId) await resetWalkForRetry(projectId, opts.runId).catch((e) => console.warn("[trails-runner] retry reset failed:", String(e)))
-  return await walkFn(projectId, trailId, opts)
+  // R4: resetWalkForRetry wipes the first attempt's rows, so what it did and why it stopped travels in the retry's options and ends up in the final summary.
+  const prior: PriorAttempt = priorAttemptOf(first)
+  if (opts.runId) {
+    // R8 (D4): the re-arm is conditional. If the row was already ended by someone else (reaper / worker-death path) or the reset failed, there is no row to retry
+    // on: do NOT start a second attempt that would write into a finalized run - return the first attempt's result unchanged.
+    const rearmed = await resetWalkForRetry(projectId, opts.runId, opts._ownerId ?? null).catch((e) => { console.warn("[trails-runner] retry reset failed:", String(e)); return false })
+    if (!rearmed) { console.warn(`[trails-runner] walk ${opts.runId} was not re-armed for a retry (already finalized elsewhere); keeping the first attempt's result`); return first }
+  }
+  return await walkFn(projectId, trailId, { ...opts, _priorAttempt: prior })
 }
 
 export async function walkTrail(projectId: string, trailId: string, opts: WalkOptions): Promise<WalkSummary> {
@@ -778,7 +811,9 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
 
   // Adopt a pre-created Walk row (Plan G trigger) so run_steps/replay/verdict share the caller's runId;
   // otherwise mint our own as before (every existing caller). No behavior change when runId is absent.
-  const runId = opts.runId ?? (await startWalk(projectId, trailId, "manual", opts.environmentName))
+  let ownerId: string | null = opts._ownerId ?? null
+  let runId = opts.runId as string
+  if (!runId) { const started = await startWalkOwned(projectId, trailId, "manual", opts.environmentName); runId = started.runId; ownerId = started.ownerId }
 
   // Browser via the seam: local Playwright by default; connectOverCDP → remote (Steel) when
   // AUTOSIM_CDP_URL is set (moves the walk off the 1GB box). bh.close() handles Steel release.
@@ -803,7 +838,7 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
       status: "red",
       llmCalls: 0,
       summary: { reasons, failureKind: "crash", error: msg, browserUnavailable: true },
-    }).catch(() => {})
+    }, ownerId).catch(() => {})
     notifyWalkRed({ trailName: trail.name, trailId, projectId, runId, reasons, at: Date.now(), failureKind: "crash", browserUnavailable: true }).catch(() => {})
     return { runId, verdict: "red", llmCalls: 0, steps: [], healedCount: 0, reasons, failureKind: "crash" }
   }
@@ -812,6 +847,7 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
   // Captured here (after a successful acquire, before the walk try/finally) so it is in scope for the
   // finally block below where the session is closed.
   const browserStartedAt = Date.now()
+  let beatTimer: ReturnType<typeof setInterval> | undefined   // R5: independent heartbeat (cleared in the finally)
   const stepSummaries: WalkStepSummary[] = []
   let walkVerdict: Verdict = "green"
   let healedCount = 0
@@ -824,6 +860,9 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
   const deadline = deadlineBudgetMs ? Date.now() + deadlineBudgetMs : Infinity
   let deadlineHit = false
   let cancelledBySignal = false
+  // Set when a sign-in step did not complete: the walk stops there instead of attempting business steps on a half-signed-in page.
+  let authStopMessage: string | null = null
+  let precheckStopMessage: string | null = null   // set when the pre-mutation state check stops the walk (outcome uncertain)
   // KLAVITYKLA-397..401: set when a step fails because the browser/CDP connection dropped mid-walk (an
   // INFRA transport error, not a product break). Forces the walk verdict to an infra CRASH so the alert
   // is routed + labelled as an infrastructure issue, never a false "regression".
@@ -1041,10 +1080,17 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
     }
     await maybeScanA11y() // initial landed page
 
+    // Pre-mutation state check (read-only): see trails-replay-precheck.ts. Decided once, right before the first step of the mutation chain.
+    // Every independent mutation chain is planned and decided on its own, right before ITS first step (R3).
+    const precheckByFirst = new Map(planReplayPrechecks(steps as any).map((p) => [p.firstChainStepId, p]))
+    const precheckSkip = new Map<string, string>()   // stepId -> why it was not executed
+    // R5: step-start beats alone leave a long single step silent; a timer keeps a LIVE walk fresh so the reaper cannot end it.
+    beatTimer = setInterval(() => { touchWalkHeartbeat(runId, undefined, ownerId).catch(() => {}) }, Number(process.env.WALK_BEAT_MS) || 20_000)
+    beatTimer.unref?.()
     for (const step of steps) {
       // KLA-55: heartbeat — updated at the top of each step so the stale reaper knows this walk
       // is still alive. Best-effort: a failed touch never stops the walk.
-      touchWalkHeartbeat(runId).catch(() => {})
+      touchWalkHeartbeat(runId, undefined, ownerId).catch(() => {})
       // Plan G prod-safety: a hard per-walk deadline. If the wall-clock budget is blown, STOP the walk
       // (don't run this or any further step) and roll the verdict to RED — the page-too-slow / runaway
       // case can't pin the shared 1GB box. The browser is still closed in the `finally` below.
@@ -1060,12 +1106,57 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
         try { await capture.drain(page) } catch (e) { console.warn("[trails-replay] pre-step drain failed:", String(e)) }
       }
 
+      // Evaluated even when an EARLIER chain already failed (walkVerdict red): a failure elsewhere must never cause a completed chain to be repeated.
+      const chainPlan = precheckByFirst.get(step.id)
+      if (chainPlan) {
+        const d = await decideReplayPrecheck(page, chainPlan, steps as any, async (s) => (await getCacheForStep(projectId, s.id))?.resolvedSelector ?? null)
+        if (d.decision === "skip") { for (const id of chainPlan.chainStepIds) precheckSkip.set(id, d.reason) }
+        else if (d.decision === "stop") {
+          precheckStopMessage = d.reason
+          walkVerdict = "red"
+          redReasons.push(`Replay stopped before step ${step.idx + 1}: ${d.reason}`)
+          redFailureKind = worseFailureKind(redFailureKind, failureKindForExpectationFailure())
+          // The blocked step is recorded (it was neither executed nor skipped), so the step list shows exactly where and why the replay stopped.
+          await addRunStep(projectId, { runId, trailId: trail.id, stepId: step.id, idx: step.idx, tier: "none", verdict: "red", confidence: 0, diagnosis: "blocked_uncertain", healed: false,
+            evidence: { action: step.action, blocked: true, blockReason: d.reason, selector: null } }).catch(() => {})
+          stepSummaries.push({ stepId: step.id, idx: step.idx, tier: "none", verdict: "red", healed: false, outcome: "blocked_uncertain", skipReason: d.reason })
+          break
+        }
+      }
+      if (precheckSkip.has(step.id)) {
+        // Not executed: the recorded change is already in place. Recorded as a SKIPPED step (evidence.skipped), never as an executed success.
+        const why0 = precheckSkip.get(step.id)!
+        const why = opts._priorAttempt?.executedStepIdx?.includes(step.idx) ? `${why0} (it was applied earlier in this same run, before the browser connection was lost)` : why0
+        await addRunStep(projectId, { runId, trailId: trail.id, stepId: step.id, idx: step.idx, tier: "none", verdict: "green", confidence: 1, diagnosis: "skipped_already_done", healed: false,
+          evidence: { action: step.action, skipped: true, skipReason: why, selector: null } })
+        stepSummaries.push({ stepId: step.id, idx: step.idx, tier: "none", verdict: "green", healed: false, skipped: true, outcome: "skipped_already_done", skipReason: why })
+        continue
+      }
+
       const evBefore = evCol.offsets()
       const stepStart = Date.now()
-      const { tier, verdict, healed, llmCalls: stepLlm, failureKind, infra } = await runOneStep(projectId, runId, trail.id, page, step, opts, opTimeout, deadline, { col: evCol, before: evBefore, start: stepStart }, shotUploads, walkVerdict === "red")
-      stepSummaries.push({ stepId: step.id, idx: step.idx, tier, verdict, healed, ...(failureKind ? { failureKind } : {}) })
+      // A click that submits a sign-in screen (Login / Submit / Verify ...): remember what the screen was, to wait for the real transition after it.
+      let authBefore: { state: "email" | "password" | "otp"; url: string } | null = null
+      if (step.action === "click" && isAuthSubmitLabel(step.target?.accessibleName ?? step.target?.text)) {
+        const st = await detectAuthState(page as any)
+        if (st === "email" || st === "password" || st === "otp") authBefore = { state: st, url: page.url() }
+      }
+      const { tier, verdict, healed, llmCalls: stepLlm, failureKind, infra, uncertain } = await runOneStep(projectId, runId, trail.id, page, step, opts, opTimeout, deadline, { col: evCol, before: evBefore, start: stepStart }, shotUploads, walkVerdict === "red")
+      stepSummaries.push({ stepId: step.id, idx: step.idx, tier, verdict, healed, outcome: verdict === "red" ? (uncertain ? "blocked_uncertain" : "failed") : "executed", ...(uncertain ? { skipReason: "the browser connection dropped during this business-changing action; whether it was applied is unknown, so it was not retried" } : {}), ...(failureKind ? { failureKind } : {}) })
       if (healed) healedCount++
       llmCalls += stepLlm
+      // Wait for a MEANINGFUL authentication transition (code page, signed-in app, redirect) before the next step. Typing the code into a page that
+      // has not appeared yet - and then driving business steps through a half-signed-in session - is what made the PX4 verification replay RED.
+      if (authBefore && verdict !== "red") {
+        const w = await waitForAuthTransition(page as any, authBefore, { timeoutMs: Math.max(1_000, Math.min(AUTH_TRANSITION_WAIT_MS, deadline - Date.now() - 1_000)) })
+        if (!w.ok) {
+          authStopMessage = w.message
+          walkVerdict = "red"
+          redReasons.push(`Sign-in did not complete after step ${step.idx + 1}: ${w.message}`)
+          redFailureKind = worseFailureKind(redFailureKind, failureKindForExpectationFailure())
+          break
+        }
+      }
       walkVerdict = worse(walkVerdict, verdict)
       // KLAVITYKLA-48: every RED must carry a reason — accumulate per-step so the Walk summary is never silent.
       if (verdict === "red") {
@@ -1121,8 +1212,8 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
       // browserKind (KLA-278): which browser actually ran the walk — "local", "steel:<region>",
       // "cdp-remote", or "local-fallback" (remote endpoint was down → we fell back so the guard
       // still ran). Surfacing it here makes the Steel↔local fallback VISIBLE on the walk report.
-      summary: { healedCount, stepCount: steps.length, browserKind: bh.kind, ...(walkFailureKind ? { failureKind: walkFailureKind } : {}), ...(sawInfraDrop ? { browserUnavailable: true } : {}), ...(deadlineHit ? { error: "deadline_exceeded" } : cancelledBySignal ? { error: "cancelled" } : {}), ...(evSummary ? { evidence: evSummary } : {}) },
-    })
+      summary: { healedCount, stepCount: steps.length, stepOutcomes: countReplayOutcomes(stepSummaries), ...(opts._priorAttempt ? { recoveredFromBrowserLoss: opts._priorAttempt } : {}), browserKind: bh.kind, ...(walkFailureKind ? { failureKind: walkFailureKind } : {}), ...(sawInfraDrop ? { browserUnavailable: true } : {}), ...(stepSummaries.some((x) => x.skipped) ? { skippedSteps: stepSummaries.filter((x) => x.skipped).map((x) => ({ idx: x.idx, reason: x.skipReason })) } : {}), ...(deadlineHit ? { error: "deadline_exceeded" } : cancelledBySignal ? { error: "cancelled" } : precheckStopMessage ? { error: "outcome_uncertain", outcomeUncertain: precheckStopMessage } : authStopMessage ? { error: "auth_incomplete", authIncomplete: authStopMessage } : {}), ...(evSummary ? { evidence: evSummary } : {}) },
+    }, ownerId)
 
     if (walkVerdict === "red") {
       if (!(sawInfraDrop && opts._deferInfraAlert)) notifyWalkRed({ trailName: trail.name, trailId, projectId, runId, reasons: redReasons, at: Date.now(), failureKind: walkFailureKind ?? undefined, ...(sawInfraDrop ? { browserUnavailable: true } : {}) }).catch(() => {})
@@ -1155,11 +1246,12 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
     await finishWalk(projectId, runId, {
       status: "red",
       llmCalls,
-      summary: { ...redReasons.length ? { reasons: redReasons } : {}, failureKind: failureKindForThrownError(e), error: String(e), browserKind: bh.kind, ...(infra ? { browserUnavailable: true } : {}), ...(evSummaryCatch ? { evidence: evSummaryCatch } : {}) },
-    })
+      summary: { ...redReasons.length ? { reasons: redReasons } : {}, stepOutcomes: countReplayOutcomes(stepSummaries), ...(opts._priorAttempt ? { recoveredFromBrowserLoss: opts._priorAttempt } : {}), failureKind: failureKindForThrownError(e), error: String(e), browserKind: bh.kind, ...(infra ? { browserUnavailable: true } : {}), ...(evSummaryCatch ? { evidence: evSummaryCatch } : {}) },
+    }, ownerId)
     if (!(infra && opts._deferInfraAlert)) notifyWalkRed({ trailName: trail.name, trailId, projectId, runId, reasons: redReasons, at: Date.now(), failureKind: failureKindForThrownError(e), ...(infra ? { browserUnavailable: true } : {}) }).catch(() => {})
     return { runId, verdict: "red", llmCalls, steps: stepSummaries, healedCount, reasons: redReasons, failureKind: failureKindForThrownError(e), ...(infra ? { browserLost: true } : {}), ...(evSummaryCatch ? { evidence: evSummaryCatch } : {}) }
   } finally {
+    if (beatTimer) clearInterval(beatTimer)
     // Usage meter (KLAVITYKLA-305): one 'autosim_walk' event per completed AutoSim/Trail walk
     // (any verdict). MEASUREMENT ONLY — fire-and-forget, never awaited, never blocks the walk.
     // Reached whether the walk ran green, red, or threw, so it matches "guarded AutoSim flows" 1:1.
@@ -1208,7 +1300,7 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
   }
 }
 
-interface OneStepResult { tier: Tier; verdict: Verdict; healed: boolean; llmCalls: number; failureKind?: FailureKind; /** KLAVITYKLA-397..401: true when this step failed due to a browser/CDP transport drop (infra, not a product break). */ infra?: boolean }
+interface OneStepResult { /** R4: a business-changing click whose result is UNKNOWN (the browser dropped during it) - never reported as plain failed */ uncertain?: boolean; tier: Tier; verdict: Verdict; healed: boolean; llmCalls: number; failureKind?: FailureKind; /** KLAVITYKLA-397..401: true when this step failed due to a browser/CDP transport drop (infra, not a product break). */ infra?: boolean }
 
 // KLA-74: evidence context threaded into runOneStep + callees so they can inject
 // durationMs + per-step browser events into every addRunStep evidence blob.
@@ -1562,7 +1654,14 @@ async function runOneStep(
   // KLA-68: per-step retry via withStepRetry. On a transient action failure, back off and retry
   // up to opts.stepRetries (default DEFAULT_STEP_RETRIES) additional times before going RED.
   // The resolved locator is reused — element-resolution cost is paid only once per step.
-  const maxRetries = step.action === "assert" ? 0 : (opts.stepRetries ?? DEFAULT_STEP_RETRIES)
+  // Safety: a click on a business-changing control (Complete/Save/Submit/Delete/...) is NEVER auto-retried - if the first click fired but
+  // timed out waiting on the transition, a retry would repeat the mutation. Sign-in screens are exempt (a login submit is not business data).
+  let mutationVerb: string | null = null
+  if (step.action === "click") {
+    const v = replayMutationVerbOf(fp as any)
+    if (v && (await detectAuthState(page)) === "app") mutationVerb = v
+  }
+  const maxRetries = step.action === "assert" || mutationVerb ? 0 : (opts.stepRetries ?? DEFAULT_STEP_RETRIES)
   const lastActionError = await withStepRetry(
     async () => {
       // Perform the action (Playwright auto-waits for actionability — the "test DNA" we deliberately keep).
@@ -1570,6 +1669,8 @@ async function runOneStep(
       switch (step.action) {
         case "type": {
           const raw = step.actionValue ?? ""
+          // A secret the author typed was deliberately NOT saved (only an inert marker was): this step cannot be replayed until it is re-authored with a test account.
+          if (/^\{\{redacted:/i.test(raw)) throw new Error("this step needs a saved test-account credential - the original value was a secret and was not stored; re-author the AutoSim with a test account")
           const val = hasCredRef(raw) ? await (opts.credResolver ?? resolveCredRefs)(projectId, raw) : raw
           if (hasCredRef(raw) && opts._resolvedCreds) {
             opts._resolvedCreds.add(val)
@@ -1656,7 +1757,7 @@ async function runOneStep(
     if (!infra && !opts.suppressFindings) {
       const title = isAssert
         ? `Check failed — "${step.checkpoint?.description ?? fp?.accessibleName ?? fp?.text ?? "expected condition"}" was not met on the page.`
-        : `Could not complete ${humanStepDescription(step.action, fp?.accessibleName)} — the interaction failed after retrying.`
+        : `Could not complete ${humanStepDescription(step.action, fp?.accessibleName)} — ${mutationVerb ? `the "${mutationVerb}" action was NOT retried (business-changing; it may or may not have been applied - check the application state before running again).` : "the interaction failed after retrying."}`
       // KLA-87: attach the failure screenshot to the finding so the review queue can show it.
       const shotKey = await captureFindingShotKey(page, opts)
       await recordFinding(projectId, {
@@ -1672,16 +1773,17 @@ async function runOneStep(
     // PDF task 1: best-effort screenshot even on action failure (shows the failure state).
     await addStepRunWithShot({
       runId, trailId, stepId: step.id, idx: step.idx,
-      tier: resolved.tier, verdict, confidence: resolved.confidence, diagnosis: infra ? "crash" : isAssert ? "regression" : "interaction_change", healed: false,
+      tier: resolved.tier, verdict, confidence: resolved.confidence, diagnosis: infra ? (mutationVerb ? "blocked_uncertain" : "crash") : isAssert ? "regression" : "interaction_change", healed: false,
       evidence: {
         failureKind: stepFailureKind,
+        ...(infra && mutationVerb ? { mutationInFlight: true, blockReason: `the browser connection dropped during the business-changing "${mutationVerb}" action, so it is unknown whether it was applied; it was not retried` } : {}),
         reason: infra ? "infra_transport" : isAssert ? "checkpoint_failed" : "action_failed",
         error: String((lastActionError as any)?.message || lastActionError),
         checkpoint: step.checkpoint?.description ?? null,
         recordedStep: recordedStep(resolved.selector, fp),
       },
     })
-    return { tier: resolved.tier, verdict, healed: false, llmCalls: 0, failureKind: stepFailureKind, ...(infra ? { infra: true } : {}) }
+    return { tier: resolved.tier, verdict, healed: false, llmCalls: 0, failureKind: stepFailureKind, ...(infra ? { infra: true } : {}), ...(infra && mutationVerb ? { uncertain: true } : {}) }
   }
 
   // Capture the pre-heal selector BEFORE the upsert overwrites it (heal-as-reviewable-diff, §6.4).
