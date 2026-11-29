@@ -1167,5 +1167,12 @@
     "excerpt": "Context engineering is deciding what an AI coding agent sees before it writes code: schemas, conventions, errors and test output, not just the prompt.",
     "category": "Learn",
     "date": "2026-11-28"
+  },
+  {
+    "slug": "ai-exploratory-testing",
+    "title": "AI Exploratory Testing: How It Works and When to Use It",
+    "excerpt": "AI exploratory testing turns an agent loose on your app to find bugs nobody wrote a test for. Here's how it works and where it fits.",
+    "category": "Guides",
+    "date": "2026-11-29"
   }
 ]
