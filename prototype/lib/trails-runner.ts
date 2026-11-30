@@ -1133,6 +1133,24 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
         continue
       }
 
+      // F3 (mutation safety): a step of this walk already FAILED (a mandatory assertion, a control that could not be used, ...). The replay still
+      // runs the remaining read-only steps so every failure is reported, but it must never go on to perform a business-changing click: the
+      // later click depends on the earlier steps having held (the old behaviour clicked COMPLETE again after the "Completed" assertions
+      // failed). The click is recorded as blocked - not executed, not skipped - with the reason. Sign-in screens are exempt (a login submit is
+      // not business data) exactly as for the no-retry rule in runOneStep.
+      if (walkVerdict === "red" && step.action === "click") {
+        const blockedVerb = replayMutationVerbOf(step.target as any)
+        if (blockedVerb && (await detectAuthState(page as any)) === "app") {
+          const first = stepSummaries.find((x) => x.verdict === "red")
+          const why = `an earlier required step failed${first ? ` (step ${first.idx + 1})` : ""}, so this business-changing "${blockedVerb}" step was not executed`
+          redReasons.push(`Step ${step.idx + 1} was not run: ${why}.`)
+          await addRunStep(projectId, { runId, trailId: trail.id, stepId: step.id, idx: step.idx, tier: "none", verdict: "red", confidence: 0, diagnosis: "blocked_uncertain", healed: false,
+            evidence: { action: step.action, blocked: true, reason: "precondition_failed", blockReason: why, firstFailedStepIdx: first?.idx ?? null, selector: null } }).catch(() => {})
+          stepSummaries.push({ stepId: step.id, idx: step.idx, tier: "none", verdict: "red", healed: false, outcome: "blocked_uncertain", skipReason: why })
+          continue
+        }
+      }
+
       const evBefore = evCol.offsets()
       const stepStart = Date.now()
       // A click that submits a sign-in screen (Login / Submit / Verify ...): remember what the screen was, to wait for the real transition after it.
