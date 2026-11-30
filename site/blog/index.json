@@ -1174,5 +1174,12 @@
     "excerpt": "AI exploratory testing turns an agent loose on your app to find bugs nobody wrote a test for. Here's how it works and where it fits.",
     "category": "Guides",
     "date": "2026-11-29"
+  },
+  {
+    "slug": "vibe-coded-app-payment-flow-bugs",
+    "title": "Vibe Coded App Payment Flow Bugs: What Breaks First",
+    "excerpt": "Vibe coded app payment flow bugs cluster in four places: unhandled webhooks, client-side entitlement, double charges, silent declines. Test each one.",
+    "category": "Guides",
+    "date": "2026-11-30"
   }
 ]

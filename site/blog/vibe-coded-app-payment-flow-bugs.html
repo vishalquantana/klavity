@@ -1,0 +1,201 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Coded App Payment Flow Bugs: What Breaks First · Klavity</title>
+<meta name="description" content="Vibe coded app payment flow bugs cluster in four places: unhandled webhooks, client-side entitlement, double charges, silent declines. Test each one.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-payment-flow-bugs">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Vibe Coded App Payment Flow Bugs: What Breaks First"><meta property="og:description" content="Vibe coded app payment flow bugs cluster in four places: unhandled webhooks, client-side entitlement, double charges, silent declines. Test each one.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-payment-flow-bugs"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-payment-flow-bugs.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Vibe Coded App Payment Flow Bugs: What Breaks First"><meta name="twitter:description" content="Vibe coded app payment flow bugs cluster in four places: unhandled webhooks, client-side entitlement, double charges, silent declines. Test each one."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-payment-flow-bugs.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Vibe Coded App Payment Flow Bugs: What Breaks First","description":"Vibe coded app payment flow bugs cluster in four places: unhandled webhooks, client-side entitlement, double charges, silent declines. Test each one.","datePublished":"2026-11-30","dateModified":"2026-11-30","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-payment-flow-bugs.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-payment-flow-bugs","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Vibe Coded App Payment Flow Bugs: What Breaks First","item":"https://klavity.in/blog/vibe-coded-app-payment-flow-bugs"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-payment-flow-bugs"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why do AI-generated payment flows break so often?","acceptedAnswer":{"@type":"Answer","text":"Because a payment is asynchronous and the generated code usually is not. AI tools produce the synchronous slice found in quickstarts — create a session, redirect, show a thank-you page — and omit webhook verification, idempotent event handling, and server-side entitlement, which is where the real correctness lives."}},{"@type":"Question","name":"How do I test a payment flow without charging a real card?","acceptedAnswer":{"@type":"Answer","text":"Use your processor's test or sandbox mode, which provides dedicated test card numbers that force specific outcomes such as approval, decline, insufficient funds, or an authentication challenge. Pair it with the processor's CLI or a tunnel to forward and replay webhook events to your local app."}},{"@type":"Question","name":"What is the single most common payment bug in vibe-coded apps?","acceptedAnswer":{"@type":"Answer","text":"Granting access on the browser redirect instead of the verified server-side event. If the customer closes the tab before the redirect completes, they have paid and received nothing. Test it by paying successfully, killing the tab before redirect, and checking the database rather than the UI."}},{"@type":"Question","name":"Do I need to verify webhook signatures if my endpoint URL is secret?","acceptedAnswer":{"@type":"Answer","text":"Yes. A URL is not an authentication mechanism, and an endpoint that acts on any JSON posted to it lets anyone who finds it grant themselves a paid subscription. Verify every event against the signature header using your endpoint secret before acting on the payload."}},{"@type":"Question","name":"How do I stop double charges from a double-clicked pay button?","acceptedAnswer":{"@type":"Answer","text":"Disable the button on first submit, and use the idempotency key your processor supports so a retried request cannot create a second charge. Then test it: click rapidly and confirm exactly one charge exists."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-11-30</div>
+    <h1>Vibe Coded App Payment Flow Bugs: What Breaks First</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Checkout flow diagram: browser pay button to payment processor to app server, with a broken webhook return path">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="104" x2="800" y2="104" stroke="#f5f0e8" stroke-opacity="0.05"/>
+  <line x1="0" y1="316" x2="800" y2="316" stroke="#f5f0e8" stroke-opacity="0.05"/>
+
+  <rect x="48" y="118" width="196" height="150" rx="10" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-opacity="0.55"/>
+  <line x1="48" y1="146" x2="244" y2="146" stroke="#6366f1" stroke-opacity="0.45"/>
+  <circle cx="64" cy="132" r="4" fill="#f87171" fill-opacity="0.75"/>
+  <circle cx="78" cy="132" r="4" fill="#f5f0e8" fill-opacity="0.22"/>
+  <rect x="68" y="166" width="156" height="34" rx="6" fill="#f5f0e8" fill-opacity="0.08" stroke="#f5f0e8" stroke-opacity="0.18"/>
+  <line x1="82" y1="183" x2="128" y2="183" stroke="#f5f0e8" stroke-opacity="0.35" stroke-width="3"/>
+  <circle cx="196" cy="183" r="7" fill="none" stroke="#f5f0e8" stroke-opacity="0.3"/>
+  <rect x="68" y="216" width="156" height="34" rx="6" fill="#6366f1"/>
+  <line x1="112" y1="233" x2="180" y2="233" stroke="#f5f0e8" stroke-opacity="0.85" stroke-width="4"/>
+
+  <polyline points="256,192 330,192" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+  <polyline points="320,185 330,192 320,199" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+
+  <path d="M400 128 L452 158 L452 218 L400 248 L348 218 L348 158 Z" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-opacity="0.75" stroke-width="2"/>
+  <circle cx="400" cy="188" r="20" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <line x1="384" y1="181" x2="416" y2="181" stroke="#f5f0e8" stroke-opacity="0.55" stroke-width="3"/>
+  <line x1="384" y1="195" x2="404" y2="195" stroke="#f5f0e8" stroke-opacity="0.3" stroke-width="3"/>
+
+  <polyline points="470,192 544,192" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+  <polyline points="534,185 544,192 534,199" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+
+  <rect x="556" y="132" width="178" height="36" rx="7" fill="#f5f0e8" fill-opacity="0.06" stroke="#6366f1" stroke-opacity="0.5"/>
+  <rect x="556" y="174" width="178" height="36" rx="7" fill="#f5f0e8" fill-opacity="0.06" stroke="#6366f1" stroke-opacity="0.5"/>
+  <rect x="556" y="216" width="178" height="36" rx="7" fill="#f5f0e8" fill-opacity="0.06" stroke="#f87171" stroke-opacity="0.7"/>
+  <line x1="576" y1="150" x2="640" y2="150" stroke="#f5f0e8" stroke-opacity="0.3" stroke-width="3"/>
+  <line x1="576" y1="192" x2="664" y2="192" stroke="#f5f0e8" stroke-opacity="0.3" stroke-width="3"/>
+  <line x1="576" y1="234" x2="628" y2="234" stroke="#f87171" stroke-opacity="0.6" stroke-width="3"/>
+  <circle cx="710" cy="150" r="9" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <polyline points="705,150 709,154 716,146" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <circle cx="710" cy="192" r="9" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <polyline points="705,192 709,196 716,188" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+
+  <polyline points="700,300 400,300" fill="none" stroke="#f87171" stroke-width="2.5" stroke-dasharray="9 8" stroke-opacity="0.85"/>
+  <polyline points="410,293 400,300 410,307" fill="none" stroke="#f87171" stroke-width="2.5" stroke-opacity="0.85"/>
+  <circle cx="548" cy="300" r="17" fill="#1e1b2e" stroke="#f87171" stroke-width="2.5"/>
+  <line x1="541" y1="293" x2="555" y2="307" stroke="#f87171" stroke-width="2.5"/>
+  <line x1="555" y1="293" x2="541" y2="307" stroke="#f87171" stroke-width="2.5"/>
+  <rect x="150" y="286" width="190" height="28" rx="6" fill="#f87171" fill-opacity="0.1" stroke="#f87171" stroke-opacity="0.45"/>
+  <line x1="168" y1="300" x2="246" y2="300" stroke="#f87171" stroke-opacity="0.65" stroke-width="3"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI coding tools generate the checkout happy path and skip the asynchronous half: webhook signature verification, idempotency, and server-side entitlement. The result is apps that take money without granting access, or grant it twice. Test the abandoned tab, the declined card, and the replayed webhook before a paying customer does.</div>
+    <div class="prose"><p><strong>Vibe coded app payment flow bugs</strong> cluster in four predictable places: a webhook that is never handled, a success page that grants access before the payment actually confirms, a retry that charges the customer twice, and a declined card that produces a blank screen instead of an error message. AI coding tools reliably generate the happy path — a checkout button that redirects to the processor and returns — because that is what tutorials and docs show. They far less reliably generate the asynchronous half of payments: signature verification, idempotency, entitlement on the server, refunds, and failure states. Testing a payment flow means deliberately walking the paths your AI assistant skipped, before a paying customer walks them for you.</p>
+
+<h2>Why do AI coding tools get payment flows wrong?</h2>
+
+<p>Because a payment is not one request. It is a conversation between your app, the customer's browser, and the payment processor, and the three can finish in any order. The browser may never come back. The webhook may arrive before the redirect, or twice, or after a retry. An AI model generating code from a prompt like "add Stripe checkout" produces the synchronous slice it can see — create a session, redirect, show a thank-you page — and leaves the rest implied.</p>
+
+<p>Three structural reasons this happens:</p>
+
+<ul>
+<li><strong>The happy path is the documented path.</strong> Quickstart snippets exist to get a first charge working, not to be production-grade. Models trained heavily on quickstarts reproduce quickstart-shaped code.</li>
+<li><strong>Payment correctness lives in state you cannot see on screen.</strong> Whether a user's <em>entitlement</em> was written to your database is invisible in the UI if the thank-you page says "Payment successful" regardless.</li>
+<li><strong>The dangerous paths are the rare ones.</strong> Declines, 3-D Secure challenges, abandoned tabs, duplicate submits and refunds are a minority of traffic, so they are a minority of your manual clicking too — and a majority of your incident reports.</li>
+</ul>
+
+<p>This is the same failure shape described in <a href="/blog/vibe-coded-app-error-handling">vibe coded app error handling</a>, concentrated on the one flow where a defect costs money directly.</p>
+
+<h2>Which vibe coded app payment flow bugs show up most?</h2>
+
+<table>
+<thead><tr><th>Bug</th><th>What the user sees</th><th>How to test for it</th></tr></thead>
+<tbody>
+<tr><td>Entitlement granted on the client redirect, not the server event</td><td>Paid, but no access — or free access without paying</td><td>Complete a test payment, then close the tab <em>before</em> the redirect. Check the database for the grant.</td></tr>
+<tr><td>Webhook endpoint with no signature verification</td><td>Nothing, until someone forges an event</td><td>Send an unsigned POST to the webhook URL. It must be rejected.</td></tr>
+<tr><td>No idempotency on event handling</td><td>Double entitlement, double emails, double credits</td><td>Deliver the same test event twice. The second must be a no-op.</td></tr>
+<tr><td>Declined card unhandled</td><td>Blank screen, spinner that never stops, or a raw error object</td><td>Pay with the processor's decline-triggering test card.</td></tr>
+<tr><td>Double submit on the pay button</td><td>Two charges or two subscriptions</td><td>Click the button rapidly; confirm the button disables and only one charge exists.</td></tr>
+<tr><td>Test keys shipped to production (or live keys in staging)</td><td>Payments that never settle, or real money taken in a test</td><td>Assert at boot which key mode the running environment uses.</td></tr>
+<tr><td>Cancellation and refund paths never written</td><td>Access that outlives the subscription</td><td>Refund or cancel a test purchase; confirm access is revoked.</td></tr>
+</tbody>
+</table>
+
+<h2>How do you test a payment flow without taking real money?</h2>
+
+<p>Every major processor provides a test or sandbox mode with dedicated test card numbers that force a specific outcome — approval, decline, insufficient funds, an authentication challenge — and these are the only honest way to exercise failure branches. Use them deliberately rather than only testing the card that works.</p>
+
+<p>A workable sequence for a solo founder or small agency team:</p>
+
+<ol>
+<li><strong>Switch to the processor's test mode</strong> and confirm your app is reading test keys, not live ones. Make this visible — a badge, a log line at startup — so nobody has to guess which mode they are in.</li>
+<li><strong>Run the success path end to end</strong>, then verify the result in your database, not in the UI. The question is never "did the page say thanks" but "is this user's record actually marked as paid".</li>
+<li><strong>Run each failure card</strong> your processor offers. Every one should land the user on a readable message with a way to retry.</li>
+<li><strong>Forward webhooks to your local app</strong> with your processor's CLI or tunnel so you can trigger and replay events on demand. Replay the same event twice and confirm the second changes nothing.</li>
+<li><strong>Test the abandoned tab.</strong> Pay, then kill the browser before redirect. Access should still be correct, because the server event — not the browser — is the source of truth.</li>
+<li><strong>Test the downgrade.</strong> Cancel, refund, or let a trial lapse, and confirm access actually ends.</li>
+</ol>
+
+<h2>What should you check on the server after a successful payment?</h2>
+
+<p>Three things, and they are the whole game:</p>
+
+<p><strong>Verification.</strong> Webhook events must be checked against the signature your processor sends, using the endpoint secret, before you act on the payload. An endpoint that trusts any JSON posted to it is a way to grant yourself a subscription for free, and it is exactly the kind of check an AI-generated handler leaves out.</p>
+
+<p><strong>Idempotency.</strong> Processors retry webhook deliveries, and they support idempotency keys on outbound requests precisely because retries are normal. Your handler should be safe to run twice on the same event — usually by recording the event ID and ignoring one you have already processed.</p>
+
+<p><strong>A single source of truth for entitlement.</strong> One server-side function should decide whether a user is paid, derived from processor state, and every gate in the app should call it. Scattered boolean flags set from multiple places are how apps end up both charging someone and locking them out.</p>
+
+<h2>How do you keep the payment flow from breaking again?</h2>
+
+<p>Checkout is the flow most likely to be silently broken by an unrelated change, because almost nothing else in your app touches it on a normal day. Two habits keep it honest:</p>
+
+<p><strong>Make it a persistent test, not a memory.</strong> A checkout run is the single best candidate for an automated end-to-end test, and it is also the test most likely to break on every UI tweak — which is why self-healing matters here. <a href="/autosim">AutoSim</a> keeps the critical path covered as the markup around it changes, and <a href="/sims">Sims</a> walks the flow as a persona who hesitates, goes back, and resubmits, which is where double-charge bugs surface. For the wider picture of where automated checks fit, see our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<p><strong>Make broken checkout easy to report.</strong> Payment bugs arrive as "it didn't work" with no console log and no steps. <a href="/snap">Snap</a> turns a right-click into a report carrying the URL, console errors, and network activity, so you can tell a declined card from a crashed handler without a back-and-forth.</p>
+
+<p>If you are tightening up a vibe-coded app more broadly, the adjacent flow worth hardening on the same day is sign-in: see <a href="/blog/vibe-coded-app-authentication-bugs">vibe-coded app authentication bugs</a>.</p>
+
+<h2>Where should you start today?</h2>
+
+<p>Open your app in your processor's test mode and do one thing: pay successfully, then close the tab before the redirect completes, and check your database. If the user is not marked as paid, you have found the bug that would otherwise have been found by a customer who already gave you money — the worst possible discoverer of a payment flow bug.</p>
+
+<p><a href="/onboarding"><strong>Try Klavity free</strong></a> and put your checkout flow under a test that keeps running after you stop thinking about it.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Grant access from the verified server event, never the browser redirect</li><li>Verify every webhook signature before acting on the payload</li><li>Replay the same event twice and confirm the second is a no-op</li><li>Run every decline test card your processor offers, not just the one that works</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Why do AI-generated payment flows break so often?</summary><p>Because a payment is asynchronous and the generated code usually is not. AI tools produce the synchronous slice found in quickstarts — create a session, redirect, show a thank-you page — and omit webhook verification, idempotent event handling, and server-side entitlement, which is where the real correctness lives.</p></details><details><summary>How do I test a payment flow without charging a real card?</summary><p>Use your processor's test or sandbox mode, which provides dedicated test card numbers that force specific outcomes such as approval, decline, insufficient funds, or an authentication challenge. Pair it with the processor's CLI or a tunnel to forward and replay webhook events to your local app.</p></details><details><summary>What is the single most common payment bug in vibe-coded apps?</summary><p>Granting access on the browser redirect instead of the verified server-side event. If the customer closes the tab before the redirect completes, they have paid and received nothing. Test it by paying successfully, killing the tab before redirect, and checking the database rather than the UI.</p></details><details><summary>Do I need to verify webhook signatures if my endpoint URL is secret?</summary><p>Yes. A URL is not an authentication mechanism, and an endpoint that acts on any JSON posted to it lets anyone who finds it grant themselves a paid subscription. Verify every event against the signature header using your endpoint secret before acting on the payload.</p></details><details><summary>How do I stop double charges from a double-clicked pay button?</summary><p>Disable the button on first submit, and use the idempotency key your processor supports so a retried request cannot create a second charge. Then test it: click rapidly and confirm exactly one charge exists.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

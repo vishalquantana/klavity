@@ -68,7 +68,8 @@
     "google ai studio app testing": "google-ai-studio-app-testing",
     "vibe coded app error handling": "vibe-coded-app-error-handling",
     "vibe coded app authentication bugs": "vibe-coded-app-authentication-bugs",
-    "what is context engineering": "what-is-context-engineering"
+    "what is context engineering": "what-is-context-engineering",
+    "vibe coded app payment flow bugs": "vibe-coded-app-payment-flow-bugs"
   },
   "tier-c": {
     "marker.io alternative": "marker-io-alternative",

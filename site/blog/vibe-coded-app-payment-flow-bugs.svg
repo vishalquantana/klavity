@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Checkout flow diagram: browser pay button to payment processor to app server, with a broken webhook return path">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="104" x2="800" y2="104" stroke="#f5f0e8" stroke-opacity="0.05"/>
+  <line x1="0" y1="316" x2="800" y2="316" stroke="#f5f0e8" stroke-opacity="0.05"/>
+
+  <rect x="48" y="118" width="196" height="150" rx="10" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-opacity="0.55"/>
+  <line x1="48" y1="146" x2="244" y2="146" stroke="#6366f1" stroke-opacity="0.45"/>
+  <circle cx="64" cy="132" r="4" fill="#f87171" fill-opacity="0.75"/>
+  <circle cx="78" cy="132" r="4" fill="#f5f0e8" fill-opacity="0.22"/>
+  <rect x="68" y="166" width="156" height="34" rx="6" fill="#f5f0e8" fill-opacity="0.08" stroke="#f5f0e8" stroke-opacity="0.18"/>
+  <line x1="82" y1="183" x2="128" y2="183" stroke="#f5f0e8" stroke-opacity="0.35" stroke-width="3"/>
+  <circle cx="196" cy="183" r="7" fill="none" stroke="#f5f0e8" stroke-opacity="0.3"/>
+  <rect x="68" y="216" width="156" height="34" rx="6" fill="#6366f1"/>
+  <line x1="112" y1="233" x2="180" y2="233" stroke="#f5f0e8" stroke-opacity="0.85" stroke-width="4"/>
+
+  <polyline points="256,192 330,192" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+  <polyline points="320,185 330,192 320,199" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+
+  <path d="M400 128 L452 158 L452 218 L400 248 L348 218 L348 158 Z" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-opacity="0.75" stroke-width="2"/>
+  <circle cx="400" cy="188" r="20" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <line x1="384" y1="181" x2="416" y2="181" stroke="#f5f0e8" stroke-opacity="0.55" stroke-width="3"/>
+  <line x1="384" y1="195" x2="404" y2="195" stroke="#f5f0e8" stroke-opacity="0.3" stroke-width="3"/>
+
+  <polyline points="470,192 544,192" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+  <polyline points="534,185 544,192 534,199" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+
+  <rect x="556" y="132" width="178" height="36" rx="7" fill="#f5f0e8" fill-opacity="0.06" stroke="#6366f1" stroke-opacity="0.5"/>
+  <rect x="556" y="174" width="178" height="36" rx="7" fill="#f5f0e8" fill-opacity="0.06" stroke="#6366f1" stroke-opacity="0.5"/>
+  <rect x="556" y="216" width="178" height="36" rx="7" fill="#f5f0e8" fill-opacity="0.06" stroke="#f87171" stroke-opacity="0.7"/>
+  <line x1="576" y1="150" x2="640" y2="150" stroke="#f5f0e8" stroke-opacity="0.3" stroke-width="3"/>
+  <line x1="576" y1="192" x2="664" y2="192" stroke="#f5f0e8" stroke-opacity="0.3" stroke-width="3"/>
+  <line x1="576" y1="234" x2="628" y2="234" stroke="#f87171" stroke-opacity="0.6" stroke-width="3"/>
+  <circle cx="710" cy="150" r="9" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <polyline points="705,150 709,154 716,146" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <circle cx="710" cy="192" r="9" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <polyline points="705,192 709,196 716,188" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+
+  <polyline points="700,300 400,300" fill="none" stroke="#f87171" stroke-width="2.5" stroke-dasharray="9 8" stroke-opacity="0.85"/>
+  <polyline points="410,293 400,300 410,307" fill="none" stroke="#f87171" stroke-width="2.5" stroke-opacity="0.85"/>
+  <circle cx="548" cy="300" r="17" fill="#1e1b2e" stroke="#f87171" stroke-width="2.5"/>
+  <line x1="541" y1="293" x2="555" y2="307" stroke="#f87171" stroke-width="2.5"/>
+  <line x1="555" y1="293" x2="541" y2="307" stroke="#f87171" stroke-width="2.5"/>
+  <rect x="150" y="286" width="190" height="28" rx="6" fill="#f87171" fill-opacity="0.1" stroke="#f87171" stroke-opacity="0.45"/>
+  <line x1="168" y1="300" x2="246" y2="300" stroke="#f87171" stroke-opacity="0.65" stroke-width="3"/>
+</svg>
