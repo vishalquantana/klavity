@@ -803,9 +803,17 @@
     var T = wiz.run.stepT || {}
     document.querySelectorAll('#aspModWiz [data-mws]').forEach(function (e) { var t = T[e.getAttribute('data-mws')]; if (t && t.s != null && t.e == null) e.textContent = fmtClock(Date.now() - t.s) })
   }
+  // The run view is rebuilt on every poll (~2s). Put the scroll position back so scrolling down to follow
+  // the log, or to read a step, does not jump to the top.
+  function setRunHtml(box, html) {
+    var old = box.querySelector('.mw-rbody'), top = old ? old.scrollTop : 0, pane = box.scrollTop
+    box.innerHTML = html
+    var nu = box.querySelector('.mw-rbody'); if (nu && top) nu.scrollTop = top
+    if (pane) box.scrollTop = pane
+  }
   function wizRender4() {
     var pane = $('mwRunPane'); if (!pane) return
-    pane.innerHTML = wizRunHtml()
+    setRunHtml(pane, wizRunHtml())
     pane.querySelectorAll('[data-mwstep]').forEach(function (b) { b.onclick = function () { var k = b.dataset.mwstep; wiz.run.open[k] = b.getAttribute('aria-expanded') !== 'true'; wizRender4() } })
     if ($('mwRunCancel')) $('mwRunCancel').onclick = wizCancelRun
     if ($('mwRunResume')) $('mwRunResume').onclick = wizResume
@@ -964,7 +972,7 @@
       r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = Date.now()
       wiz = st
       box.classList.add('mw-runpane')
-      box.innerHTML = wizRunHtml()
+      setRunHtml(box, wizRunHtml())
       clearInterval(st.tick); st.tick = null   // wizRunHtml arms a global tick for the wizard; this dialog runs its own below
       var tickNt = function () {
         var el = box.querySelector('#mwElapsed'); if (el) el.textContent = fmtClock((r.endedAt || Date.now()) - r.startedAt)
