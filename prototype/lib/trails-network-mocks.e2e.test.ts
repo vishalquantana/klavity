@@ -21,13 +21,16 @@ beforeAll(async () => {
 })
 
 const { crystallize } = await import("./trails-crystallize")
-const { walkTrail } = await import("./trails-runner")
+const { pickWalkTrail, inProcessWalkOnly } = await import("./test-walk")   // hermetic local-disk storage + the production walk path (see test-walk.ts)
+const walkTrail = await pickWalkTrail()
+const inproc = await inProcessWalkOnly()   // the stub/block tests pass networkMocks (page.route objects): cannot go through the Node worker
 
 const RUN_NETWORK_MOCKS_E2E = Bun.argv.some((arg) => arg.includes("trails-network-mocks.e2e.test.ts"))
 const test = RUN_NETWORK_MOCKS_E2E
   ? bunTest
   : ((name: string, ...rest: Parameters<typeof bunTest> extends [any, ...infer R] ? R : never) =>
       bunTest.skip(`${name} (skipped in full suite; run bun test ./lib/trails-network-mocks.e2e.test.ts)`, ...rest)) as typeof bunTest
+const testInProc = (inproc.skip ? ((name: string, ...rest: any[]) => (bunTest.skip as any)(`${name} (skipped on bun+win32: ${inproc.reason})`, ...rest)) : test) as typeof bunTest
 
 const fixture = pathToFileURL(resolve(import.meta.dir, "..", "test-fixtures", "network-mocks-mockup.html")).href
 
@@ -36,7 +39,7 @@ const fixture = pathToFileURL(resolve(import.meta.dir, "..", "test-fixtures", "n
 // the full Checkpoint (kind/value/regex/count) via JSON — the cast is intentional here.
 const cp = (c: Checkpoint) => c as unknown as { description: string }
 
-test("stub mock: canned response body is received by the page and verified via textEquals checkpoint", async () => {
+testInProc("stub mock: canned response body is received by the page and verified via textEquals checkpoint", async () => {
   // Without the stub mock, fetch("https://api.klavity-mock-test.internal/data") would fail
   // (non-existent host → DNS error → catch → "#api-result" = "error").
   // With the stub mock, Playwright intercepts and returns '{"ok":true}', so the div is set to that.
@@ -70,7 +73,7 @@ test("stub mock: canned response body is received by the page and verified via t
     ],
   })
 
-  const summary = await walkTrail("proj_nm_stub", trailId, {
+  const summary = await inproc.walkTrail("proj_nm_stub", trailId, {
     fixtureUrl: fixture,
     networkMocks: [
       {
@@ -87,7 +90,7 @@ test("stub mock: canned response body is received by the page and verified via t
   expect(summary.llmCalls).toBe(0)
 }, 30000)
 
-test("block mock: aborted request causes page catch path; walk still completes green", async () => {
+testInProc("block mock: aborted request causes page catch path; walk still completes green", async () => {
   // Stub the first fetch so the page moves past it, then block the analytics fetch.
   // #blocked-result shows "blocked" when the fetch errors (whether DNS-failure or abort).
   const { trailId } = await crystallize("proj_nm_block", {
@@ -119,7 +122,7 @@ test("block mock: aborted request causes page catch path; walk still completes g
     ],
   })
 
-  const summary = await walkTrail("proj_nm_block", trailId, {
+  const summary = await inproc.walkTrail("proj_nm_block", trailId, {
     fixtureUrl: fixture,
     networkMocks: [
       { url: "api.klavity-mock-test.internal/data", action: "stub", body: "ok", contentType: "text/plain" },

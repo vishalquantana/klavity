@@ -47,11 +47,9 @@ beforeAll(async () => {
 }, 30_000)
 afterAll(() => { try { fixture?.kill() } catch {} })
 
-const ps = (cmd: string) => new TextDecoder().decode(Bun.spawnSync(["powershell", "-NoProfile", "-Command", cmd]).stdout).trim()
-const pidsOf = (filter: string) => ps(`Get-CimInstance Win32_Process | Where-Object { ${filter} } | ForEach-Object { $_.ProcessId }`).split(/\s+/).filter(Boolean).map(Number)
-const killTree = (pid: number) => Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" })
+import { pidsWhere, killTree } from "./test-proc"   // cross-platform (was PowerShell/taskkill, Windows only)
 /** only the browser carrying this test's unique launch marker (main process, not renderers) */
-const killBrowser = (marker: string) => { const pids = pidsOf(`$_.CommandLine -like '*${marker}*' -and $_.CommandLine -notlike '*--type=*'`); pids.forEach(killTree); return pids.length }
+const killBrowser = (marker: string) => { const pids = pidsWhere({ cmdlineHas: marker, notCmdlineHas: "--type=" }); pids.forEach(killTree); return pids.length }
 async function until(cond: () => Promise<boolean>, ms = 60_000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await cond()) return true; await Bun.sleep(40) } return false }
 
 const t = (role: string, name: string, sel: string, extra: Record<string, unknown> = {}) => ({ role, accessibleName: name, text: name, resolvedSelector: sel, ...extra })

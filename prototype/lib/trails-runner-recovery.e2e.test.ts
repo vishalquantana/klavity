@@ -42,13 +42,11 @@ beforeAll(async () => {
 afterAll(() => { try { fixture?.kill() } catch {} })
 
 // ── process helpers (Windows): kill exact PIDs only ────────────────────────────────────────────────────────────────────────
-const ps = (cmd: string) => new TextDecoder().decode(Bun.spawnSync(["powershell", "-NoProfile", "-Command", cmd]).stdout).trim()
-const pidsOf = (filter: string) => ps(`Get-CimInstance Win32_Process | Where-Object { ${filter} } | ForEach-Object { $_.ProcessId }`).split(/\s+/).filter(Boolean).map(Number)
-const killTree = (pid: number) => Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" })
+import { pidsWhere, killTree } from "./test-proc"   // cross-platform (was PowerShell/taskkill, Windows only)
 /** the walk worker THIS test process spawned (and, via /T, its browser) */
-const killWalkWorker = () => { const pids = pidsOf(`$_.ParentProcessId -eq ${process.pid} -and $_.CommandLine -like '*walk-worker.mjs*'`); pids.forEach(killTree); return pids.length }
+const killWalkWorker = () => { const pids = pidsWhere({ parentPid: process.pid, cmdlineHas: "walk-worker.mjs" }); pids.forEach(killTree); return pids.length }
 /** only the browser carrying this test's unique launch marker (the main browser process, not its renderers) */
-const killBrowser = (marker: string) => { const pids = pidsOf(`$_.CommandLine -like '*${marker}*' -and $_.CommandLine -notlike '*--type=*'`); pids.forEach(killTree); return pids.length }
+const killBrowser = (marker: string) => { const pids = pidsWhere({ cmdlineHas: marker, notCmdlineHas: "--type=" }); pids.forEach(killTree); return pids.length }
 async function until(cond: () => Promise<boolean>, ms = 60_000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await cond()) return true; await Bun.sleep(100) } return false }
 
 // ── trail builders ────────────────────────────────────────────────────────────────────────────────────────────────────────────

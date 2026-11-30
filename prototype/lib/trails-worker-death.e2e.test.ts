@@ -39,12 +39,8 @@ beforeAll(async () => {
 }, 30_000)
 afterAll(() => { try { fixture?.kill() } catch {} })
 
-const ps = (cmd: string) => new TextDecoder().decode(Bun.spawnSync(["powershell", "-NoProfile", "-Command", cmd]).stdout).trim()
-const killWalkWorker = () => {
-  const pids = ps(`Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq ${process.pid} -and $_.CommandLine -like '*walk-worker.mjs*' } | ForEach-Object { $_.ProcessId }`).split(/\s+/).filter(Boolean).map(Number)
-  for (const p of pids) Bun.spawnSync(["taskkill", "/PID", String(p), "/T", "/F"], { stdout: "ignore", stderr: "ignore" })
-  return pids.length
-}
+import { pidsWhere, killTree } from "./test-proc"   // cross-platform (was PowerShell/taskkill, Windows only)
+const killWalkWorker = () => { const pids = pidsWhere({ parentPid: process.pid, cmdlineHas: "walk-worker.mjs" }); pids.forEach(killTree); return pids.length }
 async function until(cond: () => Promise<boolean>, ms = 60_000, step = 50) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await cond()) return true; await Bun.sleep(step) } return false }
 
 const t = (role: string, name: string, sel: string, extra: Record<string, unknown> = {}) => ({ role, accessibleName: name, text: name, resolvedSelector: sel, ...extra })
