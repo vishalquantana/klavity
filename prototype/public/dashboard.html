@@ -2248,6 +2248,15 @@
       max-width: 600px
     }
 
+    #ntBg .modal.mw-wide {
+      max-width: 1120px;
+      width: 96vw
+    }
+
+    #ntBg #ntProgress:not(:empty)~.mw-prev {
+      display: none
+    }
+
     #ntBg label {
       display: flex;
       flex-direction: column;
@@ -20669,7 +20678,7 @@
         <!-- KD-2255: AutoSims sub-tabs. "Projects & Test Cases" is rendered by /vendor/autosim-projects.js into #aspRoot. -->
         <div class="asp-switch"><div class="seg" role="tablist" aria-label="AutoSims sections">
           <button type="button" role="tab" class="active" aria-selected="true" data-asp-switch="autosims">AutoSims</button>
-          <button type="button" role="tab" aria-selected="false" data-asp-switch="projects">Projects &amp; Test Cases</button>
+          <button type="button" role="tab" aria-selected="false" data-asp-switch="projects">Modules &amp; Test Cases</button>
         </div></div>
         <div class="autosims-wrap" id="aspRoot"><nav class="asp-crumbs" id="aspCrumbs" aria-label="Breadcrumb"></nav><div id="aspMain" aria-live="polite"></div></div>
         <div class="autosims-wrap">
@@ -38342,28 +38351,35 @@
 
   <!-- New Trail authoring modal -->
   <div class="modal-bg" id="ntBg">
-    <div class="modal" role="dialog" aria-modal="true" aria-label="New AutoSim">
-      <h2>New AutoSim</h2>
-      <p class="lead">Describe the path you want checked. An AutoSim will drive your site once, then replay it
-        deterministically.</p>
-      <label>Name <input id="ntName" maxlength="80" placeholder="Login and create a project" /></label>
-      <label>Start URL <input id="ntUrl" placeholder="https://yourapp.com" /></label>
-      <label>Objective
-        <textarea id="ntObj" rows="4"
-          placeholder="Log in, create a project, open it, then delete it and log out."></textarea>
-      </label>
-      <p class="hint" id="ntCleanupHint">Tip: end where you started — include cleanup steps so every run leaves your
-        data tidy.</p>
-      <label>Viewport <select id="ntViewport">
-          <option value="desktop">Desktop 1280×720</option>
-          <option value="mobile">Mobile 390×844</option>
-        </select></label>
-      <label>Test account <select id="ntAcc">
-          <option value="">(none — public pages)</option>
-        </select></label>
-      <div class="row"><button class="btn btn-indigo" id="ntGo">Create AutoSim</button><button class="btn btn-ghost"
-          id="ntCancel">Cancel</button></div>
-      <div id="ntProgress"></div>
+    <div class="modal mw mw-wide" role="dialog" aria-modal="true" aria-label="New AutoSim">
+      <div class="mw-split">
+        <div class="mw-left">
+          <div>
+            <div class="mw-eyebrow">AutoSims &middot; New</div>
+            <h2 class="mw-h3" style="margin-top:6px">New AutoSim</h2>
+          </div>
+          <p class="mw-hint" style="margin:0">Describe the path you want checked. An AutoSim will drive your site once, then replay it deterministically.</p>
+          <div class="mw-f"><label for="ntName">Name</label><input id="ntName" maxlength="80" placeholder="Login and create a project" autocomplete="off" /></div>
+          <div class="mw-f"><label for="ntUrl">Start URL</label><input id="ntUrl" placeholder="https://yourapp.com" /><div class="mw-hint">Where the AutoSim opens the browser.</div></div>
+          <div class="mw-f"><label for="ntObj">Objective</label>
+            <textarea id="ntObj" rows="4" placeholder="Log in, create a project, open it, then delete it and log out."></textarea>
+            <div class="mw-hint" id="ntCleanupHint">Tip: end where you started — include cleanup steps so every run leaves your data tidy.</div>
+          </div>
+          <div class="mw-f"><label for="ntViewport">Viewport</label><select id="ntViewport">
+              <option value="desktop">Desktop 1280×720</option>
+              <option value="mobile">Mobile 390×844</option>
+            </select></div>
+          <div class="mw-f"><label for="ntAcc">Test account</label><select id="ntAcc">
+              <option value="">(none — public pages)</option>
+            </select></div>
+          <div class="mw-lfoot"><button type="button" class="mw-saveclose" id="ntCancel">Cancel</button><button type="button" class="btn btn-indigo" id="ntGo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>Create AutoSim</button></div>
+        </div>
+        <div class="mw-right">
+          <div id="ntProgress"></div>
+          <div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>
+            <h3>Create AutoSim to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you create the AutoSim.</p><div class="mw-hintpill">&#9655; Click &ldquo;Create AutoSim&rdquo; to start</div></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -40188,6 +40204,35 @@
               ntRunningSessionId = sessionId
               var ntFailCount = 0
               var ntCancelling = false   // survives the 2s re-render, so the button can't snap back to "Cancel"
+              // The right-hand pane is the same live run view as the New test case dialog (vendor/autosim-projects.js).
+              function ntPaneCtx(s) {
+                return {
+                  name: document.getElementById("ntName").value, url: document.getElementById("ntUrl").value, objective: document.getElementById("ntObj").value,
+                  stall: humanizeStall(s.stallReason) || s.status,
+                  onCancel: async function (btn) {
+                    ntCancelling = true; btn.disabled = true; btn.textContent = "Cancelling…"
+                    try {
+                      var cr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/cancel" + projQ(), { method: "POST" })
+                      var cd = await cr.json().catch(function () { return {} })
+                      if ((!cr.ok && cr.status !== 409) || (cr.ok && cd.ok === false)) { ntCancelling = false; btn.disabled = false; btn.textContent = "Cancel run" }
+                    } catch (e) { ntCancelling = false; btn.disabled = false; btn.textContent = "Cancel run" }
+                  },
+                  onResume: async function (btn) {
+                    btn.disabled = true; btn.textContent = "Resuming…"
+                    var rr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/resume" + projQ(), { method: "POST" })
+                    if (!rr.ok) { btn.disabled = false; btn.textContent = "Resume from checkpoint"; return }
+                    var rd = await rr.json(); pollAuthor(rd.sessionId, box)
+                  },
+                  onDraft: function () { openDraftReview(s.trailId) },
+                  onActivate: async function (btn) {
+                    btn.disabled = true; btn.textContent = "Activating..."
+                    var ar = await fetch("/api/trails/" + encodeURIComponent(s.trailId) + "/approve" + projQ(), { method: "POST" })
+                    if (ar.ok) { closeNtDialog(); await render(await loadData()) }
+                    else { btn.disabled = false; btn.textContent = "Looks right - activate" }
+                  },
+                  onClose: function () { closeNtDialog() }
+                }
+              }
               ntBusy(true)
               for (var i = 0; i < 200; i++) {
                 await new Promise(function (res) { setTimeout(res, 2000) })
@@ -40200,6 +40245,11 @@
                 if (s.status !== "running") ntRunningSessionId = null
                 var html = (s.steps || []).map(function (st) { return stepLine(st, sessionId) }).join("")
                 if (s.status === "running") {
+                  if (window.klavRunPane) {
+                    window.klavRunPane(box, s, ntPaneCtx(s))
+                    if (ntCancelling) { var ntCb0 = document.getElementById("mwRunCancel"); if (ntCb0) { ntCb0.disabled = true; ntCb0.textContent = "Cancelling…" } }
+                    continue
+                  }
                   var ntElapsed = s.createdAt ? fmtSec(Math.floor((Date.now() - s.createdAt) / 1000)) : "";
                   var ntLimit = s.limitMs ? fmtSec(Math.round(s.limitMs / 1000)) : "";
                   var ntTimeStr = ntElapsed || "";
@@ -40224,6 +40274,11 @@
                   continue
                 }
                 stopAuthorLive(); ntBusy(false)
+                if (window.klavRunPane) {
+                  window.klavRunPane(box, s, ntPaneCtx(s))
+                  if (s.status !== "crystallized") document.getElementById("ntGo").disabled = false
+                  return
+                }
                 if (s.status === "crystallized") {
                   var vRunId = s.verificationRunId || ""
                   var pdfLink = vRunId ? ('<a class="walk-pdf-btn" href="' + esc("/api/trails/walks/" + encodeURIComponent(vRunId) + "/report.pdf" + projQ()) + '" target="_blank" rel="noopener" style="margin-left:8px">' + kicon("file-text", { size: 10 }) + " PDF</a>") : "";
@@ -40778,6 +40833,7 @@
 
               // KD-2255: "+ Create AutoSim" on a test case (Projects & Test Cases sub-tab).
               window.klavStartAutosimForTestCase = startAutosimForTestCase
+              window.klavOpenDraftReview = openDraftReview   // used by the Run test case view's "Review partial draft"
             }
             // KLAVITYKLA-198 / KLA-173: "+ New ticket" button + its compose modal. This wiring used to sit
             // INSIDE initTrailsView, which only runs when the AutoSims view is opened — so on a normal visit
