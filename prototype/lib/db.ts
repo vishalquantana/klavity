@@ -1491,6 +1491,10 @@ export async function applySchema(c: Client) {
     console.warn("autosim_test_cases.start_url ALTER skipped:", e?.message || e))
   if (needCol("test_accounts", "autosim_project_id")) await c.execute("ALTER TABLE test_accounts ADD COLUMN autosim_project_id TEXT").catch((e: any) =>
     console.warn("test_accounts.autosim_project_id ALTER skipped:", e?.message || e))
+  // Optional encrypted test security code (MFA) for password-type accounts. Nullable, no default/backfill: existing
+  // rows stay NULL and keep resolving {{cred:<acct>:otp}} through the guarded env path.
+  if (needCol("test_accounts", "otp_code_enc")) await c.execute("ALTER TABLE test_accounts ADD COLUMN otp_code_enc TEXT").catch((e: any) =>
+    console.warn("test_accounts.otp_code_enc ALTER skipped:", e?.message || e))
   await c.execute("CREATE INDEX IF NOT EXISTS trail_tc_idx ON trails(project_id, test_case_id)").catch((e: any) =>
     console.warn("trail_tc_idx skipped:", e?.message || e))
   // KLA-73: walk_judgments — one row per (run, persona) judgment session.

@@ -1,0 +1,72 @@
+import { test, expect, describe } from "bun:test"
+import { runRoutePreflight, sanitizeClarifications } from "./author-preflight-route"
+
+const deps = (names: string[]) => ({ listAccountNames: async () => names })
+const LOGIN = "Log in and open Projects, select a project and complete the first pending action."
+
+describe("shared route pre-flight (used by POST /api/trails/author and POST /api/v1/authored-runs)", () => {
+  test("missing inputs -> not ok, questions are renderable controls with options from the project's saved accounts", async () => {
+    const r = await runRoutePreflight({ objective: LOGIN }, deps(["qa-admin", "qa-viewer"]))
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.payload.needsClarification).toBe(true)
+    const byKey = Object.fromEntries(r.payload.questions.map((q) => [q.key, q]))
+    expect(byKey.credentials.type).toBe("select")
+    expect(byKey.credentials.options!.map((o) => o.value)).toEqual(["qa-admin", "qa-viewer"])
+    expect(byKey.target.type).toBe("text")
+    expect(r.payload.error).toContain("More information is needed")
+    expect(r.payload.plan.length).toBeGreaterThan(0)
+  })
+
+  test("no saved accounts: credentials question has no options and says to add one (never invents one)", async () => {
+    const r = await runRoutePreflight({ objective: LOGIN }, deps([]))
+    if (r.ok) throw new Error("expected clarification")
+    const q = r.payload.questions.find((x) => x.key === "credentials")!
+    expect(q.options).toEqual([])
+    expect(q.why).toContain("add one")
+  })
+
+  test("answers: an existing account becomes the test account; other answers fold into the objective; ready", async () => {
+    const r = await runRoutePreflight({ objective: LOGIN, clarifications: { credentials: "qa-admin", target: "Disposable Demo 7" } }, deps(["qa-admin"]))
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.testAccount).toBe("qa-admin")
+    expect(r.objective).toContain("Disposable Demo 7")
+    expect(r.objective).not.toContain("qa-admin")     // account selection is a reference, not folded text
+  })
+
+  test("a credentials answer that is NOT an existing saved account is not accepted (no free-text/secret credentials)", async () => {
+    for (const bad of ["hunter2", "password: abc12345", "123456"]) {
+      const r = await runRoutePreflight({ objective: LOGIN, clarifications: { credentials: bad, target: "Demo 7" } }, deps(["qa-admin"]))
+      expect(r.ok).toBe(false)
+    }
+  })
+
+  test("a literal code/secret in ANY sensitive answer is refused and never reaches the objective", async () => {
+    const obj = "Sign in with {{cred:qa:email}} / {{cred:qa:password}}, enter the verification code, and open Reports."
+    const r = await runRoutePreflight({ objective: obj, clarifications: { otp: "147852" } }, deps([]))
+    expect(r.ok).toBe(false)
+    const ok = await runRoutePreflight({ objective: obj, clarifications: { otp: "Pause and ask me for the code when the code page appears" } }, deps([]))
+    expect(ok.ok).toBe(true)
+    if (ok.ok) expect(ok.objective).not.toMatch(/\d{6}/)
+  })
+
+  test("sufficient objective -> ok, unchanged, no questions", async () => {
+    const obj = "Open the invoice named \"INV-1042\" and approve it, then verify the status shows Approved."
+    const r = await runRoutePreflight({ objective: obj, testAccount: "qa" }, deps(["qa"]))
+    expect(r).toEqual({ ok: true, objective: obj, testAccount: "qa" })
+  })
+
+  test("AUTOSIM_PREFLIGHT=0 disables the pre-flight", async () => {
+    process.env.AUTOSIM_PREFLIGHT = "0"
+    try { expect((await runRoutePreflight({ objective: LOGIN }, deps([]))).ok).toBe(true) } finally { delete process.env.AUTOSIM_PREFLIGHT }
+  })
+
+  test("sanitizeClarifications: caps keys/length, drops odd keys and non-objects", () => {
+    expect(sanitizeClarifications("x")).toBeNull()
+    expect(sanitizeClarifications([1])).toBeNull()
+    const big = Object.fromEntries(Array.from({ length: 30 }, (_, i) => ["k" + i, "v"]))
+    expect(Object.keys(sanitizeClarifications(big)!).length).toBe(10)
+    expect(sanitizeClarifications({ "bad key!": "x", ok: "y".repeat(900) })!.ok.length).toBe(500)
+  })
+})

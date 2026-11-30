@@ -98,6 +98,21 @@ export function userFacingStallReason(
     : `${sentence} Please start a new run.`
 }
 
+/**
+ * What the user sees when a resume is refused (HTTP 409). The engine's refusal reasons are short internal sentences
+ * ("resume session is not paused"); this turns each into plain language with the next step, and replaces anything it does not
+ * recognise (raw database errors, stack traces, paths) with a generic sentence - internals never reach the dashboard.
+ */
+export function userFacingResumeError(message: unknown): string {
+  const m = String(message ?? "")
+  if (/^resume session is not paused$/i.test(m)) return "This AutoSim is not paused, so it can't be resumed. Please start a new run."
+  if (/^resume session is too old$/i.test(m)) return "This paused AutoSim is too old to resume (paused for more than 7 days). Please start a new run."
+  if (/^resume session has no usable checkpoint$/i.test(m)) return "This AutoSim has no usable checkpoint to resume from. Please start a new run."
+  if (/^resume session is already being resumed$/i.test(m)) return "This AutoSim is already being resumed by another attempt."
+  if (/^resume session is already claimed$/i.test(m)) return "Another resume of this AutoSim just started. Please wait for it instead of resuming again."
+  return "This AutoSim can't be resumed right now. Please start a new run."
+}
+
 /** Drops the engine's own "Resume to continue from the last checkpoint." tail; returns null if nothing is left. */
 function stripResumeBoilerplate(r: string): string | null {
   const s = r.replace(/\s*Resume to continue from the last checkpoint\.?/i, "").trim()

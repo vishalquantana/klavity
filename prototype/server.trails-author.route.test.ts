@@ -293,7 +293,158 @@ test("POST /api/trails/author/:id/resume returns 409 when another resume attempt
     [`auth_r2_conflict_child_${ts}`, PROJECT_ID, "child", "some long enough objective", URL1, "running", ADMIN_EMAIL, priorId, now, now])
   const r = await fetch(`${base}/api/trails/author/${priorId}/resume?project=${pid}`, { method: "POST", headers: { cookie: adminCookie } })
   expect(r.status).toBe(409)
-  expect((await r.json()).error).toMatch(/already claimed/)
+  expect((await r.json()).error).toMatch(/another resume/i)   // Demo-stability (B): plain-language refusal (was the engine's "already claimed")
+})
+
+// Demo-stability Task 1: the REST resume route uses the ENGINE's eligibility rule (resumeEligibilityError), so a `needs_auth` session
+// (paused at a sign-in wall) resumes exactly like a `stalled` one, and everything the engine refuses is refused here too.
+// Kept BEFORE the IDOR test for the same reason as the claim-conflict test above (that test holds the server's author slot).
+const resumeCp = () => {
+  const U = "https://example.com/start"
+  return JSON.stringify({ traj: [{ action: "navigate", actionValue: U, url: U, domHash: "h" }], history: ["navigate"], stepIdx: 0, llmCalls: 1, costUsd: 0, lastUrl: U })
+}
+async function seedResumable(tag: string, o: { status?: string; checkpoint?: string | null; updatedAt?: number; resumedBy?: string | null; reason?: string; project?: string } = {}) {
+  const now = Date.now()
+  const id = `auth_dsr_${tag}_${ts}`
+  await rawExec(`INSERT INTO author_sessions (id,project_id,name,objective,base_url,status,stall_reason,checkpoint_json,resumed_by,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [id, o.project ?? PROJECT_ID, id, "some long enough objective", "https://example.com/start", o.status ?? "stalled", o.reason ?? "paused", o.checkpoint === undefined ? resumeCp() : o.checkpoint, o.resumedBy ?? null, ADMIN_EMAIL, o.updatedAt ?? now, o.updatedAt ?? now])
+  return id
+}
+const postResume = (id: string, project = pid, cookie: string | null = adminCookie) =>
+  fetch(`${base}/api/trails/author/${id}/resume?project=${project}`, { method: "POST", headers: cookie ? { cookie } : {} })
+// Same request, but retried while the server answers "An AutoSim is already running" (the single author slot is still held by an
+// earlier test's drive). ONLY that busy answer is retried - every other status is returned as is.
+async function postResumeWhenIdle(id: string) {
+  for (let i = 0; i < 40; i++) {
+    const r = await postResume(id)
+    if (r.status !== 409) return r
+    const msg = String((await r.clone().json().catch(() => ({}))).error || "")
+    if (!/already running/i.test(msg)) return r
+    await Bun.sleep(500)
+  }
+  return postResume(id)
+}
+const childCount = async (priorId: string) =>
+  Number((await rawClient.execute({ sql: "SELECT COUNT(*) AS n FROM author_sessions WHERE resumed_from=?", args: [priorId] })).rows[0].n)
+// The drive a successful resume starts in this keyless test server ends quickly; wait until the server's single author slot is free again.
+async function waitSlotFree() {
+  for (let i = 0; i < 60; i++) {
+    const a = await (await fetch(`${base}/api/trails/author/active?project=${pid}`, { headers: { cookie: adminCookie } })).json()
+    const open = await rawClient.execute({ sql: "SELECT COUNT(*) AS n FROM author_sessions WHERE project_id=? AND status IN ('running','resuming') AND created_at > ?", args: [PROJECT_ID, NOW] })
+    if (!a?.id && Number(open.rows[0].n) === 0) break
+    await Bun.sleep(150)
+  }
+  await Bun.sleep(2500)   // the drive's cleanup (browser close, slot release) follows the final status write
+}
+
+test("POST /api/trails/author/:id/resume accepts a needs_auth session with a usable checkpoint (202, one child linked to it)", async () => {
+  const id = await seedResumable("na_ok", { status: "needs_auth", reason: "stopped at auth gate" })
+  const r = await postResumeWhenIdle(id)
+  expect(r.status).toBe(202)
+  const { sessionId } = await r.json()
+  expect(typeof sessionId).toBe("string")
+  const child = (await rawClient.execute({ sql: "SELECT resumed_from FROM author_sessions WHERE id=?", args: [sessionId] })).rows[0]
+  expect(String(child.resumed_from)).toBe(id)
+  expect(await childCount(id)).toBe(1)
+  await waitSlotFree()
+}, 20_000)
+
+test("POST /api/trails/author/:id/resume still accepts a stalled session (existing behaviour)", async () => {
+  const id = await seedResumable("st_ok", { status: "stalled" })
+  const r = await postResumeWhenIdle(id)
+  expect(r.status).toBe(202)
+  expect(await childCount(id)).toBe(1)
+  await waitSlotFree()
+}, 20_000)
+
+test("POST /api/trails/author/:id/resume: two concurrent requests for one needs_auth session create exactly ONE child", async () => {
+  const id = await seedResumable("na_race", { status: "needs_auth" })
+  const [a, b] = await Promise.all([postResume(id), postResume(id)])
+  expect([a.status, b.status].sort()).toEqual([202, 409])
+  expect(await childCount(id)).toBe(1)
+  await waitSlotFree()
+}, 20_000)
+
+test("POST /api/trails/author/:id/resume refuses every session the engine refuses (409), and creates no child", async () => {
+  const old = Date.now() - 8 * 24 * 3600_000
+  const cases: Array<[string, Parameters<typeof seedResumable>[1], RegExp]> = [
+    ["failed_with_checkpoint", { status: "failed" }, /not paused/],
+    ["running", { status: "running" }, /not paused/],
+    ["resuming", { status: "resuming", resumedBy: "auth_someone" }, /not paused/],
+    ["crystallized", { status: "crystallized" }, /not paused/],
+    ["cancelled_by_user", { status: "failed", reason: "resume cancelled by user" }, /not paused/],
+    ["stalled_too_old", { status: "stalled", updatedAt: old }, /too old/],
+    ["needs_auth_too_old", { status: "needs_auth", updatedAt: old }, /too old/],
+    ["stalled_bad_cp", { status: "stalled", checkpoint: JSON.stringify({ v: 1 }) }, /no usable checkpoint/],
+    ["needs_auth_bad_cp", { status: "needs_auth", checkpoint: JSON.stringify({ v: 1 }) }, /no usable checkpoint/],
+    ["needs_auth_corrupt_cp", { status: "needs_auth", checkpoint: "{not json" }, /no usable checkpoint/],
+    ["needs_auth_no_cp", { status: "needs_auth", checkpoint: null }, /no usable checkpoint/],
+    ["needs_auth_claimed", { status: "needs_auth", resumedBy: "auth_other_attempt" }, /already being resumed/],
+  ]
+  for (const [tag, o, msg] of cases) {
+    const id = await seedResumable(`rej_${tag}`, o)
+    const r = await postResume(id)
+    expect(r.status).toBe(409)
+    expect((await r.json()).error).toMatch(msg)
+    expect(await childCount(id)).toBe(0)
+  }
+})
+
+// Demo-stability Task 2 (B): GET /api/trails/author/:id carries the server's resumable verdict and the resume TARGET.
+const getAuthor = async (id: string) => (await fetch(`${base}/api/trails/author/${id}?project=${pid}`, { headers: { cookie: adminCookie } })).json()
+test("GET /api/trails/author/:id: a stalled / needs_auth session with a usable checkpoint is resumable and targets itself", async () => {
+  for (const status of ["stalled", "needs_auth"]) {
+    const id = await seedResumable(`get_${status}`, { status })
+    const b = await getAuthor(id)
+    expect(b.resumable).toBe(true)
+    expect(b.resumeTargetId).toBe(id)
+  }
+})
+
+test("GET /api/trails/author/:id: a FAILED resume child is not resumable itself - Resume targets the restored parent, with matching wording", async () => {
+  const parent = await seedResumable("get_parent", { status: "stalled" })
+  const childId = `auth_dsr_get_child_${ts}`
+  const now = Date.now()
+  await rawExec(`INSERT INTO author_sessions (id,project_id,name,objective,base_url,status,stall_reason,resumed_from,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+    [childId, PROJECT_ID, childId, "some long enough objective", "https://example.com/start", "failed", "stale heartbeat — process may have crashed, please retry", parent, ADMIN_EMAIL, now, now])
+  const b = await getAuthor(childId)
+  expect(b.status).toBe("failed")
+  expect(b.resumable).toBe(true)
+  expect(b.resumeTargetId).toBe(parent)          // never the failed child
+  expect(b.resumeTargetId).not.toBe(childId)
+  expect(b.stallReason).toMatch(/you can resume/i)
+  expect(b.stallReason).not.toMatch(/start a new run|please retry/i)
+})
+
+test("GET /api/trails/author/:id: failed with no recoverable parent, user-cancelled resume, running and finished sessions are NOT resumable", async () => {
+  const cancelledParent = await seedResumable("get_cancelled_parent", { status: "failed", reason: "resume cancelled by user" })
+  const mkChild = async (tag: string, status: string, parent: string | null) => {
+    const id = `auth_dsr_get_${tag}_${ts}`; const now = Date.now()
+    await rawExec(`INSERT INTO author_sessions (id,project_id,name,objective,base_url,status,stall_reason,resumed_from,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, PROJECT_ID, id, "some long enough objective", "https://example.com/start", status, "stopped", parent, ADMIN_EMAIL, now, now])
+    return id
+  }
+  const ids = [await mkChild("plain_failed", "failed", null), await mkChild("cancelled_child", "failed", cancelledParent), await mkChild("running", "running", null), await mkChild("done", "crystallized", null)]
+  for (const id of ids) {
+    const b = await getAuthor(id)
+    expect(b.resumable).toBe(false)
+    expect(b.resumeTargetId).toBeNull()
+  }
+})
+
+test("POST /api/trails/author/:id/resume refusals are plain language (no engine/database text) and 404/401 stay as they were", async () => {
+  const failed = await seedResumable("friendly_failed", { status: "failed" })
+  const body = await (await postResume(failed)).json()
+  expect(body.error).toMatch(/new run/i)
+  expect(body.error).not.toMatch(/resume session|SQLITE|constraint|stack|Error:/)
+})
+
+test("POST /api/trails/author/:id/resume ownership: another project's session is 404, unauthenticated is 401, unknown id is 404", async () => {
+  const id = await seedResumable("own", { status: "needs_auth" })
+  expect((await postResume(id, otherPid, otherCookie)).status).toBe(404)   // project-scoped: not visible from another project
+  expect((await postResume(id, pid, null)).status).toBe(401)
+  expect((await postResume(`auth_does_not_exist_${ts}`)).status).toBe(404)
+  expect(await childCount(id)).toBe(0)
 })
 
 test("GET session is project-scoped (IDOR)", async () => {
@@ -400,4 +551,113 @@ test("GET /api/trails/author/:id never shows resume wording for a FAILED session
     expect(body.stallReason).not.toMatch(/you can resume|resume will continue|resume to continue/i)
     expect(body.stallReason).not.toMatch(/please retry/i)
   }
+})
+
+// ── Objective pre-flight (clarification) on BOTH submission routes ───────────────────────────────────────────────────────────
+// Every case here stops BEFORE a session exists: 422 = questions returned, nothing created; "passed" is proven by reaching a LATER
+// validation (unknown test_case_id -> 400) so no author session (and no browser) is ever started by these tests.
+const PF_OBJ = "Log in to PX4, open Projects, select a project and complete the first pending action."
+const pfPost = (body: any) => fetch(`${base}/api/trails/author?project=${pid}`, { method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ name: "pf", base_url: "https://example.com", ...body }) })
+const sessionCount = async () => Number((await rawClient.execute("SELECT COUNT(*) AS n FROM author_sessions")).rows[0].n)
+
+test("preflight (author route): missing inputs -> 422 with dynamic questions, plan and outcome; NO session is created", async () => {
+  const before = await sessionCount()
+  const r = await pfPost({ objective: PF_OBJ })
+  expect(r.status).toBe(422)
+  const d = await r.json()
+  expect(d.needsClarification).toBe(true)
+  expect(d.questions.map((q: any) => q.key).sort()).toEqual(["credentials", "target"])
+  expect(d.questions.find((q: any) => q.key === "credentials").type).toBe("select")
+  expect(Array.isArray(d.plan) && d.plan.length > 0).toBe(true)
+  expect(d.error).toContain("More information is needed")        // older UI builds still show the questions
+  expect(await sessionCount()).toBe(before)
+})
+
+test("preflight (author route): credentials options come from THIS project's saved test accounts only", async () => {
+  await rawExec(`INSERT INTO test_accounts (id, project_id, name, login_email, password_enc, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, [`ta_pf_${ts}`, pid, "qa-pf", "qa@test.local", "enc", NOW, NOW])
+  await rawExec(`INSERT INTO test_accounts (id, project_id, name, login_email, password_enc, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, [`ta_pf_o_${ts}`, otherPid, "other-secret-account", "o@test.local", "enc", NOW, NOW])
+  const d = await (await pfPost({ objective: PF_OBJ })).json()
+  const opts = d.questions.find((q: any) => q.key === "credentials").options.map((o: any) => o.value)
+  expect(opts).toEqual(["qa-pf"])
+})
+
+test("preflight (author route): answers resubmit as clarifications -> passes pre-flight (reaches a later 400, still no session)", async () => {
+  const before = await sessionCount()
+  const r = await pfPost({ objective: PF_OBJ, clarifications: { credentials: "qa-pf", target: "Disposable Demo 7" }, test_case_id: "tc_does_not_exist" })
+  expect(r.status).toBe(400)
+  expect((await r.json()).error).toBe("unknown test case")
+  expect(await sessionCount()).toBe(before)
+})
+
+test("preflight (author route): a typed secret / non-existent account as the credentials answer does NOT satisfy the question", async () => {
+  for (const bad of ["hunter2", "password: abc12345", "123456"]) {
+    const r = await pfPost({ objective: PF_OBJ, clarifications: { credentials: bad, target: "Demo 7" }, test_case_id: "tc_does_not_exist" })
+    expect(r.status).toBe(422)
+  }
+})
+
+test("preflight (author route): an objective that already has everything is not questioned", async () => {
+  const r = await pfPost({ objective: "Open the invoice named \"INV-1042\" and approve it, then verify the status shows Approved.", test_account: "qa-pf", test_case_id: "tc_does_not_exist" })
+  expect(r.status).toBe(400)                                   // went straight past pre-flight to the later check
+})
+
+const V1_TOKEN = `kci_pf_${ts}`
+const v1Post = (body: any) => fetch(`${base}/api/v1/authored-runs`, { method: "POST", headers: { authorization: `Bearer ${V1_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ project_id: pid, target_url: "https://example.com", ...body }) })
+
+test("preflight (v1 route): same questions, v1 error envelope, 422, no session; answers then pass", async () => {
+  await rawExec(`INSERT OR REPLACE INTO extension_tokens (token, email, project_id, created_at, expires_at, revoked) VALUES (?, ?, ?, ?, ?, 0)`, [V1_TOKEN, ADMIN_EMAIL, pid, NOW, NOW + 86400_000])
+  const before = await sessionCount()
+  const r = await v1Post({ objective: PF_OBJ })
+  expect(r.status).toBe(422)
+  const d = await r.json()
+  expect(d.error.code).toBe("clarification_required")
+  expect(d.needs_clarification).toBe(true)
+  expect(d.questions.map((q: any) => q.key).sort()).toEqual(["credentials", "target"])
+  expect(d.questions.find((q: any) => q.key === "credentials").options.map((o: any) => o.value)).toEqual(["qa-pf"])
+  expect(await sessionCount()).toBe(before)
+})
+
+test("the clarification UI script and the pages that load it are actually served (a 404 here silently disables the clarification form)", async () => {
+  const js = await fetch(`${base}/autosim-clarify.js`)
+  expect(js.status).toBe(200)
+  expect(js.headers.get("content-type")).toContain("javascript")
+  expect(await js.text()).toContain("klavAuthorSubmit")
+})
+
+test("GET /api/trails/:id/journey: the recorded journey (executed / skipped / failed + status), project-scoped, 404 without a session", async () => {
+  const { trailId } = await crystallize(pid, tinyTrajectory())
+  const steps = [
+    { idx: 0, op: "navigate", selector: null, value: "https://example.com", url: "https://example.com", rationale: "open", ok: true, outcome: "executed" },
+    { idx: 1, op: "click", selector: "#c1", value: null, url: "https://example.com", rationale: "again", ok: false, outcome: "skipped", skipNote: "skipped: already clicked" },
+    { idx: 2, op: "click", selector: "#go", value: null, url: "https://example.com", rationale: "go", ok: true },   // legacy step: no `outcome`
+  ]
+  await rawExec(`INSERT INTO author_sessions (id, project_id, name, objective, base_url, status, steps_json, trail_id, verification_verdict, objective_verified, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [`auth_j_${ts}`, pid, "j", "raw objective", "https://example.com", "crystallized", JSON.stringify(steps), trailId, "green", 1, NOW, NOW])
+  const r = await fetch(`${base}/api/trails/${trailId}/journey?project=${pid}`, { headers: { cookie: adminCookie } })
+  expect(r.status).toBe(200)
+  const j = await r.json()
+  expect(j.counts).toEqual({ executed: 2, skipped: 1, failed: 0 })
+  expect(j.status).toBe("partial")
+  expect(j.steps.map((s: any) => s.outcome)).toEqual(["executed", "skipped", "executed"])
+  expect(j.objective).toBe("log in and reach the dashboard")          // the Trail's (scrubbed) intent, not the raw session objective
+  expect(j.objective).not.toContain("raw objective")
+  // another project cannot read it; unauthenticated is 401; a Trail with no authoring session is 404
+  expect((await fetch(`${base}/api/trails/${trailId}/journey?project=${otherPid}`, { headers: { cookie: otherCookie } })).status).toBe(404)
+  expect((await fetch(`${base}/api/trails/${trailId}/journey?project=${pid}`)).status).toBe(401)
+  const { trailId: bare } = await crystallize(pid, tinyTrajectory())
+  expect((await fetch(`${base}/api/trails/${bare}/journey?project=${pid}`, { headers: { cookie: adminCookie } })).status).toBe(404)
+})
+
+test("GET /api/trails/walks/:id/progress reports skipped steps (already complete, not repeated) and an uncertain-outcome stop", async () => {
+  const { trailId } = await crystallize(pid, tinyTrajectory())
+  const mk = async (id: string, summary: any) => rawExec(`INSERT INTO trail_runs (id, trail_id, project_id, trigger, status, started_at, finished_at, summary_json) VALUES (?,?,?,?,?,?,?,?)`, [id, trailId, pid, "manual", "green", NOW, NOW + 1, JSON.stringify(summary)])
+  await mk(`walk_sk_${ts}`, { skippedSteps: [{ idx: 1, reason: "already complete" }, { idx: 2, reason: "already complete" }] })
+  await mk(`walk_un_${ts}`, { error: "outcome_uncertain", outcomeUncertain: "outcome uncertain: control gone" })
+  const get = async (id: string) => (await fetch(`${base}/api/trails/walks/${id}/progress?project=${pid}`, { headers: { cookie: adminCookie } })).json()
+  const a = await get(`walk_sk_${ts}`)
+  expect(a.skipped).toBe(2)
+  expect(a.outcomeUncertain).toBeUndefined()
+  const b = await get(`walk_un_${ts}`)
+  expect(b.skipped).toBe(0)
+  expect(b.outcomeUncertain).toContain("outcome uncertain")
 })

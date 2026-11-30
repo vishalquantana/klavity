@@ -10,6 +10,8 @@
 import type { Fingerprint, NetworkMock as TrailNetworkMock, TrailViewport } from "./trails-types"
 import { KREF_SNAPSHOT_CAP } from "./trails-snapshot"
 import { clickWithTransitionFallback, selectOptionAnyWidget, gotoPastRedirect } from "./trails-click"
+import { SteelPolicyError, assertSteelEndpointAllowed, detectEnvironment, describeProvider, resolveBrowserProvider, localFallbackAllowed } from "./steel-provider"
+export { SteelPolicyError } from "./steel-provider"
 // KLA-786 (dialog-capture): keep at most the last N captured dialogs per page so an alert-spamming page
 // can't grow the buffer unbounded between drains. The author loop drains every loop-top, so N need only
 // cover a burst within one action.
@@ -1270,6 +1272,31 @@ export interface SteelSession {
   release: () => Promise<void>
 }
 
+/**
+ * Steel may accept POST /v1/sessions before the session's browser is ready to take a CDP WebSocket (self-hosted Steel: ~1-1.5 s;
+ * the first connect gets ECONNRESET / "Connection ended"). Retry ONLY those connection-level errors, bounded (default ~6 s total),
+ * so a slow start is not reported as a dead Steel - while a genuinely unreachable endpoint still fails with the original error.
+ */
+export function isTransientCdpConnectError(e: unknown): boolean {
+  return /ECONNRESET|ECONNREFUSED|Connection ended|socket hang up|Expected 101|Unexpected server response: (502|503|504)/i.test(String((e as any)?.message ?? e))
+}
+export async function connectWithTransientRetry<T>(
+  connect: () => Promise<T>,
+  opts: { tries?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<T> {
+  const tries = opts.tries ?? 6, delayMs = opts.delayMs ?? 1000
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  let lastErr: unknown
+  for (let i = 0; i < tries; i++) {
+    try { return await connect() } catch (e) {
+      lastErr = e
+      if (!isTransientCdpConnectError(e) || i === tries - 1) throw e
+      await sleep(delayMs)
+    }
+  }
+  throw lastErr
+}
+
 /** Steel CDP connect timeout (ms). Small so an unreachable/hung endpoint fails fast (never 30s+). */
 const STEEL_CONNECT_TIMEOUT_MS = Number(process.env.STEEL_CONNECT_TIMEOUT_MS) || 20_000
 
@@ -1279,6 +1306,7 @@ const STEEL_CONNECT_TIMEOUT_MS = Number(process.env.STEEL_CONNECT_TIMEOUT_MS) ||
  */
 export async function createSteelSession(cdpBase: string, key: string): Promise<SteelSession> {
   const apiUrl = process.env.STEEL_API_URL ?? "https://api.steel.dev"
+  assertSteelEndpointAllowed(detectEnvironment().environment, apiUrl) // Dev/Production can never reach a local Steel (and Local never a remote one)
   const region = process.env.STEEL_REGION // e.g. "lax" (Los Angeles) or "iad" (Washington DC)
   // Steel's default session timeout is 300000ms (5m). Without this, a Steel browser dies at 5m even
   // when the app-side drive deadline (AUTOSIM_MAX_MS) is longer, so long runs get cut off by a dead
@@ -1289,6 +1317,8 @@ export async function createSteelSession(cdpBase: string, key: string): Promise<
   const body = JSON.stringify({ ...(region ? { region } : {}), timeout: sessionTimeout })
   const res = await fetch(`${apiUrl}/v1/sessions`, {
     method: "POST", headers: { "Steel-Api-Key": key, "Content-Type": "application/json" }, body,
+  }).catch((e) => {
+    throw new BrowserLaunchError(`Steel API at ${new URL(apiUrl).host} is unreachable (${String((e as any)?.message ?? e)}). No browser was started and no local fallback was used. Check that Steel is running and STEEL_API_URL is correct.`, e)
   })
   if (!res.ok) {
     const text = await res.text().catch(() => "")
@@ -1345,7 +1375,7 @@ function localBrowserWatchdogMs(opts: AcquireOpts): number {
 }
 
 /**
- * Return a BrowserHandle (BrowserPage-based interface). Default: local Playwright.
+ * Return a BrowserHandle (BrowserPage-based interface). Steel is required (see steel-provider.ts): local Chromium only when explicitly opted in, Local only.
  * When AUTOSIM_CDP_URL is set: connect to a remote browser via Puppeteer over CDP.
  *   - If STEEL_API_KEY is also set, AUTOSIM_CDP_URL is treated as the Steel connect base
  *     (e.g. wss://connect.steel.dev): a Steel session is created, connected, and released on close.
@@ -1355,6 +1385,7 @@ function localBrowserWatchdogMs(opts: AcquireOpts): number {
 export async function acquireBrowser(opts: AcquireOpts = {}): Promise<BrowserHandle> {
   const cdpBase = process.env.AUTOSIM_CDP_URL
   if (cdpBase) return await connectRemotePuppeteer(cdpBase, opts)
+  console.log(describeProvider(resolveBrowserProvider())) // Steel is required: throws unless local Chromium was explicitly opted into (Local only)
   const { chromium } = await import("playwright")
   // Bun on Windows: Playwright's chromium.launch() never finishes (its pipe transport hangs under Bun), so local
   // previews/authoring timed out. Launch the same Chromium through puppeteer-core (WebSocket transport) instead.
@@ -1372,7 +1403,7 @@ export async function acquireBrowser(opts: AcquireOpts = {}): Promise<BrowserHan
  * proxy (WS opens but target discovery never completes → 30s timeout), even from the co-located box.
  * Fix: connect with puppeteer-core FIRST (raw CDP — works), read the resolved devtools browser ws
  * endpoint, then hand THAT to Playwright's connectOverCDP (skips its broken discovery). Self-hosted
- * CDP (no key) connects directly. AUTOSIM_CDP_URL unset → local chromium.launch() (tested default).
+ * CDP (no key) connects directly. AUTOSIM_CDP_URL unset → error unless Local + AUTOSIM_ALLOW_LOCAL_CHROMIUM=1 (see steel-provider.ts).
  *
  * Session lifecycle: caller gets a `close()` that both disconnects the browser AND releases any
  * Steel session, so runners only need to call `bh.close()` in their `finally` block.
@@ -1500,7 +1531,7 @@ export interface AcquirePlaywrightDeps {
 
 /**
  * Walker seam (trails-runner). Returns a native Playwright Browser handle. Routing:
- *   • AUTOSIM_CDP_URL unset → local chromium.launch() (byte-for-byte unchanged from before this seam).
+ *   • AUTOSIM_CDP_URL unset → error, unless Local + AUTOSIM_ALLOW_LOCAL_CHROMIUM=1 (or the test environment) allows local chromium.launch().
  *   • AUTOSIM_CDP_URL set   → connect to the remote browser (Steel / self-hosted CDP). If that connect
  *     FAILS (dead Steel session, unreachable endpoint), we do NOT let the scheduled/CI walk turn into a
  *     missed guard: we FALL BACK to a local browser so the walk still runs. The fallback is visible in
@@ -1519,21 +1550,30 @@ export async function acquirePlaywrightBrowser(
     ?? (async (o: AcquireOpts, kind: string) => openLocalPlaywrightBrowser((await import("playwright")).chromium, o, kind))
 
   // Default (and byte-for-byte-unchanged) path: no remote endpoint configured → local browser.
-  if (!cdpBase) return await openLocal(opts, "local")
+  if (!cdpBase) {
+    console.log(describeProvider(resolveBrowserProvider())) // Steel is required: throws unless local Chromium was explicitly opted into (Local only)
+    return await openLocal(opts, "local")
+  }
 
   // Remote configured. Try it; on an infra failure fall back to local so guards still run.
   const acquireRemote = deps?.acquireRemote ?? acquireRemotePlaywrightBrowser
   try {
     return await acquireRemote(cdpBase, opts)
   } catch (e) {
-    const noFallback = process.env.AUTOSIM_CDP_NO_FALLBACK === "1"
-    if (noFallback) throw e
+    if (e instanceof SteelPolicyError) throw e // misconfiguration is never masked by a local fallback
     const msg = String((e as any)?.message ?? e)
-    // Visible-in-logs: a dead remote endpoint must never be a silent missed walk.
+    // Never silently switch browser environments: local fallback happens ONLY when explicitly permitted
+    // (AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1) and not vetoed by AUTOSIM_CDP_NO_FALLBACK=1.
+    const allowed = localFallbackAllowed(detectEnvironment().environment)
+    if (!allowed) {
+      throw new BrowserLaunchError(
+        `Remote browser (AUTOSIM_CDP_URL / Steel) is unavailable: ${msg}. No local fallback is configured, so the run was NOT started. ` +
+        `Fix the Steel connection (STEEL_API_KEY / STEEL_REGION / AUTOSIM_CDP_URL), or (Local environment only) set AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1 to explicitly permit a local Chromium.`, e,
+      )
+    }
     console.warn(
       `[trails-browser] remote walk browser at AUTOSIM_CDP_URL is unreachable (${msg}); ` +
-      `falling back to a LOCAL browser so the walk still runs. ` +
-      `Set AUTOSIM_CDP_NO_FALLBACK=1 to fail hard instead.`,
+      `AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1 is set, so using a LOCAL browser (kind=local-fallback).`,
     )
     return await openLocal(opts, "local-fallback")
   }
@@ -1617,7 +1657,7 @@ export async function acquireWalkBrowser(
     } catch (e) {
       lastErr = e
       // A launch that hangs is not transient - fail fast instead of burning attempts x timeout.
-      if (e instanceof BrowserAcquireTimeoutError) break
+      if (e instanceof BrowserAcquireTimeoutError || e instanceof SteelPolicyError) break
       // Stop when we're out of attempts, or the failure is NOT a transient transport error.
       if (attempt >= attempts || !isInfraTransportError(e)) break
       // Jittered exponential backoff: base * 2^(attempt-1) * (0.5..1.5). Bounded — never unbounded.
@@ -1638,6 +1678,7 @@ export async function acquireWalkBrowser(
  * (Callers must NOT invoke this with AUTOSIM_CDP_URL unset.)
  */
 export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: AcquireOpts = {}): Promise<PlaywrightBrowserHandle> {
+  console.log(describeProvider(resolveBrowserProvider())) // throws SteelPolicyError on a missing key / wrong-environment endpoint, before any connection
   const { chromium } = await import("playwright")
   const key = process.env.STEEL_API_KEY
   if (key) {
@@ -1651,7 +1692,7 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     let pptr: any
     let resolvedWs: string
     try {
-      pptr = await puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null })
+      pptr = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
       resolvedWs = pptr.wsEndpoint() // ws://HOST:PORT/devtools/browser/<id> — Playwright attaches to this
     } catch (e) {
       try { await pptr?.disconnect?.() } catch {}
@@ -1727,13 +1768,14 @@ async function launchLocalPuppeteer(executablePath: string, opts: AcquireOpts): 
 }
 
 async function connectRemotePuppeteer(cdpBase: string, _opts: AcquireOpts): Promise<BrowserHandle> {
+  console.log(describeProvider(resolveBrowserProvider()))
   const { default: puppeteer } = await import("puppeteer-core") // lazy: prod (flag off) never loads it
   const key = process.env.STEEL_API_KEY
   if (key) {
     const session = await createSteelSession(cdpBase, key)
     let browser: any
     try {
-      browser = await puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null })
+      browser = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
     } catch (e) {
       await session.release().catch(() => {})
       throw new BrowserLaunchError(
