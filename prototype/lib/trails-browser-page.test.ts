@@ -3,7 +3,7 @@
 // that selector-based click/fill/assert work against a real fixture. The Puppeteer-Steel impl is
 // exercised by the live spike (needs network + key), not unit-tested here.
 // acquirePlaywrightBrowser (used by the walker) is also tested here for its local/fallback path.
-import { describe, test, expect, afterAll } from "bun:test"
+import { describe, test, expect, afterAll, beforeAll } from "bun:test"
 import { PuppeteerPage, selectAllBody, acquireBrowser, acquirePlaywrightBrowser, retryNavRace, createSteelSession, launchLocalChromium, BrowserLaunchError, playwrightContextOptionsForTrailViewport, startCdpScreencast, safeClose, type BrowserHandle, type PlaywrightBrowserHandle } from "./trails-browser-page"
 
 // Real-browser tests only run when KLAV_E2E=1 (browsers installed). CI default suite is hermetic.
@@ -183,9 +183,9 @@ describe.if(RUN_BROWSER)("acquirePlaywrightBrowser (walker seam)", () => {
     await page.close()
   })
 
-  test("with invalid AUTOSIM_CDP_URL (no key) → dead remote, falls back to a LOCAL browser", async () => {
-    // KLA-278: an unreachable remote endpoint must NOT become a missed guard — it falls back to local.
+  test("with invalid AUTOSIM_CDP_URL (no key) + explicit AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1 → falls back to a LOCAL browser", async () => {
     process.env.AUTOSIM_CDP_URL = "ws://127.0.0.1:19999/devtools/browser/nonexistent"
+    process.env.AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK = "1"
     delete process.env.STEEL_API_KEY
     delete process.env.AUTOSIM_CDP_NO_FALLBACK
     const h = await acquirePlaywrightBrowser({ headless: true })
@@ -195,6 +195,7 @@ describe.if(RUN_BROWSER)("acquirePlaywrightBrowser (walker seam)", () => {
     } finally {
       await h.close()
       delete process.env.AUTOSIM_CDP_URL
+      delete process.env.AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK
     }
   })
 
@@ -251,8 +252,41 @@ describe("acquirePlaywrightBrowser routing + fallback (hermetic)", () => {
     expect(localCalls).toBe(0)      // healthy remote → no fallback
   })
 
-  test("AUTOSIM_CDP_URL set + remote DEAD → falls back to LOCAL, kind=local-fallback", async () => {
+  test("AUTOSIM_CDP_URL set + remote DEAD + fallback NOT configured → clear actionable error, local is NEVER opened", async () => {
     process.env.AUTOSIM_CDP_URL = "wss://connect.steel.dev"
+    delete process.env.AUTOSIM_CDP_NO_FALLBACK
+    delete process.env.AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK
+    let localCalls = 0
+    let err: any
+    try {
+      await acquirePlaywrightBrowser({}, {
+        acquireRemote: async () => { throw new BrowserLaunchError("Steel session create failed (503)") },
+        openLocal: async (_o, kind) => { localCalls++; return fakeHandle(kind) },
+      })
+    } catch (e) { err = e }
+    expect(err).toBeInstanceOf(BrowserLaunchError)
+    expect(String(err.message)).toContain("AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1")  // actionable
+    expect(String(err.message)).toContain("503")                                  // original cause kept
+    expect(localCalls).toBe(0)                                                    // never silently switch
+  })
+
+  test("explicit AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1 but NO_FALLBACK=1 also set → NO_FALLBACK wins (fails)", async () => {
+    process.env.AUTOSIM_CDP_URL = "wss://connect.steel.dev"
+    process.env.AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK = "1"
+    process.env.AUTOSIM_CDP_NO_FALLBACK = "1"
+    let localCalls = 0
+    let threw = false
+    try {
+      await acquirePlaywrightBrowser({}, { acquireRemote: async () => { throw new Error("down") }, openLocal: async (_o, k) => { localCalls++; return fakeHandle(k) } })
+    } catch { threw = true }
+    delete process.env.AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK
+    expect(threw).toBe(true)
+    expect(localCalls).toBe(0)
+  })
+
+  test("explicit AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1 + remote DEAD → falls back to LOCAL, kind=local-fallback", async () => {
+    process.env.AUTOSIM_CDP_URL = "wss://connect.steel.dev"
+    process.env.AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK = "1"
     delete process.env.AUTOSIM_CDP_NO_FALLBACK
     const kinds: string[] = []
     const h = await acquirePlaywrightBrowser({}, {
@@ -261,6 +295,7 @@ describe("acquirePlaywrightBrowser routing + fallback (hermetic)", () => {
     })
     expect(kinds).toEqual(["local-fallback"])  // fell back to local
     expect(h.kind).toBe("local-fallback")      // visible on the handle → surfaced in walk evidence
+    delete process.env.AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK
   })
 
   test("AUTOSIM_CDP_URL set + remote DEAD + AUTOSIM_CDP_NO_FALLBACK=1 → propagates the error", async () => {
@@ -386,6 +421,9 @@ describe("createSteelSession", () => {
   const realFetch = globalThis.fetch
   const origRegion = process.env.STEEL_REGION
   const origApiUrl = process.env.STEEL_API_URL
+  const origKlavEnv = process.env.KLAV_ENV
+  // These tests mock the Steel CLOUD API, so they run as a remote (Dev) environment; the environment policy is covered in steel-provider.test.ts.
+  beforeAll(() => { process.env.KLAV_ENV = "dev"; delete process.env.STEEL_API_URL })
 
   function mockCreate(sessionBody: Record<string, unknown>, captured?: { body?: string }) {
     globalThis.fetch = (async (url: string, opts?: any) => {
@@ -402,6 +440,7 @@ describe("createSteelSession", () => {
     globalThis.fetch = realFetch
     if (origRegion === undefined) delete process.env.STEEL_REGION; else process.env.STEEL_REGION = origRegion
     if (origApiUrl === undefined) delete process.env.STEEL_API_URL; else process.env.STEEL_API_URL = origApiUrl
+    if (origKlavEnv === undefined) delete process.env.KLAV_ENV; else process.env.KLAV_ENV = origKlavEnv
   })
 
   test("prefers API-provided websocketUrl (region-correct) and appends apiKey", async () => {
@@ -470,6 +509,8 @@ test("acquireBrowser Steel path: releases session when connectOverCDP fails", as
     return realFetch(url as any, opts as any)
   }) as typeof fetch
 
+  const savedEnv = { KLAV_ENV: process.env.KLAV_ENV, STEEL_API_URL: process.env.STEEL_API_URL }
+  process.env.KLAV_ENV = "local"; process.env.STEEL_API_URL = "http://localhost:3000"   // local Steel policy; fetch is mocked
   process.env.AUTOSIM_CDP_URL = "wss://127.0.0.1:1/nonexistent" // unreachable
   process.env.STEEL_API_KEY = "test-key-kla62"
   try {
@@ -480,6 +521,7 @@ test("acquireBrowser Steel path: releases session when connectOverCDP fails", as
     globalThis.fetch = realFetch
     delete process.env.AUTOSIM_CDP_URL
     delete process.env.STEEL_API_KEY
+    for (const [k, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
   }
   expect(released).toBe(true)
 }, 10_000)
@@ -530,5 +572,30 @@ describe("PuppeteerPage.fill replaces existing text (hermetic)", () => {
     let selected = false, focused = false
     selectAllBody({ focus: () => { focused = true }, select: () => { selected = true } })
     expect(focused && selected).toBe(true)
+  })
+})
+
+// Steel session-ready race: CDP connect right after session create can be reset; retry only connection-level errors, bounded.
+import { connectWithTransientRetry, isTransientCdpConnectError } from "./trails-browser-page"
+describe("connectWithTransientRetry (Steel session-ready race)", () => {
+  const noSleep = async () => {}
+  test("retries transient connection errors and then succeeds", async () => {
+    let n = 0
+    const r = await connectWithTransientRetry(async () => { if (++n < 3) throw new Error("read ECONNRESET"); return "ok" }, { sleep: noSleep })
+    expect(r).toBe("ok"); expect(n).toBe(3)
+  })
+  test("does NOT retry a non-transient error (e.g. bad credentials)", async () => {
+    let n = 0
+    await expect(connectWithTransientRetry(async () => { n++; throw new Error("Unexpected server response: 401") }, { sleep: noSleep })).rejects.toThrow("401")
+    expect(n).toBe(1)
+  })
+  test("is bounded: a permanently unreachable endpoint fails with the original error after `tries`", async () => {
+    let n = 0
+    await expect(connectWithTransientRetry(async () => { n++; throw new Error("Connection ended") }, { tries: 4, sleep: noSleep })).rejects.toThrow("Connection ended")
+    expect(n).toBe(4)
+  })
+  test("classifier", () => {
+    for (const m of ["read ECONNRESET", "connect ECONNREFUSED 127.0.0.1:3000", "WebSocket connection to 'ws://x' failed: Connection ended", "Expected 101 status code"]) expect(isTransientCdpConnectError(new Error(m))).toBe(true)
+    for (const m of ["Unexpected server response: 401", "Invalid credentials", "timeout"]) expect(isTransientCdpConnectError(new Error(m))).toBe(false)
   })
 })

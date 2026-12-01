@@ -1890,3 +1890,165 @@ test("R1-T7 resumable list agrees with status+checkpoint: a stalled session with
   await expect(R1P.runAuthorNow(proj, { name: "again", objective: "o", baseUrl: "https://example.com/x" }, { author: (async () => { throw new Error("must not run") }) as any, resumeSessionId: id }))
     .rejects.toThrow(/no usable checkpoint/)                                // the list and the resume gate now agree
 }, 30_000)
+
+
+// ── Demo-stability Task 3: repeated-action protection ────────────────────────────────────────────────────────────────────────────
+// PX4 "complete a pending action" run (2026-11-23): the first checkbox was clicked 5x (each extra request can UN-select it), the
+// Complete button was clicked twice, and every click was treated as a business commit (delaying the stall guard).
+// Rules under test:
+//   - a checkbox is selected at most once: its REAL state is read first; already selected -> nothing is clicked, a repeat never un-selects;
+//   - selecting a checkbox / radio is not a commit;
+//   - a commit button (Complete, Save, Confirm, Delete, ...) runs once per page per run unless the objective explicitly asks again;
+//   - a click that really FAILED is not counted, so a genuine retry still works; a resumed run remembers what the checkpoint already did.
+
+test("commitVerbOf: recognises commit buttons by label or id, never selection controls or look-alike words", async () => {
+  const { commitVerbOf } = await import("./trails-author")
+  expect(commitVerbOf({ accessibleName: "check_box COMPLETE", id: "complete_button" })).toBe("complete")
+  expect(commitVerbOf({ accessibleName: "SAVE" })).toBe("save")
+  expect(commitVerbOf({ text: "Save and continue" })).toBe("save")
+  expect(commitVerbOf({ accessibleName: "Delete record" })).toBe("delete")
+  expect(commitVerbOf({ resolvedSelector: "#confirm_complete" })).toBe("confirm")      // no label: the id is used
+  expect(commitVerbOf({ accessibleName: "check_box Completed actions" })).toBeNull()   // "Completed" is navigation, not the Complete action
+  expect(commitVerbOf({ accessibleName: "Complete", inputType: "checkbox" })).toBeNull()
+  expect(commitVerbOf({ accessibleName: "Complete", inputType: "radio" })).toBeNull()
+  expect(commitVerbOf({ accessibleName: "Next" })).toBeNull()
+  expect(commitVerbOf({ accessibleName: "Cancel" })).toBeNull()
+  expect(commitVerbOf({})).toBeNull()
+  expect(commitVerbOf(undefined)).toBeNull()
+})
+
+test("explicitClickMentions: only counts the objective's own 'click <button>' instructions (not boilerplate words)", async () => {
+  const { explicitClickMentions } = await import("./trails-author")
+  const px4 = "Click on the complete button on the pending actions page. Click on the save button. Do not consider the test complete until the result is verified. Click on the Completed Actions on the side elements."
+  expect(explicitClickMentions(px4, "complete")).toBe(1)
+  expect(explicitClickMentions(px4, "save")).toBe(1)
+  expect(explicitClickMentions("Click Save. Later, click Save again.", "save")).toBe(2)
+  expect(explicitClickMentions("Press the Delete button", "delete")).toBe(1)
+  expect(explicitClickMentions("Saving the form is the goal", "save")).toBe(0)
+})
+
+// A PX4-like Pending Actions page with REAL toggle state. The checkbox state is NOT part of the HTML snapshot (like a real
+// checked property), so selecting it produces no visible DOM change - the case that used to arm the "unconfirmed commit" read-back.
+function pxPage(o: { preChecked?: boolean; unreadableState?: boolean; failFirstComplete?: boolean } = {}) {
+  const page = makeStuckPage({})
+  const st = { checked: !!o.preChecked, dialog: false, completed: 0, saves: 0, completeAttempts: 0, cbClicks: 0, gotoCount: 0 }
+  const known = new Set(["#cb", "#complete_button", "#confirm_complete"])
+  const FP: Record<string, any> = {
+    "#cb": { domPath: "tr:nth-of-type(1)>td:nth-of-type(1)>input:nth-of-type(1)", inputType: "checkbox", accessibleName: "", text: "", id: "cb" },
+    "#complete_button": { domPath: "div>button:nth-of-type(1)", accessibleName: "check_box COMPLETE", text: "COMPLETE", role: "button", id: "complete_button" },
+    "#confirm_complete": { domPath: "div>div>button:nth-of-type(2)", accessibleName: "SAVE", text: "SAVE", role: "button", id: "confirm_complete" },
+  }
+  ;(page as any).url = () => "https://example.com/pending"
+  ;(page as any).goto = async () => { st.gotoCount++ }
+  ;(page as any).count = async (s: string) => (known.has(s) ? 1 : 0)
+  ;(page as any).krefSnapshot = async () => `<html><body><table><tr><td><input type="checkbox" data-kref="e1" id="cb"/></td></tr></table><button data-kref="e2" id="complete_button">COMPLETE</button>${st.dialog ? '<div role="dialog"><button data-kref="e3" id="confirm_complete">SAVE</button></div>' : ""}<p>Completed: ${st.completed}</p></body></html>`
+  ;(page as any).fingerprint = async (s: string) => FP[s] ?? { domPath: s, inputType: null }
+  ;(page as any).stableSelector = async (s: string) => s
+  ;(page as any).isChecked = o.unreadableState ? async () => null : async (s: string) => (s === "#cb" ? st.checked : null)
+  ;(page as any).click = async (s: string) => {
+    page.clickLog.push(s)
+    if (s === "#cb") { st.cbClicks++; st.checked = !st.checked }                       // a real checkbox TOGGLES
+    else if (s === "#complete_button") {
+      st.completeAttempts++
+      if (o.failFirstComplete && st.completeAttempts === 1) throw new Error("click failed: element is not interactable")
+      if (st.checked) st.dialog = true
+    } else if (s === "#confirm_complete" && st.dialog) { st.saves++; st.completed++; st.dialog = false; st.checked = false }   // list reloads, nothing selected
+  }
+  return { page, st }
+}
+const clickScript = (ops: string[]): AuthorModel => {
+  let n = 0
+  return async () => {
+    const sel = ops[n++]
+    return sel
+      ? { action: { op: "click", selector: sel, value: null, url: null, checkpoint: null, rationale: "step " + n }, costUsd: 0 }
+      : { action: { op: "done", selector: null, value: null, url: null, checkpoint: null, rationale: "done" }, costUsd: 0 }
+  }
+}
+const PX4_OBJ = "Click on the 1st check box on the pending actions page. Click on the complete button on the pending actions page. Click on the save button. Click on the Completed Actions on the side elements."
+async function runPx(tag: string, ops: string[], o: Parameters<typeof pxPage>[0] = {}, objective = PX4_OBJ, extra: Record<string, unknown> = {}) {
+  const { page, st } = pxPage(o)
+  const { handle } = makeBrowserHandle(page)
+  const out = await authorTrail("proj_rg_" + tag, { name: tag, objective, baseUrl: "https://example.com/pending" }, {
+    model: clickScript(ops), verifier: verifierOk, browserFactory: async () => handle, shotUploader: async () => ({ key: "test" }), ...noSleepOpts,
+    verificationVision: false as const, headless: true, ...extra,
+  })
+  return { page, st, out }
+}
+
+test("(R1) a repeated checkbox request never un-selects it: it is clicked once and stays selected", async () => {
+  const { page, st } = await runPx("r1", ["#cb", "#cb", "#complete_button", "#confirm_complete"])
+  expect(st.cbClicks).toBe(1)                       // the 2nd request was skipped, not executed
+  expect(page.clickLog.filter((s) => s === "#cb").length).toBe(1)
+  expect(st.dialog || st.completed === 1).toBe(true)  // Complete ran with the checkbox still selected -> the dialog opened and Save completed it
+  expect(st.completed).toBe(1)
+}, 30_000)
+
+test("(R2) many repeated requests (the PX4 run asked 5 times) still end with the box selected - never toggled off", async () => {
+  const { st, out } = await runPx("r2", ["#cb", "#cb", "#cb", "#cb", "#cb"])
+  expect(st.cbClicks).toBe(1)
+  expect(st.checked).toBe(true)
+  expect(["stalled", "failed"]).toContain(out.status)   // the repeated-action guard ends the run instead of toggling the box
+}, 30_000)
+
+test("(R3) a checkbox that is ALREADY selected is never clicked (nothing to do)", async () => {
+  const { page, st } = await runPx("r3", ["#cb"], { preChecked: true })
+  expect(page.clickLog.includes("#cb")).toBe(false)
+  expect(st.checked).toBe(true)
+}, 30_000)
+
+test("(R4) when the checkbox state cannot be read, a repeat is still skipped (an un-select is never risked)", async () => {
+  const { st } = await runPx("r4", ["#cb", "#cb", "#cb"], { unreadableState: true })
+  expect(st.cbClicks).toBe(1)
+  expect(st.checked).toBe(true)
+}, 30_000)
+
+test("(R5) selecting a checkbox is not a business commit: finishing right after it does not trigger the unconfirmed-commit read-back", async () => {
+  const { st } = await runPx("r5", ["#cb"])           // select, then done. A 'commit' with no visible change would force a reload (goto) before done.
+  expect(st.gotoCount).toBe(1)                        // only the initial navigation
+}, 30_000)
+
+test("(R6) Complete is executed once: a second Complete request in the same run is refused", async () => {
+  const { page, st } = await runPx("r6", ["#cb", "#complete_button", "#confirm_complete", "#complete_button"])
+  expect(page.clickLog.filter((s) => s === "#complete_button").length).toBe(1)
+  expect(st.completed).toBe(1)
+}, 30_000)
+
+test("(R7) Save is executed once: a second Save request in the same run is refused", async () => {
+  const { page, st } = await runPx("r7", ["#cb", "#complete_button", "#confirm_complete", "#confirm_complete"])
+  expect(page.clickLog.filter((s) => s === "#confirm_complete").length).toBe(1)
+  expect(st.saves).toBe(1)
+  expect(st.completed).toBe(1)
+}, 30_000)
+
+test("(R8) a genuinely FAILED Complete click is not counted: the retry runs and the action is completed exactly once", async () => {
+  const { page, st } = await runPx("r8", ["#cb", "#complete_button", "#complete_button", "#confirm_complete"], { failFirstComplete: true })
+  expect(st.completeAttempts).toBe(2)                 // first attempt threw before doing anything; the retry was allowed
+  expect(page.clickLog.filter((s) => s === "#confirm_complete").length).toBe(1)
+  expect(st.completed).toBe(1)
+}, 30_000)
+
+test("(R9) an objective that explicitly asks for the button twice allows the second run", async () => {
+  const obj = "Click on the 1st check box. Click on the complete button. Click on the save button. Then click on the complete button again and click on the save button again."
+  const { st } = await runPx("r9", ["#cb", "#complete_button", "#confirm_complete", "#cb", "#complete_button", "#confirm_complete"], {}, obj)
+  expect(st.completed).toBe(2)
+}, 30_000)
+
+test("(R10) an objective for several records is not restricted", async () => {
+  const obj = "Complete the first two actions: select the first two check boxes one after another, click Complete and Save each time."
+  const { st } = await runPx("r10", ["#cb", "#complete_button", "#confirm_complete", "#cb", "#complete_button", "#confirm_complete"], {}, obj)
+  expect(st.completed).toBe(2)
+}, 30_000)
+
+test("(R11) a RESUMED run remembers that the checkpoint already clicked Complete: no second Complete", async () => {
+  const U = "https://example.com/pending"
+  const checkpoint = {
+    traj: [
+      { action: "navigate", actionValue: U, url: U, domHash: "h0" },
+      { action: "click", target: { accessibleName: "check_box COMPLETE", text: "COMPLETE", resolvedSelector: "#complete_button", id: "complete_button" }, url: U, domHash: "h1" },
+    ],
+    history: ["navigate / - ok", "click #complete_button - ok"], stepIdx: 2, llmCalls: 2, costUsd: 0.01, lastUrl: U,
+  }
+  const { st } = await runPx("r11", ["#complete_button"], { preChecked: true }, PX4_OBJ, { checkpoint })
+  expect(st.completeAttempts).toBe(0)                 // refused: the earlier attempt is already part of the run
+}, 30_000)

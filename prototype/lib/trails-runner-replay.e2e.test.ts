@@ -3,7 +3,7 @@
 //   - replay:true captures ≥2 per-page segments (the journey navigates landing→login→products→cart→confirm)
 //     with events > 0, and a segment exists at/around the Checkout (idx 5) heal boundary;
 //   - replay OFF (default) stores NOTHING (default-off proof, engine behavior unchanged).
-import { test, expect, beforeAll } from "bun:test"
+import { test, test as bunTest, expect, beforeAll } from "bun:test"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -20,7 +20,10 @@ beforeAll(async () => {
 })
 
 const { crystallize } = await import("./trails-crystallize")
-const { walkTrail } = await import("./trails-runner")
+const { pickWalkTrail, inProcessWalkOnly } = await import("./test-walk")   // hermetic local-disk storage + the production walk path (see test-walk.ts)
+const walkTrail = await pickWalkTrail()
+const inproc = await inProcessWalkOnly()   // KLA-60 test injects a credResolver FUNCTION: cannot go through the Node worker
+const testInProc = (inproc.skip ? ((name: string, ...rest: any[]) => (bunTest.skip as any)(`${name} (skipped on bun+win32: ${inproc.reason})`, ...rest)) : test) as typeof test
 const R = await import("./trails-replay")
 
 const landingOf = (dir: string) =>
@@ -94,7 +97,7 @@ test("replay OFF (default) stores nothing — engine behavior unchanged", async 
   expect(await R.getReplay(projectId, summary.runId)).toBeNull()
 }, 60000)
 
-test("replays do NOT record real input values or credentials (KLA-60)", async () => {
+testInProc("replays do NOT record real input values or credentials (KLA-60)", async () => {
   const projectId = "proj_replay_masking"
   const SENTINEL_PASS = "SUPER-SECRET-SENTINEL-PASSWORD-999"
   const SENTINEL_EMAIL = "super-secret-buyer@test.dev"
@@ -120,7 +123,7 @@ test("replays do NOT record real input values or credentials (KLA-60)", async ()
 
   const credResolver = async () => SENTINEL_PASS
 
-  const summary = await walkTrail(projectId, trailId, {
+  const summary = await inproc.walkTrail(projectId, trailId, {
     fixtureUrl: landingOf("journey"),
     replay: true,
     credResolver

@@ -85,7 +85,8 @@ import { videoMimeFromName, isVideoAttachment } from "./lib/attachment-video"
 import { buildIssueHtml, escapeHtml, sanitizeClientContext, clientContextLines, sanitizeReporter, sanitizeClientInfo, reporterLines, clientInfoLines, buildLogAttachmentText, LOG_ATTACHMENT_FILENAME, redactSensitiveUrlsInText } from "./lib/feedback"
 import { evaluateLabelRules, hostConventionEnv } from "./lib/label-rules"
 import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
-import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount } from "./lib/test-accounts"
+import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode } from "./lib/test-accounts"
+import { adoptObjectiveOtpCode } from "./lib/trails-creds"
 import * as asp from "./lib/autosim-projects"
 import * as reqExtract from "./lib/requirements-extract"
 import * as reqStore from "./lib/requirements-store"
@@ -149,8 +150,10 @@ import { startTrailScheduler, isValidCron } from "./lib/trails-scheduler"
 import { unhandledErrorResponse } from "./lib/error-response"
 import { ticketKeyLabel } from "./lib/ticket-key-label"
 import { startCrashReaper } from "./lib/trails-reaper"
-import { ResumeConflictError, runAuthorNow, getAuthorSession, getActiveAuthorSession, listStalledAuthorSessions, listNeedsAuthSessionsForAutoResume, AUTOSIM_DEADLINE_MS_DEFAULT } from "./lib/trails-author"
-import { isUsableCheckpoint, userFacingStallReason } from "./lib/author-checkpoint"
+import { runRoutePreflight } from "./lib/author-preflight-route"
+import { buildJourney } from "./lib/trail-journey"
+import { getAuthorSessionByTrail, ResumeConflictError, resumeEligibilityError, resumabilityOf, runAuthorNow, getAuthorSession, getActiveAuthorSession, listStalledAuthorSessions, listNeedsAuthSessionsForAutoResume, AUTOSIM_DEADLINE_MS_DEFAULT } from "./lib/trails-author"
+import { userFacingStallReason, userFacingResumeError } from "./lib/author-checkpoint"
 import { WalkBusyError, cancelCurrentWalk, cancelCurrentAuthor, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
 import { mintShareToken, resolveShareToken, renderWalkPdf, revokeShareToken, listShareTokens, extendShareToken, recordShareView, checkSharePasscode } from "./lib/trails-share"
 import { gatherWalkReport } from "./lib/trails-report"
@@ -4236,6 +4239,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   // throws "kicon is not defined".
   if (req.method === "GET" && path === "/icons.generated.js") return new Response(Bun.file(PUB + "/icons.generated.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" } })
   // KD-3089: stops browser Back from crossing a project switch (loaded first in <head> of every project-scoped page).
+  if (req.method === "GET" && path === "/autosim-clarify.js") return new Response(Bun.file(PUB + "/autosim-clarify.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } })
   if (req.method === "GET" && path === "/project-history.js") return new Response(Bun.file(PUB + "/project-history.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } })
   // ── self-hosted fonts (replaces Google Fonts CDN; same-origin under default-src 'self') ──
   if (req.method === "GET" && path === "/fonts/fonts.css") return new Response(Bun.file(SITE + "/fonts/fonts.css"), { headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } })
@@ -10532,14 +10536,18 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         }
       }
 
+      // Same pre-flight as POST /api/trails/author: missing mandatory inputs -> 422 + questions, before any session is created.
+      const v1pre = await runRoutePreflight({ objective, testAccount: body.test_account ? String(body.test_account) : undefined, clarifications: body.clarifications }, { listAccountNames: async () => (await listTestAccounts(tokenProject)).map((a) => a.name) })
+      if (!v1pre.ok) return json({ error: { code: "clarification_required", message: v1pre.payload.error, request_id: crypto.randomUUID().slice(0, 8) }, needs_clarification: true, questions: v1pre.payload.questions, plan: v1pre.payload.plan, expected_outcome: v1pre.payload.expectedOutcome, warnings: v1pre.payload.warnings }, 422)
+
       let sessionId: string
       try {
         const r = await runAuthorNow(tokenProject, {
           name: String(body.name || objective).slice(0, 80),
-          objective,
+          objective: v1pre.objective,
           baseUrl: targetUrl,
           viewport: body.viewport,
-          testAccountName: body.test_account ? String(body.test_account) : undefined,
+          testAccountName: v1pre.testAccount,
         } as any)
         sessionId = r.sessionId
       } catch (e: any) {
@@ -11603,7 +11611,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   if (path === "/api/trails/dashboard" || path === "/api/trails/trends" || path === "/api/trails/walks" || path.startsWith("/api/trails/findings/") || path.startsWith("/api/trails/walks/")
     || path === "/api/trails/author" || path.startsWith("/api/trails/author/")
     || /^\/api\/trails\/[^/]+$/.test(path)
-    || /^\/api\/trails\/[^/]+\/(walk|approve|steps|judge-persona)$/.test(path)
+    || /^\/api\/trails\/[^/]+\/(walk|approve|steps|journey|judge-persona)$/.test(path)
     || /^\/api\/trails\/[^/]+\/steps\/[^/]+$/.test(path)) {
     const meT = (await sessionEmail(req)) || (await bearerEmail(req))
     if (!meT) return json({ error: "Unauthorized" }, 401)
@@ -11753,7 +11761,9 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           countRunSteps(projectId, runId),
           countTrailSteps(projectId, walk.trailId),
         ])
-        return json({ status: walk.status, stepsDone, totalSteps })
+        // Steps NOT executed because their outcome was already in place (replay pre-mutation check) + the uncertain-outcome stop, so the UI can say so.
+        const sm: any = walk.summary ?? {}
+        return json({ status: walk.status, stepsDone, totalSteps, skipped: Array.isArray(sm.skippedSteps) ? sm.skippedSteps.length : 0, ...(sm.stepOutcomes ? { outcomes: sm.stepOutcomes } : {}), ...(sm.recoveredFromBrowserLoss ? { recovered: sm.recoveredFromBrowserLoss } : {}), ...(sm.outcomeUncertain ? { outcomeUncertain: String(sm.outcomeUncertain) } : {}) })
       } catch (e) {
         return json(oops(e, "trails-progress"), 500)
       }
@@ -12083,6 +12093,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (objective.length < 10) return json({ error: "objective must be at least 10 characters" }, 400)
       if (!/^https?:\/\//.test(baseUrl) || baseUrl.length > 500) return json({ error: "base_url must be an http(s) URL" }, 400)
       if (testAccount && !(await getTestAccountByName(projectId, testAccount))) return json({ error: `unknown test account "${testAccount}"` }, 400)
+      // Objective pre-flight (shared with the v1 route): ask for missing MANDATORY inputs BEFORE any session/browser exists.
+      // 422 carries `error` text too so older UI builds still show the questions. AUTOSIM_PREFLIGHT=0 disables.
+      const pre = await runRoutePreflight({ objective, testAccount, hasAttachments: !!attachments, clarifications: (body as any).clarifications }, { listAccountNames: async () => (await listTestAccounts(projectId)).map((a) => a.name) })
+      if (!pre.ok) return json(pre.payload, 422)
+      const authoredObjective = pre.objective
+      testAccount = pre.testAccount
       // KD-2255: optional test case to file the new AutoSim under. Looked up scoped to THIS project, so
       // a test case id from another project is simply "unknown" (no cross-project association).
       const testCaseId = body.test_case_id ? String(body.test_case_id) : null
@@ -12099,6 +12115,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const tcAcc = await getTestAccountById(projectId, authorTc.testAccountId)
         if (tcAcc) testAccount = tcAcc.name
       }
+      // MFA code in the objective ("Enter security code 147852"): keep it on the chosen password-type test account (encrypted)
+      // when that account has none, so replays fill it from the account. Best-effort; never logs or returns the code.
+      if (testAccount) {
+        try { await adoptObjectiveOtpCode(projectId, testAccount, objective) }
+        catch (e: any) { console.warn("[autosim] objective MFA code not saved on the test account:", e?.name || "error") }
+      }
       // KLAVITYKLA-365: configured-flow quota. Authoring is the ONLY path that creates a Trail
       // (runAuthorNow → lib/trails-crystallize.ts createTrail), so gating here gates creation
       // without touching any run/schedule path — existing flows are unaffected by construction.
@@ -12111,7 +12133,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         }
       }
       try {
-        const { sessionId } = await runAuthorNow(projectId, { name, objective, baseUrl, viewport, testAccountName: testAccount, createdBy: meT, judgePersonaId, attachments, testCaseId })
+        const { sessionId } = await runAuthorNow(projectId, { name, objective: authoredObjective, baseUrl, viewport, testAccountName: testAccount, createdBy: meT, judgePersonaId, attachments, testCaseId })
         return json({ sessionId }, 202)
       } catch (e) {
         if (e instanceof WalkBusyError) return json({ error: "An AutoSim is already running — try again shortly." }, 409)
@@ -12154,9 +12176,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (req.method === "POST" && resumeMatch) {
         const priorId = resumeMatch[1]
         const prior = await getAuthorSession(projectId, priorId)
-        if (!prior) return json({ error: "Session not found" }, 404)
-        if (prior.status !== "stalled") return json({ error: `Session is ${prior.status}, not stalled` }, 409)
-        if (!isUsableCheckpoint(prior.checkpoint)) return json({ error: "Session has no usable checkpoint to resume from" }, 409)
+        if (!prior) return json({ error: "Session not found" }, 404)   // project-scoped lookup: another project's session is a 404
+        // Demo-stability (C): eligibility is decided by the ENGINE'S rule - a paused session (`stalled` OR `needs_auth`) that is
+        // recent, has a usable checkpoint and is not already claimed. Early answer only; the atomic claim in runAuthorNow re-checks.
+        const notResumable = resumeEligibilityError(prior)
+        if (notResumable) return json({ error: userFacingResumeError(notResumable) }, 409)
         try {
           const { sessionId } = await runAuthorNow(projectId, {
             name: prior.name, objective: prior.objective, baseUrl: prior.baseUrl,
@@ -12167,7 +12191,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         } catch (e) {
           if (e instanceof WalkBusyError) return json({ error: "An AutoSim is already running — try again shortly." }, 409)
           // R2: an actual claim conflict (another attempt owns it, or its state changed since the pre-check) is a 409, not a server error.
-          if (e instanceof ResumeConflictError) return json({ error: e.message }, 409)
+          if (e instanceof ResumeConflictError) return json({ error: userFacingResumeError(e.message) }, 409)
           return json(oops(e, "trails-author-resume"), 500)
         }
       }
@@ -12212,7 +12236,27 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     }
     if (req.method === "GET" && path.startsWith("/api/trails/author/")) {
       const s = await getAuthorSession(projectId, path.slice("/api/trails/author/".length))
-      return s ? json({ ...s, stallReason: userFacingStallReason(s.stallReason, s), limitMs: AUTOSIM_DEADLINE_MS_DEFAULT }) : json({ error: "Not found" }, 404)
+      if (!s) return json({ error: "Not found" }, 404)
+      // Demo-stability (B): the server says whether this session can be resumed and WHICH session the Resume button must target
+      // (a failed resume child points at its restored parent). The dashboard shows Resume only when `resumable` is true and posts to
+      // `resumeTargetId`; it never decides from the presence of a checkpoint.
+      const rz = await resumabilityOf(projectId, s)
+      let wording: { status: string; checkpoint?: unknown } = s
+      if (rz.resumable && rz.resumeTargetId !== s.id) wording = (await getAuthorSession(projectId, rz.resumeTargetId!)) ?? s   // the parent decides the wording
+      return json({ ...s, stallReason: userFacingStallReason(s.stallReason, wording), resumable: rz.resumable, resumeTargetId: rz.resumeTargetId, limitMs: AUTOSIM_DEADLINE_MS_DEFAULT })
+    }
+
+    // GET /api/trails/:id/journey - the recorded JOURNEY of a Trail: what the authoring run actually did (executed / skipped / failed
+    // steps, evidence, verification), read-only, from the authoring session that produced it. 404 for a Trail with no session.
+    {
+      const mJ = path.match(/^\/api\/trails\/([^/]+)\/journey$/)
+      if (req.method === "GET" && mJ) {
+        const trail = await getTrail(projectId, mJ[1])
+        if (!trail) return json({ error: "Not found" }, 404)
+        const sess = await getAuthorSessionByTrail(projectId, trail.id)
+        if (!sess) return json({ error: "No recorded journey for this Trail (it was not created by an objective run)." }, 404)
+        return json(buildJourney(sess, trail, (i) => `/api/trails/author/${encodeURIComponent(sess.id)}/steps/${i}/screenshot`))
+      }
     }
 
     // GET /api/trails/:id/steps — return a draft trail's steps so the UI can show a review before Activate.
@@ -14115,9 +14159,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const report = {
           id: fbRow.id,
           projectId: fbRow.projectId,
-          // PX4 #411: surface the reporter's explicit composer Title when present + non-empty;
-          // otherwise fall back to the historical observation-derived title (back-compat).
-          title: (fbRow.title && String(fbRow.title).trim()) ? String(fbRow.title) : fbRow.observation,
+          // PX4 #411: surface the reporter's explicit composer Title when present + non-empty.
+          // KD-3152: otherwise resolve it the same way the Sim Reports list does — the AI suggested-bug
+          // title next, then the description's first line. Falling straight to the WHOLE observation made
+          // a Sim Report opened by URL / after a refresh show its full description as the title.
+          title: effectiveTicketTitle(fbRow),
           observation: fbRow.observation,
           sentiment: fbRow.sentiment,
           priority: fbRow.priority,
@@ -15621,7 +15667,13 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // KD-2255: optional AutoSim project scope — must belong to THIS Klavity project.
           const autosimProjectId = body.autosim_project_id ? String(body.autosim_project_id) : null
           if (autosimProjectId && !(await asp.getAutosimProject(pid, autosimProjectId))) return json({ error: "Unknown AutoSim project." }, 400)
-          const id = await createTestAccount(pid, { name, loginEmail, password: (authShape === "password" || authShape === "token") ? password : undefined, authShape: authShape as "password" | "otp" | "token", createdBy: me, autosimProjectId })
+          // Optional test security code (MFA) for a password-type account; stored encrypted, never returned.
+          const otpCodeRaw = body.otp_code !== undefined && body.otp_code !== null && String(body.otp_code).trim() !== "" ? String(body.otp_code) : undefined
+          if (otpCodeRaw !== undefined && authShape !== "password") return json({ error: "otp_code is only for password-type accounts." }, 400)
+          let id: string
+          try {
+            id = await createTestAccount(pid, { name, loginEmail, password: (authShape === "password" || authShape === "token") ? password : undefined, authShape: authShape as "password" | "otp" | "token", createdBy: me, autosimProjectId, otpCode: otpCodeRaw })
+          } catch (e: any) { return json({ error: String(e?.message || "invalid test account") }, 400) }
           const account = await getTestAccountById(pid, id)
           if (!account) return json({ error: "Internal error: account vanished after insert" }, 500)
           return json({ account }, 201)
@@ -15669,7 +15721,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
             meta.autosimProjectId = ap
           }
           const hasMeta = Object.keys(meta).length > 0
-          if (body.password !== undefined || !hasMeta) {
+          // Test security code (MFA): string = set/replace, null or "" = clear. Password-type accounts only.
+          const hasOtp = "otp_code" in body
+          if (hasOtp) {
+            const raw = body.otp_code === null || String(body.otp_code).trim() === "" ? null : String(body.otp_code)
+            try { if (!(await setTestAccountOtpCode(pid, accId, raw))) return json({ error: "Not found" }, 404) }
+            catch (e: any) { return json({ error: String(e?.message || "invalid security code") }, 400) }
+          }
+          if (body.password !== undefined || (!hasMeta && !hasOtp)) {
             const newSecret = body.password !== undefined ? String(body.password) : ""
             if (!newSecret || newSecret.length > 2000) return json({ error: "password required (max 2000 chars)" }, 400)
             if (acc.authShape === "otp") return json({ error: "OTP accounts have no stored secret to rotate." }, 400)

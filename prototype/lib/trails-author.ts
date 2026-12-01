@@ -22,6 +22,7 @@ import { uploadScreenshotMeta } from "./s3"
 import type { AuthorModel, AuthorAction, ObjectiveVerifier, ObjectiveVerificationResult } from "./trails-author-model"
 import { ModelCallError, openRouterObjectiveVerifier } from "./trails-author-model"
 import { isKrefSelector } from "./trails-snapshot"
+import { commitVerbOf, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick } from "./trails-author-guards"
 import type { StepAction, TrailViewport } from "./trails-types"
 import { makeFileResolver, type FileResolver, type AttachmentManifest } from "./trails-attachments"
 import { normalizeTrailViewport } from "./trails-viewport"
@@ -133,6 +134,20 @@ export function multipleRowsRequested(objective: string): boolean {
     /\b(each|every|both|multiple|several|another|second|2nd|third|3rd)\s+(?:\w+\s+)?(row|item|action|record|entry|entries|check ?box|box)(es|s)?\b|\b(two|three|four|five|[2-9]|1\d)\s+(rows?|items?|actions?|entries|records|check ?boxes|boxes)\b|\bfirst\s+(two|three|[2-9])\b|\btwice\b/i.test(objective || "")
 }
 
+// commitVerbOf / COMMIT_VERB_RE live in ./trails-author-guards (shared with the replay runner, which cannot import this module).
+export { commitVerbOf } from "./trails-author-guards"
+
+/**
+ * How many times the objective itself says to click `verb` ("Click on the complete button", "click Save"). Only explicit click
+ * instructions count, so boilerplate such as "do not consider the test complete" never raises the allowance.
+ */
+export function explicitClickMentions(objective: string, verb: string): number {
+  const re = new RegExp(`\\b(?:click|press|tap|hit|select|choose)\\s+(?:on\\s+)?(?:the\\s+)?["'“]?${verb}\\b`, "gi")
+  return (String(objective || "").match(re) ?? []).length
+}
+
+const pagePath = (u: string): string => { try { return new URL(u).pathname } catch { return u } }
+
 /** Re-capture until the snapshot has real content (>= 8 chars) or the bounded retries run out. */
 export async function recaptureUntilContent(
   first: string,
@@ -153,6 +168,7 @@ const LOOP_STALL_N = 3
 // How many consecutive iterations with NO page-state change (same URL + same DOM hash) before
 // we inject a nudge message asking the model to try a different action. Reset on any real change.
 const NO_OP_NUDGE_AFTER = 1  // nudge on the 2nd no-change iteration
+const REPEAT_CLICK_WAIT_MS = 2_500  // how long a repeated click request waits for the page to change before it is handed back unclicked
 const NO_OP_AUTO_ADVANCE_AFTER = 2  // attempt auto-click of submit on 3rd no-change iteration
 export const NEEDS_AUTH_RESUME_TTL_MS = 7 * 24 * 3600 * 1000
 // Submit-like controls to try for auto-advance, in priority order.
@@ -197,7 +213,11 @@ function analysisCheckpointDescription(objective: string): string {
 }
 
 export interface AuthorRequest { name: string; objective: string; baseUrl: string; viewport?: TrailViewport | string | null; testAccountName?: string; createdBy?: string; /** KLAVITYKLA-149: id of the Sim persona picked as the Trail's judge/reviewer in the wizard's "Who reviews it?" step. */ judgePersonaId?: string | null; /** File-upload fixtures available to `upload` steps: attachment NAME → storage ref. */ attachments?: AttachmentManifest | null; /** KLAVITYKLA-461: source Sim this AutoSim was converted from, stamped onto the crystallized Trail. */ sourceSimId?: string | null; /** KLAVITYKLA-461: recurring schedule (5-field cron) + IANA tz chosen at Convert-to-AutoSim time. */ schedule?: string | null; scheduleTz?: string | null; /** KD-2255: AutoSim test case the crystallized Trail is filed under (validated by the route). */ testCaseId?: string | null }
-export interface AuthorStepLog { idx: number; op: string; selector: string | null; value: string | null; url: string; rationale: string; ok: boolean; error?: string; screenshotKey?: string; krefSnapshot?: string }
+/** What really happened to a step. Older saved sessions have no `outcome`: read them as executed when ok, failed when not. A skipped step was
+ *  NOT performed (e.g. a checkbox that was already selected), so it is stored with ok:false - never as a successful execution. */
+export type AuthorStepOutcome = "executed" | "skipped" | "failed"
+export interface AuthorStepLog { idx: number; op: string; selector: string | null; value: string | null; url: string; rationale: string; ok: boolean; outcome?: AuthorStepOutcome; skipNote?: string; error?: string; screenshotKey?: string; krefSnapshot?: string }
+export const stepOutcomeOf = (s: { ok: boolean; outcome?: AuthorStepOutcome }): AuthorStepOutcome => s.outcome ?? (s.ok ? "executed" : "failed")
 export interface AuthorOutcome {
   status: "crystallized" | "stalled" | "failed" | "needs_auth"
   trailId: string | null; verificationRunId: string | null
@@ -370,6 +390,8 @@ export async function authorTrail(
   opts: {
     model: AuthorModel; headless?: boolean; launchArgs?: string[]
     credResolver?: CredResolver; onStep?: (log: AuthorStepLog[]) => void | Promise<void>
+    /** Extra origins the drive may navigate to besides the base URL's (tests; production uses AUTOSIM_TRUSTED_ORIGINS). */
+    trustedOrigins?: string[]
     driveDeadlineMs?: number; textFirst?: boolean; verificationVision?: VisionResolver | false
     browserFactory?: typeof acquireBrowser; verificationWalk?: typeof walkTrail
     shotUploader?: (bytes: Uint8Array, contentType: string) => Promise<{ key: string }>
@@ -468,6 +490,8 @@ export async function authorTrail(
     // Full step details were persisted as steps_json on the original session; the new session
     // session's steps_json is kept in sync via onStep.
     idx: i, op: "resumed", selector: null, value: null, url: cp.lastUrl, rationale: "(resumed from checkpoint)", ok: true,
+    // R4: done by the EARLIER session, not this one - never counted as executed here.
+    outcome: "skipped", skipNote: "carried over: performed by the earlier session before it was resumed",
   })) : []
   const history: string[] = cp ? [...cp.history] : []
   const traj: TrajectoryStep[] = cp ? [...cp.traj] : []
@@ -482,8 +506,41 @@ export async function authorTrail(
   // A checkbox clicked twice in a row is UN-selected by the 2nd click (seen on PX4 Pending Actions: "click 1st
   // check box" was recorded twice). Remember the last checkbox click so an immediate repeat is skipped, not re-toggled.
   const clickedToggleKeys = new Set<string>() // checkboxes (selector|url) this run already clicked
-  const toggleSkipCounts = new Map<string, number>() // consecutive repeat-clicks skipped per checkbox
   const clickedCheckShapes = new Map<string, string>() // checkbox position (type|domPath|page) -> the selector first clicked there
+  // Repeated-click protection: the last click that really ran (control + page + page state when it was issued).
+  let lastExecutedClick: ExecutedClick | null = null
+  // Secret redaction: literal secrets the model typed this run. They are replaced in everything PERSISTED (steps, trail, checkpoint).
+  const typedSecrets = new Set<string>()
+  const trustedOrigins = [...trustedOriginsFromEnv(), ...(opts.trustedOrigins ?? [])]
+  // What is STORED for a literal secret the model typed (the browser still gets the real value). A password that matches the test account's
+  // password -> its placeholder; a code -> the account's otp placeholder; anything else -> an inert marker. Never logs or returns the secret.
+  const persistedSecretValue = async (kind: "password" | "otp", raw: string): Promise<string> => {
+    const acct = req.testAccountName ?? null
+    if (acct && kind === "otp") return redactedValueFor("otp", acct)
+    if (acct && kind === "password") {
+      try { if ((await credResolver(projectId, redactedValueFor("password", acct))) === raw) return redactedValueFor("password", acct) } catch { /* unresolvable -> marker */ }
+    }
+    return redactedValueFor(kind, null)
+  }
+  // Every log entry gets an explicit outcome when it is stored, and typed secrets are scrubbed from its free text.
+  const pushLog = (e: AuthorStepLog) => {
+    if (!e.outcome) e.outcome = e.ok ? "executed" : "failed"
+    if (typedSecrets.size) {
+      e.rationale = scrubLiterals(e.rationale, typedSecrets)
+      if (e.error) e.error = scrubLiterals(e.error, typedSecrets)
+      if (e.value && !isPlaceholderValue(e.value)) e.value = scrubLiterals(e.value, typedSecrets)
+    }
+    log.push(e)
+  }
+  // Demo-stability (repeated-action protection): how many times this run already executed each business-changing button
+  // ("complete", "save", ...) on each page. Keyed `verb|pathname`. Seeded from the resumed trajectory so a RESUMED run knows what the
+  // checkpoint already did (the PX4 run clicked Complete twice; a resume must not be able to do it a second time either).
+  const commitCounts = new Map<string, number>()
+  for (const st of traj) {
+    if (st.action !== "click") continue
+    const verb = commitVerbOf((st as any).target)
+    if (verb) { const k = `${verb}|${pagePath(st.url ?? "")}`; commitCounts.set(k, (commitCounts.get(k) ?? 0) + 1) }
+  }
   const PASSWORD_RECENCY_STEPS = 8
   // No-op stagnation tracking: detects when the page URL + DOM hash doesn't change across
   // iterations (the previous action had no visible effect). noOpCount resets on any real change.
@@ -652,11 +709,23 @@ export async function authorTrail(
   // stagnation guard AND the repeated-`type` guard - "filled the login form but never submitted it"
   // is the classic failure (observed live: the model re-typed the email field 4 and never clicked
   // "Log in"). Returns the selector it clicked, or null if no unique candidate matched.
+  // F1 (mutation safety): the stagnation guards exist to advance NAVIGATION / AUTH controls ("Continue", "Log in", "Send me a code").
+  // A business-changing control (Complete, Save, Confirm, Delete, ...) is a decision only the MODEL makes. After the model's own
+  // COMPLETE click two read-only asserts in a row look like "stuck", and the guard used to click `button[type=submit]` - the same
+  // COMPLETE button - recording a second mutation in the saved trail that every replay then repeated. The guard never clicks one.
+  // If the control cannot be identified, it is not clicked either (unknown is treated as possibly business-changing).
+  const isBusinessCommitControl = async (pg: any, sel: string): Promise<boolean> => {
+    const fp = await bounded(pg.fingerprint(sel), 8_000, "auto-advance fingerprint").catch(() => null)
+    if (!fp) return true
+    const stable = await bounded(pg.stableSelector(sel), 8_000, "auto-advance stable selector").catch(() => null)
+    return commitVerbOf({ ...(fp as any), resolvedSelector: stable ?? (fp as any)?.domPath ?? sel }) !== null
+  }
   const tryAutoAdvanceSubmit = async (pg: any): Promise<string | null> => {
     for (const sel of SUBMIT_CANDIDATES) {
       try {
         const cnt = await bounded(pg.count(sel), 5_000, "auto-advance count")
         if (cnt === 1) {
+          if (await isBusinessCommitControl(pg, sel)) continue // never auto-click a business-changing control
           await bounded(pg.click(sel, ACTION_TIMEOUT), ACTION_TIMEOUT + 2_000, "auto-advance click")
           // KLA (BookJoy Save-loop): settle so the caller's post-click snapshot reflects an AJAX login/submit
           // result (no-nav forms) instead of the pre-response DOM. (The no-op-guard's inline click settles on
@@ -920,6 +989,7 @@ export async function authorTrail(
               try {
                 const n = await bounded(page.count(sel), 5_000, "auto-advance count")
                 if (n === 1) {
+                  if (await isBusinessCommitControl(page, sel)) continue // F1: never auto-click a business-changing control (Complete/Save/...)
                   // Capture the control's fingerprint + stable selector BEFORE the click (the click may navigate away).
                   const advFp = await bounded(page.fingerprint(sel), 8_000, "auto-advance fingerprint").catch(() => null)
                   const advStable = await bounded(page.stableSelector(sel), 8_000, "auto-advance stable selector").catch(() => null)
@@ -1200,7 +1270,7 @@ export async function authorTrail(
               ok: true,
               krefSnapshot: dom.length > 50000 ? dom.slice(0, 50000) + "\n...[TRUNCATED]" : dom,
             }
-            log.push(entry)
+            pushLog(entry)
             await saveStep(log)
             if (opts.onCheckpoint) {
               try { await saveCheckpoint(snapshotCheckpoint(page.url())) } catch {}
@@ -1227,6 +1297,10 @@ export async function authorTrail(
       let entryLogged = false  // set when a recovery branch already pushed `entry` to the log (avoid double-log)
       let persistSelector: string | null = a.selector ?? null
       let actionFp: any = null
+      // Set when the action would only repeat what already happened (nothing is executed or recorded for it) -> stored as "skipped", not as done.
+      let skipRepeatNote: string | null = null
+      // What is persisted for a typed value (a literal secret is replaced by a placeholder); undefined = store the model's value as given.
+      let persistValue: string | null | undefined = undefined
       try {
         // Hoisted to the try-scope: the KLA-129 loop guard (successKey, below) reads persistSelector
         // OUTSIDE the else-block where it was assigned. The loop-recovery change declared it with
@@ -1237,6 +1311,9 @@ export async function authorTrail(
           await page.waitMs(ms)
           traj.push({ action: "wait", actionValue: String(ms), url: page.url(), domHash: sha256hex(dom) })
         } else if (a.op === "navigate") {
+          // A different site does not share this run's sign-in (the PX4 run opened another host and had to sign in all over again).
+          const navCheck = checkNavigationOrigin(a.url ?? "", req.baseUrl, trustedOrigins)
+          if (!navCheck.allowed) throw new Error(navCheck.reason)
           await page.goto(a.url!, 20_000)
           traj.push({ action: "navigate", actionValue: a.url!, url: page.url(), domHash: sha256hex(dom) })
         } else if (a.op === "waitForSelector") {
@@ -1305,9 +1382,11 @@ export async function authorTrail(
               )
             }
           }
-          // Set when the action would only repeat what already happened (nothing is executed or recorded for it).
-          let skipRepeatNote: string | null = null
+          // Demo-stability: selecting a checkbox / radio is NOT a business commit - it must not arm the unconfirmed-commit read-back
+          // or delay the repeated-action stall guard (see the post-action block below).
+          let selectionOnly = false
           if (a.op === "click") {
+            selectionOnly = (fp as any)?.inputType === "checkbox" || (fp as any)?.inputType === "radio"
             const toggleKey = (fp as any)?.inputType === "checkbox" ? `${persistSelector ?? a.selector}|${page.url()}` : null
             // "Click the 1st check box" is ONE step. After Save the list reloads and a NEW first row sits in the same position; the
             // model read the instruction again and ran select -> complete -> save a 2nd time (dev v11 completed two qa2 actions).
@@ -1327,21 +1406,53 @@ export async function authorTrail(
               }
               if (!prev) clickedCheckShapes.set(shape, sel)
             }
-            // Skip only when a 2nd click would actually UN-select it: same checkbox as last time AND it is checked right now.
-            // (If something since unchecked it - e.g. an intervening click that reset the page state - the click must go through,
-            // or the box can never be re-selected and the run loops until its time budget runs out.)
-            const stillChecked = toggleKey && clickedToggleKeys.has(toggleKey) && page.isChecked
-              ? await bounded(page.isChecked(a.selector!), 3_000, "checkbox state").catch(() => null) : null
-            // Skip a repeat ONCE. If the model asks again it is because the first click did not take effect (dev, 2026-11-16: the
-            // box looked checked but the page never enabled COMPLETE, and skipping forever left the run stuck until its deadline), so
-            // let the next click through: it un-selects, and the one after that re-selects, giving the page a fresh change event.
-            const skippedBefore = toggleKey ? (toggleSkipCounts.get(toggleKey) ?? 0) : 0
-            if (stillChecked === true && skippedBefore < 1) {
-              skipRepeatNote = "skipped: that checkbox is already selected (clicking it again would un-select it). Continue with the next step."
-              toggleSkipCounts.set(toggleKey!, skippedBefore + 1)
+            // Duplicate-commit guard: a business-changing button (Complete, Save, Confirm, Delete, ...) runs once per page per run,
+            // unless the objective asks for several records or itself says to click it again. Only a click that really HAPPENED is
+            // counted (below, and the failed-click recovery in the catch), so a genuinely failed click can still be retried.
+            const commitVerb = commitVerbOf({ ...(fp as any), resolvedSelector: persistSelector ?? a.selector })
+            const commitKey = commitVerb ? `${commitVerb}|${pagePath(page.url())}` : null
+            if (commitKey && !multipleRowsRequested(req.objective)) {
+              const allowed = Math.max(1, explicitClickMentions(req.objective, commitVerb!))
+              if ((commitCounts.get(commitKey) ?? 0) >= allowed) {
+                throw new Error(
+                  `that step is already done: you already clicked the "${commitVerb}" button on this page earlier in this run, and the objective asks for it once. ` +
+                  "Do NOT click it again - the first click may already have taken effect, so check the page for the result. " +
+                  "Continue with the objective's NEXT step, or finish with done if all steps are complete.",
+                )
+              }
+            }
+            if (toggleKey) {
+              // A checkbox TOGGLES, so a click can un-select it. Read its REAL state first: already selected -> do nothing; not selected ->
+              // select it once. If the state cannot be read, a repeat of a checkbox this run already clicked is skipped (an un-select is
+              // never risked). The old "let the next click through" escape hatch is gone: a box that looks selected but whose follow-up
+              // button stays disabled is a page problem the run must report, not one it may fix by toggling the box off and on.
+              const checkedNow = page.isChecked ? await bounded(page.isChecked(a.selector!), 3_000, "checkbox state").catch(() => null) : null
+              const alreadySelected = checkedNow === true || (checkedNow === null && clickedToggleKeys.has(toggleKey))
+              if (alreadySelected) {
+                skipRepeatNote = "skipped: that checkbox is already selected (clicking it again would un-select it). Continue with the next step."
+              } else {
+                await bounded(page.click(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "click")
+                clickedToggleKeys.add(toggleKey)
+              }
             } else {
-              await bounded(page.click(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "click")
-              if (toggleKey) { clickedToggleKeys.add(toggleKey); toggleSkipCounts.set(toggleKey, 0) }
+              // Repeated-click protection: the same control on the same page, with the page state unchanged since it was last clicked, means the
+              // model asked again only because it saw nothing happen yet. Never click again on that basis: wait for a real change of state, then
+              // hand the (re-read) page back to the model. A click that reaches a different page state is a distinct action and runs normally.
+              const repeatKey = clickRepeatKey(persistSelector ?? a.selector, page.url())
+              const domKeyNow = domStateKey(dom)
+              if (!multipleRowsRequested(req.objective) && isRepeatedClick(lastExecutedClick, repeatKey, domKeyNow)) {
+                await bounded(page.settleNetwork(REPEAT_CLICK_WAIT_MS), REPEAT_CLICK_WAIT_MS + 1_000, "wait before repeated click").catch(() => {})
+                const afterDom = await bounded(page.krefSnapshot(), 15_000, "snapshot after waiting").catch(() => null)
+                const changed = page.url() !== lastExecutedClick!.url || (afterDom != null && domStateKey(afterDom) !== lastExecutedClick!.domKey)
+                skipRepeatNote = changed
+                  ? "skipped: you already clicked this control a moment ago and the page has changed since - look at the new page before acting. Do NOT click it again."
+                  : "skipped: you already clicked this control and the page has not visibly changed yet. The first click was performed - do NOT click it again. Wait, then check the page for the result."
+              } else {
+                const urlBeforeClick = page.url()
+                await bounded(page.click(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "click")
+                lastExecutedClick = { key: repeatKey, domKey: domKeyNow, url: urlBeforeClick }
+                if (commitKey) commitCounts.set(commitKey, (commitCounts.get(commitKey) ?? 0) + 1)
+              }
             }
           }
           if (a.op === "click") { /* handled above */ }
@@ -1361,8 +1472,19 @@ export async function authorTrail(
             if ((fp as any)?.inputType === "password" || /:password\}\}/i.test(raw) || /password/i.test(acc) || /password/i.test(persistSelector ?? "")) {
               lastPasswordTypeStep = log.length
             }
+            // Persist a placeholder, never the literal, when this field takes a password or a security code (the browser already got the value).
+            if (raw && !isPlaceholderValue(raw)) {
+              const secretKind = classifySecretField({ ...(fp as any), selector: persistSelector ?? a.selector })
+              if (secretKind) { typedSecrets.add(raw); persistValue = await persistedSecretValue(secretKind, raw); entry.value = persistValue }
+            }
           } else if (a.op === "select") await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
-          else if (a.op === "assert") await bounded(page.assertVisible(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "assert")
+          else if (a.op === "assert") {
+            // A checkpoint that carries the expected TEXT is verified on the real page now AND recorded as textContains, so replay
+            // checks the actual business outcome (e.g. the record's status reads "Completed"), not merely that some element is visible.
+            const expectText = (a.value ?? "").trim()
+            if (expectText) await bounded(page.assertTextContains(a.selector!, expectText, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "assert text")
+            else await bounded(page.assertVisible(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "assert")
+          }
           else if (a.op === "hover") await bounded(page.hover(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "hover")
           else if (a.op === "keyPress") await bounded(page.keyPress(a.selector!, a.value ?? "Enter", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "key press")
           else if (a.op === "clearField") await bounded(page.clearField(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "clear field")
@@ -1382,13 +1504,20 @@ export async function authorTrail(
             await bounded(page.settleNetwork(POST_ACTION_SETTLE_MS), POST_ACTION_SETTLE_MS + 1_000, "post-action network settle").catch(() => {})
             // KLA-786: mark this as a settled commit so next iteration's no-op guard nudges the model
             // to finish (emit "done") rather than re-click submit if the DOM still didn't change.
-            prevActionWasCommit = true
-            lastCommitStep = log.length // KLA-786 (round-9): recency anchor for the stall→verify hook
+            // Demo-stability: selecting a checkbox / radio only changes a selection, it persists nothing - not a commit.
+            if (!selectionOnly) {
+              prevActionWasCommit = true
+              lastCommitStep = log.length // KLA-786 (round-9): recency anchor for the stall→verify hook
+            }
           }
           if (!skipRepeatNote) traj.push({
-            action: OP2ACTION[a.op], actionValue: a.op === "type" || a.op === "select" || a.op === "keyPress" || a.op === "upload" ? a.value ?? undefined : undefined,
+            action: OP2ACTION[a.op], actionValue: a.op === "type" ? (persistValue ?? a.value ?? undefined) : a.op === "select" || a.op === "keyPress" || a.op === "upload" ? a.value ?? undefined : undefined,
             target: { ...fp, resolvedSelector: persistSelector },
-            checkpoint: a.op === "assert" ? { description: a.checkpoint || a.rationale || "checkpoint" } : undefined,
+            checkpoint: a.op === "assert"
+              ? ((a.value ?? "").trim()
+                ? { kind: "textContains" as const, value: (a.value ?? "").trim().slice(0, 200), description: a.checkpoint || a.rationale || "checkpoint" }
+                : { description: a.checkpoint || a.rationale || "checkpoint" })
+              : undefined,
             url: page.url(), domHash: sha256hex(dom),
           })
           // Update entry + history with the stable selector so the model context never sees krefs
@@ -1421,10 +1550,10 @@ export async function authorTrail(
               // Log the just-executed `type` step, THEN record the recovery CLICK as a REAL trajectory +
               // log step (C1-1) - crystallize() replays traj, so without this the saved Trail would type
               // the fields and never submit. Capture the post-click page state for the click's domHash.
-              entry.ok = true; log.push(entry); entryLogged = true
+              entry.ok = true; pushLog(entry); entryLogged = true
               const postDom = await bounded(page.krefSnapshot(), 15_000, "post-autosubmit snapshot").catch(() => dom)
               traj.push({ action: "click", actionValue: undefined, target: { resolvedSelector: autoClicked, domPath: autoClicked }, url: page.url(), domHash: sha256hex(postDom) })
-              log.push({ idx: log.length, op: "click", selector: autoClicked, value: null, url: page.url(), rationale: "auto-advance: submit the filled login form (stall recovery)", ok: true, krefSnapshot: postDom.length > 50000 ? postDom.slice(0, 50000) + "\n...[TRUNCATED]" : postDom })
+              pushLog({ idx: log.length, op: "click", selector: autoClicked, value: null, url: page.url(), rationale: "auto-advance: submit the filled login form (stall recovery)", ok: true, krefSnapshot: postDom.length > 50000 ? postDom.slice(0, 50000) + "\n...[TRUNCATED]" : postDom })
               await saveStep(log)
               history.push(`(auto-advance: '${a.op}' repeated without progress on a login form — clicked "${autoClicked}" to submit; check the new page state)`)
               consecutiveSuccessKey = 0
@@ -1441,7 +1570,7 @@ export async function authorTrail(
               // verify below increments the counter; a successful one crystallizes and ends the run).
               entry.ok = true
               entry.krefSnapshot = dom.length > 50000 ? dom.slice(0, 50000) + "\n...[TRUNCATED]" : dom
-              log.push(entry); await saveStep(log)
+              pushLog(entry); await saveStep(log)
               consecutiveSuccessKey = 0
               // KLA-786 (round-9b C2, codex): persist the armed gate NOW (before continue) so a crash/resume
               // in this window can't drop unconfirmedCommitPending and let a resumed "done" skip the read-back.
@@ -1461,7 +1590,7 @@ export async function authorTrail(
                 }
               } catch {}
               entry.krefSnapshot = dom.length > 50000 ? dom.slice(0, 50000) + "\n...[TRUNCATED]" : dom
-              log.push(entry); await saveStep(log)
+              pushLog(entry); await saveStep(log)
               return await stall(
                 `progress stall: '${a.op}' on '${safeSelector ?? a.url ?? "page"}' repeated ${consecutiveSuccessKey + 1}× without state change — refine the objective to include the next step`,
                 page.url(),
@@ -1472,8 +1601,9 @@ export async function authorTrail(
           lastSuccessKey = successKey
           consecutiveSuccessKey = 0
         }
-        entry.ok = true; misses = 0
-        history.push(`${a.op}${entry.selector ? " " + entry.selector : ""}${a.op === "navigate" ? " " + a.url : ""} — ok`)
+        if (skipRepeatNote) { entry.ok = false; entry.outcome = "skipped"; entry.skipNote = skipRepeatNote } else { entry.ok = true; entry.outcome = "executed" }
+        misses = 0
+        history.push(`${a.op}${entry.selector ? " " + entry.selector : ""}${a.op === "navigate" ? " " + a.url : ""} — ${skipRepeatNote ? "skipped" : "ok"}`)
       } catch (e: any) {
         const msg = String(e?.message || e)
         const safeMsg = dekref(msg)
@@ -1498,6 +1628,8 @@ export async function authorTrail(
               misses = 0
               entryDom = afterDom
               lastCommitStep = log.length // KLA-786 (round-9b C3, codex): a click that timed out but took effect is still a commit → anchor recency
+              // Demo-stability: it took effect, so it counts toward the once-per-page allowance - never blindly retried after an uncertain result.
+              { const v = commitVerbOf({ ...(actionFp as any), resolvedSelector: persistSelector ?? safeSelector }); if (v) { const k = `${v}|${pagePath(page.url())}`; commitCounts.set(k, (commitCounts.get(k) ?? 0) + 1) } }
               history.push(`${a.op}${entry.selector ? " " + entry.selector : ""} — ok (page changed after action timeout)`)
               recoveredSideEffect = true
             }
@@ -1517,7 +1649,7 @@ export async function authorTrail(
             }
           } catch {}
           entry.krefSnapshot = dom.length > 50000 ? dom.slice(0, 50000) + "\n...[TRUNCATED]" : dom
-          log.push(entry); await saveStep(log); return await stall(`stuck after ${misses} failed attempts; last: ${safeMsg}`, page.url())
+          pushLog(entry); await saveStep(log); return await stall(`stuck after ${misses} failed attempts; last: ${safeMsg}`, page.url())
           }
         }
       }
@@ -1533,7 +1665,7 @@ export async function authorTrail(
         console.warn("[trails-author] step screenshot upload failed:", String(err))
       }
       entry.krefSnapshot = entryDom.length > 50000 ? entryDom.slice(0, 50000) + "\n...[TRUNCATED]" : entryDom
-      if (!entryLogged) log.push(entry)
+      if (!entryLogged) pushLog(entry)
       await saveStep(log)
       // Arm before persisting the final ordinary step so a crash/resume cannot lose the pending
       // read-back that was earned at the max-step boundary.
@@ -1548,7 +1680,7 @@ export async function authorTrail(
     }
     await closeHandle()
     if (!traj.length) return { status: "stalled", trailId: null, verificationRunId: null, verificationVerdict: null, steps: log, stallReason: "model finished without performing any step", llmCalls, costUsd, objectiveVerified }
-    const trajectory: Trajectory = { name: req.name, intent: req.objective, baseUrl: req.baseUrl, viewport, authorKind: "llm", createdBy: req.createdBy, steps: traj, objectiveVerified, judgePersonaId: req.judgePersonaId ?? null, attachments: req.attachments ?? null, sourceSimId: req.sourceSimId ?? null, schedule: req.schedule ?? null, scheduleTz: req.scheduleTz ?? null }
+    const trajectory: Trajectory = { name: req.name, intent: scrubLiterals(req.objective, typedSecrets), baseUrl: req.baseUrl, viewport, authorKind: "llm", createdBy: req.createdBy, steps: traj, objectiveVerified, judgePersonaId: req.judgePersonaId ?? null, attachments: req.attachments ?? null, sourceSimId: req.sourceSimId ?? null, schedule: req.schedule ?? null, scheduleTz: req.scheduleTz ?? null }
     opts.onHeartbeat?.() // crystallize is ~3 DB round trips per step; beat so a slow DB is not mistaken for a hang
     const { trailId } = await crystallize(projectId, trajectory, () => opts.onHeartbeat?.())
     await retryTransient(() => setTrailStatus(projectId, trailId, "draft"))
@@ -1779,6 +1911,12 @@ function rowToAuthorSession(row: any): AuthorSession {
   }
 }
 
+/** The most recent authoring session that produced `trailId` (the Trail's recorded journey), or null (e.g. a hand-built Trail). */
+export async function getAuthorSessionByTrail(projectId: string, trailId: string): Promise<AuthorSession | null> {
+  const r = await db!.execute({ sql: `SELECT * FROM author_sessions WHERE project_id=? AND trail_id=? ORDER BY created_at DESC LIMIT 1`, args: [projectId, trailId] })
+  return r.rows.length ? rowToAuthorSession(r.rows[0]) : null
+}
+
 export async function getAuthorSession(projectId: string, id: string): Promise<AuthorSession | null> {
   const r = await db!.execute({ sql: `SELECT * FROM author_sessions WHERE project_id=? AND id=?`, args: [projectId, id] })
   if (!r.rows.length) return null
@@ -1841,13 +1979,38 @@ export async function getActiveAuthorSession(projectId: string): Promise<AuthorS
   return rowToAuthorSession(r.rows[0])
 }
 
-function resumeEligibilityError(prior: AuthorSession | null, now = Date.now()): string | null {
+/**
+ * The ONE rule for "may this session be resumed right now?" (null = yes). Used by the atomic claim below AND by the REST resume
+ * route's early answer, so a route can never accept (or refuse) a session the engine would decide differently.
+ */
+export function resumeEligibilityError(prior: AuthorSession | null, now = Date.now()): string | null {
   if (!prior) return "resume session not found"
   if (prior.status !== "stalled" && prior.status !== "needs_auth") return "resume session is not paused"
   if (now - prior.updatedAt > NEEDS_AUTH_RESUME_TTL_MS) return "resume session is too old"
   if (!isUsableCheckpoint(prior.checkpoint)) return "resume session has no usable checkpoint"
   if (prior.resumedBy) return "resume session is already being resumed"
   return null
+}
+
+/**
+ * Demo-stability (B): the SERVER's answer to "can this session be resumed, and which session should the Resume button target?".
+ *   - a paused session (stalled / needs_auth) that passes the engine rule resumes ITSELF;
+ *   - a FAILED resume child is never the target: R2 restored its prior (the recoverable parent) to `stalled` and handed it the
+ *     child's newer checkpoint, so when the parent passes the same engine rule it is the target;
+ *   - everything else (running, finished, ordinary failed, user-cancelled - whose prior was failed by the cancel -, a parent that is
+ *     claimed by another attempt / too old / without a usable checkpoint, a parent in another project) is not resumable.
+ * Uses resumeEligibilityError, so the button and the REST route can never disagree. Never throws (a lookup error = not resumable).
+ */
+export async function resumabilityOf(projectId: string, s: Pick<AuthorSession, "id" | "status" | "resumedFrom" | "updatedAt" | "checkpoint" | "resumedBy">): Promise<{ resumable: boolean; resumeTargetId: string | null }> {
+  const none = { resumable: false, resumeTargetId: null }
+  try {
+    if (resumeEligibilityError(s as AuthorSession) === null) return { resumable: true, resumeTargetId: s.id }
+    if (s.status === "failed" && s.resumedFrom) {
+      const parent = await getAuthorSession(projectId, s.resumedFrom)      // project-scoped: another project's session is null
+      if (parent && resumeEligibilityError(parent) === null) return { resumable: true, resumeTargetId: parent.id }
+    }
+  } catch { /* a lookup failure must never offer a Resume */ }
+  return none
 }
 
 /** R2: a resume that cannot proceed because of the prior's CURRENT state (already claimed, not paused, too old, no usable checkpoint). */

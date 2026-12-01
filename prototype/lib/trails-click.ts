@@ -179,6 +179,14 @@ export async function selectOptionAnyWidget(locator: Locator, value: string, tim
  * triggering a premature fallback invocation. Defaults to TRANSITION_SETTLE_MS * 10 (2s) for
  * backward compatibility with callers that don't thread the action timeout through.
  */
+/** R5: the browser/CDP connection itself is gone (kept in step with isInfraTransportError in trails-browser-page.ts, which this module cannot import: cycle). */
+export function isConnectionLoss(e: unknown): boolean {
+  const m = String((e as any)?.message ?? e ?? "").toLowerCase()
+  return m.includes("target closed") || m.includes("target page, context or browser has been closed") || m.includes("browser has been closed") || m.includes("browser has disconnected")
+    || m.includes("connection closed") || m.includes("connection was closed") || m.includes("session closed") || m.includes("browser closed unexpectedly") || m.includes("websocket")
+    || (m.includes("protocol error") && (m.includes("closed") || m.includes("connection"))) || m.includes("econnreset") || m.includes("econnrefused")
+}
+
 export async function clickWithTransitionFallback(
   locator: Locator,
   timeoutMs: number,
@@ -195,6 +203,11 @@ export async function clickWithTransitionFallback(
   } catch (e) {
     clickError = e
   }
+
+  // R5: a click that failed because the BROWSER WENT AWAY must surface as exactly that. Below, "the page changed after a failed click" is read as
+  // "the click navigated away, so the error is noise" - but a dead browser also reads as a changed page (the state read returns null), which used to
+  // swallow the drop and report a business-changing click as EXECUTED when its result was in fact unknown.
+  if (clickError && isConnectionLoss(clickError)) throw clickError
 
   // KD-2255: the target exists and is enabled but another element is drawn on top of it (overlapping
   // header on a narrow window, sticky bar, transparent overlay) or it sits outside the viewport.

@@ -3,6 +3,7 @@
 
 <head>
   <script src="/project-history.js"></script>
+  <script src="/autosim-clarify.js"></script>
   <script type="text/javascript">
     (function (c, l, a, r, i, t, y) {
       c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments) };
@@ -524,6 +525,13 @@
       flex: 1 1 auto;
       min-width: 0;
       position: relative
+    }
+
+    /* KD-3158: while a refreshed view is still booting (data-view-preset), keep the page heading blank instead of showing the
+       static "Dashboard" text; the boot setView() fills in the real title ("Tickets", …) and removes the marker. */
+    body[data-view-preset] #hello,
+    body[data-view-preset] #lead {
+      visibility: hidden
     }
 
     /* view switching — show only blocks tagged for the active view */
@@ -2331,6 +2339,10 @@
       border-color: rgba(15, 157, 107, .3)
     }
 
+    .nt-step.skip {
+      border-color: rgba(150, 150, 160, .45);
+      opacity: .75;
+    }
     .nt-step.err {
       border-color: rgba(219, 39, 119, .3)
     }
@@ -8348,6 +8360,13 @@
 
     .tap-opt:hover {
       background: var(--ink-3)
+    }
+
+    /* KD-3164: the keyboard-highlighted option (arrow keys) — same look as hover plus an accent edge */
+    .tap-opt.kbd,
+    .tap-invite.kbd {
+      background: var(--ink-3);
+      box-shadow: inset 2px 0 0 var(--indigo)
     }
 
     .tap-col {
@@ -18641,8 +18660,23 @@
 </head>
 
 <body data-view="overview">
-  <!-- A #sims deep link (e.g. "‹ Sims" back from a Sim page) shows the Sims tab from the first paint; the boot setView() below still owns the rest. -->
-  <script>if (location.hash === "#sims") document.body.setAttribute("data-view", "sims")</script>
+  <!-- KD-3158: start on the view the URL asks for, from the FIRST paint. The page used to paint Overview (the default
+       data-view above) until the boot routing at the very end of this page switched to the real view, so refreshing
+       Tickets (or any view) flashed the Overview first. Mirrors the boot routing: a #<view> hash, a #tickets/<id> /
+       #triage/<id> deep link, or a ticket permalink (/t/<id>, /<slug>/<KEY>-<n>) which opens the ticket page. The boot
+       setView() still runs and owns everything else; data-view-preset tells code the view isn't set up yet. -->
+  <script>(function () {
+    try {
+      var V = ['overview', 'tickets', 'triage', 'recurring', 'sims', 'autosims', 'snap', 'pagebugs', 'guards', 'team', 'settings'];
+      var h = String(location.hash || '').replace(/^#/, '');
+      var v = h.split('/')[0].split('?')[0], b = document.body;
+      var tktPage = h.indexOf('tickets/') === 0 && h.length > 8 || !!document.querySelector('meta[name="klav-boot-ticket"]');
+      if (tktPage) v = 'tickets';
+      if (V.indexOf(v) < 0 || v === 'overview') return;
+      b.setAttribute('data-view', v); b.setAttribute('data-view-preset', '1');
+      if (tktPage) b.classList.add('tkt-page-open');   // the ticket page, not the board behind it
+    } catch (e) { }
+  })()</script>
   <!-- Apply the saved collapsed-sidebar preference before the sidebar paints, so it doesn't render expanded and then snap to the
        icon rail when the boot script (#677 toggle below) runs. That script still owns the button state + toggling. -->
   <script>try { if (localStorage.getItem("klav-side-collapsed") === "1") document.body.classList.add("side-collapsed") } catch (e) { }</script>
@@ -18910,6 +18944,16 @@
          server-side when /dashboard is served (sourced from package.json) — never hardcode. -->
       <div class="side-version" aria-label="Software version">v__APP_VERSION__</div>
     </aside>
+    <!-- KD-3158: on a refresh of a view (#tickets, …) move the sidebar highlight to that view straight away, instead of
+         showing "Overview" highlighted until the boot routing at the end of the page runs. -->
+    <script>(function () {
+      try {
+        var b = document.body;
+        if (!b.hasAttribute('data-view-preset')) return;
+        var v = b.getAttribute('data-view');
+        document.querySelectorAll('.side .nv[data-go]').forEach(function (n) { n.classList.toggle('active', n.getAttribute('data-go') === v) });
+      } catch (e) { }
+    })()</script>
     <div class="content">
       <div class="head">
         <div>
@@ -21982,7 +22026,10 @@
         try { const _fr = new URLSearchParams(location.search).get("fromRun"); if (_fr && ticketId) _fromSimRun = { run: _fr, ticket: ticketId } } catch (e) { }
         if (!ticketId) return
         const isTriage = (location.hash || "").indexOf("triage") >= 0 || (document.body && document.body.getAttribute("data-view") === "triage")
-        const targetMode = isTriage ? "panel" : "full"
+        // KD-3153: a refreshed preview (its URL carries tpanel=1) comes back as the preview panel, not the full page.
+        // Shared ?ticket= links (Slack, invites, regression alerts) carry no marker and still open full-page.
+        const wasPanel = new URLSearchParams(location.search).get("tpanel") === "1"
+        const targetMode = (isTriage || wasPanel) ? "panel" : "full"
         const targetCtx = isTriage ? "triage" : "tickets"
         // Find the ticket in loaded state; if the list hasn't loaded the individual ticket yet, try fetching it
         const t = (state.tickets || []).find(x => String(x.id) === String(ticketId))
@@ -27788,6 +27835,20 @@
                 _aList.appendChild(row)
               })
             }
+            // KD-3164: keyboard navigation. Arrow keys move a highlight through the visible options (teammates →
+            // Unassigned → Invite by email…), Enter picks it, Home/End jump, Escape closes. Before, the search box
+            // only handled Enter (typed email) and Escape, so arrow keys did nothing.
+            let _aActive = -1
+            const _aOptions = () => _aPop ? Array.from(_aPop.querySelectorAll(".tap-list .tap-opt, .tap-unassigned, .tap-invite")).filter(el => !el.closest(".hide")) : []
+            const _aSetActive = (i) => {
+              const opts = _aOptions()
+              opts.forEach(o => { o.classList.remove("kbd"); o.removeAttribute("aria-selected") })
+              if (!opts.length || i < 0) { _aActive = -1; return }
+              _aActive = ((i % opts.length) + opts.length) % opts.length
+              const el = opts[_aActive]
+              el.classList.add("kbd"); el.setAttribute("aria-selected", "true")
+              try { el.scrollIntoView({ block: "nearest" }) } catch (e) { }
+            }
             // Open below the control, or flip above it / cap the height when the ticket panel or viewport edge would cut it off.
             function _positionAssigneePop() {
               if (!_aPop || !_assigneeCtrlBtn || _aPop.classList.contains("hide")) return
@@ -27818,6 +27879,7 @@
               if (_assigneeCtrlBtn) _assigneeCtrlBtn.classList.add("open")
               if (_aSearch) _aSearch.value = ""
               _renderAssigneeMembers("")
+              _aSetActive(-1)   // KD-3164: no highlight until the first arrow key
               _positionAssigneePop()
               // keep it placed correctly while the panel scrolls / the window resizes
               window.addEventListener("resize", _positionAssigneePop)
@@ -27838,14 +27900,47 @@
                   const q = _aSearch.value.trim()
                   const lbl = _aPop.querySelector(".tap-invite-lbl")
                   if (lbl) lbl.textContent = (q && q.includes("@")) ? ("Invite “" + q + "”") : "Invite by email…"
+                  // KD-3164: typing a name highlights the first matching teammate (type → Enter assigns). Typing an
+                  // email does NOT, so Enter keeps inviting that address.
+                  _aSetActive(q && !q.includes("@") && _aList && _aList.querySelector(".tap-opt") ? 0 : -1)
                 })
                 _aSearch.addEventListener("keydown", ev => {
-                  if (ev.key === "Enter") {
+                  if (ev.key === "Enter" && _aActive < 0) {   // KD-3164: with an option highlighted, Enter picks it (below)
                     const q = _aSearch.value.trim()
                     if (q.includes("@")) { ev.preventDefault(); _assignSelect(q) }
                   } else if (ev.key === "Escape") { ev.preventDefault(); _closeAssigneePop() }
                 })
               }
+              // KD-3164: arrow-key navigation inside the popover (search box or a focused option).
+              _aPop.addEventListener("keydown", ev => {
+                if (ev.target && ev.target.classList && ev.target.classList.contains("assignee-inp")) {
+                  if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); _closeAssigneePop(); try { _assigneeCtrlBtn.focus() } catch (e) { } }
+                  return   // the invite email box keeps its own keys
+                }
+                const n = _aOptions().length
+                if (ev.key === "ArrowDown") { ev.preventDefault(); _aSetActive(_aActive < 0 ? 0 : _aActive + 1) }
+                else if (ev.key === "ArrowUp") { ev.preventDefault(); _aSetActive(_aActive < 0 ? n - 1 : _aActive - 1) }
+                else if (ev.key === "Home") { ev.preventDefault(); _aSetActive(0) }
+                else if (ev.key === "End") { ev.preventDefault(); _aSetActive(n - 1) }
+                else if (ev.key === "Enter" && _aActive >= 0) {
+                  const el = _aOptions()[_aActive]
+                  if (el) { ev.preventDefault(); el.click() }
+                } else if (ev.key === "Escape") {
+                  // Escape closes only the dropdown — never the whole ticket (its Esc handler listens on document)
+                  ev.preventDefault(); ev.stopPropagation(); _closeAssigneePop(); try { _assigneeCtrlBtn.focus() } catch (e) { }
+                }
+              })
+              // The mouse moves the same highlight, so hover and keyboard never show two "current" rows.
+              _aPop.addEventListener("mousemove", ev => {
+                const el = ev.target && ev.target.closest ? ev.target.closest(".tap-opt, .tap-invite") : null
+                if (!el) return
+                const i = _aOptions().indexOf(el)
+                if (i >= 0 && i !== _aActive) _aSetActive(i)
+              })
+              // ArrowDown on the closed control opens the list.
+              _assigneeCtrlBtn.addEventListener("keydown", ev => {
+                if (ev.key === "ArrowDown" && _aPop.classList.contains("hide")) { ev.preventDefault(); _openAssigneePop() }
+              })
               if (_aUnassigned) _aUnassigned.addEventListener("click", ev => { ev.stopPropagation(); _assignSelect("") })
               if (_aInviteBtn && _aInviteRow) {
                 _aInviteBtn.addEventListener("click", ev => {
@@ -27937,6 +28032,36 @@
               }
               document.addEventListener("click", onDocClick, true)
               document.addEventListener("keydown", onDocKey)
+              // KD-3164: keyboard navigation for the Status / Priority / Labels dropdowns (all `.kdd` skins). Arrow keys
+              // on the button open the menu on the current value; inside, ↑/↓/Home/End move focus, Enter/Space pick
+              // (native button click → the existing save path), Tab closes. Escape closes ONLY the open menu and stops
+              // there — before, it also reached the ticket's document-level Esc handler and closed the whole ticket.
+              detailEl.addEventListener("keydown", (ev) => {
+                const kdd = ev.target instanceof Element ? ev.target.closest(".kdd") : null
+                if (!kdd) return
+                const btn = kdd.querySelector(".kdd-btn"), menu = kdd.querySelector(".kdd-menu")
+                if (!btn || !menu) return
+                const isOpen = !menu.classList.contains("hide")
+                const items = () => Array.from(menu.querySelectorAll(".kdd-item")).filter(i => !i.disabled && i.offsetParent !== null)
+                const focusAt = (i) => { const it = items(); if (!it.length) return; it[((i % it.length) + it.length) % it.length].focus() }
+                const close = () => { menu.classList.add("hide"); btn.setAttribute("aria-expanded", "false"); try { btn.focus() } catch (e) { } }
+                if (!isOpen) {
+                  if (ev.target === btn && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+                    ev.preventDefault()
+                    btn.click()   // the existing click handler opens it (and closes the other menus)
+                    const it = items(), cur = it.findIndex(i => i.getAttribute("aria-checked") === "true")
+                    focusAt(cur >= 0 ? cur : (ev.key === "ArrowUp" ? it.length - 1 : 0))
+                  }
+                  return
+                }
+                const it = items(), at = it.indexOf(document.activeElement)
+                if (ev.key === "ArrowDown") { ev.preventDefault(); focusAt(at < 0 ? 0 : at + 1) }
+                else if (ev.key === "ArrowUp") { ev.preventDefault(); focusAt(at < 0 ? it.length - 1 : at - 1) }
+                else if (ev.key === "Home") { ev.preventDefault(); focusAt(0) }
+                else if (ev.key === "End") { ev.preventDefault(); focusAt(it.length - 1) }
+                else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); close() }
+                else if (ev.key === "Tab") { menu.classList.add("hide"); btn.setAttribute("aria-expanded", "false") }
+              })
             }
 
             const statusSelEl = detailEl.querySelector(".tkt-status-sel")
@@ -28020,21 +28145,12 @@
             // KLA-199: Wire up priority picker — auto-saves on change, updates state + rail + chip in-place
             const priSelEl = detailEl.querySelector(".tkt-pri-sel")
             if (priSelEl) {
-              priSelEl.addEventListener("change", async (ev) => {
-                ev.stopPropagation()
-                const newPri = priSelEl.value || null
-                // #532: guard the liveness poll during the save so it can't clobber the picked priority.
-                window.__klavMutating++
-                priSelEl.disabled = true; priSelEl.setAttribute("aria-busy", "true")
-                let d = {}
-                try {
-                  const r = await fetch("/api/feedback/" + encodeURIComponent(ticketId), {
-                    method: "PATCH", headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ priority: newPri })
-                  }).catch(() => null)
-                  d = r ? await r.json().catch(() => ({})) : {}
-                } finally { window.__klavMutating--; priSelEl.disabled = false; priSelEl.removeAttribute("aria-busy") }
-                if (d.ok) {
+              // KD-3159: OPTIMISTIC priority change. Every place that shows the priority (severity square, chip, rail,
+              // the board / Sim Reports card behind the preview) updates the moment it is picked; the PATCH runs in the
+              // background and a failure puts the previous priority back. Before, all of this waited for the server
+              // round-trip, so on a slow network the preview looked like it hadn't changed.
+              let _priSaved = priSelEl.value || null, _priSeq = 0, _priReverting = false
+              const _applyPriority = (newPri) => {
                   const tkt = (state.tickets || []).find(x => String(x.id) === String(ticketId))
                   if (tkt) tkt.priority = newPri
                   // KLA-777: also patch the board's warm cache (_tktBoardTickets) — the Kanban renders from it,
@@ -28071,9 +28187,38 @@
                   const chipEl = detailEl.querySelector(".chip[class*='sev-']")
                   if (chipEl && newPri) { chipEl.className = "chip sev-" + newPri; chipEl.textContent = newPri }
                   if (onChange) onChange("priority", newPri)
+              }
+              priSelEl.addEventListener("change", async (ev) => {
+                ev.stopPropagation()
+                if (_priReverting) return                 // our own rollback below — repaint only, never re-save
+                const newPri = priSelEl.value || null
+                const prevPri = _priSaved
+                const seq = ++_priSeq
+                _priSaved = newPri
+                _applyPriority(newPri)                    // instant, before any network
+                { const _m = detailEl.querySelector(".tkt-msg-el"); if (_m) _m.classList.add("hide") }   // drop a stale "saved"
+                // #532: guard the liveness poll during the save so it can't clobber the picked priority.
+                window.__klavMutating++
+                priSelEl.setAttribute("aria-busy", "true")
+                let d = {}
+                try {
+                  const r = await fetch("/api/feedback/" + encodeURIComponent(ticketId), {
+                    method: "PATCH", headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ priority: newPri })
+                  }).catch(() => null)
+                  d = r ? await r.json().catch(() => ({})) : {}
+                } finally { window.__klavMutating--; if (seq === _priSeq) priSelEl.removeAttribute("aria-busy") }
+                if (seq !== _priSeq) return              // a newer pick is in flight — it owns the final state
+                if (d.ok) {
                   showTktMsg(detailEl, "Priority saved.", false)
                 } else {
-                  showTktMsg(detailEl, d.error || "Couldn't save priority.", true)
+                  // Roll back: restore the previous priority everywhere, and repaint the dropdown from the select.
+                  _priSaved = prevPri
+                  _applyPriority(prevPri)
+                  _priReverting = true
+                  try { priSelEl.value = prevPri || "medium"; priSelEl.dispatchEvent(new Event("change", { bubbles: true })) }
+                  finally { _priReverting = false }
+                  showTktMsg(detailEl, (d && d.error) || "Couldn't save priority — reverted.", true)
                 }
               })
             }
@@ -30158,7 +30303,7 @@
             if (panel) {
               // Panel mode: the tickets board must be mounted behind the overlay, so activate it the normal way.
               document.body.classList.remove("tkt-page-open")
-              if (_tktOriginContext !== "triage" && document.body.getAttribute("data-view") !== "tickets") {
+              if (_tktOriginContext !== "triage" && (document.body.getAttribute("data-view") !== "tickets" || document.body.hasAttribute("data-view-preset"))) {
                 const nv = document.querySelector('.side .nv[data-go="tickets"]'); if (nv) nv.click()
               }
             } else {
@@ -30170,7 +30315,7 @@
               // Only switch views on the FIRST render (not the cache→fresh re-render for the same open): setView
               // resets the hash to #tickets, which would otherwise clobber our #tickets/<id> and push a duplicate
               // history entry each render. Once data-view is 'tickets' the chrome is already correct.
-              if (_tktOriginContext !== "triage" && document.body.getAttribute("data-view") !== "tickets") {
+              if (_tktOriginContext !== "triage" && (document.body.getAttribute("data-view") !== "tickets" || document.body.hasAttribute("data-view-preset"))) {
                 if (typeof window.setView === "function") window.setView("tickets")
                 else document.body.setAttribute("data-view", "tickets")
               }
@@ -30470,6 +30615,7 @@
                 const u = new URL(location.href)
                 const already = u.searchParams.get("ticket") === String(id)
                 u.searchParams.set("ticket", String(id))
+                u.searchParams.set("tpanel", "1")   // KD-3153: a refresh of this URL reopens the preview panel
                 if (already) history.replaceState(null, "", u.toString())
                 else history.pushState(null, "", u.toString())
               } else {
@@ -30587,6 +30733,7 @@
               } else {
                 const u = new URL(location.href)
                 u.searchParams.delete("ticket")
+                u.searchParams.delete("tpanel")   // KD-3153
                 if (/^#?tickets\//.test(u.hash || "")) {
                   u.hash = _tktOriginContext === "triage" ? "triage" : "tickets"
                 }
@@ -30851,12 +30998,17 @@
             if (!sel || !inp) return
             const me = (state && state.email) || ""
             sel.innerHTML = ""
+            // KD-3157: start on a "Select assignee" placeholder so the reporter picks someone on purpose. It used to
+            // preselect the current user, so tickets were silently assigned to whoever created them. Assignee stays
+            // required (submitNewTicket blocks an empty choice with "Assignee is required.").
+            const ph = document.createElement("option")
+            ph.value = ""; ph.textContent = "Select assignee"; ph.disabled = true; ph.selected = true
+            sel.appendChild(ph)
             newTktAssigneeEmails(members || (state && state.members), me).forEach(e => {
               const o = document.createElement("option"); o.value = e; o.textContent = e === String(me).trim().toLowerCase() ? e + " (you)" : e
               sel.appendChild(o)
             })
-            // default = the current user (one-click "assign to me"); the hidden input stays the single source of truth for submit
-            if (sel.options.length) sel.value = sel.options[0].value
+            sel.value = ""   // the placeholder; the hidden input stays the single source of truth for submit
             syncNewTktAssignee()
           }
           // Keep the hidden input (what submitNewTicket reads) in step with the dropdown.
@@ -30864,6 +31016,9 @@
             const sel = document.getElementById("newTktAssigneeSel"), inp = document.getElementById("newTktAssigneeInp")
             if (!sel || !inp) return
             inp.value = sel.value || ""
+            // KD-3157: picking someone clears an earlier "Assignee is required." message
+            const aerr = document.getElementById("newTktAssigneeErr")
+            if (aerr && inp.value) aerr.textContent = ""
           }
           // Project dropdown (mandatory, right under Title): every project the user can see, the active one preselected.
           // Changing it reloads the Assignee list from THAT project's members (GET /api/projects/:id/members).
@@ -31161,7 +31316,7 @@
             if (assignee) assignee.value = (state && state.email) || ""
             populateNewTktProjects()   // project dropdown, the selected project preselected
             setNewTktProjectOpen(false)
-            populateNewTktAssignees()   // KD-100: dropdown of all project users, current user selected
+            populateNewTktAssignees()   // KD-100: dropdown of all project users; KD-3157: starts on "Select assignee"
             const perr0 = document.getElementById("newTktProjectErr"); if (perr0) perr0.textContent = ""
             if (err) err.textContent = ""
             const aerr = document.getElementById("newTktAssigneeErr")
@@ -31202,7 +31357,9 @@
             const assigneeVal = assignee ? assignee.value.trim() : ""
             if (!assigneeVal) {
               if (aerr) aerr.textContent = "Assignee is required."
-              if (assignee) { try { assignee.focus() } catch (e) { } }
+              // KD-3157: focus the visible dropdown (the hidden input can't take focus)
+              const asel = document.getElementById("newTktAssigneeSel")
+              try { (asel || assignee).focus() } catch (e) { }
               return
             }
             if (aerr) aerr.textContent = ""
@@ -36901,6 +37058,7 @@
                 });
               }
               function setView(v) {
+                document.body.removeAttribute('data-view-preset');   // KD-3158: the early first-paint view is now set up for real
                 // #652: any navigation instantly aborts an in-flight idle prefetch so it can never race — or
                 // delay — the view we're about to load. A fresh pass is scheduled at the end of this function.
                 if (typeof window.klavCancelPrefetch === 'function') window.klavCancelPrefetch();
@@ -36942,7 +37100,7 @@
                 // rewriting it to "#tickets" flashed a board URL until the ticket rendered and restored it.
                 if (!window.__klavTktBootKeepUrl) try {
                   var _u = new URL(location.href);
-                  if (v !== 'tickets') _u.searchParams.delete('ticket');
+                  if (v !== 'tickets') { _u.searchParams.delete('ticket'); _u.searchParams.delete('tpanel'); }   // KD-3153: + the preview marker
                   // KD-2255: the Projects & Test Cases sub-tab's state belongs to the AutoSims view only.
                   if (v !== 'autosims') ['asp', 'asp_tc', 'asp_tab'].forEach(function (k) { _u.searchParams.delete(k) });
                   var _viewUrl = v === 'overview' ? (_u.pathname + _u.search) : (_u.pathname + _u.search + '#' + v);
@@ -37089,7 +37247,31 @@
               var deepTkt = init.match(/^tickets\/(.+)$/);
               // KD-229: served at a ticket permalink (reload of the full ticket page) → same no-board Tickets boot.
               if (!deepTriage && !deepTkt && document.querySelector('meta[name="klav-boot-ticket"]')) deepTkt = true;
-              if (deepTriage) { window._pendingTriageFocus = decodeURIComponent(deepTriage[1]); setView('triage'); }
+              // KD-3153: refreshing a ticket preview landed on Overview. The deep link can open the ticket BEFORE this
+              // routing runs (cached data paints at once); it then rewrites the URL (no #tickets left), so the fallback
+              // below sent the page to Overview and closed the ticket. And a ?ticket= on #triage was stripped by setView
+              // before the deep link could open it. So: if a ticket is already showing, leave the view alone; otherwise
+              // keep ?ticket= in the address bar through this first setView.
+              var qTkt = null; try { qTkt = new URLSearchParams(location.search).get('ticket'); } catch (e) { }
+              var tktShowing = !!window.__klavTktPageOpen || document.body.classList.contains('tkt-panel-open');
+              if (tktShowing) {
+                // The ticket already set its view + URL. Exception: a Sim Reports preview doesn't switch views itself,
+                // so put Sim Reports behind it (setView closes the panel, so re-open it straight after).
+                if (init === 'triage' && qTkt && document.body.classList.contains('tkt-panel-open')
+                  && document.body.getAttribute('data-view') !== 'triage' && typeof window.openSingleTicket === 'function') {
+                  window.__klavTktBootKeepUrl = true;
+                  try { setView('triage'); } finally { window.__klavTktBootKeepUrl = false; }
+                  window.openSingleTicket(qTkt, 'panel', 'triage');
+                }
+              }
+              else if (qTkt && !deepTriage && !deepTkt) {
+                var qPanel = false; try { qPanel = new URLSearchParams(location.search).get('tpanel') === '1'; } catch (e) { }
+                var qView = init === 'triage' ? 'triage' : 'tickets';
+                if (qView === 'tickets' && !qPanel) { window.__klavTktPageOpen = true; document.body.classList.add('tkt-page-open'); }   // shared link → full page (as before)
+                window.__klavTktBootKeepUrl = true;
+                try { setView(qView); } finally { window.__klavTktBootKeepUrl = false; }
+              }
+              else if (deepTriage) { window._pendingTriageFocus = decodeURIComponent(deepTriage[1]); setView('triage'); }
               // KD-181: also apply the page-mode body class NOW (not only once the ticket renders) so the board's
               // heading/toolbar/filter chrome never paints, and keep the ticket URL intact through setView.
               else if (deepTkt) {
@@ -38691,6 +38873,7 @@
         <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the
           arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then
           Activate to start scheduling this AutoSim.</p>
+        <div class="dr-journey" id="drJourney" data-testid="trail-journey"></div>
         <div class="dr-steps" id="drSteps"></div>
       </div>
       <div class="dr-foot">
@@ -39047,7 +39230,7 @@
             }
             async function openDraftReview(trailId) {
               drState.trailId = trailId; var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
-              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""
+              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""; if ($("drJourney")) $("drJourney").innerHTML = ""
               $("drErr").textContent = ""; $("drErr").classList.add("hide")
               $("drVerifyMsg").textContent = ""; $("drVerifyMsg").style.color = ""
               $("drReverify").disabled = false; $("drReverify").innerHTML = "Re-verify"; drVerifying = false
@@ -39059,6 +39242,7 @@
               var d = await r.json(); var trail = d.trail || {}
               $("drName").textContent = trail.name || "AutoSim"; $("drUrl").textContent = trail.baseUrl || ""
               renderDrSteps(d.steps || [])
+              klavLoadJourney(trailId, qs, $("drJourney"), function () { return drState.trailId === trailId })
             }
             function closeDraftReview() { $("drBg").classList.remove("open"); drState.trailId = null }
 
@@ -40137,9 +40321,9 @@
             }
             _wireWizAcc()
             function stepLine(s, sid) {
-              var cls = s.ok ? "ok" : "err"
+              var cls = s.outcome === "skipped" ? "skip" : s.ok ? "ok" : "err"   // a skipped step was NOT performed: shown neutral, never as done
               var shot = sid && s.screenshotKey ? '<img class="nt-step-shot" src="' + esc("/api/trails/author/" + encodeURIComponent(sid) + "/steps/" + encodeURIComponent(String(s.idx)) + "/screenshot" + projQ()) + '" alt="" loading="lazy" />' : "";
-              return '<div class="nt-step ' + cls + '">' + shot + '<b>' + esc(s.op) + "</b> " + esc(s.selector || s.url || "") + '<span class="why">' + esc(s.rationale || "") + (s.error ? " — " + esc(s.error) : "") + "</span></div>"
+              return '<div class="nt-step ' + cls + '">' + shot + '<b>' + esc(s.op) + "</b> " + esc(s.selector || s.url || "") + '<span class="why">' + esc(s.rationale || "") + (s.error ? " — " + esc(s.error) : "") + (s.skipNote ? " — " + esc(s.skipNote) : "") + "</span></div>"
             }
             // KLA-150: author live-view SSE management
             var _ntSse = null; var _ntSseSid = null;
@@ -40299,12 +40483,14 @@
                 }
                 var display = humanizeStall(s.stallReason) || s.status
                 var stalBtns = ""
-                if (s.checkpoint) stalBtns += '<button class="btn btn-indigo" id="ntResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button>'
+                // Demo-stability (B): Resume is offered ONLY when the server says this run is resumable, and it targets the session the
+                // server names (a failed resume child -> its restored parent). A checkpoint alone never earns a Resume button.
+                if (s.resumable === true && s.resumeTargetId) stalBtns += '<button class="btn btn-indigo" id="ntResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button><span class="rd-err" id="ntResumeErr" style="align-self:center"></span>'
                 if (s.trailId) stalBtns += '<button class="btn btn-ghost" id="ntDraft" style="font-size:12px;padding:5px 12px">Review partial draft</button>'
                 box.innerHTML = html + '<div class="nt-stall">Stopped: ' + esc(display) + '</div><div class="hint">Refine the objective above and hit Create AutoSim again.</div>'
                   + (stalBtns ? '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' + stalBtns + '</div>' : "")
                 var ntR = document.getElementById("ntResume")
-                if (ntR) { ntR.addEventListener("click", async function () { ntR.disabled = true; ntR.textContent = "Resuming…"; var rr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/resume" + projQ(), { method: "POST" }); if (!rr.ok) { ntR.disabled = false; ntR.textContent = "Resume from checkpoint"; return }; var rd = await rr.json(); pollAuthor(rd.sessionId, box) }) }
+                if (ntR) { ntR.addEventListener("click", function () { startResume(s, ntR, document.getElementById("ntResumeErr")) }) }
                 var ntD = document.getElementById("ntDraft")
                 if (ntD) { ntD.addEventListener("click", function () { openDraftReview(s.trailId) }) }
                 document.getElementById("ntGo").disabled = false; return
@@ -40464,14 +40650,14 @@
                 }
                 var display = humanizeStall(s.stallReason) || s.status
                 var wizStalBtns = '<button class="btn btn-ghost" id="wizRetry">← Edit objective</button>'
-                if (s.checkpoint) wizStalBtns += '<button class="btn btn-indigo" id="wizResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button>'
+                if (s.resumable === true && s.resumeTargetId) wizStalBtns += '<button class="btn btn-indigo" id="wizResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button><span class="rd-err" id="wizResumeErr" style="align-self:center"></span>'
                 if (s.trailId) wizStalBtns += '<button class="btn btn-ghost" id="wizDraft" style="font-size:12px;padding:5px 12px">Review partial draft</button>'
                 box.innerHTML = html + '<div class="nt-stall">Stopped: ' + esc(display) + '</div><div class="hint" style="margin-top:6px">Refine the objective and try again.</div>'
                   + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' + wizStalBtns + '</div>'
                 var retry = document.getElementById("wizRetry")
                 if (retry) { retry.addEventListener("click", function () { document.getElementById("wizNav").style.display = ""; box.style.display = "none"; box.innerHTML = ""; wizStep = 3; wizRender(); createBtn.disabled = false; createBtn.textContent = "Create & Run" }) }
                 var wizR = document.getElementById("wizResume")
-                if (wizR) { wizR.addEventListener("click", async function () { wizR.disabled = true; wizR.textContent = "Resuming…"; var rr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/resume" + projQ(), { method: "POST" }); if (!rr.ok) { wizR.disabled = false; wizR.textContent = "Resume from checkpoint"; return }; var rd = await rr.json(); closeWizard(); document.getElementById("ntName").value = s.name || ""; document.getElementById("ntUrl").value = s.baseUrl || ""; document.getElementById("ntObj").value = s.objective || ""; document.getElementById("ntGo").disabled = true; var ntBox = document.getElementById("ntProgress"); ntBox.innerHTML = '<div class="nt-live">Resuming AutoSim session…</div>'; document.getElementById("ntBg").classList.add("show"); pollAuthor(rd.sessionId, ntBox) }) }
+                if (wizR) { wizR.addEventListener("click", function () { startResume(s, wizR, document.getElementById("wizResumeErr"), closeWizard) }) }
                 var wizDraft = document.getElementById("wizDraft")
                 if (wizDraft) { wizDraft.addEventListener("click", function () { closeWizard(); openDraftReview(s.trailId) }) }
                 return
@@ -40496,19 +40682,25 @@
             // Opens the authoring modal with the original context, kicks the server to continue the drive from
             // the persisted checkpoint (POST /api/trails/author/:id/resume), then live-polls the resumed
             // session. Without this, closing the tab mid-authoring was a dead end on the dashboard.
-            async function startResume(session, btn, errEl) {
+            // Demo-stability (B): the Resume target is the SERVER's `resumeTargetId` (a failed resume child resumes its restored
+            // parent); a banner row has no separate target and resumes itself. A refusal shows the server's plain-language message.
+            // `onStarted` (optional) runs once the resume was accepted - e.g. to close the dialog the button lived in.
+            async function startResume(session, btn, errEl, onStarted) {
+              var btnLabel = btn ? btn.textContent : ""
+              var targetId = session.resumeTargetId || session.id
               if (btn) { btn.disabled = true; btn.textContent = "Resuming..." }
               if (errEl) errEl.textContent = ""
               var rr
-              try { rr = await fetch("/api/trails/author/" + encodeURIComponent(session.id) + "/resume" + projQ(), { method: "POST" }) }
-              catch (e) { if (btn) { btn.disabled = false; btn.textContent = "Resume" } if (errEl) errEl.textContent = "Network error — try again."; return }
+              try { rr = await fetch("/api/trails/author/" + encodeURIComponent(targetId) + "/resume" + projQ(), { method: "POST" }) }
+              catch (e) { if (btn) { btn.disabled = false; btn.textContent = btnLabel || "Resume" } if (errEl) errEl.textContent = "Network error — try again."; return }
               if (!rr.ok) {
                 var e2 = await rr.json().catch(function () { return {} })
-                if (btn) { btn.disabled = false; btn.textContent = "Resume" }
-                if (errEl) errEl.textContent = e2.error || ("Couldn't resume (" + rr.status + ")")
+                if (btn) { btn.disabled = false; btn.textContent = btnLabel || "Resume" }
+                if (errEl) errEl.textContent = e2.error || ("Couldn't resume (" + rr.status + "). Please start a new run.")
                 return
               }
               var rd = await rr.json()
+              if (typeof onStarted === "function") onStarted()
               // Reflect the original context so the user sees what's being continued, then watch it live.
               document.getElementById("ntName").value = session.name || ""
               document.getElementById("ntUrl").value = session.baseUrl || ""
@@ -40621,6 +40813,8 @@
                   if (prog && prog.status !== "running") {
                     msg.style.color = ""
                     msg.innerHTML = 'Re-verify: ' + drVerdictHtml(prog.status)
+        + (prog.skipped ? ' <span style="opacity:.8">(' + prog.skipped + ' step' + (prog.skipped > 1 ? 's' : '') + ' skipped: already complete, not repeated)</span>' : '')
+        + (prog.outcomeUncertain ? ' <span style="color:var(--rose,#b00)">' + String(prog.outcomeUncertain).replace(/[<>&]/g, '') + '</span>' : '')
                       + ' <a href="/autosims/walk/' + encodeURIComponent(runId) + projQ() + '" style="color:var(--indigo)">view walk</a>'
                     drVerifyDone(); return
                   }
@@ -40798,7 +40992,7 @@
                 var body = { name: name, objective: objective, base_url: baseUrl, viewport: viewport, test_account: testAccount, sim_name: simName }
                 if (wizAttachments.length) body.attachments = wizAttachments.map(function (a) { return { name: a.name, key: a.key, filename: a.filename, contentType: a.contentType } })
                 try {
-                  var r = await fetch("/api/trails/author" + projQ(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+                  var r = await klavAuthorSubmit("/api/trails/author" + projQ(), body, box)
                   if (!r.ok) { var e = await r.json().catch(function () { return {} }); box.innerHTML = '<div class="nt-stall">' + esc(e.error || r.statusText) + "</div>"; document.getElementById("wizNav").style.display = ""; btn.disabled = false; btn.textContent = "Try again"; return }
                   var d = await r.json(); wizPollAuthor(d.sessionId, box, btn)
                 } catch (e) {
@@ -40817,7 +41011,7 @@
                 // KD-2255: a retry stays filed under the test case; the user already chose to (re-)record it.
                 if (ntTestCaseId) { body.test_case_id = ntTestCaseId; body.replace = true; body.viewport = { preset: "desktop", width: 1920, height: 1080 } }
                 try {
-                  var r = await fetch("/api/trails/author" + projQ(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+                  var r = await klavAuthorSubmit("/api/trails/author" + projQ(), body, box)
                   if (!r.ok) { var e = await r.json().catch(function () { return {} }); box.innerHTML = '<div class="nt-stall">' + esc(e.error || r.statusText) + "</div>"; ntBusy(false); return }
                   var d = await r.json(); pollAuthor(d.sessionId, box)
                 } catch (e) {
