@@ -1201,7 +1201,18 @@
     if (a === 'remove') { ux.file = null; return uxDraw() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
-    if (a === 'source') { if (!ux.srcUrl) ux.srcUrl = URL.createObjectURL(ux.file); window.open(ux.srcUrl, '_blank', 'noopener'); return }
+    if (a === 'source') {
+      if (!ux.srcUrl) ux.srcUrl = URL.createObjectURL(ux.file)
+      // KD: window.open(blobUrl) navigated a new tab straight to the blob: URL — for a type the
+      // browser can't render inline (.docx, .txt, .md) that falls back to a download, and the
+      // suggested filename comes from the blob URL's own random id, not File.name, so it saved as
+      // e.g. "36847a6a-....docx" instead of the original name. A temporary <a download> keeps the
+      // original File.name as the save name no matter which of the accepted types it is.
+      var link = document.createElement('a')
+      link.href = ux.srcUrl; link.download = ux.file.name; link.rel = 'noopener'
+      document.body.appendChild(link); link.click(); link.remove()
+      return
+    }
     if (a === 'toggle') { var id = el.getAttribute('data-id'); ux.open[id] = !ux.open[id]; return uxDraw() }
     if (a === 'run') { ux.step = 'details'; ux.err = ''; return uxDraw() }
     if (a === 'create') return uxCreate()
