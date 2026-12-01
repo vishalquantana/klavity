@@ -298,6 +298,22 @@ export async function renderWalkPdf(
       }
     }
 
-    return Promise.race([renderPdf(), deadline])
+    // Bun on Windows: chromium.launch hangs (same reason walks run in a Node worker), so render in a Node subprocess there.
+    const renderPdfViaNode = async (): Promise<Uint8Array> => {
+      const { tmpdir } = await import("node:os")
+      const { join, resolve } = await import("node:path")
+      const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs")
+      const dir = mkdtempSync(join(tmpdir(), "klav-pdf-"))
+      const htmlPath = join(dir, "report.html"), outPath = join(dir, "report.pdf")
+      try {
+        writeFileSync(htmlPath, html)
+        const proc = Bun.spawn(["node", resolve(import.meta.dir, "pdf-render-node.mjs"), htmlPath, outPath, JSON.stringify(CHROMIUM_PROD_ARGS ?? [])], { stdout: "ignore", stderr: "pipe", cwd: resolve(import.meta.dir, "..") })
+        const code = await proc.exited
+        if (code !== 0) throw new Error("PDF renderer exited " + code + ": " + (await new Response(proc.stderr).text()).slice(0, 300))
+        return new Uint8Array(readFileSync(outPath))
+      } finally { try { rmSync(dir, { recursive: true, force: true }) } catch {} }
+    }
+    const { shouldUseNodeWalkWorker: useNode } = await import("./walk-node-bridge")
+    return Promise.race([useNode() ? renderPdfViaNode() : renderPdf(), deadline])
   })
 }

@@ -3,6 +3,7 @@
 
 <head>
   <script src="/project-history.js"></script>
+  <script src="/autosim-clarify.js"></script>
   <script type="text/javascript">
     (function (c, l, a, r, i, t, y) {
       c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments) };
@@ -2329,6 +2330,10 @@
       border-color: rgba(15, 157, 107, .3)
     }
 
+    .nt-step.skip {
+      border-color: rgba(150, 150, 160, .45);
+      opacity: .75;
+    }
     .nt-step.err {
       border-color: rgba(219, 39, 119, .3)
     }
@@ -38852,6 +38857,7 @@
         <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the
           arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then
           Activate to start scheduling this AutoSim.</p>
+        <div class="dr-journey" id="drJourney" data-testid="trail-journey"></div>
         <div class="dr-steps" id="drSteps"></div>
       </div>
       <div class="dr-foot">
@@ -39208,7 +39214,7 @@
             }
             async function openDraftReview(trailId) {
               drState.trailId = trailId; var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
-              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""
+              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""; if ($("drJourney")) $("drJourney").innerHTML = ""
               $("drErr").textContent = ""; $("drErr").classList.add("hide")
               $("drVerifyMsg").textContent = ""; $("drVerifyMsg").style.color = ""
               $("drReverify").disabled = false; $("drReverify").innerHTML = "Re-verify"; drVerifying = false
@@ -39220,6 +39226,7 @@
               var d = await r.json(); var trail = d.trail || {}
               $("drName").textContent = trail.name || "AutoSim"; $("drUrl").textContent = trail.baseUrl || ""
               renderDrSteps(d.steps || [])
+              klavLoadJourney(trailId, qs, $("drJourney"), function () { return drState.trailId === trailId })
             }
             function closeDraftReview() { $("drBg").classList.remove("open"); drState.trailId = null }
 
@@ -40298,9 +40305,9 @@
             }
             _wireWizAcc()
             function stepLine(s, sid) {
-              var cls = s.ok ? "ok" : "err"
+              var cls = s.outcome === "skipped" ? "skip" : s.ok ? "ok" : "err"   // a skipped step was NOT performed: shown neutral, never as done
               var shot = sid && s.screenshotKey ? '<img class="nt-step-shot" src="' + esc("/api/trails/author/" + encodeURIComponent(sid) + "/steps/" + encodeURIComponent(String(s.idx)) + "/screenshot" + projQ()) + '" alt="" loading="lazy" />' : "";
-              return '<div class="nt-step ' + cls + '">' + shot + '<b>' + esc(s.op) + "</b> " + esc(s.selector || s.url || "") + '<span class="why">' + esc(s.rationale || "") + (s.error ? " — " + esc(s.error) : "") + "</span></div>"
+              return '<div class="nt-step ' + cls + '">' + shot + '<b>' + esc(s.op) + "</b> " + esc(s.selector || s.url || "") + '<span class="why">' + esc(s.rationale || "") + (s.error ? " — " + esc(s.error) : "") + (s.skipNote ? " — " + esc(s.skipNote) : "") + "</span></div>"
             }
             // KLA-150: author live-view SSE management
             var _ntSse = null; var _ntSseSid = null;
@@ -40421,12 +40428,14 @@
                 }
                 var display = humanizeStall(s.stallReason) || s.status
                 var stalBtns = ""
-                if (s.checkpoint) stalBtns += '<button class="btn btn-indigo" id="ntResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button>'
+                // Demo-stability (B): Resume is offered ONLY when the server says this run is resumable, and it targets the session the
+                // server names (a failed resume child -> its restored parent). A checkpoint alone never earns a Resume button.
+                if (s.resumable === true && s.resumeTargetId) stalBtns += '<button class="btn btn-indigo" id="ntResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button><span class="rd-err" id="ntResumeErr" style="align-self:center"></span>'
                 if (s.trailId) stalBtns += '<button class="btn btn-ghost" id="ntDraft" style="font-size:12px;padding:5px 12px">Review partial draft</button>'
                 box.innerHTML = html + '<div class="nt-stall">Stopped: ' + esc(display) + '</div><div class="hint">Refine the objective above and hit Create AutoSim again.</div>'
                   + (stalBtns ? '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' + stalBtns + '</div>' : "")
                 var ntR = document.getElementById("ntResume")
-                if (ntR) { ntR.addEventListener("click", async function () { ntR.disabled = true; ntR.textContent = "Resuming…"; var rr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/resume" + projQ(), { method: "POST" }); if (!rr.ok) { ntR.disabled = false; ntR.textContent = "Resume from checkpoint"; return }; var rd = await rr.json(); pollAuthor(rd.sessionId, box) }) }
+                if (ntR) { ntR.addEventListener("click", function () { startResume(s, ntR, document.getElementById("ntResumeErr")) }) }
                 var ntD = document.getElementById("ntDraft")
                 if (ntD) { ntD.addEventListener("click", function () { openDraftReview(s.trailId) }) }
                 document.getElementById("ntGo").disabled = false; return
@@ -40586,14 +40595,14 @@
                 }
                 var display = humanizeStall(s.stallReason) || s.status
                 var wizStalBtns = '<button class="btn btn-ghost" id="wizRetry">← Edit objective</button>'
-                if (s.checkpoint) wizStalBtns += '<button class="btn btn-indigo" id="wizResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button>'
+                if (s.resumable === true && s.resumeTargetId) wizStalBtns += '<button class="btn btn-indigo" id="wizResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button><span class="rd-err" id="wizResumeErr" style="align-self:center"></span>'
                 if (s.trailId) wizStalBtns += '<button class="btn btn-ghost" id="wizDraft" style="font-size:12px;padding:5px 12px">Review partial draft</button>'
                 box.innerHTML = html + '<div class="nt-stall">Stopped: ' + esc(display) + '</div><div class="hint" style="margin-top:6px">Refine the objective and try again.</div>'
                   + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' + wizStalBtns + '</div>'
                 var retry = document.getElementById("wizRetry")
                 if (retry) { retry.addEventListener("click", function () { document.getElementById("wizNav").style.display = ""; box.style.display = "none"; box.innerHTML = ""; wizStep = 3; wizRender(); createBtn.disabled = false; createBtn.textContent = "Create & Run" }) }
                 var wizR = document.getElementById("wizResume")
-                if (wizR) { wizR.addEventListener("click", async function () { wizR.disabled = true; wizR.textContent = "Resuming…"; var rr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/resume" + projQ(), { method: "POST" }); if (!rr.ok) { wizR.disabled = false; wizR.textContent = "Resume from checkpoint"; return }; var rd = await rr.json(); closeWizard(); document.getElementById("ntName").value = s.name || ""; document.getElementById("ntUrl").value = s.baseUrl || ""; document.getElementById("ntObj").value = s.objective || ""; document.getElementById("ntGo").disabled = true; var ntBox = document.getElementById("ntProgress"); ntBox.innerHTML = '<div class="nt-live">Resuming AutoSim session…</div>'; document.getElementById("ntBg").classList.add("show"); pollAuthor(rd.sessionId, ntBox) }) }
+                if (wizR) { wizR.addEventListener("click", function () { startResume(s, wizR, document.getElementById("wizResumeErr"), closeWizard) }) }
                 var wizDraft = document.getElementById("wizDraft")
                 if (wizDraft) { wizDraft.addEventListener("click", function () { closeWizard(); openDraftReview(s.trailId) }) }
                 return
@@ -40618,19 +40627,25 @@
             // Opens the authoring modal with the original context, kicks the server to continue the drive from
             // the persisted checkpoint (POST /api/trails/author/:id/resume), then live-polls the resumed
             // session. Without this, closing the tab mid-authoring was a dead end on the dashboard.
-            async function startResume(session, btn, errEl) {
+            // Demo-stability (B): the Resume target is the SERVER's `resumeTargetId` (a failed resume child resumes its restored
+            // parent); a banner row has no separate target and resumes itself. A refusal shows the server's plain-language message.
+            // `onStarted` (optional) runs once the resume was accepted - e.g. to close the dialog the button lived in.
+            async function startResume(session, btn, errEl, onStarted) {
+              var btnLabel = btn ? btn.textContent : ""
+              var targetId = session.resumeTargetId || session.id
               if (btn) { btn.disabled = true; btn.textContent = "Resuming..." }
               if (errEl) errEl.textContent = ""
               var rr
-              try { rr = await fetch("/api/trails/author/" + encodeURIComponent(session.id) + "/resume" + projQ(), { method: "POST" }) }
-              catch (e) { if (btn) { btn.disabled = false; btn.textContent = "Resume" } if (errEl) errEl.textContent = "Network error — try again."; return }
+              try { rr = await fetch("/api/trails/author/" + encodeURIComponent(targetId) + "/resume" + projQ(), { method: "POST" }) }
+              catch (e) { if (btn) { btn.disabled = false; btn.textContent = btnLabel || "Resume" } if (errEl) errEl.textContent = "Network error — try again."; return }
               if (!rr.ok) {
                 var e2 = await rr.json().catch(function () { return {} })
-                if (btn) { btn.disabled = false; btn.textContent = "Resume" }
-                if (errEl) errEl.textContent = e2.error || ("Couldn't resume (" + rr.status + ")")
+                if (btn) { btn.disabled = false; btn.textContent = btnLabel || "Resume" }
+                if (errEl) errEl.textContent = e2.error || ("Couldn't resume (" + rr.status + "). Please start a new run.")
                 return
               }
               var rd = await rr.json()
+              if (typeof onStarted === "function") onStarted()
               // Reflect the original context so the user sees what's being continued, then watch it live.
               document.getElementById("ntName").value = session.name || ""
               document.getElementById("ntUrl").value = session.baseUrl || ""
@@ -40743,6 +40758,8 @@
                   if (prog && prog.status !== "running") {
                     msg.style.color = ""
                     msg.innerHTML = 'Re-verify: ' + drVerdictHtml(prog.status)
+        + (prog.skipped ? ' <span style="opacity:.8">(' + prog.skipped + ' step' + (prog.skipped > 1 ? 's' : '') + ' skipped: already complete, not repeated)</span>' : '')
+        + (prog.outcomeUncertain ? ' <span style="color:var(--rose,#b00)">' + String(prog.outcomeUncertain).replace(/[<>&]/g, '') + '</span>' : '')
                       + ' <a href="/autosims/walk/' + encodeURIComponent(runId) + projQ() + '" style="color:var(--indigo)">view walk</a>'
                     drVerifyDone(); return
                   }
@@ -40920,7 +40937,7 @@
                 var body = { name: name, objective: objective, base_url: baseUrl, viewport: viewport, test_account: testAccount, sim_name: simName }
                 if (wizAttachments.length) body.attachments = wizAttachments.map(function (a) { return { name: a.name, key: a.key, filename: a.filename, contentType: a.contentType } })
                 try {
-                  var r = await fetch("/api/trails/author" + projQ(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+                  var r = await klavAuthorSubmit("/api/trails/author" + projQ(), body, box)
                   if (!r.ok) { var e = await r.json().catch(function () { return {} }); box.innerHTML = '<div class="nt-stall">' + esc(e.error || r.statusText) + "</div>"; document.getElementById("wizNav").style.display = ""; btn.disabled = false; btn.textContent = "Try again"; return }
                   var d = await r.json(); wizPollAuthor(d.sessionId, box, btn)
                 } catch (e) {
@@ -40939,7 +40956,7 @@
                 // KD-2255: a retry stays filed under the test case; the user already chose to (re-)record it.
                 if (ntTestCaseId) { body.test_case_id = ntTestCaseId; body.replace = true; body.viewport = { preset: "desktop", width: 1920, height: 1080 } }
                 try {
-                  var r = await fetch("/api/trails/author" + projQ(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+                  var r = await klavAuthorSubmit("/api/trails/author" + projQ(), body, box)
                   if (!r.ok) { var e = await r.json().catch(function () { return {} }); box.innerHTML = '<div class="nt-stall">' + esc(e.error || r.statusText) + "</div>"; ntBusy(false); return }
                   var d = await r.json(); pollAuthor(d.sessionId, box)
                 } catch (e) {

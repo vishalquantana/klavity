@@ -2,4 +2,9 @@
 maxConcurrency = 1
 # KLA-791: sweep per-run temp SQLite DBs (klav-*.db*) the suite leaves in the OS tmpdir on process exit,
 # so repeated `bun test` runs don't fill the disk. See lib/test-tmpdb-cleanup.ts.
-preload = ["./lib/test-tmpdb-cleanup.ts"]
+#
+# Windows test-server leak: ~153 test files spawn `bun run server.ts` via the npm `bun.cmd` shim and `kill()` only the shim, leaving the
+# real server running. lib/test-spawn-guard.ts (Windows only) spawns the real bun.exe instead and stops any child a test forgot at the end
+# of the run. See that file's header.
+# Phase 0: ./lib/test-hermetic-env.ts blanks real service credentials from .env (see that file); ./lib/test-default-timeout.ts raises the per-test default 5 s -> 30 s (this Bun ignores a [test] timeout key; see that file).
+preload = ["./lib/test-tmpdb-cleanup.ts", "./lib/test-spawn-guard.ts", "./lib/test-default-timeout.ts", "./lib/test-hermetic-env.ts"]

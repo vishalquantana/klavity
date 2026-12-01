@@ -10,11 +10,11 @@
 // deps.walk that calls walkTrail with a vision resolver.
 import { withWalkSlot, WalkBusyError, CHROMIUM_PROD_ARGS, setCurrentWalkRunId, getCurrentWalkAbortSignal } from "./trails-browser"
 import { ToolError } from "./mcp/tool-error"
-import { getTrail, startWalk, finishWalk, getWalk, type WalkTrigger } from "./trails"
+import { getTrail, startWalkOwned, finishWalk, getWalk, type WalkTrigger } from "./trails"
 import { walkTrail, walkTrailWithBrowserRetry } from "./trails-runner"
 import type { Verdict } from "./trails-types"
 import { configuredVisionResolver } from "./trails-vision"
-import { shouldUseNodeWalkWorker, walkTrailViaNode } from "./walk-node-bridge"
+import { shouldUseNodeWalkWorker, walkTrailViaNode, WalkWorkerExitError } from "./walk-node-bridge"; import { finalizeInterruptedWalk } from "./db"
 import { maybeAutoFileWalkFindings } from "./trails-findings-gate"
 import { projectById } from "./db"
 import { projectEntitlement } from "./entitlement"
@@ -23,7 +23,7 @@ import { db as sharedDb } from "./db"
 // helper (funnel_events row + PostHog mirror) so AutoSim adoption is queryable next to first_report.
 import { trackMilestone } from "./funnel"
 
-export type WalkFn = (projectId: string, trailId: string, runId: string) => Promise<{ verdict: Verdict; llmCalls: number; summary?: Record<string, unknown> }>
+export type WalkFn = (projectId: string, trailId: string, runId: string, ownerId?: string | null) => Promise<{ verdict: Verdict; llmCalls: number; summary?: Record<string, unknown> }>
 
 const WALK_DEADLINE_MS = 120_000
 
@@ -72,14 +72,14 @@ export async function maybeEmitFirstAutosim(
 // is daily-spend capped.
 // stepShots:true enables per-step jpeg captures (PDF task 1); the default S3 uploader is used
 // (injected via walkTrail default; try/catch ensures S3-absent local envs never fail a step).
-const realWalk: WalkFn = async (projectId, trailId, runId) => {
+const realWalk: WalkFn = async (projectId, trailId, runId, ownerId) => {
   const trail = await getTrail(projectId, trailId)
   if (!trail) return { verdict: "red", llmCalls: 0, summary: { error: `trail ${trailId} not found in project ${projectId}` } }
   const vision = configuredVisionResolver()
   const signal = getCurrentWalkAbortSignal() ?? undefined
   // bun+Windows: Playwright can't drive a browser under Bun, so the replay runs in a Node worker (lib/walk-node-bridge.ts).
   const s = await walkTrailWithBrowserRetry(projectId, trailId, {
-    fixtureUrl: trail.baseUrl, replay: true, launchArgs: CHROMIUM_PROD_ARGS, deadlineMs: WALK_DEADLINE_MS, scaleDeadlineWithSteps: true, runId,
+    fixtureUrl: trail.baseUrl, replay: true, launchArgs: CHROMIUM_PROD_ARGS, deadlineMs: WALK_DEADLINE_MS, scaleDeadlineWithSteps: true, runId, _ownerId: ownerId ?? null,
     stepShots: true, signal, liveWatch: true,
     ...(vision ? { vision } : {}),
   }, shouldUseNodeWalkWorker() ? walkTrailViaNode : walkTrail)
@@ -131,8 +131,9 @@ export async function runWalkNow(
   // promise runs the whole walk in the background; we only await `started`.
   const slotHeld = withWalkSlot(async () => {
     let runId: string
+    let ownerId: string | null = null   // R8 Step B: this execution's ownership token (never logged)
     try {
-      runId = await startWalk(projectId, trailId, trigger, environmentName)
+      ;({ runId, ownerId } = await startWalkOwned(projectId, trailId, trigger, environmentName))
     } catch (e) {
       rejectStart(e)
       return
@@ -146,10 +147,10 @@ export async function runWalkNow(
     void maybeEmitFirstAutosim(projectId, runId, trigger, priorWalkCount)
     const walk = deps?.walk ?? realWalk
     try {
-      const { verdict, llmCalls, summary } = await walk(projectId, trailId, runId)
+      const { verdict, llmCalls, summary } = await walk(projectId, trailId, runId, ownerId)
       const currentWalk = await getWalk(projectId, runId)
       if (!currentWalk || currentWalk.status === "running") {
-        await finishWalk(projectId, runId, { status: verdict, llmCalls, ...(summary ? { summary } : {}) })
+        await finishWalk(projectId, runId, { status: verdict, llmCalls, ...(summary ? { summary } : {}) }, ownerId)
       }
       // KLA-112: auto-file eligible findings best-effort; never propagates into the slot.
       maybeAutoFileWalkFindings(projectId, runId).catch(
@@ -161,7 +162,14 @@ export async function runWalkNow(
       if (!currentWalk || currentWalk.status === "running") {
         // Any throw that escapes the walk itself (e.g. an infra/browser failure that got past the
         // walk's own guards) is a CRASH, not a trail regression — tag it so the report is honest.
-        await finishWalk(projectId, runId, { status: "red", llmCalls: 0, summary: { failureKind: "crash", error: String(e?.message || e) } }).catch(() => {})
+        if (e instanceof WalkWorkerExitError && sharedDb) {
+          // R5: the worker died - say HOW, and what it had recorded (idempotent: re-asserts status='running').
+          // R8 (D2): false = someone else (reaper / boot sweep) already ended the row - its result stands. finishWalk is itself fenced (status running/paused only),
+          // so this call can never overwrite it; it only attaches our diagnosis as non-terminal lateResult metadata. A thrown DB error (null) takes the same safe path.
+          const ended = await finalizeInterruptedWalk(sharedDb, runId, { kind: e.kind, error: String(e.message), detail: { exitCode: e.exitCode, signal: e.signal } }).catch(() => null)
+          if (ended !== true) await finishWalk(projectId, runId, { status: "red", llmCalls: 0, summary: { failureKind: "crash", error: String(e?.message || e) } }, ownerId).catch(() => {})
+        } else
+        await finishWalk(projectId, runId, { status: "red", llmCalls: 0, summary: { failureKind: "crash", error: String(e?.message || e) } }, ownerId).catch(() => {})
       }
     }
   }, projectId) // KLA-266: key the walk queue by project for per-project fairness

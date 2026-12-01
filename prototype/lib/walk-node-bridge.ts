@@ -11,6 +11,7 @@
 import { spawn } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { isTestRunner } from "./steel-provider"
 import { parseWorkerOutput } from "./walk-worker-protocol"
 import { scaledWalkDeadlineMs, type WalkOptions, type WalkSummary } from "./trails-runner"
 
@@ -28,7 +29,7 @@ export function shouldUseNodeWalkWorker(env: NodeJS.ProcessEnv = process.env, ve
 /** The JSON-serialisable subset of WalkOptions the worker understands (functions/signals are re-created inside it). */
 export function serializeWalkOptions(opts: WalkOptions): Record<string, unknown> {
   const o = opts as any
-  const keep = ["fixtureUrl", "replay", "launchArgs", "headless", "deadlineMs", "scaleDeadlineWithSteps", "runId", "stepShots", "suppressFindings", "environmentName", "_deferInfraAlert"]
+  const keep = ["fixtureUrl", "replay", "launchArgs", "headless", "deadlineMs", "scaleDeadlineWithSteps", "runId", "stepShots", "suppressFindings", "environmentName", "_deferInfraAlert", "_priorAttempt", "_ownerId"]
   const out: Record<string, unknown> = {}
   for (const k of keep) if (o[k] !== undefined) out[k] = o[k]
   if (o.vision) out.vision = true
@@ -62,6 +63,19 @@ async function build(): Promise<string> {
   return BUNDLE
 }
 
+/** R5: the worker process ended without delivering a result. Carries how it ended so the walk row gets an accurate reason. */
+export class WalkWorkerExitError extends Error {
+  constructor(message: string, readonly kind: "worker_killed" | "worker_crashed", readonly exitCode: number | null, readonly signal: string | null) { super(message); this.name = "WalkWorkerExitError" }
+}
+/** Pure: classify how a worker ended. A signal / null exit code with no error line = killed from outside (OOM-killer, taskkill, hard stop); an error line or a numeric exit = the worker itself failed. */
+export function classifyWorkerExit(code: number | null, signal: string | null, parsedError: string): { kind: "worker_killed" | "worker_crashed"; error: string } {
+  // A worker that fails ITSELF always writes an error line before it exits; no result AND no error line means it never got to report (OOM-killer, taskkill /F -> exit 1 on Windows, hard stop).
+  const killed = signal != null || code == null || parsedError === "walk worker produced no result"
+  return killed
+    ? { kind: "worker_killed", error: `the walk worker process was terminated from outside before it finished (${signal ? "signal " + signal : "exit code " + code})` }
+    : { kind: "worker_crashed", error: `the walk worker process failed (exit code ${code}): ${parsedError}` }
+}
+
 export async function walkTrailViaNode(projectId: string, trailId: string, opts: WalkOptions): Promise<WalkSummary> {
   const bundle = await ensureWorkerBundle()
   const job = JSON.stringify({ projectId, trailId, opts: serializeWalkOptions(opts) })
@@ -71,7 +85,7 @@ export async function walkTrailViaNode(projectId: string, trailId: string, opts:
   return await new Promise<WalkSummary>((resolve, reject) => {
     const child = spawn(process.env.NODE_BIN || "node", [bundle], {
       cwd: PROTO_DIR,
-      env: { ...process.env, KLAV_WALK_LIB_DIR: LIB_DIR },
+      env: { ...process.env, KLAV_WALK_LIB_DIR: LIB_DIR, KLAV_TEST_PARENT: isTestRunner() ? "1" : undefined },   // test allowance propagates only from a real test run
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     })
@@ -83,12 +97,13 @@ export async function walkTrailViaNode(projectId: string, trailId: string, opts:
     const sig = (opts as any).signal as AbortSignal | undefined
     if (sig) { if (sig.aborted) onAbort(); else sig.addEventListener("abort", onAbort, { once: true }) }
     child.on("error", (e) => { clearTimeout(killTimer); reject(new Error(`could not start the Node walk worker (${process.env.NODE_BIN || "node"}): ${e.message}`)) })
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       clearTimeout(killTimer)
       if (sig) sig.removeEventListener("abort", onAbort)
       const parsed = parseWorkerOutput(out)
       if (parsed.ok) return resolve(parsed.summary as WalkSummary)
-      reject(new Error(`Node walk worker exited ${code}: ${parsed.error}${err ? " | stderr: " + err.trim().split("\n").slice(-3).join(" ") : ""}`))
+      const cls = classifyWorkerExit(code, signal as string | null, parsed.error)
+      reject(new WalkWorkerExitError(`Node walk worker exited ${code ?? signal}: ${cls.error}${err ? " | stderr: " + err.trim().split("\n").slice(-3).join(" ") : ""}`, cls.kind, code, signal as string | null))
     })
     child.stdin.write(job + "\n")
   })

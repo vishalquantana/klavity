@@ -884,6 +884,7 @@ function renderSteps(steps){
   el.innerHTML=""
   steps.forEach(function(s){
     var v=String(s.verdict||"skip")
+    if(s.diagnosis==="skipped_already_done") v="skip"; else if(s.diagnosis==="blocked_uncertain") v="red"  // not-performed steps are never shown as executed/green
     var ev=s.evidence||{}
     var label=ev.action||ev.checkpoint||ev.rationale||""
     var shortLabel=String(label).slice(0,42)||(v)
@@ -891,7 +892,7 @@ function renderSteps(steps){
     item.className="step-item"
     item.innerHTML='<span class="step-idx">#'+esc(s.idx)+'</span>'
       +'<span class="step-dot '+esc(v)+'"></span>'
-      +'<span class="step-txt" title="'+esc(String(label))+'">'+esc(shortLabel)+'</span>'
+      +'<span class="step-txt" title="'+esc(String(label))+'">'+esc((s.diagnosis==="skipped_already_done"?"[already done] ":s.diagnosis==="blocked_uncertain"?"[blocked: uncertain] ":"")+shortLabel)+'</span>'
     item.onclick=function(){
       document.querySelectorAll(".step-item").forEach(function(x){x.classList.remove("on")})
       item.classList.add("on")

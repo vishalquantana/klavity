@@ -1,4 +1,4 @@
-import { db } from "./db"
+import { db, mintWalkOwnerId, walkOwnerColumnPresent, walkOwnerFenceActive, walkOwnerPredicate } from "./db"
 import type { Trail, TrailEnvironment, TrailStep, TrailStatus, StepAction, Fingerprint, TrailViewport, Checkpoint, PersonaVerdict } from "./trails-types"
 import type { WalkJudgment } from "./trails-judge"
 import { computeFindingSeverity, type FindingSeverity } from "./trails-findings-severity"
@@ -248,17 +248,40 @@ export async function startWalk(
   /** KLA-93: optional named environment to run against. Recorded on the walk row; null = default baseUrl. */
   environmentName?: string | null,
 ): Promise<string> {
+  return (await startWalkOwned(projectId, trailId, trigger, environmentName)).runId
+}
+
+/**
+ * R8 Step B: create the Walk row AND its ownership token in one INSERT (with R7's first heartbeat). Every call mints a NEW token - a resumed / child / retried
+ * execution that starts a new row never inherits another walk's token. Returns the token to the creator, who hands it to the worker (_ownerId).
+ * If the owner_id column does not exist yet (migration not run) the row is written without it and ownerId is null: everything then behaves as legacy.
+ */
+export async function startWalkOwned(
+  projectId: string,
+  trailId: string,
+  trigger: WalkTrigger = "manual",
+  environmentName?: string | null,
+): Promise<{ runId: string; ownerId: string | null }> {
   const id = uid("walk_")
+  const now = Date.now()
   // Pin the Trail's current step_version so this Walk always shows the steps it actually ran against,
   // even if the Trail is edited later. DEFAULT 1 handles rows written before this column existed.
   const tv = await db!.execute({ sql: `SELECT step_version FROM trails WHERE project_id=? AND id=?`, args: [projectId, trailId] })
   const trailVersion = tv.rows.length ? (Number((tv.rows[0] as any).step_version) || 1) : 1
-  await db!.execute({
-    sql: `INSERT INTO trail_runs (id, trail_id, project_id, trigger, status, llm_calls, summary_json, trail_version, environment_name, started_at, finished_at)
-          VALUES (?, ?, ?, ?, 'running', 0, NULL, ?, ?, ?, NULL)`,
-    args: [id, trailId, projectId, trigger, trailVersion, environmentName ?? null, Date.now()],
-  })
-  return id
+  const ownerId = (await walkOwnerColumnPresent()) ? mintWalkOwnerId() : null
+  await db!.execute(ownerId
+    ? {
+        sql: `INSERT INTO trail_runs (id, trail_id, project_id, trigger, status, llm_calls, summary_json, trail_version, environment_name, started_at, finished_at, last_beat_at, owner_id)
+              VALUES (?, ?, ?, ?, 'running', 0, NULL, ?, ?, ?, NULL, ?, ?)`,
+        args: [id, trailId, projectId, trigger, trailVersion, environmentName ?? null, now, now, ownerId],
+      }
+    : {
+        sql: `INSERT INTO trail_runs (id, trail_id, project_id, trigger, status, llm_calls, summary_json, trail_version, environment_name, started_at, finished_at, last_beat_at)
+              VALUES (?, ?, ?, ?, 'running', 0, NULL, ?, ?, ?, NULL, ?)`,
+        // R7: the row is born ALIVE - the first heartbeat is written by the same INSERT (atomic), so no sweep can see a live walk with no beat.
+        args: [id, trailId, projectId, trigger, trailVersion, environmentName ?? null, now, now],
+      })
+  return { runId: id, ownerId }
 }
 
 export async function recordSkippedScheduledRun(
@@ -310,30 +333,60 @@ export async function mergeRunStepEvidence(projectId: string, runStepId: string,
   })
 }
 
-export async function finishWalk(projectId: string, runId: string, input: { status: Verdict; llmCalls: number; summary?: Record<string, unknown> }): Promise<void> {
+/**
+ * End a Walk. R8 (D1): a terminal state is final. The UPDATE only transitions a row that is still 'running' or 'paused', in ONE statement, so exactly
+ * one of {worker finish, parent worker-death end, stale reaper, boot sweep} wins and the loser can never overwrite the winner.
+ * Returns true if THIS call ended the row. A LOSING result is not discarded: it is attached to the already-terminal row as non-terminal
+ * metadata (summary_json.lateResult - verdict, llm calls, failure kind, a trimmed reason, timestamp) without touching status, verdict,
+ * finished_at or any other field. Only the first late result is kept.
+ */
+export async function finishWalk(projectId: string, runId: string, input: { status: Verdict; llmCalls: number; summary?: Record<string, unknown> }, ownerId?: string | null): Promise<boolean> {
+  // R8 Step B: with WALK_OWNER_FENCE on, only the row's owner (or anyone, for a legacy NULL-owner row) may finish it or annotate it with a lateResult.
+  const o = walkOwnerPredicate(await walkOwnerFenceActive(), ownerId)
   // KLAVITYKLA-364: stamp the MEASURED cost-per-replay. A replay makes zero LLM calls unless a cached
   // selector fails and a Tier-1 self-heal fires (ai_calls type='reheal', linked by run_id). Summing
   // this run's reheal costs is the true $/replay (0 for a fully-cached deterministic replay). Computed
   // in the same UPDATE so it's atomic with finish and needs no second write.
-  await db!.execute({
+  const r = await db!.execute({
     sql: `UPDATE trail_runs
           SET status=?, llm_calls=?, summary_json=?, finished_at=?,
               replay_cost_usd = COALESCE((SELECT SUM(cost_usd) FROM ai_calls WHERE run_id=? AND type='reheal'), 0)
-          WHERE project_id=? AND id=?`,
-    args: [input.status, input.llmCalls, j(input.summary), Date.now(), runId, projectId, runId],
+          WHERE project_id=? AND id=? AND status IN ('running','paused')${o.sql}`,
+    args: [input.status, input.llmCalls, j(input.summary), Date.now(), runId, projectId, runId, ...o.args],
   })
+  if (Number(r.rowsAffected ?? 0) > 0) return true
+  // Lost the race (or the row does not exist). Keep the late result as metadata only; never change the terminal state.
+  const s = (input.summary ?? {}) as Record<string, unknown>
+  const late = { verdict: input.status, llmCalls: input.llmCalls, at: Date.now(), ...(s.failureKind ? { failureKind: s.failureKind } : {}), ...(s.error ? { error: String(s.error).slice(0, 300) } : {}), ...(Array.isArray(s.reasons) && s.reasons.length ? { reason: String(s.reasons[0]).slice(0, 300) } : {}) }
+  await db!.execute({
+    sql: `UPDATE trail_runs SET summary_json = json_set(COALESCE(summary_json, '{}'), '$.lateResult', json(?))
+          WHERE project_id=? AND id=? AND status NOT IN ('running','paused') AND json_extract(COALESCE(summary_json, '{}'), '$.lateResult') IS NULL${o.sql}`,
+    args: [JSON.stringify(late), projectId, runId, ...o.args],
+  }).catch((e) => console.warn("[trails] lateResult metadata skipped:", String((e as any)?.message ?? e)))
+  return false
 }
 
 /**
  * Re-arm a finished Walk row for a second attempt (browser died mid-replay): drop the first attempt's step rows and put the
  * row back to 'running' so the caller's runId (which the UI is polling) ends up showing the retry, not the crashed attempt.
  */
-export async function resetWalkForRetry(projectId: string, runId: string): Promise<void> {
-  await db!.execute({ sql: `DELETE FROM run_steps WHERE project_id=? AND run_id=?`, args: [projectId, runId] })
-  await db!.execute({
-    sql: `UPDATE trail_runs SET status='running', llm_calls=0, summary_json=NULL, finished_at=NULL WHERE project_id=? AND id=?`,
-    args: [projectId, runId],
+/**
+ * R8 (D4): re-arm is conditional and atomic. Only the attempt-1 verdict (a plain 'red' written by the walk itself) may be re-armed; a row that a reaper, the
+ * boot sweep or the worker-death path ended (summary.interruptedBy), a green/amber row, a running/paused row, or a missing row is left exactly as it is.
+ * The first attempt's run_steps are deleted ONLY after the re-arm won, so a refused retry never loses history. Returns whether the row was re-armed;
+ * the caller must not start a second attempt when it was not. The beat is refreshed in the same statement so the reaper cannot catch the re-armed row on a stale beat.
+ */
+export async function resetWalkForRetry(projectId: string, runId: string, ownerId?: string | null): Promise<boolean> {
+  // R8 Step B: with the fence on, a stale / foreign execution cannot revive a row it does not own (legacy NULL-owner rows stay re-armable).
+  const o = walkOwnerPredicate(await walkOwnerFenceActive(), ownerId)
+  const r = await db!.execute({
+    sql: `UPDATE trail_runs SET status='running', llm_calls=0, summary_json=NULL, finished_at=NULL, last_beat_at=?
+          WHERE project_id=? AND id=? AND status='red' AND json_extract(COALESCE(summary_json, '{}'), '$.interruptedBy') IS NULL${o.sql}`,
+    args: [Date.now(), projectId, runId, ...o.args],
   })
+  if (!(Number(r.rowsAffected ?? 0) > 0)) return false
+  await db!.execute({ sql: `DELETE FROM run_steps WHERE project_id=? AND run_id=?`, args: [projectId, runId] })
+  return true
 }
 
 export async function getWalk(projectId: string, runId: string): Promise<Walk | null> {
@@ -349,8 +402,9 @@ export async function pauseWalk(
   projectId: string, runId: string, secretKey: string,
 ): Promise<void> {
   await db!.execute({
-    sql: `UPDATE trail_runs SET status='paused', paused_secret_key=? WHERE project_id=? AND id=?`,
-    args: [secretKey, projectId, runId],
+    // R8: only a running walk can pause (a terminal row is never revived); the beat is refreshed so the wait starts fresh.
+    sql: `UPDATE trail_runs SET status='paused', paused_secret_key=?, last_beat_at=? WHERE project_id=? AND id=? AND status='running'`,
+    args: [secretKey, Date.now(), projectId, runId],
   })
 }
 
@@ -363,20 +417,16 @@ export async function pauseWalk(
 export async function resumeWalk(
   projectId: string, runId: string, secretKey: string, secretValue: string,
 ): Promise<boolean> {
+  // R8 (D3/D5): ONE conditional statement - the status/key check and the transition cannot be separated, so of N concurrent resumes exactly one wins
+  // (the winner changes paused_secret_key, so every other attempt's predicate fails). last_beat_at is refreshed in the same UPDATE: a walk paused
+  // longer than the stale window is alive again the instant it resumes and cannot be caught by the reaper on its old beat.
+  // Store the resolved secret in paused_secret_key so the polling runner sees it; the runner clears the column after reading.
   const r = await db!.execute({
-    sql: `SELECT status, paused_secret_key FROM trail_runs WHERE project_id=? AND id=?`,
-    args: [projectId, runId],
+    sql: `UPDATE trail_runs SET status='running', paused_secret_key=?, last_beat_at=?
+          WHERE project_id=? AND id=? AND status='paused' AND paused_secret_key=?`,
+    args: [secretValue, Date.now(), projectId, runId, secretKey],
   })
-  if (!r.rows.length) return false
-  const row = r.rows[0] as any
-  if (row.status !== "paused" || row.paused_secret_key !== secretKey) return false
-  // Store the resolved secret in paused_secret_key so the polling runner sees it,
-  // switch status back to running.  Runner clears the column after reading.
-  await db!.execute({
-    sql: `UPDATE trail_runs SET status='running', paused_secret_key=? WHERE project_id=? AND id=?`,
-    args: [secretValue, projectId, runId],
-  })
-  return true
+  return Number(r.rowsAffected ?? 0) > 0
 }
 
 export async function listRunSteps(projectId: string, runId: string): Promise<RunStep[]> {

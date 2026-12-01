@@ -305,3 +305,34 @@ test("POST with auth_shape=token and no token returns 400", async () => {
   expect(res.status).toBe(400)
 })
 
+
+// ── Test security code (MFA) on a password-type account ─────────────────────────────────────────────────────
+const SEC_CODE = "824613" // made-up value used only in this test
+test("otp_code: stored on create, listed only as hasOtpCode, never returned; PATCH replaces and clears it", async () => {
+  const create = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, {
+    method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" },
+    body: JSON.stringify({ name: "mfa-acct", login_email: "mfa@test.local", password: "pw-mfa", otp_code: SEC_CODE }),
+  })
+  expect(create.status).toBe(201)
+  const { account } = await create.json()
+  expect(account.hasOtpCode).toBe(true)
+  expect(JSON.stringify(account)).not.toContain(SEC_CODE)
+  const list = await (await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { headers: { cookie: memberCookie } })).text()
+  expect(list).not.toContain(SEC_CODE)
+  // replace, then clear (null)
+  const rep = await fetch(`${BASE}/api/projects/${pid}/test-accounts/${account.id}`, { method: "PATCH", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ otp_code: "135790" }) })
+  expect(rep.status).toBe(200)
+  const clr = await fetch(`${BASE}/api/projects/${pid}/test-accounts/${account.id}`, { method: "PATCH", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ otp_code: null }) })
+  expect(clr.status).toBe(200)
+  const after = (await (await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { headers: { cookie: adminCookie } })).json()).accounts.find((a: any) => a.name === "mfa-acct")
+  expect(after.hasOtpCode).toBe(false)
+})
+test("otp_code: invalid value 400, otp/token accounts 400, members cannot set it", async () => {
+  const bad = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ name: "mfa-bad", login_email: "b@test.local", password: "pw", otp_code: "12;34" }) })
+  expect(bad.status).toBe(400)
+  const wrongShape = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ name: "mfa-otp", login_email: "o@test.local", auth_shape: "otp", otp_code: "123456" }) })
+  expect(wrongShape.status).toBe(400)
+  const ok = await (await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ name: "mfa-member", login_email: "m@test.local", password: "pw" }) })).json()
+  const byMember = await fetch(`${BASE}/api/projects/${pid}/test-accounts/${ok.account.id}`, { method: "PATCH", headers: { cookie: memberCookie, "content-type": "application/json" }, body: JSON.stringify({ otp_code: "123456" }) })
+  expect(byMember.status).toBe(403)
+})
