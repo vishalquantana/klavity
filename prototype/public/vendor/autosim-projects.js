@@ -1318,8 +1318,10 @@
       case 'review':
         var reqs = r.requirements || []
         h = uxFrame('Review Extracted Requirements', uxStepper(4) +
-          '<div class="ux-tiles four">' + uxTile('layers', r.counts.requirements, 'Requirements') + uxTile('grid', r.counts.features, 'Features') +
-          uxTile('flow', r.counts.workflows, 'Workflows') + uxTile('alert', r.counts.clarifications, 'Need Clarification', r.counts.clarifications ? 'warn' : '') + '</div>' +
+          // KD-3175: the Requirements/Features/Workflows/Need Clarification summary tiles were asked to be
+          // removed from this review step — they duplicated what the Requirements list right below already
+          // shows per-item. uxTile()/.ux-tiles stay in place (the later Test Scenarios + Added/Not-added
+          // steps still use them, unchanged).
           uxFileCard(false, true) +
           ((r.documentIssues || []).length ? '<div class="ux-miss" style="margin-bottom:8px">' + ui('alert', 13) + ' Document issues: ' + esc(r.documentIssues.join(' · ')) + '</div>' : '') +
           (reqs.length ? '<div class="ux-fl">Requirements</div><div class="ux-list">' + reqs.map(function (q) {
