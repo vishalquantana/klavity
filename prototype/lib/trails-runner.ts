@@ -634,7 +634,8 @@ async function captureFindingShotKey(page: Page, opts: WalkOptions): Promise<str
     const uploader = opts.shotUploader ?? defaultShotUploader
     const { key } = await uploader(shot.bytes, shot.contentType)
     return key || undefined
-  } catch {
+  } catch (e: any) {
+    console.warn(`[trails-runner] failure screenshot not saved: ${String(e?.message || e).slice(0, 200)}`)
     return undefined
   }
 }
@@ -678,8 +679,9 @@ export function createStepShotUploadQueue(
           if (result?.key) {
             await patchEvidence(projectId, job.runStepId, { screenshotKey: result.key })
           }
-        } catch {
-          // Best-effort: upload/patch failure must never affect the walk.
+        } catch (e: any) {
+          // Best-effort: upload/patch failure must never affect the walk, but it is NOT silent (N-3: a lost screenshot used to leave no trace).
+          console.warn(`[trails-runner] step screenshot not saved: ${String(e?.message || e).slice(0, 200)}`)
         } finally {
           active--
           pump()

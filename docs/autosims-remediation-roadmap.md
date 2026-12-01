@@ -71,9 +71,9 @@ Effort tags: S = < 1 day, M = 1-3 days, L = > 3 days. Change type: **BF** bug fi
 **B. Product findings (existing; NOT fixed in Phase 0)**
 | ID | Finding | Evidence | Planned |
 |---|---|---|---|
-| **N-1 (P1, new)** | **A click step runs a button's JS `onclick` handler twice if the button is still visible after the click** | RUNTIME-VERIFIED, 3 shapes, both platforms; source `lib/trails-click.ts:230-244` | Phase 3 |
+| **N-1 (P1, FIXED on branch `Balaji_autosim-stabilization-011226`, uncommitted)** | **A click step runs a button's JS `onclick` handler twice if the button is still visible after the click** | RUNTIME-VERIFIED, 3 shapes, both platforms; source `lib/trails-click.ts:230-244` | Phase 3 |
 | N-2 (P3) | `navigate` ignores its step `timeoutMs` (6 s page + `timeoutMs 1500` still loads, GREEN); the bound is `min(opTimeout, walk deadline)` (`trails-runner.ts:1413,1450`) | RUNTIME-VERIFIED + source | decision (Phase 7) |
-| N-3 (P2, env-specific) | the Node walk worker cannot upload step screenshots when S3 is configured | RUNTIME-VERIFIED deterministically with dummy S3 values (`[KNOWN N-3]`) | Phase 5a |
+| N-3 (P2, FIXED on the same branch, uncommitted) | the Node walk worker cannot upload step screenshots when S3 is configured | RUNTIME-VERIFIED deterministically with dummy S3 values (`[KNOWN N-3]`) | Phase 5a |
 | D-1 (P3) | Dev test `Tier-2 low confidence → AMBER` is stale after the sign-in wait | RUNTIME-VERIFIED on Dev and tree (Linux) | decision |
 | B-02 (updated) | **Orphan worker CONFIRMED on Linux** (finishes the walk after the server stops); on Windows the worker dies with the server and the row stays `running` ≥120 s | RUNTIME-VERIFIED both platforms | Phase 5a |
 | B-01, B-04, F-06, F-07, RB-04, RB-10 | confirmed at API and **dashboard** level (see test plan) | RUNTIME-VERIFIED | Phases 4-7 |
@@ -173,3 +173,22 @@ Schema constraints and indexes (UNIQUE sim name per project, `trail_runs(project
 
 ## 6. Recommended order
 Phase 0 → Phase 1 (+ parts of Phase 6 for F-03 after S-03) → Phase 3 → Phase 4 → Phase 5a → Phase 2 (after the decision, log-only first) → Phase 5b → Phase 6 rest → Phase 7 → Phase 8. Rationale: tests first; cheap isolated security wins; then the mutation-safety cluster because everything that replays depends on it; the auth precondition builds on it; orchestration last among behaviour changes because it has the widest regression surface.
+
+
+## Stability pass 1 (branch `Balaji_autosim-stabilization-011226`; changes are in the working tree, NOT committed)
+
+### N-1: a click step ran the page's `onclick` twice (FIXED)
+- **Root cause:** `lib/trails-click.ts` `clickWithTransitionFallback`: after the real click, if the button was still visible the runner called `h.onclick(...)` again ("swallowed click" fallback, KLA-58). It never checked whether the real click had already run the handler.
+- **Fix:** a capture-time probe. A window capture listener (armed just before the click) wraps every `onclick` function on the event path with a recorder; after the settle the fallback is used only if the recorder says the handler did NOT run. If the page was replaced (probe gone) the fallback is skipped. A page whose capture guard swallows the real click still gets exactly one invocation (KLA-58 preserved).
+- **Files:** `lib/trails-click.ts`, `test-fixtures/serve-replay-baseline.mjs` (new `/guarded` page), `lib/trails-replay-baseline.e2e.test.ts`.
+- **Tests:** the three `[KNOWN N-1]` characterisation tests (2 executions) were rewritten to `[REGRESSION N-1]` (1 execution) and the three `[DESIRED N-1]` `test.failing` twins were removed (they asserted the same thing); new `[REGRESSION N-1] 5b` guarded control.
+- **Before / after:** before the fix the three cases received 2 handler calls (expected 1), 3 fail; after: 4/4 pass. `trails-click` 5/5, `trails-r5-click-drop` 4/4, replay baseline 21/21, `unknown-click` 6/6, `mutation-safety` 4/4.
+- **Remaining risk:** the probe counts any `onclick` on the event path (an ancestor handler running also counts as "ran"); a handler that guards itself on `isTrusted` is not helped by the fallback, as before. Linux/Docker re-run not done yet.
+
+### N-3: step/failure screenshots were silently lost through the Node worker when S3 is configured (FIXED)
+- **Root cause:** the worker bundle aliases `bun` to a stub whose `S3Client` throws; `lib/s3.ts` uses S3 whenever the four S3 env vars are set, so every upload threw inside a best-effort `try/catch` and no `screenshotKey` was recorded, with no log.
+- **Fix:** the worker no longer uploads. With `stepShots` it installs a `shotUploader` that sends the bytes to the server over the worker protocol (`__KLAV_WALK_UPLOAD__` line on stdout, `__KLAV_UPLOAD_RESULT__` answer on stdin, 30 s bound); `walkTrailViaNode` answers with the caller's `shotUploader` or the real `uploadScreenshotMeta`. Storage credentials/client stay in the server. Upload failures are now `console.warn`ed (runner and bridge) instead of silent; a failed upload never fails or hangs the walk.
+- **Files:** `lib/walk-worker-protocol.ts`, `lib/walk-worker.ts`, `lib/walk-node-bridge.ts`, `lib/trails-runner.ts` (warn only), `lib/trails-replay-baseline.e2e.test.ts`.
+- **Tests:** `[KNOWN N-3]` replaced by `[REGRESSION N-3] 8a` (key present, real JPEG bytes reach the server), `8b` (default uploader), `8c` (failing storage: walk RED with reason, warning emitted, no hang).
+- **Before / after:** before: 8a `screenshotKey` undefined, 8c unexpectedly got a key (the worker wrote to local disk); 8b passed (control). After: 3/3 pass. `walk-node-bridge` 12/12, replay baseline 21/21, `trails-runner.e2e` 15/15 (1 skip), `recovery` 8/8.
+- **Remaining risk:** the screenshot goes through the stdout pipe as base64 (~100-300 KB per shot, serialised with the log stream); recordings, HAR and trace still cannot be produced in the worker (RB-14, separate). Linux in-process mode never used the stub, so the new tests are worker-only (skipped there).

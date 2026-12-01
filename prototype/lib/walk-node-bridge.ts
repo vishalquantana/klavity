@@ -12,7 +12,7 @@ import { spawn } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { isTestRunner } from "./steel-provider"
-import { parseWorkerOutput } from "./walk-worker-protocol"
+import { parseWorkerOutput, WALK_UPLOAD_MARK, WALK_UPLOAD_RESULT_MARK } from "./walk-worker-protocol"
 import { scaledWalkDeadlineMs, type WalkOptions, type WalkSummary } from "./trails-runner"
 
 const LIB_DIR = import.meta.dir
@@ -89,8 +89,29 @@ export async function walkTrailViaNode(projectId: string, trailId: string, opts:
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     })
-    let out = "", err = ""
-    child.stdout.on("data", (d) => { out += d })
+    let out = "", err = "", lineBuf = ""
+    // N-3: answer the worker's screenshot-upload requests with the SERVER's uploader (the caller's, else the real S3/local-disk one). Never throws, never blocks the walk.
+    const answer = async (reqLine: string) => {
+      let id = ""
+      try {
+        const req = JSON.parse(reqLine.slice(WALK_UPLOAD_MARK.length)); id = String(req.id)
+        const bytes = new Uint8Array(Buffer.from(String(req.b64 || ""), "base64"))
+        const up = (opts as any).shotUploader ?? (async (b: Uint8Array, ct: string) => { const { uploadScreenshotMeta } = await import("./s3"); return { key: (await uploadScreenshotMeta(b, ct)).key } })
+        const { key } = await up(bytes, String(req.contentType || "image/jpeg"))
+        child.stdin.write(WALK_UPLOAD_RESULT_MARK + JSON.stringify({ id, key }) + "\n")
+      } catch (e: any) {
+        console.warn(`[walk-node-bridge] screenshot upload failed: ${String(e?.message || e).slice(0, 200)}`)
+        try { child.stdin.write(WALK_UPLOAD_RESULT_MARK + JSON.stringify({ id, error: String(e?.message || e).slice(0, 200) }) + "\n") } catch { /* worker already gone */ }
+      }
+    }
+    child.stdout.on("data", (d) => {
+      lineBuf += d
+      let nl: number
+      while ((nl = lineBuf.indexOf("\n")) >= 0) {
+        const l = lineBuf.slice(0, nl); lineBuf = lineBuf.slice(nl + 1)
+        if (l.startsWith(WALK_UPLOAD_MARK)) void answer(l); else out += l + "\n"
+      }
+    })
     child.stderr.on("data", (d) => { err += d; if (err.length > 20_000) err = err.slice(-20_000) })
     const killTimer = setTimeout(() => { try { child.kill("SIGKILL") } catch {} }, hardStopMs)
     const onAbort = () => { try { child.stdin.write("abort\n") } catch {} }
@@ -100,6 +121,7 @@ export async function walkTrailViaNode(projectId: string, trailId: string, opts:
     child.on("close", (code, signal) => {
       clearTimeout(killTimer)
       if (sig) sig.removeEventListener("abort", onAbort)
+      out += lineBuf; lineBuf = ""
       const parsed = parseWorkerOutput(out)
       if (parsed.ok) return resolve(parsed.summary as WalkSummary)
       const cls = classifyWorkerExit(code, signal as string | null, parsed.error)

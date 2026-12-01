@@ -187,6 +187,44 @@ export function isConnectionLoss(e: unknown): boolean {
     || (m.includes("protocol error") && (m.includes("closed") || m.includes("connection"))) || m.includes("econnreset") || m.includes("econnrefused")
 }
 
+/**
+ * N-1 probe. A window-level CAPTURE listener runs before any target/bubble handler, so at that moment it wraps every `onclick` function on the event path with a
+ * recorder. If the page's handler runs for the real click the recorder flips `ran`; if an earlier capture guard swallowed the event it never does, which is exactly
+ * the case the fallback exists for. Wrapping happens at click time (not before), so re-rendered elements are covered. Best effort: never throws.
+ */
+async function armHandlerProbe(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as any
+    if (w.__klavProbe) return
+    const probe: any = { ran: false, restore: [] as any[], listener: null as any }
+    probe.listener = (ev: Event) => {
+      for (const n of ev.composedPath() as any[]) {
+        const f = n && n.onclick
+        if (typeof f !== "function" || f.__klavWrapped) continue
+        const wrapped: any = function (this: any, ...a: any[]) { probe.ran = true; return f.apply(this, a) }
+        wrapped.__klavWrapped = true
+        n.onclick = wrapped
+        probe.restore.push([n, f, wrapped])
+      }
+    }
+    window.addEventListener("click", probe.listener, true)
+    w.__klavProbe = probe
+  }).catch(() => {})
+}
+
+/** Disarm the probe (restoring the original handlers). true/false = the handler did/did not run; null = the probe is gone (page replaced) or unreadable. */
+async function readHandlerProbe(page: Page): Promise<boolean | null> {
+  return await page.evaluate(() => {
+    const w = window as any
+    const probe = w.__klavProbe
+    if (!probe) return null
+    window.removeEventListener("click", probe.listener, true)
+    for (const [n, f, wrapped] of probe.restore) { if (n.onclick === wrapped) n.onclick = f }
+    delete w.__klavProbe
+    return !!probe.ran
+  }).catch(() => null)
+}
+
 export async function clickWithTransitionFallback(
   locator: Locator,
   timeoutMs: number,
@@ -196,6 +234,10 @@ export async function clickWithTransitionFallback(
   const intent = await readTransitionIntent(target).catch(() => null)
   const canRecoverSideEffect = !intent || intent.kind === "invoke"
   const beforeState = canRecoverSideEffect ? await readPageState(target.page()) : null
+
+  // N-1: remember whether the page's own onclick handler actually RAN for the real click, so the "swallowed click" fallback below fires only when it did not.
+  const probing = intent?.kind === "invoke"
+  if (probing) await armHandlerProbe(target.page())
 
   let clickError: unknown = null
   try {
@@ -235,7 +277,9 @@ export async function clickWithTransitionFallback(
     // isVisible() is a non-blocking snapshot: safe to call on role-based locators whose element
     // may already be hidden (unlike evaluate(), which would hang 30s on a hidden getByRole target).
     await wait(TRANSITION_SETTLE_MS)
-    if (await target.isVisible().catch(() => false)) {
+    // N-1: if the real click already ran the handler (or the page was replaced, so the probe is gone), invoking it again would run the business action twice.
+    const handlerRan = await readHandlerProbe(target.page())
+    if (handlerRan === false && await target.isVisible().catch(() => false)) {
       await target.evaluate((el) => {
         const h = el as HTMLElement
         if (typeof h.onclick === "function")
