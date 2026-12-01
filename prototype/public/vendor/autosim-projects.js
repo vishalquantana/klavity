@@ -623,7 +623,8 @@
     box.classList.toggle('mw-wide', wiz.step >= 3)
     if (wiz.step === 4) { wizRender4(); return }
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
-    if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } }) }
+    if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
+      if ($('mwCredShape')) $('mwCredShape').onchange = function () { $('mwCredPwWrap').style.display = this.value === 'otp' ? 'none' : '' } }
     box.querySelectorAll('.mw-card').forEach(function (b) { b.onclick = function () { wiz.mode = b.dataset.mode; wizRender() } })
     box.querySelectorAll('input[name=mwPath]').forEach(function (r) { r.onchange = function () { wiz.tcPick = r.value; box.querySelectorAll('.mw-path').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
     if ($('mwSrc')) $('mwSrc').onchange = function () { wiz.srcId = this.value; wiz.tcPick = null; wizRender() }
@@ -639,7 +640,7 @@
       // Duplicate-name check happens here (step 1), not at the final save in step 3.
       var nxt = $('mwNext'); if (nxt) nxt.disabled = true
       try {
-        var ex = await api('GET', '/api/autosim-projects'); wiz.projects = ex.projects || []
+        var ex = await api('GET', '/api/autosim-projects'); wiz.projects = ex.projects || []; wiz.projectId = ex.projectId || ''
         var low = wiz.name.toLowerCase()
         if (wiz.projects.some(function (p) { return String(p.name || '').trim().toLowerCase() === low })) { $('mwErr').textContent = 'A module named "' + wiz.name + '" already exists.'; if (nxt) nxt.disabled = false; $('mwName').focus(); return }
       } catch (e) { /* lookup failed: fall through, the server still enforces uniqueness on save */ }
@@ -685,18 +686,46 @@
     var base = '/api/autosim-projects/' + encodeURIComponent(d.project.id)
     var gid = null
     if (tc.group) { var g = await api('POST', base + '/groups', { name: tc.group }); gid = g.group.id }
-    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: gid, test_account_id: null, status: tc.status })
+    var accId = null
+    if (tc.exec === 'creds' && tc.newCred) {
+      var c = tc.newCred, cb = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: d.project.id }
+      if (c.shape !== 'otp') cb.password = c.password
+      try { accId = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', cb)).account.id }
+      catch (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) }
+    }
+    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: gid, test_account_id: accId, status: tc.status })
     wiz.created = { apId: d.project.id, tcId: t.testCase.id }
     return wiz.created
   }
   function wizAccs() { return (cur && cur.accounts) || [] }
+  // New module wizard: no credentials exist yet, so "Execute with credentials" asks for the same inputs as the
+  // Credentials tab's "Add credentials" form. They are saved with the module and used to run the test case.
+  function wizNewCredHtml(tc) {
+    var c = tc.newCred || {}, shape = c.shape || 'password'
+    return '<div id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '>' +
+      '<div class="mw-f"><label for="mwCredName">Reference name *</label><input id="mwCredName" maxlength="40" placeholder="e.g. admin" autocomplete="off" value="' + esc(c.name || '') + '"><div class="mw-hint">Test cases pick credentials by this name.</div></div>' +
+      '<div class="mw-f"><label for="mwCredEmail">Email ID / username *</label><input id="mwCredEmail" type="email" maxlength="200" autocomplete="off" value="' + esc(c.email || '') + '"></div>' +
+      '<div class="mw-f"><label for="mwCredShape">Login type</label><select id="mwCredShape">' + [['password', 'Email + password'], ['otp', 'Email + one-time code'], ['token', 'API token']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === shape ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') + '</select></div>' +
+      '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
+  }
+  function wizReadCred() {
+    if (!$('mwCredName')) return
+    wiz.tc.newCred = { name: $('mwCredName').value.trim(), email: $('mwCredEmail').value.trim(), shape: $('mwCredShape').value, password: $('mwCredPw').value }
+  }
   function wizReadTc() {
     if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
+    wizReadCred()
     return wiz.tc
   }
   function wizTcError(tc) {
     if (!tc.name) return { msg: 'Test case name is required.', id: 'mwTcName' }
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
+    if (tc.exec === 'creds' && !wiz.standalone) {
+      var c = tc.newCred || {}
+      if (!/^[a-z0-9_-]{1,40}$/.test(c.name || '')) return { msg: 'Reference name: lowercase letters, digits, _ or - (max 40).', id: 'mwCredName' }
+      if (!c.email || c.email.indexOf('@') < 0) return { msg: 'Enter the email ID / username for the login.', id: 'mwCredEmail' }
+      if (c.shape !== 'otp' && !c.password) return { msg: 'Password is required for this login type.', id: 'mwCredPw' }
+    }
     return null
   }
   // ── Step 4: run the test case live. Saves the module + test case, starts the real AI recording
@@ -718,7 +747,7 @@
       var gen = wiz.gen = (wiz.gen || 0) + 1
       wiz.step = 4; wiz.run = { sid: null, status: 'starting', steps: [], startedAt: Date.now(), open: {}, error: '' }
       wizRender()
-      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: tc.steps + (wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (wiz.standalone && tc.exec === 'creds' ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name) : undefined) || undefined })
+      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: tc.steps + (wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined })
       wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRender4()
       wizPoll(gen)
     } catch (err) {
@@ -993,7 +1022,7 @@
       '<div class="mw-lock"><span class="mw-lockic">' + WIZ_LOCK + '</span><span><b>Running in progress</b><span>Test case details are locked and cannot be edited.</span></span></div>' +
       ro('Test case name', tc.name) + ro('Start URL', tc.url) + '<div class="mw-hint" style="margin-top:-8px">Where the AutoSim opens the browser.</div>' + ro('Execution steps', tc.steps, true) +
       '<div class="mw-hint" style="margin-top:-8px">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div>' +
-      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name || '') : 'Add credentials in the Credentials tab first.', tc.exec === 'creds') + '</div></div>' +
+      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
       ro('Group', (wiz.standalone ? groupName(tc.group) : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
@@ -1012,7 +1041,8 @@
       '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div></div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
       opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
-      opt('creds', 'Execute with credentials', wizAccs().length || !wiz.standalone ? (wiz.standalone ? 'For flows with a login form: the AutoSim types this email/username and password.' : 'Add credentials in the Credentials tab first.') : 'Add credentials in the Credentials tab first.', !(wiz.standalone && wizAccs().length)) + '</div></div>' +
+      opt('creds', 'Execute with credentials', wizAccs().length || !wiz.standalone ? 'For flows with a login form: the AutoSim types this email/username and password.' : 'Add credentials in the Credentials tab first.', (wiz.standalone && !wizAccs().length) || (!wiz.standalone && wiz.created)) + '</div></div>' +
+      (!wiz.standalone && !wiz.created ? wizNewCredHtml(tc) : '') +
       (wiz.standalone && wizAccs().length ? '<div class="mw-f" id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><label for="mwTcCred">Credentials (reference name)</label><select id="mwTcCred">' + wizAccs().map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === (tc.cred || wizAccs()[0].id) ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select></div>' : '') +
       (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wiz.standalone ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] })) : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']], tc.group) +
       sel('mwTcStatus', 'Status', [['active', 'Active'], ['draft', 'Draft']], tc.status)) +
