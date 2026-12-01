@@ -1181,5 +1181,12 @@
     "excerpt": "Vibe coded app payment flow bugs cluster in four places: unhandled webhooks, client-side entitlement, double charges, silent declines. Test each one.",
     "category": "Guides",
     "date": "2026-11-30"
+  },
+  {
+    "slug": "ai-performance-testing",
+    "title": "AI Performance Testing: What It Catches Before Clients Do",
+    "excerpt": "AI performance testing drives real browser journeys to catch front-end regressions - slow LCP, janky INP, layout shift - before your client feels them.",
+    "category": "Insights",
+    "date": "2026-12-01"
   }
 ]

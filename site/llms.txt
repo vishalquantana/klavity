@@ -3,6 +3,7 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+- [AI Performance Testing: What It Catches Before Clients Do](https://klavity.in/blog/ai-performance-testing) — AI performance testing drives real browser journeys to catch front-end regressions - slow LCP, janky INP, layout shift - before your client feels them.
 - [Vibe Coded App Payment Flow Bugs: What Breaks First](https://klavity.in/blog/vibe-coded-app-payment-flow-bugs) — Vibe coded app payment flow bugs cluster in four places: unhandled webhooks, client-side entitlement, double charges, silent declines. Test each one.
 - [AI Exploratory Testing: How It Works and When to Use It](https://klavity.in/blog/ai-exploratory-testing) — AI exploratory testing turns an agent loose on your app to find bugs nobody wrote a test for. Here's how it works and where it fits.
 - [What Is Context Engineering? A Guide for Vibe Coders](https://klavity.in/blog/what-is-context-engineering) — Context engineering is deciding what an AI coding agent sees before it writes code: schemas, conventions, errors and test output, not just the prompt.

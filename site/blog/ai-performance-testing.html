@@ -1,0 +1,214 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Performance Testing: What It Catches Before Clients Do · Klavity</title>
+<meta name="description" content="AI performance testing drives real browser journeys to catch front-end regressions - slow LCP, janky INP, layout shift - before your client feels them.">
+<link rel="canonical" href="https://klavity.in/blog/ai-performance-testing">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="AI Performance Testing: What It Catches Before Clients Do"><meta property="og:description" content="AI performance testing drives real browser journeys to catch front-end regressions - slow LCP, janky INP, layout shift - before your client feels them.">
+<meta property="og:url" content="https://klavity.in/blog/ai-performance-testing"><meta property="og:image" content="https://klavity.in/blog/ai-performance-testing.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AI Performance Testing: What It Catches Before Clients Do"><meta name="twitter:description" content="AI performance testing drives real browser journeys to catch front-end regressions - slow LCP, janky INP, layout shift - before your client feels them."><meta name="twitter:image" content="https://klavity.in/blog/ai-performance-testing.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"AI Performance Testing: What It Catches Before Clients Do","description":"AI performance testing drives real browser journeys to catch front-end regressions - slow LCP, janky INP, layout shift - before your client feels them.","datePublished":"2026-12-01","dateModified":"2026-12-01","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ai-performance-testing.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ai-performance-testing","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"AI Performance Testing: What It Catches Before Clients Do","item":"https://klavity.in/blog/ai-performance-testing"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ai-performance-testing"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is AI performance testing the same as load testing?","acceptedAnswer":{"@type":"Answer","text":"No. Load testing asks whether a server survives many concurrent users. AI performance testing asks whether a page feels fast for one user, by driving real browser journeys and measuring load, responsiveness and layout stability. Most agency sites are slow because of front-end weight, not concurrency, so the two are complementary rather than interchangeable."}},{"@type":"Question","name":"Which metrics should I measure?","acceptedAnswer":{"@type":"Answer","text":"Start with Core Web Vitals: LCP (good at 2.5s or under), INP (good at 200ms or under) and CLS (good at 0.1 or under). They are assessed at the 75th percentile of page visits, split by mobile and desktop. Note that INP replaced FID as a Core Web Vital in March 2024, so reports still showing First Input Delay are measuring a retired metric."}},{"@type":"Question","name":"Why do AI-generated apps fail performance tests so often?","acceptedAnswer":{"@type":"Answer","text":"Because AI coding tools optimise for working code, not for payload. The recurring patterns are everything rendered client-side, no caching, no pagination, images used at source resolution, and data fetched component-by-component in sequence. None of these throw errors, so they are invisible until someone measures them on a throttled mobile connection with realistic data volume."}},{"@type":"Question","name":"How often should performance tests run?","acceptedAnswer":{"@type":"Answer","text":"On every deploy, against three to five key journeys, with a budget that fails the build when breached. Performance regressions are additive - one script per sprint - so catching them per deploy is the only way to keep the cumulative cost visible while it is still one commit wide."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Insights · 2026-12-01</div>
+    <h1>AI Performance Testing: What It Catches Before Clients Do</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">8 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI performance testing: a browser request waterfall feeding three Core Web Vitals threshold meters">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="690" cy="60" r="150" fill="#6366f1" opacity="0.07"/>
+  <circle cx="120" cy="380" r="110" fill="#6366f1" opacity="0.05"/>
+
+  <rect x="48" y="64" width="330" height="292" rx="12" fill="#f5f0e8" opacity="0.04"/>
+  <rect x="48" y="64" width="330" height="292" rx="12" fill="none" stroke="#6366f1" stroke-opacity="0.35" stroke-width="1.5"/>
+  <line x1="48" y1="96" x2="378" y2="96" stroke="#6366f1" stroke-opacity="0.3" stroke-width="1.5"/>
+  <circle cx="68" cy="80" r="4" fill="#f87171" opacity="0.8"/>
+  <circle cx="84" cy="80" r="4" fill="#f5f0e8" opacity="0.3"/>
+  <circle cx="100" cy="80" r="4" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="150" y="75" width="200" height="10" rx="5" fill="#f5f0e8" opacity="0.12"/>
+
+  <rect x="72" y="120" width="150" height="9" rx="4.5" fill="#6366f1" opacity="0.85"/>
+  <rect x="72" y="145" width="96" height="9" rx="4.5" fill="#6366f1" opacity="0.6"/>
+  <rect x="168" y="170" width="118" height="9" rx="4.5" fill="#6366f1" opacity="0.6"/>
+  <rect x="286" y="195" width="68" height="9" rx="4.5" fill="#f87171"/>
+  <rect x="72" y="220" width="54" height="9" rx="4.5" fill="#6366f1" opacity="0.45"/>
+  <rect x="126" y="245" width="44" height="9" rx="4.5" fill="#6366f1" opacity="0.45"/>
+  <line x1="286" y1="112" x2="286" y2="268" stroke="#f87171" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="4 5"/>
+
+  <rect x="72" y="286" width="118" height="46" rx="7" fill="#f5f0e8" opacity="0.07"/>
+  <rect x="202" y="286" width="60" height="46" rx="7" fill="#f5f0e8" opacity="0.07"/>
+  <rect x="274" y="286" width="80" height="46" rx="7" fill="#f87171" opacity="0.22"/>
+  <polyline points="274,340 354,340" stroke="#f87171" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+
+  <path d="M396 210 L444 210" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M434 201 L444 210 L434 219" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="462" y="108" width="290" height="62" rx="10" fill="#f5f0e8" opacity="0.045"/>
+  <rect x="482" y="130" width="140" height="8" rx="4" fill="#4ade80"/>
+  <rect x="622" y="130" width="110" height="8" rx="4" fill="#f5f0e8" opacity="0.14"/>
+  <circle cx="622" cy="134" r="8" fill="#1e1b2e" stroke="#4ade80" stroke-width="2.5"/>
+
+  <rect x="462" y="186" width="290" height="62" rx="10" fill="#f5f0e8" opacity="0.045"/>
+  <rect x="482" y="208" width="92" height="8" rx="4" fill="#4ade80"/>
+  <rect x="574" y="208" width="158" height="8" rx="4" fill="#f5f0e8" opacity="0.14"/>
+  <circle cx="574" cy="212" r="8" fill="#1e1b2e" stroke="#4ade80" stroke-width="2.5"/>
+
+  <rect x="462" y="264" width="290" height="62" rx="10" fill="#f5f0e8" opacity="0.045"/>
+  <rect x="482" y="286" width="226" height="8" rx="4" fill="#f87171"/>
+  <rect x="708" y="286" width="24" height="8" rx="4" fill="#f5f0e8" opacity="0.14"/>
+  <circle cx="708" cy="290" r="8" fill="#1e1b2e" stroke="#f87171" stroke-width="2.5"/>
+  <line x1="640" y1="272" x2="640" y2="318" stroke="#4ade80" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 4"/>
+
+  <path d="M494 358 l7 7 l13 -14" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M556 352 l16 16 M572 352 l-16 16" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI performance testing uses AI agents to run real user journeys in a real browser and flag speed regressions per deploy. It answers “does this page feel fast for one user?”, not “can the server handle 10,000?” Google's Core Web Vitals thresholds are the scoring line: LCP under 2.5s, INP under 200ms, CLS under 0.1, judged at the 75th percentile of visits.</div>
+    <div class="prose"><p><strong>AI performance testing</strong> uses AI agents to drive a real browser through real user journeys, measure what a visitor would actually feel &mdash; load speed, responsiveness, layout stability &mdash; and flag the regressions a human would otherwise discover only after a client complains. It is not load testing: instead of hammering a server with thousands of concurrent requests, it checks whether the pages real people visit stay fast after every change you ship. For most client sites and AI-built apps, that per-journey, front-end view is where the damage actually shows up.</p>
+
+<h2>What is AI performance testing, exactly?</h2>
+<p>Strip away the marketing and AI performance testing has three parts:</p>
+<ol>
+<li><strong>Journey generation.</strong> An AI agent reads your app &mdash; routes, forms, nav, link graph &mdash; and proposes the journeys worth measuring, instead of you hand-writing a script per page.</li>
+<li><strong>Measurement in a real browser.</strong> The agent runs those journeys in a headless Chrome under fixed network and CPU throttling, so two runs are comparable.</li>
+<li><strong>Interpretation.</strong> The agent separates signal from noise: which number moved, on which journey, since which deploy, and whether it crosses a threshold a user would notice.</li>
+</ol>
+<p>Worth being precise about where the &quot;AI&quot; is. The measurement itself is ordinary browser instrumentation &mdash; the same Chrome APIs Lighthouse and the Chrome User Experience Report use. AI does the parts that used to need a person: deciding what to test, keeping the journeys working when the UI changes, and triaging which regression matters. That is also why it scales to twenty client sites in a way a hand-maintained performance suite never did.</p>
+
+<h2>How is AI performance testing different from load testing?</h2>
+<p>These answer different questions, and agencies conflate them constantly.</p>
+<table>
+<tr><th>&nbsp;</th><th>Load testing</th><th>AI performance testing</th></tr>
+<tr><td><strong>Question it answers</strong></td><td>Can the server survive N concurrent users?</td><td>Does this page feel fast for <em>one</em> user?</td></tr>
+<tr><td><strong>What it drives</strong></td><td>HTTP requests at scale</td><td>Real browser sessions on real journeys</td></tr>
+<tr><td><strong>Typical finding</strong></td><td>Capacity ceilings, timeouts, DB contention under concurrency</td><td>Render-blocking scripts, oversized images, fetch waterfalls, layout shift</td></tr>
+<tr><td><strong>When you run it</strong></td><td>Before launch, before a traffic spike</td><td>On every deploy</td></tr>
+<tr><td><strong>Who needs it</strong></td><td>High-traffic apps and APIs</td><td>Nearly every client site and AI-built app</td></tr>
+</table>
+<p>Both are legitimate. But the brochure site, the Shopify theme and the dashboard you shipped last month are far more likely to be slow because of an unoptimised hero image and four third-party scripts than because of concurrency. Front-end weight is the common cause; capacity is the rarer one.</p>
+
+<h2>Which metrics should AI performance testing watch?</h2>
+<p>Use Google's Core Web Vitals as the scoring line, because they are the thresholds that affect how your client's site is assessed in Search and the ones a user physically feels:</p>
+<table>
+<tr><th>Metric</th><th>What it measures</th><th>Good</th><th>Needs improvement</th><th>Poor</th></tr>
+<tr><td><strong>LCP</strong> (Largest Contentful Paint)</td><td>When the main content finishes rendering</td><td>&le; 2.5s</td><td>2.5s &ndash; 4.0s</td><td>&gt; 4.0s</td></tr>
+<tr><td><strong>INP</strong> (Interaction to Next Paint)</td><td>Responsiveness to taps, clicks and keypresses</td><td>&le; 200ms</td><td>200ms &ndash; 500ms</td><td>&gt; 500ms</td></tr>
+<tr><td><strong>CLS</strong> (Cumulative Layout Shift)</td><td>How much the layout jumps while loading</td><td>&le; 0.1</td><td>0.1 &ndash; 0.25</td><td>&gt; 0.25</td></tr>
+</table>
+<p>Three things about these thresholds that teams get wrong:</p>
+<ul>
+<li><strong>They are judged at the 75th percentile</strong> of page visits, split by mobile and desktop &mdash; not at the median, and not on your machine. A site whose average LCP looks fine can still fail, because the slowest quarter of visits is what counts.</li>
+<li><strong>INP replaced FID</strong> as a Core Web Vital in March 2024. If your reporting template still shows First Input Delay, it is measuring something Google retired &mdash; and something far easier to pass than INP, which measures the full interaction, not just the delay before handling starts.</li>
+<li><strong>Lab data and field data are different things.</strong> A Lighthouse run is a lab simulation with throttling applied; CrUX is what real Chrome users experienced. Lab runs are how you catch a regression on the day you cause it. Field data is how you confirm it mattered. You need both, and you should never present one as the other to a client.</li>
+</ul>
+
+<h2>What does AI performance testing actually catch?</h2>
+<p>From the shapes of regression that recur across client work:</p>
+<ul>
+<li><strong>Additive script creep.</strong> A chat widget this sprint, a heatmap tool the next, a new analytics tag after that. Each is defensible alone; nobody owns the total. Per-deploy measurement is the only thing that makes the cumulative cost visible.</li>
+<li><strong>Full-resolution images dropped straight into a template.</strong> The single most common cause of a failing LCP on a marketing site, and the easiest to miss because it looks perfect on a designer's connection.</li>
+<li><strong>Fetch waterfalls.</strong> Components that each fetch their own data in sequence, so the page needs five round trips before it paints anything useful. Very common in AI-generated code, which tends to put a fetch inside each component rather than lifting it.</li>
+<li><strong>Layout shift from late arrivals.</strong> Web fonts swapping, a cookie banner injecting itself, an image without width and height reserving no space. All of it is CLS, all of it is invisible on a fast reload from cache.</li>
+<li><strong>INP regressions from heavy handlers.</strong> A filter or search box that re-renders a large list synchronously on every keystroke feels broken long before any error appears in your logs.</li>
+<li><strong>Performance that only degrades with real data.</strong> A table that is instant with 10 seeded rows and unusable with 10,000 real ones &mdash; because nothing paginates and nothing is indexed.</li>
+</ul>
+<p>Notice that none of these throw an exception. Your error monitoring stays green while the site gets steadily worse, which is exactly why performance needs its own gate rather than being folded into <a href="/blog/ai-qa-complete-guide">your broader QA process</a>.</p>
+
+<h2>How do you run AI performance testing on a vibe-coded app?</h2>
+<p>Apps built with Cursor, Lovable, Bolt, v0 or Replit fail performance in predictable ways: everything rendered client-side, no caching layer, no pagination, images used at source resolution, data fetched component-by-component. The fix is a process, not a tool purchase:</p>
+<ol>
+<li><strong>Pick three to five money journeys.</strong> Signup, the main dashboard view, search, checkout. Not every route &mdash; the ones where slowness costs you a user.</li>
+<li><strong>Measure on a throttled mobile profile.</strong> Your laptop on office wifi is the least representative device your app will ever run on. Throttle CPU and network, or your numbers are fiction.</li>
+<li><strong>Seed realistic data volume first.</strong> Performance bugs in AI-generated code hide behind small datasets. Load the number of rows a real account would have.</li>
+<li><strong>Re-run on every deploy and set a budget.</strong> Pick a ceiling &mdash; LCP under 2.5s on the three key journeys &mdash; and fail the build when it is breached. A number nobody enforces is a number that drifts. <a href="/blog/ai-qa-in-ci-cd-pipeline">Wiring this into CI</a> is what turns it from an audit into a guardrail.</li>
+<li><strong>Keep the journeys alive.</strong> Hand-written performance scripts rot the moment a selector changes, which is how most suites quietly die. Self-healing journeys &mdash; what <a href="/autosim">AutoSim</a> does &mdash; are the difference between a suite you still run in month six and one you deleted in month two.</li>
+</ol>
+<p>If you are specifically debugging an AI-built app that has already gone slow, the symptom-by-symptom breakdown in <a href="/blog/vibe-coded-app-performance-issues">vibe-coded app performance issues</a> is the more direct read.</p>
+
+<h2>Where does AI performance testing fit in an agency workflow?</h2>
+<p>Three slots, in order of payoff:</p>
+<ul>
+<li><strong>Pre-launch gate.</strong> Run it before handover, alongside functional checks. A client who measures a failing LCP themselves on launch day has lost confidence you will spend months rebuilding.</li>
+<li><strong>Per-deploy regression check.</strong> The highest-value slot, because this is where creep gets caught while it is still one commit wide.</li>
+<li><strong>Client-facing evidence.</strong> A trend line per journey, with before and after numbers, converts performance work from an invisible cost into a visible deliverable you can bill for. When a client does report something sluggish, a <a href="/snap">Snap</a> report that carries the environment and network detail with it saves the entire &quot;can&apos;t reproduce&quot; round trip.</li>
+</ul>
+
+<h2>What can't AI performance testing do?</h2>
+<p>Be honest with clients about the limits:</p>
+<ul>
+<li><strong>It won't fix architecture.</strong> If the app ships 3MB of JavaScript to render a brochure page, measurement tells you that precisely and changes nothing by itself.</li>
+<li><strong>It doesn't replace load testing.</strong> If you are expecting a launch spike or a campaign surge, you still need concurrency testing against the server.</li>
+<li><strong>Lab runs vary.</strong> Throttled single runs are noisy by nature. Compare trends, not two isolated numbers, before declaring a deploy made things worse.</li>
+<li><strong>It can't tell you what users actually experienced.</strong> Only field data does that. Lab testing catches the regression early; field data confirms the impact.</li>
+</ul>
+
+<h2>Try AI performance testing on your next client site</h2>
+<p>The cheapest version of this is also the most effective: pick your three most important journeys, measure them under a throttled mobile profile, write the numbers down, and re-measure on every deploy.</p>
+<p><a href="/onboarding"><strong>Scan your next client site free</strong></a> &mdash; Klavity runs AI-generated journeys against your app, catches the functional and performance regressions before your client does, and keeps the tests working as the UI changes. No credit card, no test scripts to write.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Measure three to five money journeys, not every route.</li><li>Throttle CPU and network - laptop numbers are fiction.</li><li>Seed realistic data volume before measuring anything.</li><li>Set an LCP budget and fail the build when it breaks.</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Is AI performance testing the same as load testing?</summary><p>No. Load testing asks whether a server survives many concurrent users. AI performance testing asks whether a page feels fast for one user, by driving real browser journeys and measuring load, responsiveness and layout stability. Most agency sites are slow because of front-end weight, not concurrency, so the two are complementary rather than interchangeable.</p></details><details><summary>Which metrics should I measure?</summary><p>Start with Core Web Vitals: LCP (good at 2.5s or under), INP (good at 200ms or under) and CLS (good at 0.1 or under). They are assessed at the 75th percentile of page visits, split by mobile and desktop. Note that INP replaced FID as a Core Web Vital in March 2024, so reports still showing First Input Delay are measuring a retired metric.</p></details><details><summary>Why do AI-generated apps fail performance tests so often?</summary><p>Because AI coding tools optimise for working code, not for payload. The recurring patterns are everything rendered client-side, no caching, no pagination, images used at source resolution, and data fetched component-by-component in sequence. None of these throw errors, so they are invisible until someone measures them on a throttled mobile connection with realistic data volume.</p></details><details><summary>How often should performance tests run?</summary><p>On every deploy, against three to five key journeys, with a budget that fails the build when breached. Performance regressions are additive - one script per sprint - so catching them per deploy is the only way to keep the cumulative cost visible while it is still one commit wide.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
