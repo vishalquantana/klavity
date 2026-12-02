@@ -11,8 +11,8 @@ afterEach(() => {
   else delete process.env.KLAV_EXTRACT_MODEL
 })
 
-test("getExtractModel defaults to google/gemini-2.5-flash", () => {
-  expect(getExtractModel()).toBe("google/gemini-2.5-flash")
+test("getExtractModel defaults to google/gemini-3.1-flash-lite", () => {
+  expect(getExtractModel()).toBe("google/gemini-3.1-flash-lite")
 })
 
 test("getExtractModel respects KLAV_EXTRACT_MODEL env override", () => {
