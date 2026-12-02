@@ -1198,10 +1198,27 @@
   function uxAction(a, el) {
     if (a === 'close' || a === 'cancel') return uxRequestClose()
     if (a === 'browse') return $('uxFile').click()
-    if (a === 'remove') { ux.file = null; return uxDraw() }
+    // KD: "Choose a different file" only cleared the prior selection and redrew the dropzone — the
+    // OS file picker itself never opened, so despite the button's label the user had to click a
+    // second time (on the now-visible dropzone) to actually browse. Redraw first (swaps the file
+    // card for the hidden #uxFile input + dropzone), then click the fresh input synchronously, still
+    // inside this click handler's call stack, so the browser treats it as user-initiated and opens
+    // the picker in the same gesture.
+    if (a === 'remove') { ux.file = null; uxDraw(); return $('uxFile').click() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
-    if (a === 'source') { if (!ux.srcUrl) ux.srcUrl = URL.createObjectURL(ux.file); window.open(ux.srcUrl, '_blank', 'noopener'); return }
+    if (a === 'source') {
+      if (!ux.srcUrl) ux.srcUrl = URL.createObjectURL(ux.file)
+      // KD: window.open(blobUrl) navigated a new tab straight to the blob: URL — for a type the
+      // browser can't render inline (.docx, .txt, .md) that falls back to a download, and the
+      // suggested filename comes from the blob URL's own random id, not File.name, so it saved as
+      // e.g. "36847a6a-....docx" instead of the original name. A temporary <a download> keeps the
+      // original File.name as the save name no matter which of the accepted types it is.
+      var link = document.createElement('a')
+      link.href = ux.srcUrl; link.download = ux.file.name; link.rel = 'noopener'
+      document.body.appendChild(link); link.click(); link.remove()
+      return
+    }
     if (a === 'toggle') { var id = el.getAttribute('data-id'); ux.open[id] = !ux.open[id]; return uxDraw() }
     if (a === 'run') { ux.step = 'details'; ux.err = ''; return uxDraw() }
     if (a === 'create') return uxCreate()
@@ -1318,13 +1335,22 @@
       case 'review':
         var reqs = r.requirements || []
         h = uxFrame('Review Extracted Requirements', uxStepper(4) +
-          '<div class="ux-tiles four">' + uxTile('layers', r.counts.requirements, 'Requirements') + uxTile('grid', r.counts.features, 'Features') +
-          uxTile('flow', r.counts.workflows, 'Workflows') + uxTile('alert', r.counts.clarifications, 'Need Clarification', r.counts.clarifications ? 'warn' : '') + '</div>' +
+          // KD-3175: the Requirements/Features/Workflows/Need Clarification summary tiles were asked to be
+          // removed from this review step — they duplicated what the Requirements list right below already
+          // shows per-item. uxTile()/.ux-tiles stay in place (the later Test Scenarios + Added/Not-added
+          // steps still use them, unchanged).
           uxFileCard(false, true) +
           ((r.documentIssues || []).length ? '<div class="ux-miss" style="margin-bottom:8px">' + ui('alert', 13) + ' Document issues: ' + esc(r.documentIssues.join(' · ')) + '</div>' : '') +
           (reqs.length ? '<div class="ux-fl">Requirements</div><div class="ux-list">' + reqs.map(function (q) {
             var key = 'q:' + q.ref, open = !!ux.open[key]
-            return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
+            // KD-3176: data-ux="toggle" used to live ONLY on the small chevron button — the click delegation
+            // (body.addEventListener('click', ...) above) resolves a click via closest('[data-ux]'), so
+            // clicking the id/title/pill text (plain spans with no data-ux) did nothing; only a precise click
+            // on the ~15px chevron icon opened the row. Putting the SAME data-ux/data-id on the header div
+            // too makes the whole row clickable (closest() still resolves to one action either way — no
+            // double-toggle) while leaving the chevron button exactly as it was for keyboard users (Tab +
+            // Enter/Space still works on it natively).
+            return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead" data-ux="toggle" data-id="' + esc(key) + '"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
               (q.ambiguous ? '<span class="ux-pill warn">Unclear</span>' : '<span class="ux-pill ok">' + (q.type === 'business_rule' ? 'Rule' : 'Functional') + '</span>') +
               '<button type="button" class="ux-chev" data-ux="toggle" data-id="' + esc(key) + '" aria-expanded="' + open + '" aria-label="Show requirement">' + ui('chevron', 15) + '</button></div>' +
               (open ? '<div class="ux-rbody">' + (q.description ? '<div>' + esc(q.description) + '</div>' : '') +
