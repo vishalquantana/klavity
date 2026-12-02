@@ -1,0 +1,202 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Coded App Database Bugs: What to Check Before Launch · Klavity</title>
+<meta name="description" content="Vibe coded app database bugs come from row-level security left off, missing constraints, no migrations, and unbounded queries. Here's how to check.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-database-bugs">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Vibe Coded App Database Bugs: What to Check Before Launch"><meta property="og:description" content="Vibe coded app database bugs come from row-level security left off, missing constraints, no migrations, and unbounded queries. Here's how to check.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-database-bugs"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-database-bugs.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Vibe Coded App Database Bugs: What to Check Before Launch"><meta name="twitter:description" content="Vibe coded app database bugs come from row-level security left off, missing constraints, no migrations, and unbounded queries. Here's how to check."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-database-bugs.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Vibe Coded App Database Bugs: What to Check Before Launch","description":"Vibe coded app database bugs come from row-level security left off, missing constraints, no migrations, and unbounded queries. Here's how to check.","datePublished":"2026-12-02","dateModified":"2026-12-02","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-database-bugs.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-database-bugs","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Vibe Coded App Database Bugs: What to Check Before Launch","item":"https://klavity.in/blog/vibe-coded-app-database-bugs"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-database-bugs"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does an AI coding tool leave my database unprotected?","acceptedAnswer":{"@type":"Answer","text":"Because your prompt describes features, not invariants. Asking for \"a dashboard where users see their projects\" produces a query that fetches projects; nothing in that sentence says \"and never another user's projects,\" so nothing in the output enforces it. Agents also create tables by running SQL, and SQL defaults are permissive - in Supabase, a table created with create table does not have row-level security enabled, while one created through the dashboard's table editor does."}},{"@type":"Question","name":"Is it safe that my Supabase anon key is visible in the browser?","acceptedAnswer":{"@type":"Answer","text":"The anon key is designed to be public and shipping it in your client bundle is expected. The safety comes entirely from row-level security policies on your tables. If RLS is off, or a policy evaluates to true, anyone holding that key can read the table. So the key being visible is fine; the key being visible with RLS off is a data breach waiting to happen."}},{"@type":"Question","name":"What is the two-account test?","acceptedAnswer":{"@type":"Answer","text":"Create two real accounts with real data, log in as the first, and try to reach the second account's records - by changing an ID in the URL, removing a client-side filter, or calling the API directly. If you can see data you do not own, your database is not enforcing tenancy and the UI was doing the filtering. Most multi-tenancy bugs in AI-generated apps are caught by this one test."}},{"@type":"Question","name":"Does enabling row-level security fix everything?","acceptedAnswer":{"@type":"Answer","text":"No. A policy that lets users update their own row still lets them update any column of that row, including fields like role, plan, price or is_admin, unless you restrict columns or move the write behind server-side code. RLS stops cross-account reads; it does not stop a user from escalating their own privileges."}},{"@type":"Question","name":"How do I stop these bugs coming back with the next feature?","acceptedAnswer":{"@type":"Answer","text":"Turn the manual checks into repeatable tests. An AI agent has no memory of the policy you wrote last week, so the next generated feature can reopen the same hole. Automated persona runs and end-to-end tests that assert what each user should and should not see are what keep the fix in place."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-02</div>
+    <h1>Vibe Coded App Database Bugs: What to Check Before Launch</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Two user accounts querying a database; rows that should be private are exposed">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <rect x="36" y="36" width="728" height="348" rx="16" fill="#f5f0e8" opacity="0.03"/>
+  <line x1="36" y1="92" x2="764" y2="92" stroke="#f5f0e8" stroke-opacity="0.12" stroke-width="1"/>
+
+  <circle cx="92" cy="170" r="20" fill="none" stroke="#4ade80" stroke-width="2"/>
+  <path d="M82 178c3-5 17-5 20 0" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <circle cx="92" cy="166" r="6" fill="#4ade80" opacity="0.8"/>
+  <circle cx="92" cy="300" r="20" fill="none" stroke="#f87171" stroke-width="2"/>
+  <path d="M82 308c3-5 17-5 20 0" stroke="#f87171" stroke-width="2" fill="none"/>
+  <circle cx="92" cy="296" r="6" fill="#f87171" opacity="0.8"/>
+
+  <polyline points="120,176 180,196" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <polyline points="170,190 182,196 172,202" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <polyline points="120,294 180,256" stroke="#f87171" stroke-width="2" fill="none" stroke-dasharray="6 5"/>
+  <polyline points="170,254 183,256 174,266" stroke="#f87171" stroke-width="2" fill="none"/>
+
+  <rect x="212" y="150" width="130" height="150" fill="#6366f1" opacity="0.08"/>
+  <ellipse cx="277" cy="150" rx="65" ry="20" fill="#1e1b2e" stroke="#6366f1" stroke-width="2"/>
+  <ellipse cx="277" cy="200" rx="65" ry="20" fill="none" stroke="#6366f1" stroke-width="1.5" opacity="0.7"/>
+  <ellipse cx="277" cy="250" rx="65" ry="20" fill="none" stroke="#6366f1" stroke-width="1.5" opacity="0.7"/>
+  <path d="M212 150v150a65 20 0 0 0 130 0V150" fill="none" stroke="#6366f1" stroke-width="2"/>
+
+  <path d="M277 92v-18m0 0a16 16 0 0 1 32 0v16" fill="none" stroke="#f87171" stroke-width="3"/>
+  <rect x="255" y="90" width="44" height="32" rx="5" fill="#1e1b2e" stroke="#f87171" stroke-width="3"/>
+  <circle cx="277" cy="106" r="4" fill="#f87171"/>
+
+  <polyline points="350,210 412,210" stroke="#f5f0e8" stroke-opacity="0.35" stroke-width="2" fill="none"/>
+  <polyline points="402,204 414,210 402,216" stroke="#f5f0e8" stroke-opacity="0.35" stroke-width="2" fill="none"/>
+
+  <rect x="432" y="120" width="300" height="200" rx="12" fill="#f5f0e8" opacity="0.04"/>
+  <rect x="432" y="120" width="300" height="200" rx="12" fill="none" stroke="#f5f0e8" stroke-opacity="0.22" stroke-width="1.5"/>
+  <rect x="452" y="142" width="260" height="22" rx="4" fill="#4ade80" opacity="0.5"/>
+  <rect x="452" y="174" width="260" height="22" rx="4" fill="#4ade80" opacity="0.5"/>
+  <rect x="452" y="206" width="260" height="22" rx="4" fill="#f87171" opacity="0.55"/>
+  <rect x="452" y="238" width="260" height="22" rx="4" fill="#f87171" opacity="0.55"/>
+  <rect x="452" y="270" width="260" height="22" rx="4" fill="#f87171" opacity="0.55"/>
+  <line x1="530" y1="136" x2="530" y2="304" stroke="#1e1b2e" stroke-width="2" opacity="0.6"/>
+
+  <polyline points="700,352 712,364 736,338" stroke="#4ade80" stroke-width="4" fill="none"/>
+  <circle cx="462" cy="356" r="9" fill="none" stroke="#f87171" stroke-width="2"/>
+  <line x1="462" y1="351" x2="462" y2="357" stroke="#f87171" stroke-width="2"/>
+  <circle cx="462" cy="361" r="1.6" fill="#f87171"/>
+  <line x1="482" y1="356" x2="660" y2="356" stroke="#f5f0e8" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="4 6"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Vibe coded app database bugs cluster in four places: row-level security left off, missing unique and foreign-key constraints, schema changes with no migration history, and unbounded queries. In Supabase, a table created by running create table - which is what an AI agent does - does not get RLS enabled, unlike one created in the dashboard's table editor. The fastest check is the two-account test: log in as a second user and try to reach the first user's records.</div>
+    <div class="prose"><p>Vibe coded app database bugs almost always come from four things the AI never asked you about: row-level security left off, missing constraints, schema changes made with no migration history, and queries that select everything with no limit. The app works in your demo because you are the only user with twenty rows of data. The bugs appear when a second account signs in, or when the table reaches a few thousand rows. Fixing them is a schema and policy review, not a code rewrite — and it is the single highest-value hour you can spend before launch.</p>
+
+<h2>Why do AI coding tools produce database bugs so reliably?</h2>
+
+<p>Cursor, Lovable, Bolt, v0 and Replit are excellent at generating the code that <em>talks</em> to a database and indifferent to the rules that <em>protect</em> it. Three structural reasons:</p>
+
+<ul>
+  <li><strong>The prompt describes features, not invariants.</strong> You ask for "a dashboard where users see their projects." The model writes a query that fetches projects. Nothing in that sentence says "and never another user's projects," so nothing in the output enforces it.</li>
+  <li><strong>Agents write SQL, and SQL defaults are permissive.</strong> In Supabase, a table created through the dashboard's table editor gets row-level security switched on by default. A table created by running <code>create table</code> — which is what an AI agent does — does not. The table is then reachable by anyone holding the public anon key, which by design ships inside your browser bundle. Supabase's own security is built on the assumption that RLS policies are doing the gatekeeping.</li>
+  <li><strong>Firebase test mode is a trapdoor.</strong> Projects started in test mode get security rules that allow open reads and writes for a limited window, with the expectation that you will replace them. AI-generated setup instructions frequently stop at test mode because that is what makes the tutorial work.</li>
+</ul>
+
+<p>None of this is a hallucination. It is the model doing exactly what you asked, in a system whose defaults assume a human will come back and close the door. This is the same failure shape described in <a href="/blog/vibe-coding-security-risks">vibe coding security risks</a>: the generated code is syntactically fine and operationally wide open.</p>
+
+<h2>What are the most common vibe coded app database bugs?</h2>
+
+<p>In practice they cluster into six patterns. The first two are security bugs; the rest are data-integrity bugs that surface as support tickets weeks later.</p>
+
+<table>
+  <tr><th>Bug</th><th>What it looks like in the app</th><th>How to check it</th></tr>
+  <tr><td>RLS or security rules off</td><td>Everything works. No visible symptom at all.</td><td>Query the table directly with the public anon key and a second test account. If you see rows you do not own, it is open.</td></tr>
+  <tr><td>Permissive policy (<code>using (true)</code>)</td><td>Works per-user in the UI because the UI filters by user ID.</td><td>Remove the client-side filter and re-run the query. The database should return nothing, not everything.</td></tr>
+  <tr><td>No unique constraint</td><td>Duplicate accounts, duplicate orders, two rows where one should exist.</td><td>Submit the same form twice fast, or double-click the submit button.</td></tr>
+  <tr><td>No foreign keys / cascade rules</td><td>Deleted a project; its tasks are still there pointing at nothing. Or a delete silently wipes more than expected.</td><td>Create a parent with children, delete the parent, inspect the child table.</td></tr>
+  <tr><td>Unbounded <code>select *</code></td><td>Fast in dev, slow then timing out in production.</td><td>Seed a few thousand rows and reload the list view.</td></tr>
+  <tr><td>Wrong column types</td><td>Money rounding errors, dates off by hours, sorting that is alphabetical instead of chronological.</td><td>Read the schema: money as float, timestamps as text, booleans as strings.</td></tr>
+</table>
+
+<h3>The one that costs the most: client-trusted writes</h3>
+
+<p>A generated app often writes the whole object the browser sends — including fields the user should never control, such as <code>role</code>, <code>plan</code>, <code>price</code> or <code>is_admin</code>. Even with RLS enabled, a policy that says "users may update their own row" permits a user to update <em>any column</em> of their own row unless you restrict columns or move the write behind a server function. Check every table where a privilege or a price lives.</p>
+
+<h2>How do you find them before your users do?</h2>
+
+<p>Run these in order. The first three take minutes and catch the dangerous class.</p>
+
+<ol>
+  <li><strong>Two-account test.</strong> Create two real accounts with real data. Log in as A and try to reach B's records — by changing an ID in the URL, by removing a client-side filter, by calling the API directly. Most tenancy bugs die here. This is the same discipline as testing <a href="/blog/vibe-coded-app-authentication-bugs">vibe-coded app authentication bugs</a>, and the two reviews are best done together, because an auth bug and an RLS gap compound.</li>
+  <li><strong>Read the schema out loud.</strong> Open the table list and go column by column: is it nullable when it should not be, is it unique when it must be, does it reference the parent it belongs to, is the type right for the data. Ask your AI tool to list every table with RLS disabled and every policy that evaluates to true — it is good at that audit even though it did not write the rules in the first place.</li>
+  <li><strong>Seed and stress the list views.</strong> Insert a few thousand realistic rows. Any screen that gets noticeably slower is missing pagination, an index, or both. Related: <a href="/blog/vibe-coded-app-performance-issues">vibe coded app performance issues</a> covers the query-shape side of this.</li>
+  <li><strong>Get migrations under version control.</strong> If your schema only exists in a hosted dashboard, you have no rollback and no way to tell staging from production. Export the current schema into a migration file and commit it. From then on, schema changes are reviewable diffs.</li>
+  <li><strong>Turn the checks into repeatable tests.</strong> A manual two-account test protects you for one afternoon. The next AI-generated feature can re-open the same hole, because the agent has no memory of the policy you wrote last week.</li>
+</ol>
+
+<h2>How does Klavity help with database bugs specifically?</h2>
+
+<p>Klavity is an AI QA platform, so it works on the behaviour your database produces rather than on the schema file itself — which is the layer where these bugs actually become visible to a user.</p>
+
+<ul>
+  <li><strong><a href="/sims">Sims</a></strong> runs AI personas through your app as different users. That is precisely the two-account test, automated and repeated: a persona that should see three projects and sees thirty is a tenancy failure, reported with the request that exposed it.</li>
+  <li><strong><a href="/snap">Snap</a></strong> turns a right-click into a bug report with the console errors, failed requests and payloads attached. Database bugs usually announce themselves as a 400, a constraint violation or an empty response — the evidence that makes them reproducible instead of "it broke on my screen."</li>
+  <li><strong><a href="/autosim">AutoSim</a></strong> keeps the checks running as self-healing end-to-end tests, so the duplicate-submit test and the cross-account test survive your next twenty prompts.</li>
+</ul>
+
+<p>For the wider picture of where automated QA fits around AI-generated code, start with the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<h2>What should you fix first if you only have an hour?</h2>
+
+<p>Spend it in this order, highest consequence first:</p>
+
+<ol>
+  <li><strong>Enable RLS (or replace test-mode rules) on every table that holds user data.</strong> An open table is not a bug that degrades the experience; it is a data breach waiting for one curious user.</li>
+  <li><strong>Lock down privilege and price columns.</strong> Anything that controls access or money should be writable only by server-side code.</li>
+  <li><strong>Add unique constraints on the fields your business treats as identities</strong> — email, order number, slug, external payment ID. Duplicates are expensive to untangle after the fact.</li>
+  <li><strong>Paginate every list.</strong> Cheap to add now, invisible until it is an outage.</li>
+</ol>
+
+<p>Everything else — indexes, types, cascade rules — can be fixed incrementally once those four are true.</p>
+
+<h2>Try Klavity free</h2>
+
+<p>If your app was built with Cursor, Lovable, Bolt, v0 or Replit, assume the database layer has never been reviewed by anyone, because usually it has not been. Run the two-account test today, then let Sims keep running it for you. <a href="/onboarding"><strong>Try Klavity free</strong></a> — point it at your app and see which records the wrong user can reach.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Enable row-level security on every table holding user data before launch</li><li>Run the two-account test: can user B reach user A's records?</li><li>Add unique constraints on email, order number and payment IDs</li><li>Paginate every list view and commit your schema as migrations</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Why does an AI coding tool leave my database unprotected?</summary><p>Because your prompt describes features, not invariants. Asking for &quot;a dashboard where users see their projects&quot; produces a query that fetches projects; nothing in that sentence says &quot;and never another user's projects,&quot; so nothing in the output enforces it. Agents also create tables by running SQL, and SQL defaults are permissive - in Supabase, a table created with create table does not have row-level security enabled, while one created through the dashboard's table editor does.</p></details><details><summary>Is it safe that my Supabase anon key is visible in the browser?</summary><p>The anon key is designed to be public and shipping it in your client bundle is expected. The safety comes entirely from row-level security policies on your tables. If RLS is off, or a policy evaluates to true, anyone holding that key can read the table. So the key being visible is fine; the key being visible with RLS off is a data breach waiting to happen.</p></details><details><summary>What is the two-account test?</summary><p>Create two real accounts with real data, log in as the first, and try to reach the second account's records - by changing an ID in the URL, removing a client-side filter, or calling the API directly. If you can see data you do not own, your database is not enforcing tenancy and the UI was doing the filtering. Most multi-tenancy bugs in AI-generated apps are caught by this one test.</p></details><details><summary>Does enabling row-level security fix everything?</summary><p>No. A policy that lets users update their own row still lets them update any column of that row, including fields like role, plan, price or is_admin, unless you restrict columns or move the write behind server-side code. RLS stops cross-account reads; it does not stop a user from escalating their own privileges.</p></details><details><summary>How do I stop these bugs coming back with the next feature?</summary><p>Turn the manual checks into repeatable tests. An AI agent has no memory of the policy you wrote last week, so the next generated feature can reopen the same hole. Automated persona runs and end-to-end tests that assert what each user should and should not see are what keep the fix in place.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

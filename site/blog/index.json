@@ -1188,5 +1188,12 @@
     "excerpt": "AI performance testing drives real browser journeys to catch front-end regressions - slow LCP, janky INP, layout shift - before your client feels them.",
     "category": "Insights",
     "date": "2026-12-01"
+  },
+  {
+    "slug": "vibe-coded-app-database-bugs",
+    "title": "Vibe Coded App Database Bugs: What to Check Before Launch",
+    "excerpt": "Vibe coded app database bugs come from row-level security left off, missing constraints, no migrations, and unbounded queries. Here's how to check.",
+    "category": "Guides",
+    "date": "2026-12-02"
   }
 ]

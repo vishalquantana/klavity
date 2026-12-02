@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Two user accounts querying a database; rows that should be private are exposed">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <rect x="36" y="36" width="728" height="348" rx="16" fill="#f5f0e8" opacity="0.03"/>
+  <line x1="36" y1="92" x2="764" y2="92" stroke="#f5f0e8" stroke-opacity="0.12" stroke-width="1"/>
+
+  <circle cx="92" cy="170" r="20" fill="none" stroke="#4ade80" stroke-width="2"/>
+  <path d="M82 178c3-5 17-5 20 0" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <circle cx="92" cy="166" r="6" fill="#4ade80" opacity="0.8"/>
+  <circle cx="92" cy="300" r="20" fill="none" stroke="#f87171" stroke-width="2"/>
+  <path d="M82 308c3-5 17-5 20 0" stroke="#f87171" stroke-width="2" fill="none"/>
+  <circle cx="92" cy="296" r="6" fill="#f87171" opacity="0.8"/>
+
+  <polyline points="120,176 180,196" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <polyline points="170,190 182,196 172,202" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <polyline points="120,294 180,256" stroke="#f87171" stroke-width="2" fill="none" stroke-dasharray="6 5"/>
+  <polyline points="170,254 183,256 174,266" stroke="#f87171" stroke-width="2" fill="none"/>
+
+  <rect x="212" y="150" width="130" height="150" fill="#6366f1" opacity="0.08"/>
+  <ellipse cx="277" cy="150" rx="65" ry="20" fill="#1e1b2e" stroke="#6366f1" stroke-width="2"/>
+  <ellipse cx="277" cy="200" rx="65" ry="20" fill="none" stroke="#6366f1" stroke-width="1.5" opacity="0.7"/>
+  <ellipse cx="277" cy="250" rx="65" ry="20" fill="none" stroke="#6366f1" stroke-width="1.5" opacity="0.7"/>
+  <path d="M212 150v150a65 20 0 0 0 130 0V150" fill="none" stroke="#6366f1" stroke-width="2"/>
+
+  <path d="M277 92v-18m0 0a16 16 0 0 1 32 0v16" fill="none" stroke="#f87171" stroke-width="3"/>
+  <rect x="255" y="90" width="44" height="32" rx="5" fill="#1e1b2e" stroke="#f87171" stroke-width="3"/>
+  <circle cx="277" cy="106" r="4" fill="#f87171"/>
+
+  <polyline points="350,210 412,210" stroke="#f5f0e8" stroke-opacity="0.35" stroke-width="2" fill="none"/>
+  <polyline points="402,204 414,210 402,216" stroke="#f5f0e8" stroke-opacity="0.35" stroke-width="2" fill="none"/>
+
+  <rect x="432" y="120" width="300" height="200" rx="12" fill="#f5f0e8" opacity="0.04"/>
+  <rect x="432" y="120" width="300" height="200" rx="12" fill="none" stroke="#f5f0e8" stroke-opacity="0.22" stroke-width="1.5"/>
+  <rect x="452" y="142" width="260" height="22" rx="4" fill="#4ade80" opacity="0.5"/>
+  <rect x="452" y="174" width="260" height="22" rx="4" fill="#4ade80" opacity="0.5"/>
+  <rect x="452" y="206" width="260" height="22" rx="4" fill="#f87171" opacity="0.55"/>
+  <rect x="452" y="238" width="260" height="22" rx="4" fill="#f87171" opacity="0.55"/>
+  <rect x="452" y="270" width="260" height="22" rx="4" fill="#f87171" opacity="0.55"/>
+  <line x1="530" y1="136" x2="530" y2="304" stroke="#1e1b2e" stroke-width="2" opacity="0.6"/>
+
+  <polyline points="700,352 712,364 736,338" stroke="#4ade80" stroke-width="4" fill="none"/>
+  <circle cx="462" cy="356" r="9" fill="none" stroke="#f87171" stroke-width="2"/>
+  <line x1="462" y1="351" x2="462" y2="357" stroke="#f87171" stroke-width="2"/>
+  <circle cx="462" cy="361" r="1.6" fill="#f87171"/>
+  <line x1="482" y1="356" x2="660" y2="356" stroke="#f5f0e8" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="4 6"/>
+</svg>
