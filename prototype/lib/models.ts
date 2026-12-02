@@ -15,9 +15,10 @@ export const MODEL_CHOICE_IDS: string[] = MODEL_CHOICES.map((c) => c.id)
 
 // Seeded on first boot only (see server.ts). qwen3-heavy trial.
 export const DEFAULT_WEIGHTS: Record<string, number> = {
-  "qwen/qwen3-vl-235b-a22b-instruct": 50,
-  "google/gemini-2.5-flash": 40,
-  "google/gemini-3.1-flash-lite": 10,
+  "qwen/qwen3-vl-235b-a22b-instruct": 70,
+  // google/gemini-2.5-flash removed: OpenRouter now answers 404 "no provider serves this model anymore" (it caused
+  // "author model 404" stalls on ~40% of AutoSim runs). It stays in MODEL_CHOICES only so /opsadmin can show it at 0%.
+  "google/gemini-3.1-flash-lite": 30,
 }
 
 // Weighted random pick. rnd ∈ [0,1). Considers only ids in choiceIds with weight > 0.

@@ -137,7 +137,7 @@
     '#aspModWiz .mw-body .mw-path{display:flex;align-items:flex-start;gap:14px;margin:0;font-weight:400}#aspModWiz .mw-body .mw-path b{display:block;font:700 15px var(--body);margin-bottom:3px}#aspModWiz .mw-body .mw-dot{display:block;width:20px;height:20px;margin-top:1px}#aspModWiz .mw-body .mw-path>span:last-child{min-width:0;flex:1}',
     '#aspModWiz .mw-body{max-height:calc(100vh - 340px);min-height:160px;overflow-y:auto}',
     '#aspModWiz .mw.mw-wide{max-width:1120px;border-radius:22px}',
-    '#aspModWiz .mw-split{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:0;min-height:560px}',
+    '#aspModWiz .mw-split{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:0;min-height:560px}',
     '#aspModWiz .mw-left{padding:24px;display:flex;flex-direction:column;gap:14px;max-height:86vh;overflow-y:auto}',
     '#aspModWiz .mw-h3{font:700 22px var(--display);margin:0}',
     '#aspModWiz .mw-f>label{display:block;font:700 13px var(--body);margin-bottom:6px}',
@@ -153,7 +153,7 @@
     '#aspModWiz .mw-opt b{display:block;font:700 14px var(--body)}#aspModWiz .mw-steps2{display:block;font-size:12.5px;color:var(--paper-dim)}',
     '#aspModWiz .mw-lfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:10px}',
     '#aspModWiz .mw-saveclose{background:var(--ink-3);border:0;border-radius:10px;padding:10px 16px;font:600 14px var(--body);color:var(--indigo);cursor:pointer}',
-    '#aspModWiz .mw-right{padding:18px}',
+    '#aspModWiz .mw-right{padding:18px;min-width:0}#aspModWiz .mw-runpane,#aspModWiz .mw-rbody{min-width:0}#aspModWiz .mw-rbody{overflow-x:hidden}',
     '#aspModWiz .mw-prev{height:100%;min-height:420px;border:1.5px dashed rgba(99,102,241,.35);border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:8px;background:rgba(99,102,241,.04)}',
     '#aspModWiz .mw-prev h3{font:700 20px var(--display);margin:10px 0 0}#aspModWiz .mw-prev p{max-width:360px;color:var(--paper-dim);font-size:14px;margin:0}',
     '#aspModWiz .mw-hintpill{margin-top:14px;padding:10px 18px;border-radius:99px;background:rgba(99,102,241,.12);color:var(--indigo);font:600 14px var(--body)}',
@@ -168,7 +168,7 @@
     '#aspModWiz .mw-pause{border:1.5px solid var(--indigo);color:var(--indigo);background:none;border-radius:10px;padding:8px 14px;font:700 14px var(--body);cursor:pointer}',
     '#aspModWiz .mw-spin,#aspModWiz .mw-sic.spin{width:26px;height:26px;border-radius:50%;border:3px solid rgba(99,102,241,.25);border-top-color:var(--indigo);animation:asp-spin .9s linear infinite;flex-shrink:0}',
     '#aspModWiz .mw-ricon{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex-shrink:0}#aspModWiz .mw-ricon.ok{background:var(--green)}#aspModWiz .mw-ricon.bad{background:var(--rose)}',
-    '#aspModWiz .mw-rbody{padding:16px 20px;overflow-y:auto;display:grid;gap:10px;align-content:start}#aspModWiz .mw-rbody h4{font:700 17px var(--display);margin:8px 0 0}',
+    '#aspModWiz .mw-rbody{padding:16px 20px;overflow-y:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}#aspModWiz .mw-rbody>*{min-width:0}#aspModWiz .mw-rbody h4{font:700 17px var(--display);margin:8px 0 0}',
     '#aspModWiz .mw-bar{height:10px;border-radius:99px;background:var(--ink-3);overflow:hidden;position:relative}#aspModWiz .mw-bar i{position:absolute;inset:0 auto 0 0;width:100%;background:var(--indigo);border-radius:99px}',
     '#aspModWiz .mw-bar.ind i{width:35%;animation:mw-ind 1.4s ease-in-out infinite}#aspModWiz .mw-bar.ok i{background:var(--green)}#aspModWiz .mw-bar.bad i{background:var(--rose)}',
     '@keyframes mw-ind{0%{left:-35%}100%{left:100%}}@media (prefers-reduced-motion:reduce){#aspModWiz .mw-bar.ind i{animation:none;width:100%;opacity:.5}}',
@@ -176,7 +176,7 @@
     '#aspModWiz .mw-step{border:1.5px solid var(--line);border-radius:14px;background:var(--ink-2)}#aspModWiz .mw-step.pass{background:rgba(15,157,107,.07);border-color:rgba(15,157,107,.3)}#aspModWiz .mw-step.fail{background:rgba(219,39,119,.07);border-color:rgba(219,39,119,.3)}#aspModWiz .mw-step.run{background:rgba(99,102,241,.08);border-color:rgba(99,102,241,.4)}',
     '#aspModWiz .mw-srow{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;background:none;border:0;text-align:left;color:var(--paper);font:inherit;cursor:pointer}#aspModWiz .mw-step.run .mw-srow{cursor:default}',
     '#aspModWiz .mw-sic{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;flex-shrink:0}#aspModWiz .mw-step.pass .mw-sic{background:var(--green)}#aspModWiz .mw-step.fail .mw-sic{background:var(--rose)}',
-    '#aspModWiz .mw-stext{flex:1;min-width:0;display:grid;gap:2px}#aspModWiz .mw-stext b{font:700 14.5px var(--body)}#aspModWiz .mw-stext span{font-size:12.5px;color:var(--paper-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspModWiz .mw-stext{flex:1;min-width:0;display:grid;gap:2px}#aspModWiz .mw-stext b{font:700 14.5px var(--body)}#aspModWiz .mw-stext span{font-size:12.5px;color:var(--paper-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#aspModWiz .mw-stext b{overflow-wrap:anywhere}#aspModWiz .mw-step,#aspModWiz .mw-srow,#aspModWiz .mw-sgrid{min-width:0}#aspModWiz .mw-srow>.mw-badge,#aspModWiz .mw-srow>.mw-stime{flex-shrink:0}',
     '#aspModWiz .mw-badge{font:700 12px var(--body);padding:3px 12px;border-radius:99px;background:var(--ink-3);color:var(--paper-dim)}#aspModWiz .mw-badge.pass{background:rgba(15,157,107,.16);color:var(--green)}#aspModWiz .mw-badge.fail{background:rgba(219,39,119,.14);color:var(--rose)}#aspModWiz .mw-badge.run{background:rgba(99,102,241,.16);color:var(--indigo)}',
     '#aspModWiz .mw-runpane{border-color:rgba(99,102,241,.55);box-shadow:0 0 0 3px rgba(99,102,241,.12)}',
     '#aspModWiz .mw-rhead{padding:20px 24px}#aspModWiz .mw-rtitle h3{font-size:21px}#aspModWiz .mw-rstate{font-size:13px;color:var(--paper-dim);text-align:right;line-height:1.4;margin-right:6px}',
@@ -192,12 +192,13 @@
     '#aspModWiz .mw-srow{padding:16px 18px}#aspModWiz .mw-sic{width:30px;height:30px}#aspModWiz .mw-sic svg{width:15px;height:15px}#aspModWiz .mw-stext b{font-size:16px}#aspModWiz .mw-stext span{font-size:13.5px}',
     '#aspModWiz .mw-badge{padding:5px 16px;font-size:13px}#aspModWiz .mw-stime{font:13.5px var(--mono);color:var(--paper-dim);min-width:62px;text-align:right}#aspModWiz .mw-chev{display:inline-flex;color:var(--paper-dim)}',
     '#aspModWiz .mw-step .mw-sbody{padding:0 18px 18px;display:block}',
-    '#aspModWiz .mw-sgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:stretch;background:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px}',
-    '#aspModWiz .mw-alist{list-style:none;margin:0;padding:0;display:grid;gap:4px;align-content:start}#aspModWiz .mw-alist li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;color:var(--paper);font-size:14px}',
+    '#aspModWiz .mw-sgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start;background:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px}',
+    '#aspModWiz .mw-alist{list-style:none;margin:0;padding:0 4px 0 0;display:grid;gap:4px;align-content:start;max-height:260px;overflow-y:auto;min-width:0}#aspModWiz .mw-alist li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;color:var(--paper);font-size:14px}',
     '#aspModWiz .mw-alist li.run{background:rgba(99,102,241,.12);color:var(--paper)}#aspModWiz .mw-at{flex:1;min-width:0;overflow-wrap:anywhere}#aspModWiz .mw-at em{color:var(--rose);font-style:normal}',
     '#aspModWiz .mw-ai{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--green);color:#fff}#aspModWiz .mw-ai svg{width:11px;height:11px}#aspModWiz .mw-alist li.bad .mw-ai{background:var(--rose)}',
     '#aspModWiz .mw-ai.spin{background:none;border:2px dashed var(--indigo);animation:asp-spin 1.4s linear infinite}#aspModWiz .mw-atime{font:13px var(--mono);color:var(--paper-dim)}#aspModWiz .mw-prog{color:var(--indigo);font-weight:700;font-size:13px;white-space:nowrap}',
-    '#aspModWiz .mw-shot{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--ink-3);min-height:140px}#aspModWiz .mw-sgrid .mw-shot img{display:block;width:100%;height:100%;object-fit:cover;max-width:none;border:0;border-radius:0}',
+    // The screenshot keeps the screen's own 16:9 shape however many actions the step has (it never stretches with the list).
+    '#aspModWiz .mw-shot{position:relative;align-self:start;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--ink-3)}#aspModWiz .mw-sgrid .mw-shot img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;max-width:none;border:0;border-radius:0}#aspModWiz .mw-shot .mw-noshot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px}',
     '#aspModWiz .mw-expand{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:9px;background:rgba(0,0,0,.55);color:#fff;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}',
     '#aspModWiz .mw-noshot{padding:40px 12px;text-align:center;color:var(--paper-dim);font-size:13px}@media (max-width:760px){#aspModWiz .mw-sgrid{grid-template-columns:1fr}}',
     '#aspModWiz .mw-report{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:12px;background:var(--ink)}#aspModWiz .mw-rsum{display:flex;gap:28px;flex-wrap:wrap}#aspModWiz .mw-rsum>div{display:grid;gap:4px}#aspModWiz .mw-rsum span{font-size:12px;color:var(--paper-dim)}#aspModWiz .mw-rsum b{font:700 14.5px var(--body)}',
@@ -472,12 +473,20 @@
     })
   }
 
+  // The old "AutoSims" sub-tab is hidden for now: the AutoSims view opens on Modules & Test Cases.
+  // Set to true to bring the tab bar and the old tab back.
+  var SHOW_AUTOSIMS_TAB = false
+
   // Show the sub-tab the URL asks for. Called by the dashboard each time the AutoSims view is shown.
   async function sync() {
     // A direct /dashboard…#autosims load runs setView before initTrailsView exists, leaving the AutoSims
     // list (and the wizard this tab opens) uninitialised. initTrailsView is idempotent, so make sure here.
     if (typeof window.initTrailsView === 'function') window.initTrailsView()
     var s = state()
+    if (!SHOW_AUTOSIMS_TAB) {
+      var bar = document.querySelector('.asp-switch'); if (bar) bar.style.display = 'none'
+      if (!s.asp) { history.replaceState(null, '', urlFor({ asp: 'list' })); s = state() }
+    }
     setSwitch(!!s.asp)
     if (!s.asp) return
     $('aspMain').innerHTML = '<div class="loading">Loading…</div>'
@@ -668,13 +677,14 @@
     var btn = $('mwNext'); btn.disabled = true; $('mwRun').disabled = true
     try {
       var made = await wizCreate()
-      if (wiz.standalone) { wizClose(); await sync(); toast('Test case created') }
-      else { wizClose(); toast('Module created'); go({ asp: made.apId, tab: 'test-cases' }) }
+      if (wiz.standalone) { wizClose(); await sync(); toast(wiz.dirty ? 'Test case updated' : 'Test case created') }
+      else { wizClose(); toast(wiz.dirty ? 'Test case updated' : 'Module created'); go({ asp: made.apId, tab: 'test-cases' }) }
     } catch (err) { $('mwErr').textContent = err.message; btn.disabled = false; $('mwRun').disabled = false }
   }
   // Creates the module, the chosen group and the test case once (Save & Close and Run share it).
   async function wizCreate() {
-    if (wiz.created) return wiz.created
+    await wizSaveNewCred()
+    if (wiz.created) { if (wiz.dirty) await wizSaveEdits(); return wiz.created }
     var tc = wiz.tc
     if (wiz.standalone) {   // New test case inside the module that is already open
       var sb = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
@@ -694,7 +704,7 @@
       catch (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) }
     }
     var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: gid, test_account_id: accId, status: tc.status })
-    wiz.created = { apId: d.project.id, tcId: t.testCase.id }
+    wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId }
     return wiz.created
   }
   function wizAccs() { return (cur && cur.accounts) || [] }
@@ -708,6 +718,18 @@
       '<div class="mw-f"><label for="mwCredShape">Login type</label><select id="mwCredShape">' + [['password', 'Email + password'], ['otp', 'Email + one-time code'], ['token', 'API token']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === shape ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') + '</select></div>' +
       '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
   }
+  // No saved login to pick from: the New module wizard (before the module exists), or a test case in a module without credentials.
+  function wizNeedsNewCred() { return wiz.standalone ? !wizAccs().length : !wiz.created }
+  // A test case in an existing module: save the typed login to that module first, then use it like any saved credential.
+  async function wizSaveNewCred() {
+    var tc = wiz.tc
+    if (!wiz.standalone || tc.exec !== 'creds' || wizAccs().length || !tc.newCred) return
+    var c = tc.newCred, body = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: cur.project.id }
+    if (c.shape !== 'otp') body.password = c.password
+    var acc = (await api('POST', '/api/projects/' + encodeURIComponent(cur.projectId) + '/test-accounts', body)).account
+    cur.accounts = wizAccs().concat([acc]); tc.cred = acc.id; delete tc.newCred
+    if (wiz.created) wiz.dirty = true   // the test case already exists: link the new login to it
+  }
   function wizReadCred() {
     if (!$('mwCredName')) return
     wiz.tc.newCred = { name: $('mwCredName').value.trim(), email: $('mwCredEmail').value.trim(), shape: $('mwCredShape').value, password: $('mwCredPw').value }
@@ -720,7 +742,7 @@
   function wizTcError(tc) {
     if (!tc.name) return { msg: 'Test case name is required.', id: 'mwTcName' }
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
-    if (tc.exec === 'creds' && !wiz.standalone) {
+    if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
       if (!/^[a-z0-9_-]{1,40}$/.test(c.name || '')) return { msg: 'Reference name: lowercase letters, digits, _ or - (max 40).', id: 'mwCredName' }
       if (!c.email || c.email.indexOf('@') < 0) return { msg: 'Enter the email ID / username for the login.', id: 'mwCredEmail' }
@@ -747,7 +769,7 @@
       var gen = wiz.gen = (wiz.gen || 0) + 1
       wiz.step = 4; wiz.run = { sid: null, status: 'starting', steps: [], startedAt: Date.now(), open: {}, error: '' }
       wizRender()
-      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: tc.steps + (wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined })
+      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) +(wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined })
       wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRender4()
       wizPoll(gen)
     } catch (err) {
@@ -789,7 +811,7 @@
         var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
         if (wiz.gen !== gen) return
         wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
-        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = !!s.checkpoint; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
         wizRender4()
       } catch (err) { if (++fails >= 5) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
@@ -811,15 +833,49 @@
   async function wizResume() {
     var b = $('mwRunResume'); if (b) { b.disabled = true; b.textContent = 'Resuming...' }
     var r = wiz.run
+    r.resumeErr = ''
+    var stoppedOn = wizGroups().filter(function (g) { return g.status === 'fail' || g.status === 'run' })[0]   // the step the run stopped on
     try {
-      var d = await api('POST', '/api/trails/author/' + encodeURIComponent(r.sid) + '/resume')
+      // Same target rule as the old dialog: the server names the session to resume (a failed resume resumes its restored parent).
+      var d = await api('POST', '/api/trails/author/' + encodeURIComponent(r.resumeTarget || r.sid) + '/resume')
       var gen = wiz.gen = (wiz.gen || 0) + 1
+      // Keep the steps already completed (with their actions and screenshots): they are not run again, the resumed session only continues.
+      r.prior = (r.prior || []).concat((r.steps || []).filter(function (a) { return a.op !== 'resumed' }).map(function (a) { return Object.assign({}, a, { _sid: r.sid }) }))
+      r.resumeFrom = stoppedOn ? stoppedOn.i : 0; r.resumeAt = Date.now(); r.seen = {}
+      r.steps = []   // they are in r.prior now; the resumed session's own log arrives with the next poll
       r.sid = d.sessionId; r.status = 'running'; r.canResume = false; r.error = ''; r.stall = ''; r.endedAt = null
       var T = r.stepT || {}, ks = Object.keys(T).map(Number).sort(function (x, y) { return y - x }); if (ks.length && T[ks[0]].e != null) delete T[ks[0]].e   // re-open the step that stopped
       wizRender4(); wizPoll(gen)
     } catch (e) {
-      r.resumeErr = e.message; wizRender4()
+      // The server's plain-language refusal is shown as is (not paused / too old / no checkpoint / already resumed / another AutoSim running).
+      r.resumeErr = e.status ? (/^Request failed \(\d+\)$/.test(e.message) ? "Couldn't resume (" + e.status + '). Please start a new run.' : e.message) : 'Network error - try again.'
+      wizRender4()
     }
+  }
+  // "Edit execution steps" on a stopped run: unlock the left panel with the test case's values; the stopped log stays on the
+  // right, read-only. "Run test case" then saves the edits to the SAME test case and starts a new run from step 1.
+  function wizEditSteps() {
+    var pane = $('mwRunPane'), log = pane ? pane.innerHTML : ''
+    clearInterval(wiz.tick); wiz.gen = (wiz.gen || 0) + 1
+    wiz.step = 3; wiz.run = null; wiz.dirty = true
+    wizRender()
+    var right = document.querySelector('#aspModWizBox .mw-right')
+    if (right && log) {
+      right.innerHTML = '<div class="mw-runpane">' + log + '</div>'
+      right.querySelectorAll('.mw-rfoot,.mw-pause').forEach(function (e) { e.remove() })
+      right.querySelectorAll('[id]').forEach(function (e) { e.removeAttribute('id') })
+      right.querySelectorAll('button').forEach(function (b) { b.disabled = true })
+    }
+    var close = function () { var c = wiz.created; wizClose(); if (ux) uxClose(); go(wiz.autosim ? { asp: c.apId, tc: c.tcId } : { asp: c.apId, tab: 'test-cases' }) }   // the test case already exists: show it
+    if ($('mwCancel')) $('mwCancel').onclick = close
+    if ($('mwTcSteps')) $('mwTcSteps').focus()
+  }
+  // Saves what was edited in the left panel to the test case this popup already created.
+  async function wizSaveEdits() {
+    var tc = wiz.tc, c = wiz.created
+    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
+    if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) patch.group_id = tc.group || null }
+    await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
   function wizCancelRun() {
     var b = $('mwRunCancel'); if (b) { b.disabled = true; b.textContent = 'Cancelling…' }
@@ -836,7 +892,11 @@
   // the log, or to read a step, does not jump to the top.
   function setRunHtml(box, html) {
     var old = box.querySelector('.mw-rbody'), top = old ? old.scrollTop : 0, pane = box.scrollTop
+    // Each step's action list scrolls on its own: follow the newest action, unless the user scrolled up to read.
+    var lists = function (fn) { box.querySelectorAll('.mw-step').forEach(function (s) { var b = s.querySelector('[data-mwstep]'), l = s.querySelector('.mw-alist'); if (b && l) fn(b.getAttribute('data-mwstep'), l) }) }
+    var kept = {}; lists(function (id, l) { kept[id] = { top: l.scrollTop, end: l.scrollTop + l.clientHeight >= l.scrollHeight - 8 } })
     box.innerHTML = html
+    lists(function (id, l) { var k = kept[id]; l.scrollTop = !k || k.end ? l.scrollHeight : k.top })
     var nu = box.querySelector('.mw-rbody'); if (nu && top) nu.scrollTop = top
     if (pane) box.scrollTop = pane
   }
@@ -846,6 +906,7 @@
     pane.querySelectorAll('[data-mwstep]').forEach(function (b) { b.onclick = function () { var k = b.dataset.mwstep; wiz.run.open[k] = b.getAttribute('aria-expanded') !== 'true'; wizRender4() } })
     if ($('mwRunCancel')) $('mwRunCancel').onclick = wizCancelRun
     if ($('mwRunResume')) $('mwRunResume').onclick = wizResume
+    if ($('mwRunEdit')) $('mwRunEdit').onclick = wizEditSteps
     if ($('mwRunShare')) $('mwRunShare').onclick = async function () {
       var b = this, m = $('mwShareMsg'); b.disabled = true; m.textContent = ''
       try {
@@ -873,8 +934,10 @@
   var WIZ_TAG = /^\s*\[?\s*step\s*(\d+)\s*\]?\s*[:.\-]?\s*/i
   // Appended to the objective: the AI starts each action's rationale with the user's step number.
   function wizTagHint(n) {
-    return '\n\n(Progress tagging: the numbered steps above are steps 1 to ' + n + '. Begin the "rationale" of every action with "[Step N] " where N is the step that action belongs to; finish step N before starting step N+1.)'
+    return '\n\n(Progress tagging: the numbered steps above are steps 1 to ' + n + '. Begin the "rationale" of every action with "[Step N] " where N is the number, as written above, of the step whose goal that action carries out (for example every action needed to sign in, including the sign-in button, belongs to the sign-in step). Finish step N before starting step N+1 and never skip ahead.)'
   }
+  // The steps exactly as the run view lists them, numbered, so the AI's "[Step N]" tags and the cards on screen mean the same step.
+  function wizNumbered(text) { return wizUserSteps(text).map(function (t, i) { return (i + 1) + '. ' + t }).join('\n') }
   function wizDesc(s) {
     var t = String(s.rationale || '').replace(WIZ_TAG, '').trim().split(/\n+/)[0]
     if (t.length > 130) t = t.slice(0, 127).replace(/\s+\S*$/, '') + '...'
@@ -889,16 +952,25 @@
   var WIZ_LOCK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
   // Groups the recorded actions under the user's steps and decides each step's status.
   function wizGroups() {
-    var r = wiz.run, defs = wizUserSteps(wiz.tc.steps), n = defs.length, st = r.steps || []
+    var r = wiz.run, defs = wizUserSteps(wiz.tc.steps), n = defs.length, st = (r.prior || []).concat(r.steps || [])   // r.prior: the steps already done before a Resume
     var running = r.status === 'running' || r.status === 'starting', crys = r.status === 'crystallized'
-    var groups = defs.map(function (t, i) { return { i: i, title: t, acts: [], status: 'pending' } }), prev = 0
+    // After "Resume from checkpoint" the new session's log starts with one untagged "resumed" placeholder per earlier action. They
+    // are not work: skip them and start at the step the run stopped on (r.resumeFrom), so the view continues from there instead of
+    // showing Step 1 until the first new action arrives. The first tagged action then decides where the run really is - if the AI
+    // had to start over (for example the login was lost) that is shown as it is.
+    var groups = defs.map(function (t, i) { return { i: i, title: t, acts: [], status: 'pending' } }), hadPrior = !!(r.prior && r.prior.length), prev = hadPrior ? 0 : Math.min(n - 1, r.resumeFrom || 0), afterResume = false, curStarted = false
     var now = Date.now(); r.seen = r.seen || {}
-    var lastT = r.startedAt
+    var lastT = r.resumeAt || r.startedAt
     st.forEach(function (a) {
+      if (a.op === 'resumed') return   // placeholder rows a resumed session starts with (one per earlier action): not work
+      if (!a._sid && !curStarted) { curStarted = true; afterResume = r.resumeFrom != null }   // first action of the resumed session
       var m = WIZ_TAG.exec(a.rationale || ''), k = m ? Math.min(n, Math.max(1, +m[1])) - 1 : prev
-      if (k < prev) k = prev   // steps only move forward
-      if (r.seen[a.idx] == null) r.seen[a.idx] = now   // poll granularity ~2s: good enough for a per-action clock
-      a.dur = Math.max(0, r.seen[a.idx] - lastT); lastT = r.seen[a.idx]
+      if (k < prev && !(afterResume && m)) k = prev   // steps only move forward (except the first tagged action after a resume)
+      if (m) afterResume = false
+      if (!a._sid) {   // actions of earlier sessions keep the duration they already have
+        if (r.seen[a.idx] == null) r.seen[a.idx] = now   // poll granularity ~2s: good enough for a per-action clock
+        a.dur = Math.max(0, r.seen[a.idx] - lastT); lastT = r.seen[a.idx]
+      }
       groups[k].acts.push(a); prev = k
     })
     var curIdx = st.length ? prev : 0
@@ -931,18 +1003,18 @@
       '<div class="mw-rstate">' + (running ? 'Running ...<br>Step ' + (curG ? curG.i + 1 : 1) + ' of ' + n : '') + '</div>' +
       (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Cancel run</button>' : '') + '</div>'
     var bar = '<div class="mw-barrow"><div class="mw-bar' + (good ? ' ok' : nFail ? ' bad' : '') + '"><i style="width:' + pct + '%"></i></div><b>' + pct + '%</b></div>' +
-      '<div class="mw-counts"><span class="c-ok"><i class="ci ok">' + WIZ_CHECK + '</i>' + nDone + ' Completed</span>' + (nRun ? '<span class="c-run"><i class="ci run"></i>' + nRun + ' Running</span>' : '') + (nFail ? '<span class="c-bad"><i class="ci bad">' + WIZ_X_ICON + '</i>' + nFail + ' Failed</span>' : '') +
+      '<div class="mw-counts"><span class="c-ok"><i class="ci ok">' + WIZ_CHECK + '</i>' + nDone + ' Completed</span>' + (nRun ? '<span class="c-run"><i class="ci run"></i>' + nRun + ' In Progress</span>' : '') + (nFail ? '<span class="c-bad"><i class="ci bad">' + WIZ_X_ICON + '</i>' + nFail + ' Failed</span>' : '') +
       '<span class="c-pend"><i class="ci pend"></i>' + nPend + ' Pending</span><span class="mw-vdiv"></span><span class="mw-el">Elapsed time: <b id="mwElapsed">00:00:00</b></span></div>'
     var P = encodeURIComponent(pid())
-    var LBL = { done: 'Passed', run: 'Running', fail: 'Failed', pending: 'Pending' }
+    var LBL = { done: 'Completed', run: 'In Progress', fail: 'Failed', pending: 'Pending' }
     var rows = groups.map(function (g) {
       var open = g.i in r.open ? !!r.open[g.i] : g.status === 'run' || g.status === 'fail'
       if (g.status === 'pending') open = false
       var last = g.acts[g.acts.length - 1], t = r.stepT[g.i] || {}
       var sub = g.status === 'pending' ? 'Will start after the previous step' : g.status === 'run' ? (last ? wizDesc(last) : 'Starting...') : g.status === 'fail' ? ((last && last.error) || (r.stall || 'This step did not finish')) : (last ? wizDesc(last) : 'Completed')
       var shotAct = null; g.acts.forEach(function (a) { if (a.screenshotKey) shotAct = a })
-      if (!shotAct && g.status !== 'pending') groups.forEach(function (o) { if (!shotAct && o.i > g.i) o.acts.forEach(function (a) { if (!shotAct && a.screenshotKey) shotAct = a }) })
-      var shotUrl = shotAct ? '/api/trails/author/' + encodeURIComponent(r.sid) + '/steps/' + encodeURIComponent(shotAct.idx) + '/screenshot?project=' + P : ''
+      // A step only ever shows its OWN screenshot: borrowing a later step's picture showed the wrong screen under this step.
+      var shotUrl = shotAct ? '/api/trails/author/' + encodeURIComponent(shotAct._sid || r.sid) + '/steps/' + encodeURIComponent(shotAct.idx) + '/screenshot?project=' + P : ''
       var shot = shotAct ? '<img src="' + shotUrl + '" alt="Screen after step ' + (g.i + 1) + '" loading="lazy"><a class="mw-expand" href="' + shotUrl + '" target="_blank" rel="noopener" aria-label="Open screenshot full size" title="Open full size">' + WIZ_EXPAND + '</a>' : '<div class="mw-noshot">' + (g.status === 'run' ? 'Waiting for the next screenshot...' : 'No screenshot for this step.') + '</div>'
       var list = g.acts.map(function (a) {
         return '<li class="' + (a.ok ? 'ok' : 'bad') + '"><span class="mw-ai">' + (a.ok ? WIZ_CHECK : WIZ_X_ICON) + '</span><span class="mw-at">' + esc(wizDesc(a)) + (a.error ? '<em> - ' + esc(a.error) + '</em>' : '') + '</span><span class="mw-atime">' + fmtClock(a.dur || 0) + '</span></li>'
@@ -980,7 +1052,8 @@
     var resumeBtn = done && !good && r.canResume ? '<button type="button" class="btn btn-indigo" id="mwRunResume"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>Resume from checkpoint</button>' : ''
     var draftBtn = done && !good && r.trailId ? '<button type="button" class="mw-saveclose" id="mwRunDraft">Review partial draft</button>' : ''
     var actBtn = good && r.trailId ? (r.activated ? '<span class="mw-activated">Activated</span>' : '<button type="button" class="btn btn-indigo" id="mwRunActivate">Looks right - activate</button>') : ''
-    var foot = done ? '<div class="mw-rfoot">' + resumeBtn + actBtn + draftBtn + pdfBtn + '<button type="button" class="mw-saveclose" id="mwRunClose">Close</button></div>' : ''
+    var editBtn = done && !good && wiz.created ? '<button type="button" class="btn btn-ghost" id="mwRunEdit">Edit execution steps</button>' : ''
+    var foot = done ? '<div class="mw-rfoot">' + editBtn + resumeBtn + actBtn + draftBtn + pdfBtn + '<button type="button" class="mw-saveclose" id="mwRunClose">Close</button></div>' : ''
     // Execution report / Execution results are shown on the test case detail page, not in this popup.
     return head + '<div class="mw-rbody">' + bar + '<h4>Execution log</h4>' + rows + msg + '</div>' + foot
   }
@@ -1041,8 +1114,8 @@
       '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div></div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
       opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
-      opt('creds', 'Execute with credentials', wizAccs().length || !wiz.standalone ? 'For flows with a login form: the AutoSim types this email/username and password.' : 'Add credentials in the Credentials tab first.', (wiz.standalone && !wizAccs().length) || (!wiz.standalone && wiz.created)) + '</div></div>' +
-      (!wiz.standalone && !wiz.created ? wizNewCredHtml(tc) : '') +
+      opt('creds', 'Execute with credentials', 'For flows with a login form: the AutoSim types this email/username and password.', !wiz.standalone && wiz.created && !wiz.created.accId) + '</div></div>' +
+      (wizNeedsNewCred() ? wizNewCredHtml(tc) : '') +
       (wiz.standalone && wizAccs().length ? '<div class="mw-f" id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><label for="mwTcCred">Credentials (reference name)</label><select id="mwTcCred">' + wizAccs().map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === (tc.cred || wizAccs()[0].id) ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select></div>' : '') +
       (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wiz.standalone ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] })) : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']], tc.group) +
       sel('mwTcStatus', 'Status', [['active', 'Active'], ['draft', 'Draft']], tc.status)) +
