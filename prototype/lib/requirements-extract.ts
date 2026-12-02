@@ -14,7 +14,11 @@ const MAX_TEXT_CHARS = 120_000
 const MAX_SCENARIOS = 60
 const MAX_REQUIREMENTS = 100
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
-const MODEL = process.env.KLAV_REQ_EXTRACT_MODEL || "google/gemini-2.5-flash"
+// google/gemini-2.5-flash was retired on OpenRouter ("no provider serves this model anymore") — every
+// extraction call 404'd upstream, surfacing only as the generic "Couldn't analyse the document right
+// now" error. Switched to the lite model already used as the current default elsewhere in the codebase
+// (CLARITY_MODEL in server.ts, LITE_MODEL in lib/trails-author-model.ts) — confirmed live and multimodal.
+const MODEL = process.env.KLAV_REQ_EXTRACT_MODEL || "google/gemini-3.1-flash-lite"
 
 export class ExtractError extends Error {
   constructor(msg: string, public status = 400) { super(msg); this.name = "ExtractError" }
