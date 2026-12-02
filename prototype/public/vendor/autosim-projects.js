@@ -1290,9 +1290,22 @@
   // Used on "Review Test Cases" (pickable: with its checkbox) and on "Complete Test Case Details".
   function uxRow(s, pickable) {
     var open = !!ux.open[s.id], m = uxMissing(s), sid = esc(s.id)
+    // KD: the visible id was just the raw TS-00N sequence number — once Upload & Extract has been run
+    // more than once there was no way to tell, at a glance, which document a row came from without
+    // opening it. Shows "<first letter of word 1><first letter of word 2>_<n>", capitalized (e.g. "CS_1"
+    // for "Convert static …"), or the first 4 letters of the name + "_<n>" when it's a single word — n is
+    // the same number TS-00N already carries, just without the leading zeros. sid/s.id itself is
+    // UNCHANGED and stays the key every data-ux-row, data-id, selection-state and field-id below is built
+    // from. requirementRefs ("Verifies REQ-00x", in the expanded body further down) is untouched too —
+    // this only changes the collapsed-row label.
+    var docWords = ((ux.file && ux.file.name) || '').replace(/\.[^./\\]+$/, '').trim().split(/\s+/).filter(Boolean)
+    var docTag = docWords.length === 1 ? docWords[0].slice(0, 4)
+      : docWords.length > 1 ? (docWords[0].slice(0, 1) + docWords[1].slice(0, 1)).toUpperCase() : ''
+    var num = (String(s.id).match(/\d+/) || [])[0]
+    var label = docTag && num ? (docTag + '_' + num.replace(/^0+(?=\d)/, '')) : sid
     return '<div class="ux-row' + (open ? ' open' : '') + '" data-ux-row="' + sid + '"><div class="ux-rhead">' +
       (pickable ? '<input type="checkbox" data-ux-sel="' + sid + '" aria-label="Select ' + sid + '"' + (ux.selected[s.id] ? ' checked' : '') + '>' : '') +
-      '<span class="ux-id">' + sid + '</span><span class="ux-rt">' + esc(uxVal(s, 'title')) + '</span>' + uxPill(s) +
+      '<span class="ux-id" title="' + sid + '">' + esc(label) + '</span><span class="ux-rt">' + esc(uxVal(s, 'title')) + '</span>' + uxPill(s) +
       '<button type="button" class="ux-chev" data-ux="toggle" data-id="' + sid + '" aria-expanded="' + open + '" aria-label="Edit ' + sid + '">' + ui('chevron', 15) + '</button></div>' +
       // Expanded = an edit form: everything the test case will be created with.
       (open ? '<div class="ux-rbody">' +
