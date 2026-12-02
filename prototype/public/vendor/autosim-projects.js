@@ -1326,7 +1326,14 @@
           ((r.documentIssues || []).length ? '<div class="ux-miss" style="margin-bottom:8px">' + ui('alert', 13) + ' Document issues: ' + esc(r.documentIssues.join(' · ')) + '</div>' : '') +
           (reqs.length ? '<div class="ux-fl">Requirements</div><div class="ux-list">' + reqs.map(function (q) {
             var key = 'q:' + q.ref, open = !!ux.open[key]
-            return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
+            // KD-3176: data-ux="toggle" used to live ONLY on the small chevron button — the click delegation
+            // (body.addEventListener('click', ...) above) resolves a click via closest('[data-ux]'), so
+            // clicking the id/title/pill text (plain spans with no data-ux) did nothing; only a precise click
+            // on the ~15px chevron icon opened the row. Putting the SAME data-ux/data-id on the header div
+            // too makes the whole row clickable (closest() still resolves to one action either way — no
+            // double-toggle) while leaving the chevron button exactly as it was for keyboard users (Tab +
+            // Enter/Space still works on it natively).
+            return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead" data-ux="toggle" data-id="' + esc(key) + '"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
               (q.ambiguous ? '<span class="ux-pill warn">Unclear</span>' : '<span class="ux-pill ok">' + (q.type === 'business_rule' ? 'Rule' : 'Functional') + '</span>') +
               '<button type="button" class="ux-chev" data-ux="toggle" data-id="' + esc(key) + '" aria-expanded="' + open + '" aria-label="Show requirement">' + ui('chevron', 15) + '</button></div>' +
               (open ? '<div class="ux-rbody">' + (q.description ? '<div>' + esc(q.description) + '</div>' : '') +
