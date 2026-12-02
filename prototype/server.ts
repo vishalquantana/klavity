@@ -122,7 +122,7 @@ import { reportError } from "./lib/error-alert"
 import { autoTicketError } from "./lib/error-autoticket"
 import { validateModalConfigInput, resolveModalConfig } from "../packages/core/src/modal-theme"
 import { scoreReportClarity, VAGUE_PHRASES } from "../packages/core/src/report-clarity"
-import { MODEL_CHOICES, MODEL_CHOICE_IDS, DEFAULT_WEIGHTS, pickModel, parseWeightsForm, weightsToPct } from "./lib/models"
+import { MODEL_CHOICES, MODEL_CHOICE_IDS, DEFAULT_WEIGHTS, pickModel, parseWeightsForm, weightsToPct, retryModelAfter } from "./lib/models"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { removeFeedbackAttachment, attachmentKeyReferencedElsewhere } from "./lib/db"   // KD-193
 import { detachFeedbackScreenshot, screenshotReferencedElsewhere, screenshotById as screenshotRowById, deleteScreenshotRow, type CommentAttachment } from "./lib/db"   // KD-214, KD-217
@@ -264,7 +264,7 @@ async function uploadCommentFiles(files: File[]): Promise<{ attachments: Comment
 }
 
 const KEY = process.env.OPENROUTER_API_KEY
-const MODEL = process.env.KLAV_MODEL || "google/gemini-2.5-flash"
+const MODEL = process.env.KLAV_MODEL || "google/gemini-3.1-flash-lite"
 // Report-clarity tip (POST /api/report/clarity): a SMALL, CHEAP, fast chat model — one short suggestion per
 // keystroke-burst, so latency + cost matter more than depth. Deliberately NOT the STT/extract model. Pinned
 // via ctx.model so it never rides the weighted /opsadmin mix. Overridable for ops.
@@ -279,8 +279,8 @@ const CLARITY_PROJECT_WINDOW = 24 * 60 * 60 * 1000
 // KLA-586 — AI-enhanced bug description ("smart-compose for bug reports"). POST /api/report/enhance turns
 // the reporter's one-liner + the auto-captured SCREENSHOT + URL + picked element into a structured rich
 // draft via a VISION call. The screenshot is a first-class input, so this MUST use a vision-capable model —
-// do NOT reuse CLARITY_MODEL (gemini-3.1-flash-lite, text-only). Default to MODEL (google/gemini-2.5-flash),
-// the same vision model reactToPage already sends images to. Overridable for ops.
+// Default to MODEL (google/gemini-3.1-flash-lite — multimodal: text + image),
+// the same model family reactToPage already sends images to. Overridable for ops.
 const ENHANCE_MODEL = process.env.KLAV_ENHANCE_MODEL || MODEL
 // Per-PROJECT daily cap for the enhance vision call. Vision tokens cost more than the clarity text tip, so
 // this default (200/day) is TIGHTER than clarity's 500. IP-independent (keyed on projectId), reuses
@@ -738,7 +738,7 @@ const ASSERT_SYS =
 // `ctx.temperature` (KLAVITYKLA-342) pins sampling for callers that must be REPRODUCIBLE — a user
 // re-running the same free scan has to get the same answer. Omit it everywhere else to keep the
 // existing (provider-default) behaviour untouched.
-async function chat(messages: any[], maxTokens: number, jsonMode = false, ctx?: { type: string; feature?: string | null; email?: string | null; projectId?: string | null; model?: string; temperature?: number }) {
+async function chat(messages: any[], maxTokens: number, jsonMode = false, ctx?: { type: string; feature?: string | null; email?: string | null; projectId?: string | null; model?: string; temperature?: number; _retried?: boolean }) {
   const t0 = Date.now()
   const label = ctx?.type || "chat"
   // M5/LLM10: enforce the daily spend cap server-side, ATOMICALLY. The old `opsTodaySpend() >= cap`
@@ -815,6 +815,13 @@ async function chat(messages: any[], maxTokens: number, jsonMode = false, ctx?: 
     recordFailure("http")
     const body = (await res.text()).slice(0, 300)
     console.error(`AI[${label}] OpenRouter ${res.status} after ${Date.now() - t0}ms: ${body}`)
+    // The chosen model is GONE (404, e.g. retired on OpenRouter) or rate-limited upstream (429): retry ONCE on a different curated model
+    // rather than 500 the user's request. The failed attempt above is already released/recorded; the retry reserves + records on its own.
+    const retryModel = ctx && !ctx._retried ? retryModelAfter(res.status, model, MODEL) : null
+    if (retryModel) {
+      console.warn(`AI[${label}] retrying once on ${retryModel} after ${res.status} from ${model}`)
+      return chat(messages, maxTokens, jsonMode, { ...ctx!, model: retryModel, _retried: true })
+    }
     throw new Error(`OpenRouter ${res.status}: ${body}`)
   }
   let data: any

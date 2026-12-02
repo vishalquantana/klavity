@@ -5,7 +5,6 @@ export type ModelChoice = { id: string; label: string; price: string }
 
 export const MODEL_CHOICES: ModelChoice[] = [
   { id: "qwen/qwen3-vl-235b-a22b-instruct", label: "Qwen3-VL 235B", price: "$0.20 / $0.88" },
-  { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash", price: "$0.30 / $2.50" },
   { id: "google/gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite", price: "$0.25 / $1.50" },
   { id: "anthropic/claude-haiku-4.5", label: "Claude Haiku 4.5", price: "$1.00 / $5.00" },
   { id: "openai/gpt-5-mini", label: "GPT-5 mini", price: "$0.25 / $2.00" },
@@ -13,12 +12,11 @@ export const MODEL_CHOICES: ModelChoice[] = [
 
 export const MODEL_CHOICE_IDS: string[] = MODEL_CHOICES.map((c) => c.id)
 
-// Seeded on first boot only (see server.ts). qwen3-heavy trial.
+// Seeded on first boot only (see server.ts). qwen3-heavy trial. (google/gemini-2.5-flash was retired on OpenRouter — HTTP 404 "no provider
+// serves this model anymore" — so it is no longer a choice; pickModel ignores any STORED weight for an id that is not in MODEL_CHOICES.)
 export const DEFAULT_WEIGHTS: Record<string, number> = {
-  "qwen/qwen3-vl-235b-a22b-instruct": 70,
-  // google/gemini-2.5-flash removed: OpenRouter now answers 404 "no provider serves this model anymore" (it caused
-  // "author model 404" stalls on ~40% of AutoSim runs). It stays in MODEL_CHOICES only so /opsadmin can show it at 0%.
-  "google/gemini-3.1-flash-lite": 30,
+  "qwen/qwen3-vl-235b-a22b-instruct": 50,
+  "google/gemini-3.1-flash-lite": 50,
 }
 
 // Weighted random pick. rnd ∈ [0,1). Considers only ids in choiceIds with weight > 0.
@@ -50,4 +48,14 @@ export function weightsToPct(weights: Record<string, number>, choiceIds: string[
   const out: Record<string, number> = {}
   for (const id of choiceIds) out[id] = total > 0 ? Math.round(((Number(weights[id]) || 0) / total) * 100) : 0
   return out
+}
+
+// One-shot model fallback for chat(): when OpenRouter says the chosen model is GONE (404) or rate-limited upstream (429), retry ONCE
+// on a different curated model instead of failing the user's request. Returns null for every other status (a 400/401/5xx would fail
+// again or is not model-specific). `fallback` is the preferred alternate (the server's MODEL default); if that is the model that just
+// failed, the first OTHER curated choice is used.
+export function retryModelAfter(status: number, failedModel: string, fallback: string): string | null {
+  if (status !== 404 && status !== 429) return null
+  if (fallback && fallback !== failedModel) return fallback
+  return MODEL_CHOICE_IDS.find((id) => id !== failedModel) ?? null
 }
