@@ -1198,7 +1198,13 @@
   function uxAction(a, el) {
     if (a === 'close' || a === 'cancel') return uxRequestClose()
     if (a === 'browse') return $('uxFile').click()
-    if (a === 'remove') { ux.file = null; return uxDraw() }
+    // KD: "Choose a different file" only cleared the prior selection and redrew the dropzone — the
+    // OS file picker itself never opened, so despite the button's label the user had to click a
+    // second time (on the now-visible dropzone) to actually browse. Redraw first (swaps the file
+    // card for the hidden #uxFile input + dropzone), then click the fresh input synchronously, still
+    // inside this click handler's call stack, so the browser treats it as user-initiated and opens
+    // the picker in the same gesture.
+    if (a === 'remove') { ux.file = null; uxDraw(); return $('uxFile').click() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
     if (a === 'source') { if (!ux.srcUrl) ux.srcUrl = URL.createObjectURL(ux.file); window.open(ux.srcUrl, '_blank', 'noopener'); return }
