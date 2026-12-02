@@ -820,8 +820,14 @@ export interface BrowserPage {
   guardNavigations(isAllowed: (url: string) => boolean | Promise<boolean>): Promise<void>
 }
 export interface BrowserHandle {
-  newPage(viewport?: TrailViewport | null): Promise<BrowserPage>
+  newPage(viewport?: TrailViewport | null, opts?: { keepSession?: boolean; startUrl?: string }): Promise<BrowserPage>
   close(): Promise<void>
+  /**
+   * Leave the remote (Steel) browser session open under `key` for a limited time instead of releasing it, so a RESUME of the
+   * stopped run can reconnect to it still logged in (acquireBrowser({ reuseKey: key })). Returns false when not supported
+   * (local/Playwright handles); the caller then just closes normally. After true, close() is a no-op.
+   */
+  keepAlive?(key: string): Promise<boolean>
   /** "local" | "steel:<region>" — for logging/evidence. */
   readonly kind: string
 }
@@ -1183,12 +1189,61 @@ export class PuppeteerPage implements BrowserPage {
   }
 }
 
+// Steel sessions left open by a stopped (resumable) run, keyed by its author session id. A resume takes its session back
+// (takeKeptSteelSession); one nobody resumes is released when its window ends, so it never lingers.
+const keptSteelSessions = new Map<string, { session: SteelSession; timer: ReturnType<typeof setTimeout> }>()
+const STEEL_KEEPALIVE_MS = Number(process.env.STEEL_RESUME_KEEPALIVE_MS) || 10 * 60_000
+function keepSteelSession(key: string, session: SteelSession): void {
+  takeKeptSteelSession(key)?.release().catch(() => {})
+  const timer = setTimeout(() => { const k = keptSteelSessions.get(key); keptSteelSessions.delete(key); k?.session.release().catch(() => {}) }, STEEL_KEEPALIVE_MS)
+  timer.unref?.()
+  keptSteelSessions.set(key, { session, timer })
+}
+function takeKeptSteelSession(key: string): SteelSession | null {
+  const k = keptSteelSessions.get(key); if (!k) return null
+  clearTimeout(k.timer); keptSteelSessions.delete(key); return k.session
+}
+function forgetKeptSteelSessions(): void {   // drop without releasing: their browser has already been replaced
+  for (const k of keptSteelSessions.values()) clearTimeout(k.timer)
+  keptSteelSessions.clear()
+}
+let latestSingleSteelSessionId = ""
+function isSingleBrowserSteel(apiUrl: string): boolean {
+  try { return /^(localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)$/i.test(new URL(apiUrl).hostname) } catch { return false }
+}
+
 class PuppeteerHandle implements BrowserHandle {
   readonly kind: string
-  constructor(private browser: any, private release: () => Promise<void>, region: string) { this.kind = region.startsWith("local") ? region : "steel:" + region }
-  async newPage(viewport?: TrailViewport | null) {
-    const pages = await this.browser.pages()
-    const page = pages[0] ?? (await this.browser.newPage())
+  private kept = false
+  constructor(private browser: any, private release: () => Promise<void>, region: string, private session?: SteelSession) { this.kind = region.startsWith("local") ? region : "steel:" + region }
+  async keepAlive(key: string): Promise<boolean> {
+    if (!this.session || this.kept) return false
+    keepSteelSession(key, this.session); this.kept = true
+    await safeClose(this.browser.disconnect())   // drop OUR connection only; the Steel browser (and its login) stays up
+    return true
+  }
+  // A NEW run must always start from a clean browser: no cookies, storage or cache left by an earlier run, so a test case with
+  // "Execute with credentials" really starts at the login page and its first step. The shared Steel browser's profile outlives
+  // every run, so it is wiped here (cookies, cache, and storage of the origin the previous run left open).
+  // A RESUME (opts.keepSession) must NOT wipe it: it continues from the saved checkpoint inside the logged-in session the
+  // stopped run left behind. Wiping it would bounce the app to its login page and the run would start over from step 1.
+  async newPage(viewport?: TrailViewport | null, opts?: { keepSession?: boolean; startUrl?: string }) {
+    let page: any = null
+    {
+      const pages = await this.browser.pages()
+      page = pages[0] ?? (await this.browser.newPage())
+      if (!opts?.keepSession) try {
+        const cdp = await page.createCDPSession()
+        await cdp.send("Network.clearBrowserCookies").catch(() => {})
+        await cdp.send("Network.clearBrowserCache").catch(() => {})
+        // Storage is per origin: clear the one left open AND the run's own Start URL (a fresh local Steel session opens on a blank
+        // page but can still carry the app's local storage over from an earlier run).
+        const originOf = (u?: string) => { try { return u && /^https?:/.test(u) ? new URL(u).origin : "" } catch { return "" } }
+        for (const origin of new Set([originOf(page.url()), originOf(opts?.startUrl)].filter(Boolean))) await cdp.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" }).catch(() => {})
+        await cdp.detach().catch(() => {})
+        await page.goto("about:blank").catch(() => {})
+      } catch { /* best effort */ }
+    }
     if (viewport) {
       await page.setViewport({
         width: viewport.width,
@@ -1200,11 +1255,17 @@ class PuppeteerHandle implements BrowserHandle {
     }
     return new PuppeteerPage(page)
   }
-  async close() { await safeClose(this.browser.disconnect()); await safeClose(this.release()) }
+  async close() { if (this.kept) return; await safeClose(this.browser.disconnect()); await safeClose(this.release()) }
 }
 
 // ── Factory ───────────────────────────────────────────────────────────────────────────────────────
-export interface AcquireOpts { headless?: boolean; launchArgs?: string[]; watchdogMs?: number }
+export interface AcquireOpts {
+  headless?: boolean; launchArgs?: string[]; watchdogMs?: number
+  /** Resume: reconnect to the Steel session the stopped run left open under this key (see BrowserHandle.keepAlive); falls back to a new session when it has expired. */
+  reuseKey?: string
+  /** Authoring run that may stop resumable: give its Steel session the keep-alive time on top of the drive deadline. */
+  keepAliveHeadroom?: boolean
+}
 
 function mergeLocalChromiumArgs(args?: string[]): string[] {
   return Array.from(new Set(args ?? []))
@@ -1304,7 +1365,7 @@ const STEEL_CONNECT_TIMEOUT_MS = Number(process.env.STEEL_CONNECT_TIMEOUT_MS) ||
  * Create a Steel session (honoring STEEL_REGION), returning the resolved connect URL + a release fn.
  * Prefers the API-provided `websocketUrl` (region-correct); falls back to `${cdpBase}?apiKey&sessionId`.
  */
-export async function createSteelSession(cdpBase: string, key: string): Promise<SteelSession> {
+export async function createSteelSession(cdpBase: string, key: string, extraMs = 0): Promise<SteelSession> {
   const apiUrl = process.env.STEEL_API_URL ?? "https://api.steel.dev"
   assertSteelEndpointAllowed(detectEnvironment().environment, apiUrl) // Dev/Production can never reach a local Steel (and Local never a remote one)
   const region = process.env.STEEL_REGION // e.g. "lax" (Los Angeles) or "iad" (Washington DC)
@@ -1313,7 +1374,9 @@ export async function createSteelSession(cdpBase: string, key: string): Promise<
   // socket rather than a clean stall. Match the session timeout to the drive deadline + 60s headroom
   // so the app's deadline always fires first. Clamp to Steel's [60s, 6h] range.
   const driveMs = Number(process.env.AUTOSIM_MAX_MS) || 300_000
-  const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000))
+  // `extraMs` is the keep-alive window for an authoring run: if it stops resumable its session is left open so a resume can reuse
+  // the login. Finished / cancelled runs release at once, so this headroom only ever applies to a session kept for resume.
+  const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000 + extraMs))
   const body = JSON.stringify({ ...(region ? { region } : {}), timeout: sessionTimeout })
   const res = await fetch(`${apiUrl}/v1/sessions`, {
     method: "POST", headers: { "Steel-Api-Key": key, "Content-Type": "application/json" }, body,
@@ -1327,7 +1390,13 @@ export async function createSteelSession(cdpBase: string, key: string): Promise<
     )
   }
   const session: any = await res.json()
+  // A local (self-hosted) Steel runs ONE browser: creating a session replaces the previous one, and releasing that old id then
+  // closes the browser of the run now in progress ("Attempted to use detached Frame"). So a replaced session is never released,
+  // and sessions kept for resume are forgotten (their browser is gone; a resume of them simply starts a new session).
+  const single = isSingleBrowserSteel(apiUrl)
+  if (single) { latestSingleSteelSessionId = session.id; forgetKeptSteelSessions() }
   const release = async () => {
+    if (single && latestSingleSteelSessionId !== session.id) return
     await fetch(`${apiUrl}/v1/sessions/${session.id}/release`, { method: "POST", headers: { "Steel-Api-Key": key } }).catch(() => {})
   }
   // Prefer the region-correct websocketUrl the API returns; append apiKey if not already present.
@@ -1772,7 +1841,17 @@ async function connectRemotePuppeteer(cdpBase: string, _opts: AcquireOpts): Prom
   const { default: puppeteer } = await import("puppeteer-core") // lazy: prod (flag off) never loads it
   const key = process.env.STEEL_API_KEY
   if (key) {
-    const session = await createSteelSession(cdpBase, key)
+    // Resume: take back the session the stopped run left open (still logged in). Expired / unreachable -> a new session below.
+    if (_opts.reuseKey) {
+      const kept = takeKeptSteelSession(_opts.reuseKey)
+      if (kept) {
+        try {
+          const browser = await puppeteer.connect({ browserWSEndpoint: kept.connectUrl, defaultViewport: null })
+          return new PuppeteerHandle(browser, kept.release, kept.region, kept)
+        } catch { await kept.release().catch(() => {}) }
+      }
+    }
+    const session = await createSteelSession(cdpBase, key, _opts.keepAliveHeadroom ? STEEL_KEEPALIVE_MS : 0)
     let browser: any
     try {
       browser = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
@@ -1782,7 +1861,7 @@ async function connectRemotePuppeteer(cdpBase: string, _opts: AcquireOpts): Prom
         `Could not connect to the Steel remote browser at ${cdpBase} (${String((e as any)?.message ?? e)}). Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION.`, e,
       )
     }
-    return new PuppeteerHandle(browser, session.release, session.region)
+    return new PuppeteerHandle(browser, session.release, session.region, session)
   }
   const browser = await puppeteer.connect({ browserWSEndpoint: cdpBase, defaultViewport: null })
   return new PuppeteerHandle(browser, async () => {}, "remote")
