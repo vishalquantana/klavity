@@ -19541,6 +19541,26 @@
           <!-- KLA-169: List view (paginated, server-driven) -->
           <div id="tktListView"></div>
           <div id="ticketsKanban">
+            <!-- KD-3158-followup: mirrors the top-level early-paint fix above (~line 18647) one level deeper.
+                 That fix stops Overview from flashing before Tickets on refresh by setting body's data-view
+                 correctly BEFORE first paint — but the List/Board sub-toggle had no equivalent: even once the
+                 Tickets view itself painted right, THESE elements still carried their static HTML default
+                 (Board active + visible, List empty) until the full boot script ran renderTicketsView() much
+                 later in the page. A reporter whose saved choice is List briefly saw Board's skeleton first.
+                 Only the non-default ("list") case needs correcting — "board" already matches the markup below. -->
+            <script>(function () {
+              try {
+                var sp = new URLSearchParams(location.search), tv = sp.get("tview")
+                if (tv !== "list" && tv !== "board") { try { tv = localStorage.getItem("klav.tktView") } catch (e) { } }
+                if (tv !== "list") return
+                var board = document.getElementById("ticketsKanban"), list = document.getElementById("tktListView")
+                var listBtn = document.getElementById("tktListBtn"), boardBtn = document.getElementById("tktBoardBtn")
+                if (board) board.classList.add("hide")
+                if (list) list.classList.remove("hide")
+                if (listBtn) listBtn.classList.add("active")
+                if (boardBtn) boardBtn.classList.remove("active")
+              } catch (e) { }
+            })()</script>
             <div class="sk-card"><span class="sk sk-av"></span>
               <div class="sk-lines"><span class="sk sk-line" style="width:62%"></span><span class="sk sk-line"
                   style="width:40%"></span></div><span class="sk sk-pill"></span>
@@ -25168,8 +25188,16 @@
           // instead of falling back to Overview. Only the view name is kept: a ticket id / sub-path belongs to the OLD project.
           function projSwitchUrl(id, hash) {
             var views = ["overview", "tickets", "triage", "recurring", "sims", "autosims", "snap", "pagebugs", "guards", "team", "settings"]
-            var url = "/dashboard?project=" + encodeURIComponent(id)
             var view = String(hash || "").replace(/^#/, "").split("/")[0].split("?")[0]
+            // KD-3158-followup: this used to rebuild the URL from scratch with ONLY ?project= + #view, silently
+            // dropping every other query param — including ?tview=list, the one param setTktView() itself
+            // writes to remember List vs Board. After switching projects while on Tickets/List, the URL lost
+            // "list" even though _tktView/localStorage still correctly said "list" — a later refresh then had
+            // the URL and the DOM/button state able to disagree. Carry tview forward when landing on Tickets.
+            var sp = new URLSearchParams()
+            sp.set("project", id)
+            try { if (view === "tickets" && new URLSearchParams(location.search).get("tview") === "list") sp.set("tview", "list") } catch (e) { }
+            var url = "/dashboard?" + sp.toString()
             return views.indexOf(view) >= 0 ? url + "#" + view : url
           }
           function projSwitchChoose(i) {
@@ -31507,10 +31535,23 @@
           let _tktBoardRevPid = null
           // JTBD 2.14: board selection UI sync — reassigned each render (see renderTicketsKanban).
           let syncKbSelectionUi = () => { }
-          let _tktView = "board" // "list" | "board"
           // KD-3146: remember Board vs List across a refresh — in the URL (?tview=list, so a reload or a shared link keeps it)
           // and in this browser (so coming back to Tickets later reopens the last view). Board is the default.
           const TKT_VIEW_KEY = "klav.tktView"
+          // KD: this used to default to "board" and only resolve to the real saved choice LAZILY — via
+          // savedTktView() below, called from loadTicketFiltersFromUrl(), called from tktFilterBarBind(),
+          // which only runs from inside renderTicketsView(). But renderTickets() (the Overview "Recent
+          // tickets" card) calls renderTicketsKanban() directly as part of the shared render(state) pass —
+          // a pass that ALSO runs while Tickets is the active view (see want(["overview","tickets"]) below)
+          // — and renderTicketsKanban()'s own hide/show guard trusts whatever _tktView currently holds. If
+          // that render pass reached renderTicketsKanban() before renderTicketsView() ever got a chance to
+          // correct this variable, the guard saw the stale "board" default and forced the board visible for
+          // one paint — then renderTicketsView() ran moments later and hid it again. That's the reported
+          // Board-then-List flash on refresh: a real saved-preference ("list") momentarily overridden by a
+          // wrong in-memory default, not a network-timing issue. Resolving it synchronously right here, at
+          // declaration time rather than on first use, means no code path can ever observe the wrong value.
+          let _tktView = "board" // "list" | "board"
+          try { _tktView = savedTktView(new URL(location.href).searchParams) } catch (e) { }
           function setTktView(v) {
             _tktView = v === "list" ? "list" : "board"
             try { localStorage.setItem(TKT_VIEW_KEY, _tktView) } catch (e) { }
@@ -31871,6 +31912,14 @@
 
           function renderTicketsView() {
             tktFilterBarBind()
+            // KD-3158-followup: re-sync the List/Board toggle buttons' active class EVERY render, not just
+            // tktFilterBarBind()'s one-shot bind. The one-shot bind only runs once per page load, at whichever
+            // moment _tktView first resolves — if a project switch (projSwitchUrl) dropped ?tview=list from the
+            // URL and localStorage/the URL disagreed at that instant, _tktView could resolve to "board" there,
+            // leaving "Board" marked active for the rest of the session even once the real view is List.
+            const _tvListBtn = document.getElementById("tktListBtn"), _tvBoardBtn = document.getElementById("tktBoardBtn")
+            if (_tvListBtn) _tvListBtn.classList.toggle("active", _tktView === "list")
+            if (_tvBoardBtn) _tvBoardBtn.classList.toggle("active", _tktView !== "list")
             // KLA-563: while the dedicated ticket page is open, the board/list are NEVER mounted — the page
             // renders straight from the single-ticket fetch. Bind the filter bar (so Back-to-board restores the
             // exact filter state) but skip the board fetch/DOM entirely.
@@ -31883,10 +31932,15 @@
             if (_tktView === "list") {
               const board = document.getElementById("ticketsKanban")
               if (board) board.classList.add("hide")
+              // KD-3158-followup: the list container had NO symmetric hide — only the board did. Any caller that
+              // (re)populates #tktListView (a delete's success repaint, a stale async resolve) could leave it
+              // visibly showing even while Board is the real active sub-view, since nothing ever hid it.
+              const listEl = document.getElementById("tktListView")
+              if (listEl) listEl.classList.remove("hide")
               fetchAndRenderTktList()
             } else {
               const list = document.getElementById("tktListView")
-              if (list) list.innerHTML = ""
+              if (list) { list.innerHTML = ""; list.classList.add("hide") }
               const board = document.getElementById("ticketsKanban")
               if (board) board.classList.remove("hide")
               // #536: if the full board for this project is already cached, apply filters/search/Clear
@@ -33174,6 +33228,13 @@
           function renderTicketsKanban(boardTickets) {
             const board = $("ticketsKanban")
             if (!board) return
+            // KD-3158-followup: several callers repaint this container UNCONDITIONALLY and have no idea whether
+            // List or Board is the view the user is actually on — the Overview "tickets" widget (renderTickets,
+            // shared with this Tickets-page slot), the ~25s background poll, a ticket-delete success repaint.
+            // Previously only renderTicketsView()'s own board branch ever added/removed "hide" here, so a
+            // repaint from any OTHER caller could leave real board content visible underneath an active List
+            // view. Keep this container's own hidden state in lock-step with the live _tktView on every paint.
+            if (typeof _tktView !== "undefined") board.classList.toggle("hide", _tktView === "list")
             if (!_kbSearchBound) {
               const si = $("kanbanSearch")
               if (si) {
