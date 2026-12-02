@@ -10448,6 +10448,19 @@
       padding: 0 3px
     }
 
+    /* KD: URL/mention autolinking in posted comments — see renderCommentBody(). A plain mention keeps the
+       .t3-m highlight above; a RESOLVED mention (a real project member) additionally wraps it in a link,
+       so it keeps the same look with just an underline-on-hover affordance. */
+    .tkt-tl-text .t3-link,
+    .tkt-tl-text .t3-m-link {
+      color: var(--indigo);
+      text-decoration: none
+    }
+
+    .tkt-tl-text .t3-link:hover {
+      text-decoration: underline
+    }
+
     /* below ~900px: collapse to a single-column stack, hide the drag gutters.
    VIEWPORT media query kept as a floor; the @container rule is the real fix — it measures the CARD's
    own width, so the layout collapses correctly even when the sidebar is open (viewport wide but the
@@ -28886,8 +28899,45 @@
               return '<button type="button" class="tkt-cmt-att-img" data-i="' + i + '" title="' + name + '"><img src="' + esc(String(a.url)) + '" alt="' + name + '" loading="lazy"></button>'
             }).join("") + '</div>'
           }
+          // KD: this used to ONLY highlight @mentions — a pasted URL (or a bare "example.com") sat there as
+          // plain text, not clickable at all, and a mention was highlighted but never navigable. One combined
+          // regex pass (not two separate .replace() calls) so a URL's own text can never be re-matched by the
+          // mention pattern or vice versa. Escaping happens FIRST (XSS-safe), exactly as before — every group
+          // below only ever wraps an already-escaped substring, never raw user text, in new markup.
+          const CMT_LINK_TLDS = "com|net|org|io|dev|co|in|app|ai|edu|gov|info|so|me|us|uk|ca|au|ly|to|sh|xyz"
+          const CMT_LINK_RE = new RegExp(
+            "(https?://[^\\s<]+)" +                               // 1: full scheme URL
+            "|(\\bwww\\.[^\\s<]+)" +                               // 2: www.-prefixed, no scheme
+            "|\\b([\\w-]+(?:\\.[\\w-]+)*\\.(?:" + CMT_LINK_TLDS + "))\\b" + // 3: bare "label.tld" domain
+            "|(^|\\s)@([\\w.\\-]+)", "g")                          // 4,5: @mention (pre-space, handle)
+          // Common sentence punctuation right after a URL ("see example.com." / "(example.com)") is not
+          // part of the link — split it back out so the link itself stays exact and clean.
+          function cmtSplitTrailingPunct(s) {
+            const m = /^(.*?)([.,;:!?)\]}'"]+)$/.exec(s)
+            return m ? [m[1], m[2]] : [s, ""]
+          }
           function renderCommentBody(text) {
-            return esc(String(text == null ? "" : text)).replace(/(^|\s)@([\w.\-]+)/g, (_m, pre, h) => pre + '<span class="t3-m">@' + h + "</span>")
+            const esced = esc(String(text == null ? "" : text))
+            const members = (typeof projectMemberEmails === "function" ? projectMemberEmails() : [])
+            const byHandle = new Map(members.map(e => [String(e).split("@")[0].toLowerCase(), String(e)]))
+            return esced.replace(CMT_LINK_RE, (whole, urlFull, www, bareDomain, mPre, mHandle, offset, str) => {
+              if (urlFull) {
+                const [url, trail] = cmtSplitTrailingPunct(urlFull)
+                return '<a class="t3-link" href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trail
+              }
+              if (www) {
+                const [url, trail] = cmtSplitTrailingPunct(www)
+                return '<a class="t3-link" href="https://' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trail
+              }
+              if (bareDomain) {
+                if (str[offset - 1] === "@") return whole   // the domain half of an email, not a bare link
+                const [url, trail] = cmtSplitTrailingPunct(bareDomain)
+                return '<a class="t3-link" href="https://' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trail
+              }
+              const email = byHandle.get(mHandle.toLowerCase())
+              const tag = '<span class="t3-m">@' + mHandle + '</span>'
+              return mPre + (email ? '<a class="t3-m-link" href="mailto:' + email + '" title="' + email + '">' + tag + '</a>' : tag)
+            })
           }
           function renderTimelineItem(item, ticketId) {
             const el = document.createElement("div")
