@@ -996,7 +996,7 @@
   var ux = null
   function uxOpen() {
     ensureUx()
-    ux = { step: 'upload', file: null, result: null, err: '', selected: {}, open: {}, edits: {}, shared: null, progress: 0 }
+    ux = { step: 'upload', files: [], docs: [], err: '', selected: {}, open: {}, edits: {}, shared: null, progress: 0 }
     $('aspUxBg').classList.add('show')
     uxDraw()
   }
@@ -1013,7 +1013,7 @@
     })
     body.addEventListener('change', function (e) {
       var t = e.target
-      if (t.id === 'uxFile') { uxPick(t.files && t.files[0]); return }
+      if (t.id === 'uxFile') { uxPick(t.files); t.value = ''; return }
       if (t.hasAttribute('data-ux-sel')) { ux.selected[t.getAttribute('data-ux-sel')] = t.checked; uxSyncSel(); return }
       if (t.id === 'uxAllReady') {
         uxScenarios().forEach(function (s) { ux.selected[s.id] = t.checked })
@@ -1036,7 +1036,7 @@
   async function uxRequestClose() {
     if (!ux || ux.step === 'creating') return   // creation finishes on its own in a few seconds
     // Extracted but not created yet → those test cases would be lost, so confirm first.
-    if (ux.result && ['review', 'generated', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
+    if (ux.docs.length && ['review', 'generated', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
       var mine = ux
       return confirmDanger('Discard the extracted test cases?', 'None of the ' + plural(uxScenarios().length, 'extracted test case') + ' have been added yet. Closing now discards them, and you would need to upload the document again.', 'Discard',
         function () { if (ux === mine) uxClose() }, 'Keep editing')
@@ -1044,7 +1044,7 @@
     uxClose()
   }
   function uxClose() {
-    if (ux) { if (ux.ctrl) try { ux.ctrl.abort() } catch (e) { } clearInterval(ux.timer); if (ux.srcUrl) URL.revokeObjectURL(ux.srcUrl) }
+    if (ux) { if (ux.ctrl) try { ux.ctrl.abort() } catch (e) { } clearInterval(ux.timer); ux.docs.forEach(function (d) { if (d.srcUrl) URL.revokeObjectURL(d.srcUrl) }) }
     var touched = ux && ux.created && ux.created.length
     ux = null
     var bg = $('aspUxBg'); if (bg) bg.classList.remove('show')
@@ -1096,20 +1096,49 @@
   }
   // Button label for adding the selected test cases: 'Add 22 Test Cases' / 'Add 1 Test Case'.
   function uxAddLabel(n) { return 'Add ' + n + ' Test Case' + (n === 1 ? '' : 's') }
-  function uxScenarios() { return (ux.result && ux.result.scenarios) || [] }
+  // Flattens every extracted document's scenarios into one list, tagging each with the doc it came
+  // from (_docId) so uxCreate() can later group the selection back by document for the create calls.
+  function uxScenarios() {
+    return ux.docs.reduce(function (acc, d) {
+      (d.result.scenarios || []).forEach(function (s) { s._docId = d.docId })
+      return acc.concat(d.result.scenarios || [])
+    }, [])
+  }
+  // First non-empty Start URL found among the extracted documents (used to pre-fill the details step).
+  function uxStartUrl() {
+    for (var i = 0; i < ux.docs.length; i++) { if (ux.docs[i].result.startUrl) return ux.docs[i].result.startUrl }
+    return ''
+  }
+  // "a.docx", "a.docx and b.docx", "a.docx, b.docx, and c.docx", or "N uploaded documents" beyond that.
+  function uxFileNamesLabel() {
+    var names = ux.docs.map(function (d) { return d.fileName })
+    if (names.length <= 1) return names[0] || ''
+    if (names.length === 2) return names.join(' and ')
+    if (names.length === 3) return names.slice(0, -1).join(', ') + ', and ' + names[names.length - 1]
+    return names.length + ' uploaded documents'
+  }
   function uxSel() { return uxScenarios().filter(function (s) { return ux.selected[s.id] }) }
   function uxVal(s, f) {
     var e = ux.edits[s.id]
     if (e && f in e) return e[f]
     return ({ title: s.title, steps: s.steps, pre: s.preconditions || '', exp: s.expectedResult || '', url: s.startUrl || '' })[f] || ''
   }
-  function uxPick(f) {
+  // Accepts a FileList/array from the input's change event or a drop — one or many files at once —
+  // and queues every valid one (skipping dupes already queued). Invalid files are reported but don't
+  // block the valid ones from being added.
+  function uxPick(list) {
     ux.err = ''
-    if (!f) return uxDraw()
-    if (!UX_EXT.test(f.name)) ux.err = 'Upload a PDF, DOCX or TXT file.'
-    else if (f.size > UX_MAX) ux.err = 'The file is larger than 25 MB.'
-    else if (!f.size) ux.err = 'The file is empty.'
-    else ux.file = f
+    var files = list ? Array.prototype.slice.call(list) : []
+    if (!files.length) return uxDraw()
+    var bad = []
+    files.forEach(function (f) {
+      if (!UX_EXT.test(f.name)) bad.push(f.name + ': upload a PDF, DOCX, TXT or MD file')
+      else if (f.size > UX_MAX) bad.push(f.name + ': larger than 25 MB')
+      else if (!f.size) bad.push(f.name + ': empty file')
+      else if (ux.files.some(function (x) { return x.name === f.name && x.size === f.size })) bad.push(f.name + ': already added')
+      else ux.files.push(f)
+    })
+    if (bad.length) ux.err = bad.join('; ')
     uxDraw()
   }
   function uxReadShared() {
@@ -1124,34 +1153,52 @@
       setup: cur.project.setupSteps || PX4_SETUP,   // PX4 steps (not shown to the user)
     }
   }
+  // Extracts every queued file in turn (one /extract call per file — the server's extraction and the
+  // test-case-creation endpoint are both scoped to a single document). A file that fails doesn't stop
+  // the rest; its error is collected and shown once review is reached (or, if every file failed, the
+  // user stays on "Document Uploaded" to retry). Scenario/requirement ids get a "N." prefix per source
+  // file whenever more than one document is involved, so two documents' "TS-001" never collide once
+  // their scenarios are merged into one selection/edit list below.
   async function uxExtract() {
-    ux.step = 'extracting'; ux.err = ''; ux.progress = 4; uxDraw()
-    // The server answers in one go; ease the bar toward 90% meanwhile so the wait is visible.
+    ux.step = 'extracting'; ux.err = ''; ux.progress = 4; ux.docs = []; uxDraw()
+    // The server answers each file in one go; ease the bar toward 90% meanwhile so the wait is visible.
     ux.timer = setInterval(function () {
       if (!ux || ux.step !== 'extracting') return
       ux.progress = Math.min(90, ux.progress + (90 - ux.progress) * 0.05 + 0.3)
       var bar = $('uxBar'), pct = $('uxPct'); if (bar) bar.style.width = ux.progress + '%'; if (pct) pct.textContent = Math.round(ux.progress) + '%'
     }, 400)
-    var mine = ux, fd = new FormData()
-    fd.append('file', ux.file, ux.file.name)
+    var mine = ux, p = pid(), total = ux.files.length, failed = []
     ux.ctrl = new AbortController()
-    try {
-      var p = pid()
-      var r = await fetch('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
-        { method: 'POST', body: fd, credentials: 'include', signal: ux.ctrl.signal })
-      var d = await r.json().catch(function () { return {} })
-      if (ux !== mine) return
-      if (r.status === 401) { location.href = '/login'; return }
-      if (!r.ok) throw new Error(d.error || ('Extraction failed (' + r.status + ')'))
-      clearInterval(ux.timer); ux.progress = 100; uxDraw()
-      ux.result = d
-      ux.selected = {}
-      d.scenarios.forEach(function (s) { ux.selected[s.id] = true })   // all extracted test cases are created by default
-      setTimeout(function () { if (ux === mine) { ux.step = 'review'; uxDraw() } }, 350)
-    } catch (e) {
-      if (ux !== mine || e.name === 'AbortError') return
-      clearInterval(ux.timer); ux.step = 'uploaded'; ux.err = e.message; uxDraw()
+    for (var i = 0; i < total; i++) {
+      var f = ux.files[i]
+      try {
+        var fd = new FormData()
+        fd.append('file', f, f.name)
+        var r = await fetch('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
+          { method: 'POST', body: fd, credentials: 'include', signal: ux.ctrl.signal })
+        if (ux !== mine) return
+        if (r.status === 401) { location.href = '/login'; return }
+        var d = await r.json().catch(function () { return {} })
+        if (!r.ok) { failed.push(f.name + ': ' + (d.error || ('Extraction failed (' + r.status + ')'))); continue }
+        if (total > 1) {
+          var tag = (i + 1) + '.'
+          d.scenarios.forEach(function (s) { s.id = tag + s.id })
+          ;(d.requirements || []).forEach(function (q) { q.ref = tag + q.ref })
+        }
+        d.scenarios.forEach(function (s) { ux.selected[s.id] = true })   // all extracted test cases are created by default
+        ux.docs.push({ docId: d.docId, fileName: f.name, fileSize: f.size, srcFile: f, srcUrl: null, result: d })
+      } catch (e) {
+        if (ux !== mine || e.name === 'AbortError') return
+        failed.push(f.name + ': ' + e.message)
+      }
     }
+    if (ux !== mine) return
+    clearInterval(ux.timer)
+    if (!ux.docs.length) { ux.step = 'uploaded'; ux.err = failed.join('; '); return uxDraw() }
+    ux.progress = 100
+    ux.err = failed.length ? plural(failed.length, 'file') + ' failed to extract: ' + failed.join('; ') : ''
+    uxDraw()
+    setTimeout(function () { if (ux === mine) { ux.step = 'review'; uxDraw() } }, 350)
   }
   async function uxCreate() {
     uxReadShared()
@@ -1174,22 +1221,36 @@
       try { await api('PATCH', reqBase(), { setup_steps: setup }); cur.project.setupSteps = setup } catch (e) { /* steps still prepended below */ }
     }
     var mine = ux, byDb = {}; sel.forEach(function (sc) { byDb[sc.dbId] = sc })
-    try {
-      // One call: the server creates each test case and links it to its scenario + requirement.
-      var out = await api('POST', reqBase() + '/requirement-docs/' + encodeURIComponent(ux.result.docId) + '/test-cases', {
-        items: sel.map(function (sc) {
-          return { scenario_id: sc.dbId, name: uxVal(sc, 'title').trim().slice(0, 120), start_url: uxVal(sc, 'url').trim() || sh.url,
-            steps: withSetupSteps(setup, uxVal(sc, 'steps')).slice(0, 4000), preconditions: uxVal(sc, 'pre').trim().slice(0, 1000), expected_result: uxVal(sc, 'exp').trim().slice(0, 1000) }
-        }),
-        test_account_id: sh.exec === 'creds' ? sh.cred : null, group_id: sh.group || null, status: sh.status,
-      })
-      if (ux !== mine) return
-      ux.created = out.created.map(function (c) { return Object.assign({ testCaseId: c.testCaseId }, byDb[c.scenarioId]) })
-      ux.failed = out.failed.map(function (f) { return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error } })
-    } catch (e) {
-      if (ux !== mine) return
-      ux.failed = sel.map(function (sc) { return { s: sc, msg: e.message } })
+    // The creation endpoint is scoped to one requirement doc per call — group the selected scenarios
+    // by the document they were extracted from and make one call per document (a single-document
+    // upload still makes exactly one call, same as before).
+    var byDoc = {}, docOrder = []
+    sel.forEach(function (sc) {
+      if (!byDoc[sc._docId]) { byDoc[sc._docId] = []; docOrder.push(sc._docId) }
+      byDoc[sc._docId].push(sc)
+    })
+    var created = [], failed = []
+    for (var di = 0; di < docOrder.length; di++) {
+      var docId = docOrder[di], items = byDoc[docId]
+      try {
+        // One call per document: the server creates each test case and links it to its scenario + requirement.
+        var out = await api('POST', reqBase() + '/requirement-docs/' + encodeURIComponent(docId) + '/test-cases', {
+          items: items.map(function (sc) {
+            return { scenario_id: sc.dbId, name: uxVal(sc, 'title').trim().slice(0, 120), start_url: uxVal(sc, 'url').trim() || sh.url,
+              steps: withSetupSteps(setup, uxVal(sc, 'steps')).slice(0, 4000), preconditions: uxVal(sc, 'pre').trim().slice(0, 1000), expected_result: uxVal(sc, 'exp').trim().slice(0, 1000) }
+          }),
+          test_account_id: sh.exec === 'creds' ? sh.cred : null, group_id: sh.group || null, status: sh.status,
+        })
+        if (ux !== mine) return
+        created = created.concat(out.created.map(function (c) { return Object.assign({ testCaseId: c.testCaseId }, byDb[c.scenarioId]) }))
+        failed = failed.concat(out.failed.map(function (f) { return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error } }))
+      } catch (e) {
+        if (ux !== mine) return
+        failed = failed.concat(items.map(function (sc) { return { s: sc, msg: e.message } }))
+      }
     }
+    if (ux !== mine) return
+    ux.created = created; ux.failed = failed
     if (ux.failed.length) { ux.step = 'done'; return uxDraw() }
     var n = ux.created.length
     uxClose()   // → Test Cases tab, refreshed with the new test cases
@@ -1198,24 +1259,20 @@
   function uxAction(a, el) {
     if (a === 'close' || a === 'cancel') return uxRequestClose()
     if (a === 'browse') return $('uxFile').click()
-    // KD: "Choose a different file" only cleared the prior selection and redrew the dropzone — the
-    // OS file picker itself never opened, so despite the button's label the user had to click a
-    // second time (on the now-visible dropzone) to actually browse. Redraw first (swaps the file
-    // card for the hidden #uxFile input + dropzone), then click the fresh input synchronously, still
-    // inside this click handler's call stack, so the browser treats it as user-initiated and opens
-    // the picker in the same gesture.
-    if (a === 'remove') { ux.file = null; uxDraw(); return $('uxFile').click() }
+    if (a === 'removefile') { ux.files.splice(Number(el.getAttribute('data-idx')), 1); return uxDraw() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
     if (a === 'source') {
-      if (!ux.srcUrl) ux.srcUrl = URL.createObjectURL(ux.file)
+      var doc = ux.docs[Number(el.getAttribute('data-idx'))]
+      if (!doc) return
+      if (!doc.srcUrl) doc.srcUrl = URL.createObjectURL(doc.srcFile)
       // KD: window.open(blobUrl) navigated a new tab straight to the blob: URL — for a type the
       // browser can't render inline (.docx, .txt, .md) that falls back to a download, and the
       // suggested filename comes from the blob URL's own random id, not File.name, so it saved as
       // e.g. "36847a6a-....docx" instead of the original name. A temporary <a download> keeps the
       // original File.name as the save name no matter which of the accepted types it is.
       var link = document.createElement('a')
-      link.href = ux.srcUrl; link.download = ux.file.name; link.rel = 'noopener'
+      link.href = doc.srcUrl; link.download = doc.fileName; link.rel = 'noopener'
       document.body.appendChild(link); link.click(); link.remove()
       return
     }
@@ -1269,11 +1326,15 @@
     return '<button type="button" class="btn ' + (primary ? 'btn-indigo' : 'btn-ghost') + '" data-ux="' + act + '"' + (opts.disabled ? ' disabled' : '') + '>' +
       (opts.back ? ui('back', 14) + ' ' : '') + esc(label) + '</button>'
   }
-  function uxFileCard(done, source) {
-    var f = ux.file
-    return '<div class="ux-file"><span class="ux-fic">' + ui('doc', 18) + '</span><div class="ux-fmeta"><b>' + esc(f.name) + '</b><span>' + esc(uxSize(f.size)) + '</span></div>' +
-      (source ? '<button type="button" class="ux-link" data-ux="source">View source ' + ui('ext', 12) + '</button>' : '') +
-      (done ? '<span class="ux-fok" aria-label="Uploaded">' + ui('check', 12) + '</span>' : '') + '</div>'
+  // `file` is a { name, size } shape — either a real File (queued/uploaded) or a doc's { fileName,
+  // fileSize } normalized at the call site. opts: remove (queued, pre-extract) / source (extracted,
+  // view the original) / done (uploaded checkmark) — each needs its own data-idx for its action.
+  function uxFileCard(file, opts) {
+    opts = opts || {}
+    return '<div class="ux-file"><span class="ux-fic">' + ui('doc', 18) + '</span><div class="ux-fmeta"><b>' + esc(file.name) + '</b><span>' + esc(uxSize(file.size)) + '</span></div>' +
+      (opts.source ? '<button type="button" class="ux-link" data-ux="source" data-idx="' + opts.idx + '">View source ' + ui('ext', 12) + '</button>' : '') +
+      (opts.remove ? '<button type="button" class="ux-link" data-ux="removefile" data-idx="' + opts.idx + '" aria-label="Remove ' + esc(file.name) + '">' + ui('x', 14) + '</button>' : '') +
+      (opts.done ? '<span class="ux-fok" aria-label="Uploaded">' + ui('check', 12) + '</span>' : '') + '</div>'
   }
   function uxTile(icon, n, label, cls) {
     return '<div class="ux-tile ' + (cls || '') + '"><span class="ux-tic">' + ui(icon, 17) + '</span><div class="ux-tn">' + esc(n) + '</div><div class="ux-tk">' + esc(label) + '</div></div>'
@@ -1307,57 +1368,64 @@
   }
   function uxDraw() {
     if (!ux) return
-    var box = $('aspUxBody'), sc = uxScenarios(), r = ux.result
+    var box = $('aspUxBody'), sc = uxScenarios()
     var ready = sc.filter(uxReady), sel = uxSel()
     var h
     switch (ux.step) {
       case 'upload':
         h = uxFrame('Upload Requirements', uxStepper(1) +
-          '<p class="ux-lead">Upload the functional requirement document to generate test scenarios.</p>' +
-          (ux.file ? uxFileCard(false) + '<button type="button" class="ux-link ux-remove" data-ux="remove">Choose a different file</button>'
+          '<p class="ux-lead">Upload the functional requirement document(s) to generate test scenarios.</p>' +
+          (ux.files.length ? ux.files.map(function (f, i) { return uxFileCard(f, { remove: true, idx: i }) }).join('') +
+            '<button type="button" class="ux-link" data-ux="browse">+ Add more files</button>'
             : '<div class="ux-drop" id="uxDrop" data-ux="browse" role="button" tabindex="0">' + ui('cloud', 30) +
-              '<div><b>Drag &amp; drop a file here</b>, or <span class="ux-linktxt">browse</span></div><div class="ux-hint">PDF, DOCX, TXT · Max 25 MB</div></div>') +
-          '<input type="file" id="uxFile" accept=".pdf,.docx,.txt,.md" hidden>',
-          '', uxBtn('cancel', 'Cancel') + uxBtn('upload', 'Upload', true, { disabled: !ux.file }))
+              '<div><b>Drag &amp; drop files here</b>, or <span class="ux-linktxt">browse</span></div><div class="ux-hint">PDF, DOCX, TXT, MD · Max 25 MB each</div></div>') +
+          '<input type="file" id="uxFile" accept=".pdf,.docx,.txt,.md" multiple hidden>',
+          '', uxBtn('cancel', 'Cancel') + uxBtn('upload', 'Upload', true, { disabled: !ux.files.length }))
         break
       case 'uploaded':
-        h = uxFrame('Document Uploaded', uxStepper(2) + uxFileCard(true) +
-          uxNote('We\'ll extract requirements, features, and expected results from your document.'),
+        h = uxFrame('Document Uploaded', uxStepper(2) +
+          ux.files.map(function (f) { return uxFileCard(f, { done: true }) }).join('') +
+          uxNote('We\'ll extract requirements, features, and expected results from your document' + (ux.files.length > 1 ? 's' : '') + '.'),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('extract', ux.err ? 'Try again' : 'Extract Requirements', true))
         break
       case 'extracting':
         h = uxFrame('Extracting Requirements', uxStepper(3) +
           '<div class="ux-center"><div class="ux-hero">' + ui('doc', 34) + '<span class="ux-spark">' + ui('spark', 14) + '</span></div>' +
-          '<p>Analyzing document and extracting details…</p>' +
+          '<p>Analyzing document' + (ux.files.length > 1 ? 's' : '') + ' and extracting details…</p>' +
           '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div></div>',
           '', uxBtn('cancel', 'Cancel'))
         break
       case 'review':
-        var reqs = r.requirements || []
+        // KD-3175: the Requirements/Features/Workflows/Need Clarification summary tiles were asked to be
+        // removed from this review step — they duplicated what the Requirements list right below already
+        // shows per-item. uxTile()/.ux-tiles stay in place (the later Test Scenarios + Added/Not-added
+        // steps still use them, unchanged).
+        // One section per extracted document (its file card + requirements), so a multi-upload review
+        // still shows which requirements came from which file; a single-doc upload looks just like before.
         h = uxFrame('Review Extracted Requirements', uxStepper(4) +
-          // KD-3175: the Requirements/Features/Workflows/Need Clarification summary tiles were asked to be
-          // removed from this review step — they duplicated what the Requirements list right below already
-          // shows per-item. uxTile()/.ux-tiles stay in place (the later Test Scenarios + Added/Not-added
-          // steps still use them, unchanged).
-          uxFileCard(false, true) +
-          ((r.documentIssues || []).length ? '<div class="ux-miss" style="margin-bottom:8px">' + ui('alert', 13) + ' Document issues: ' + esc(r.documentIssues.join(' · ')) + '</div>' : '') +
-          (reqs.length ? '<div class="ux-fl">Requirements</div><div class="ux-list">' + reqs.map(function (q) {
-            var key = 'q:' + q.ref, open = !!ux.open[key]
-            // KD-3176: data-ux="toggle" used to live ONLY on the small chevron button — the click delegation
-            // (body.addEventListener('click', ...) above) resolves a click via closest('[data-ux]'), so
-            // clicking the id/title/pill text (plain spans with no data-ux) did nothing; only a precise click
-            // on the ~15px chevron icon opened the row. Putting the SAME data-ux/data-id on the header div
-            // too makes the whole row clickable (closest() still resolves to one action either way — no
-            // double-toggle) while leaving the chevron button exactly as it was for keyboard users (Tab +
-            // Enter/Space still works on it natively).
-            return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead" data-ux="toggle" data-id="' + esc(key) + '"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
-              (q.ambiguous ? '<span class="ux-pill warn">Unclear</span>' : '<span class="ux-pill ok">' + (q.type === 'business_rule' ? 'Rule' : 'Functional') + '</span>') +
-              '<button type="button" class="ux-chev" data-ux="toggle" data-id="' + esc(key) + '" aria-expanded="' + open + '" aria-label="Show requirement">' + ui('chevron', 15) + '</button></div>' +
-              (open ? '<div class="ux-rbody">' + (q.description ? '<div>' + esc(q.description) + '</div>' : '') +
-                (q.quote ? '<div class="ux-steps">“' + esc(q.quote) + '”' + (q.section ? ' — ' + esc(q.section) : '') + '</div>' : (q.section ? '<div class="muted">Section: ' + esc(q.section) + '</div>' : '')) +
-                (q.expectedResult ? '<div><b>Expected:</b> ' + esc(q.expectedResult) + '</div>' : '') +
-                (q.ambiguous ? '<div class="ux-miss">' + ui('alert', 13) + ' ' + esc(q.clarification) + '</div>' : '') + '</div>' : '') + '</div>'
-          }).join('') + '</div>' : ''),
+          ux.docs.map(function (d, di) {
+            var dr = d.result, reqs = dr.requirements || []
+            return (ux.docs.length > 1 ? '<div class="ux-fl"' + (di ? ' style="margin-top:16px"' : '') + '>' + esc(d.fileName) + '</div>' : '') +
+              uxFileCard({ name: d.fileName, size: d.fileSize }, { source: true, idx: di }) +
+              ((dr.documentIssues || []).length ? '<div class="ux-miss" style="margin-bottom:8px">' + ui('alert', 13) + ' Document issues: ' + esc(dr.documentIssues.join(' · ')) + '</div>' : '') +
+              (reqs.length ? '<div class="ux-fl">Requirements</div><div class="ux-list">' + reqs.map(function (q) {
+                var key = 'q:' + d.docId + ':' + q.ref, open = !!ux.open[key]
+                // KD-3176: data-ux="toggle" used to live ONLY on the small chevron button — the click delegation
+                // (body.addEventListener('click', ...) above) resolves a click via closest('[data-ux]'), so
+                // clicking the id/title/pill text (plain spans with no data-ux) did nothing; only a precise click
+                // on the ~15px chevron icon opened the row. Putting the SAME data-ux/data-id on the header div
+                // too makes the whole row clickable (closest() still resolves to one action either way — no
+                // double-toggle) while leaving the chevron button exactly as it was for keyboard users (Tab +
+                // Enter/Space still works on it natively).
+                return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead" data-ux="toggle" data-id="' + esc(key) + '"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
+                  (q.ambiguous ? '<span class="ux-pill warn">Unclear</span>' : '<span class="ux-pill ok">' + (q.type === 'business_rule' ? 'Rule' : 'Functional') + '</span>') +
+                  '<button type="button" class="ux-chev" data-ux="toggle" data-id="' + esc(key) + '" aria-expanded="' + open + '" aria-label="Show requirement">' + ui('chevron', 15) + '</button></div>' +
+                  (open ? '<div class="ux-rbody">' + (q.description ? '<div>' + esc(q.description) + '</div>' : '') +
+                    (q.quote ? '<div class="ux-steps">“' + esc(q.quote) + '”' + (q.section ? ' — ' + esc(q.section) : '') + '</div>' : (q.section ? '<div class="muted">Section: ' + esc(q.section) + '</div>' : '')) +
+                    (q.expectedResult ? '<div><b>Expected:</b> ' + esc(q.expectedResult) + '</div>' : '') +
+                    (q.ambiguous ? '<div class="ux-miss">' + ui('alert', 13) + ' ' + esc(q.clarification) + '</div>' : '') + '</div>' : '') + '</div>'
+              }).join('') + '</div>' : '')
+          }).join(''),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('generate', 'Generate Test Scenarios', true))
         break
       case 'generated':
@@ -1370,23 +1438,23 @@
       case 'scenarios':
         var allSel = sc.length > 0 && sel.length === sc.length
         h = uxFrame('Review Test Cases',
-          '<p class="ux-lead">Every test case extracted from <b>' + esc(ux.file.name) + '</b> is selected and will be added to Test Cases. Open one to edit its steps; untick any you don&#39;t want. Start URL and login are set on the next step.</p>' +
+          '<p class="ux-lead">Every test case extracted from <b>' + esc(uxFileNamesLabel()) + '</b> is selected and will be added to Test Cases. Open one to edit its steps; untick any you don&#39;t want. Start URL and login are set on the next step.</p>' +
           (sc.length ? '<div class="ux-list">' + sc.map(function (s) { return uxRow(s, true) }).join('') + '</div>' +
           '<label class="ux-allready"><input type="checkbox" id="uxAllReady"' + (allSel ? ' checked' : '') + '> <span id="uxAllCount">' + esc(uxAllLabel()) + '</span></label>'
             : '<div class="empty">No test cases were found in this document.</div>'),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('run', sel.length ? uxAddLabel(sel.length) : 'Select test cases', true, { disabled: !sel.length }))
         break
       case 'details':
-        var sh = ux.shared || { url: r.startUrl || '', exec: '', cred: '', group: '', status: 'active' }
+        var sh = ux.shared || { url: uxStartUrl() || '', exec: '', cred: '', group: '', status: 'active' }
         var accs = cur.accounts || [], needLogin = sel.filter(function (s) { return s.needsLogin }).length
         if (!sh.exec) sh.exec = needLogin && accs.length ? 'creds' : 'none'
         if (!sh.cred && accs[0]) sh.cred = accs[0].id
         if (sh.setup == null) sh.setup = cur.project.setupSteps || PX4_SETUP
         ux.shared = sh
         h = uxFrame('Complete Test Case Details',
-          '<p class="ux-lead">' + plural(sel.length, 'test case') + ' will be added to Test Cases from <b>' + esc(ux.file.name) + '</b>, each linked to its requirement. Nothing runs now; run them from Test Cases whenever you want.</p>' +
+          '<p class="ux-lead">' + plural(sel.length, 'test case') + ' will be added to Test Cases from <b>' + esc(uxFileNamesLabel()) + '</b>, each linked to its requirement. Nothing runs now; run them from Test Cases whenever you want.</p>' +
           '<div class="ux-form">' +
-          '<label class="ux-fl" for="uxUrl">Start URL' + (r.startUrl ? ' <span class="ux-tag">from document</span>' : ' <span class="ux-tag warn">needed</span>') + '</label>' +
+          '<label class="ux-fl" for="uxUrl">Start URL' + (uxStartUrl() ? ' <span class="ux-tag">from document</span>' : ' <span class="ux-tag warn">needed</span>') + '</label>' +
           '<input id="uxUrl" type="url" maxlength="500" placeholder="https://app.example.com/login" value="' + esc(sh.url) + '">' +
           '<div class="muted">Used by every test case that has no start URL of its own.</div>' +
           // Required. PX4 → the PX4 setup steps are added (behind the scenes) in front of every test case;
@@ -1432,7 +1500,7 @@
         drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('uxFile').click() } })
         ;['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over') }) })
         drop.addEventListener('dragleave', function () { drop.classList.remove('over') })
-        drop.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('over'); uxPick(e.dataTransfer.files && e.dataTransfer.files[0]) })
+        drop.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('over'); uxPick(e.dataTransfer.files) })
       }
     }
   }
