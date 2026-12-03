@@ -210,8 +210,12 @@ export function findTopHeaderInfo(exclude: Set<Element>, vw: number, vh: number)
     if (pos === 'fixed' || pos === 'sticky' || pos === '-webkit-sticky') {
       try {
         const r = el.getBoundingClientRect()
-        // Skip large app-shells / modal backdrops (> 60% viewport height)
-        if (r.height > vh * 0.6) continue
+        // Skip only genuine full-screen app-shells / modal backdrops (> 60% of BOTH viewport
+        // dimensions). Height alone isn't enough: a tall-but-narrower fixed panel (e.g. an open
+        // dropdown/action list) would otherwise never get hidden across subsequent scroll steps,
+        // so it gets re-captured at every frame and stitched onto the canvas repeatedly — smearing
+        // its content down the whole page and overlapping unrelated cards below it.
+        if (r.height > vh * 0.6 && r.width > vw * 0.6) continue
         elements.push(el)
         if (r.top <= 8 && r.width >= vw * 0.35 && r.height > 0 && r.height <= vh * 0.4) {
           if (r.bottom > maxBottom) maxBottom = r.bottom
