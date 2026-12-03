@@ -793,7 +793,9 @@
       var gen = wiz.gen = (wiz.gen || 0) + 1
       wiz.step = 4; wiz.run = { sid: null, status: 'starting', steps: [], startedAt: Date.now(), open: {}, error: '' }
       wizRender()
-      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) +(wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined })
+      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) +(wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined,
+        // KD-3155: "Execute without credentials" is the user's answer to "which test account?" - the server must not ask it.
+        without_credentials: tc.exec !== 'creds' })
       wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRender4()
       wizPoll(gen)
     } catch (err) {

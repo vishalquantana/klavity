@@ -12104,7 +12104,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (testAccount && !(await getTestAccountByName(projectId, testAccount))) return json({ error: `unknown test account "${testAccount}"` }, 400)
       // Objective pre-flight (shared with the v1 route): ask for missing MANDATORY inputs BEFORE any session/browser exists.
       // 422 carries `error` text too so older UI builds still show the questions. AUTOSIM_PREFLIGHT=0 disables.
-      const pre = await runRoutePreflight({ objective, testAccount, hasAttachments: !!attachments, clarifications: (body as any).clarifications }, { listAccountNames: async () => (await listTestAccounts(projectId)).map((a) => a.name) })
+      // KD-3155: `without_credentials: true` = the user chose "Execute without credentials"; no account question then.
+      const pre = await runRoutePreflight({ objective, testAccount, hasAttachments: !!attachments, clarifications: (body as any).clarifications, withoutCredentials: (body as any).without_credentials === true }, { listAccountNames: async () => (await listTestAccounts(projectId)).map((a) => a.name) })
       if (!pre.ok) return json(pre.payload, 422)
       const authoredObjective = pre.objective
       testAccount = pre.testAccount

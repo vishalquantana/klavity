@@ -81,6 +81,24 @@ describe("shared route pre-flight (used by POST /api/trails/author and POST /api
     }
   })
 
+  test("'Execute without credentials' chosen: a login objective is not blocked by the account question", async () => {
+    const obj = "1. Log in to the application with the attached credentials.\n2. Click Projects on the dashboard nav bar." + TAG_HINT(2)
+    const blocked = await runRoutePreflight({ objective: obj }, deps(["qa"]))
+    expect(blocked.ok).toBe(false)                                   // default unchanged (API callers keep the question)
+    const r = await runRoutePreflight({ objective: obj, withoutCredentials: true }, deps(["qa"]))
+    expect(r.ok).toBe(true)
+    if (r.ok) { expect(r.testAccount).toBeUndefined(); expect(r.objective).toBe(obj) }   // no account is invented
+  })
+
+  test("'Execute without credentials' also skips the sign-in code question, but not the 'which record' question", async () => {
+    const otp = await runRoutePreflight({ objective: "Sign in, enter the verification code, and open Reports." }, deps([]))
+    expect(otp.ok).toBe(false)
+    expect((await runRoutePreflight({ objective: "Sign in, enter the verification code, and open Reports.", withoutCredentials: true }, deps([]))).ok).toBe(true)
+    const target = await runRoutePreflight({ objective: LOGIN, withoutCredentials: true }, deps(["qa"]))
+    expect(target.ok).toBe(false)
+    if (!target.ok) expect(target.payload.questions.map((q) => q.key)).toEqual(["target"])
+  })
+
   test("sanitizeClarifications: caps keys/length, drops odd keys and non-objects", () => {
     expect(sanitizeClarifications("x")).toBeNull()
     expect(sanitizeClarifications([1])).toBeNull()

@@ -8,7 +8,14 @@ export interface RoutePreflightInput {
   hasAttachments?: boolean
   /** raw `clarifications` from the request body (untrusted) */
   clarifications?: unknown
+  /**
+   * KD-3155: the user explicitly chose "Execute without credentials" (Test Cases wizard). Their choice is the answer to
+   * "which test account?" - do not block the run with the credential / sign-in-code questions. AutoSim still never
+   * invents a login: if the app asks for one, the run pauses at the sign-in page (needs_auth) instead of guessing.
+   */
+  withoutCredentials?: boolean
 }
+const LOGIN_QUESTION_KEYS = new Set(["credentials", "otp"])
 export interface RoutePreflightDeps {
   /** names of the project's saved test accounts (the only credential references that may be chosen) */
   listAccountNames: () => Promise<string[]>
@@ -49,8 +56,9 @@ export async function runRoutePreflight(input: RoutePreflightInput, deps: RouteP
   if (!testAccount && clar?.credentials && accounts.includes(clar.credentials)) testAccount = clar.credentials
   const userText = userAuthoredObjective(input.objective)
   const pre = analyzeObjective(userText, { testAccountName: testAccount, hasAttachments: input.hasAttachments, clarifications: clar })
-  if (!pre.ready) {
-    const questions = pre.missing.map((q) =>
+  const missing = input.withoutCredentials && !testAccount ? pre.missing.filter((q) => !LOGIN_QUESTION_KEYS.has(q.key)) : pre.missing
+  if (missing.length) {
+    const questions = missing.map((q) =>
       q.key === "credentials"
         ? { ...q, type: "select" as const, options: accounts.map((n) => ({ value: n, label: n })),
             ...(accounts.length ? {} : { why: q.why + " No saved test accounts exist for this project yet - add one under Credentials first." }) }
