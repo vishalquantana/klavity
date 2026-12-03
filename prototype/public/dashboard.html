@@ -30053,12 +30053,22 @@
             const ctrl = typeof AbortController === "function" ? new AbortController() : null
             _tktOpenAbort = ctrl
             _renderSingleTicket(id)
+            const fetchStart = Date.now()   // #532: a local edit (e.g. priority) saved after this fetch began must win below
             try {
               const r = await fetch("/api/feedback/" + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : undefined)
               if (!r.ok) return
               const d = await r.json().catch(() => null)
               const fresh = d && d.report
               if (!fresh) return
+              // KD-3192: this GET starts the moment the ticket opens and can take a couple of seconds on the
+              // hosted DB (see KD-239 above). If the user changes e.g. priority while it's still in flight, the
+              // optimistic change + its PATCH land first — but this already-in-flight GET can still resolve with
+              // the PRE-change value and, via the merge below, overwrite the freshly-picked priority the moment
+              // it lands, making the dropdown appear to "revert" until the next poll corrects it. __klavMutating
+              // only pauses the separate liveness poll; it was never checked here. mergeLocalEdits (the same
+              // belt-and-suspenders overlay the liveness poll and board fetch already use — see #532 above)
+              // overlays any field saved at or after fetchStart onto `fresh` first, so this merge can't clobber it.
+              mergeLocalEdits({ tickets: [fresh] }, fetchStart)
               // Merge fresh server fields onto the cached ticket rather than replacing it, so
               // dashboard-only enrichment (simName, hasReplay, exports, annotations, suggestedBug)
               // survives while status/priority/assignee/notes/labels are refreshed.
