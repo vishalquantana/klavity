@@ -29,6 +29,14 @@ export function sanitizeClarifications(raw: unknown): Record<string, string> | n
   return Object.keys(out).length ? out : null
 }
 
+// The Test Cases run view (public/vendor/autosim-projects.js wizTagHint) appends a "(Progress tagging: ...)" paragraph that
+// mentions "sign in" as an example. It is UI instructions for the agent, not the user's objective: analysing it made every
+// test-case run demand a saved test account. Pre-flight reads only the user's text; the agent still gets the full objective.
+const PROGRESS_TAG_HINT_RE = /\s*\(Progress tagging:[\s\S]*$/
+export function userAuthoredObjective(objective: string): string {
+  return objective.replace(PROGRESS_TAG_HINT_RE, "")
+}
+
 export async function runRoutePreflight(input: RoutePreflightInput, deps: RoutePreflightDeps): Promise<RoutePreflightResult> {
   if (process.env.AUTOSIM_PREFLIGHT === "0") return { ok: true, objective: input.objective, testAccount: input.testAccount ?? undefined }
   const clarRaw = sanitizeClarifications(input.clarifications)
@@ -39,7 +47,8 @@ export async function runRoutePreflight(input: RoutePreflightInput, deps: RouteP
   // A "credentials" answer may only name an EXISTING saved test account - never free text, never a typed secret.
   let testAccount = input.testAccount || undefined
   if (!testAccount && clar?.credentials && accounts.includes(clar.credentials)) testAccount = clar.credentials
-  const pre = analyzeObjective(input.objective, { testAccountName: testAccount, hasAttachments: input.hasAttachments, clarifications: clar })
+  const userText = userAuthoredObjective(input.objective)
+  const pre = analyzeObjective(userText, { testAccountName: testAccount, hasAttachments: input.hasAttachments, clarifications: clar })
   if (!pre.ready) {
     const questions = pre.missing.map((q) =>
       q.key === "credentials"
@@ -53,6 +62,6 @@ export async function runRoutePreflight(input: RoutePreflightInput, deps: RouteP
   }
   // Fold only the answers that are not account selections (those became testAccount above).
   const { credentials: _c, ...rest } = clar ?? {}
-  const folded = applyClarifications(input.objective, Object.keys(rest).length ? rest : null, analyzeObjective(input.objective, { testAccountName: input.testAccount }).missing)
+  const folded = applyClarifications(input.objective, Object.keys(rest).length ? rest : null, analyzeObjective(userText, { testAccountName: input.testAccount }).missing)
   return { ok: true, objective: folded, testAccount }
 }

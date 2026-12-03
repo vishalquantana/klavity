@@ -11583,7 +11583,9 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // GET .../test-cases/:tcid/runs/:runId/steps — that run's step-by-step outcome (live while running).
         if (seg.length === 6 && seg[3] === "runs" && seg[5] === "steps" && req.method === "GET") {
           const steps = await asp.testCaseRunSteps(pid, tc.id, seg[4])
-          return steps ? json({ steps }) : json({ error: "Not found" }, 404)
+          if (!steps) return json({ error: "Not found" }, 404)
+          // KD-3155: userSteps = the same run by the test case's own numbered steps (null for older recordings).
+          return json({ steps, userSteps: await asp.testCaseRunUserSteps(pid, seg[4], steps) })
         }
         // GET .../test-cases/:tcid/script — the Playwright script the current AutoSim replays (download).
         if (seg.length === 4 && seg[3] === "script" && req.method === "GET") {

@@ -217,7 +217,12 @@ export interface AuthorRequest { name: string; objective: string; baseUrl: strin
  *  NOT performed (e.g. a checkbox that was already selected), so it is stored with ok:false - never as a successful execution. */
 export type AuthorStepOutcome = "executed" | "skipped" | "failed"
 export interface AuthorStepLog { idx: number; op: string; selector: string | null; value: string | null; url: string; rationale: string; ok: boolean; outcome?: AuthorStepOutcome; skipNote?: string; error?: string; screenshotKey?: string; krefSnapshot?: string }
-export const stepOutcomeOf = (s: { ok: boolean; outcome?: AuthorStepOutcome }): AuthorStepOutcome => s.outcome ?? (s.ok ? "executed" : "failed")
+/** KD-3155: the "[Step N] " prefix the Test Cases objective asks the model to put on every rationale (null when absent). */
+export function userStepTag(rationale: string | null | undefined): number | null {
+  const m = /^\s*\[?\s*step\s*(\d{1,3})\s*\]/i.exec(String(rationale ?? ""))
+  return m ? Number(m[1]) : null
+}
+export const stepOutcomeOf =(s: { ok: boolean; outcome?: AuthorStepOutcome }): AuthorStepOutcome => s.outcome ?? (s.ok ? "executed" : "failed")
 export interface AuthorOutcome {
   status: "crystallized" | "stalled" | "failed" | "needs_auth"
   trailId: string | null; verificationRunId: string | null
@@ -499,6 +504,11 @@ export async function authorTrail(
   })) : []
   const history: string[] = cp ? [...cp.history] : []
   const traj: TrajectoryStep[] = cp ? [...cp.traj] : []
+  // KD-3155: the test case's own numbered step each recorded action carries out. The objective asks the model to start
+  // every rationale with "[Step N]"; the latest tag is stamped onto every action recorded since, so results can be
+  // grouped by the user's steps instead of every low-level browser action.
+  let curUserStep: number | null = null
+  const stampUserSteps = () => { if (curUserStep != null) for (const t of traj) if (t.userStep == null) t.userStep = curUserStep }
   let llmCalls = cp ? cp.llmCalls : 0
   let costUsd = cp ? cp.costUsd : 0
   let misses = 0
@@ -788,6 +798,7 @@ export async function authorTrail(
     let partialTrailId: string | null = null
     if (traj.length > 1) {
       try {
+        stampUserSteps()
         const partialTrajectory: Trajectory = {
           name: req.name, intent: req.objective, baseUrl: req.baseUrl,
           viewport: normalizeTrailViewport(req.viewport), authorKind: "llm",
@@ -1071,6 +1082,7 @@ export async function authorTrail(
       // Generic (non-ModelCallError) throws are treated as retryable - one network blip must not
       // kill an entire authoring run.
       // KLA-69: hoist modelInput + modelCtx out of inner block so the stall-reroll can reuse them.
+      stampUserSteps()   // KD-3155: actions recorded by the previous iteration belong to that iteration's step
       const modelInput = { objective: req.objective, pageUrl: page.url(), screenshotB64, mediaType: "image/jpeg", domSnapshot: dom, history, credFields, uploads: opts.uploadNames }
       const modelCtx = { projectId, email: req.createdBy ?? null, projectInstructions }
       // KLA-69: `let` so the stall second-opinion block can replace the action with a reroll result.
@@ -1161,6 +1173,7 @@ export async function authorTrail(
           return await stall(firstRationale, page.url())
         }
       }
+      { const tag = userStepTag(a.rationale); if (tag != null) curUserStep = tag }
       if (a.op === "done") {
         // KLA-786 (round-2 C2): if the last commit produced no visible change and has not yet been
         // independently confirmed, the current snapshot is the SAME pre/post-commit DOM - verifying
@@ -1691,6 +1704,7 @@ export async function authorTrail(
     }
     await closeHandle()
     if (!traj.length) return { status: "stalled", trailId: null, verificationRunId: null, verificationVerdict: null, steps: log, stallReason: "model finished without performing any step", llmCalls, costUsd, objectiveVerified }
+    stampUserSteps()
     const trajectory: Trajectory = { name: req.name, intent: scrubLiterals(req.objective, typedSecrets), baseUrl: req.baseUrl, viewport, authorKind: "llm", createdBy: req.createdBy, steps: traj, objectiveVerified, judgePersonaId: req.judgePersonaId ?? null, attachments: req.attachments ?? null, sourceSimId: req.sourceSimId ?? null, schedule: req.schedule ?? null, scheduleTz: req.scheduleTz ?? null }
     opts.onHeartbeat?.() // crystallize is ~3 DB round trips per step; beat so a slow DB is not mistaken for a hang
     const { trailId } = await crystallize(projectId, trajectory, () => opts.onHeartbeat?.())

@@ -17,6 +17,8 @@ export interface TrajectoryStep {
   domHash: string
   /** KLA-67: optional per-step action timeout (ms). Persisted to trail_steps.timeout_ms. */
   timeoutMs?: number
+  /** KD-3155: the test case's own numbered step (1-based) this action carries out, from the model's "[Step N]" tag. */
+  userStep?: number | null
 }
 
 export interface Trajectory {
@@ -140,6 +142,7 @@ export async function crystallize(projectId: string, traj: Trajectory, onProgres
       target: fingerprintOnly(step.target),
       checkpoint: step.checkpoint,
       timeoutMs: step.timeoutMs,
+      userStep: step.userStep ?? null,
     }))
     stepIds.push(stepId)
 

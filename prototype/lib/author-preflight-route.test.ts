@@ -62,6 +62,25 @@ describe("shared route pre-flight (used by POST /api/trails/author and POST /api
     try { expect((await runRoutePreflight({ objective: LOGIN }, deps([]))).ok).toBe(true) } finally { delete process.env.AUTOSIM_PREFLIGHT }
   })
 
+  // Same text as wizTagHint(n) in public/vendor/autosim-projects.js (the Test Cases run view appends it to every objective).
+  const TAG_HINT = (n: number) => '\n\n(Progress tagging: the numbered steps above are steps 1 to ' + n + '. Begin the "rationale" of every action with "[Step N] " where N is the number, as written above, of the step whose goal that action carries out (for example every action needed to sign in, including the sign-in button, belongs to the sign-in step). Finish step N before starting step N+1 and never skip ahead.)'
+
+  test("the Test Cases progress-tagging hint's 'sign in' example does not demand a test account", async () => {
+    const obj = "1. visit amazon website\n2. search for a dress for a woman\n3. open detail of any dress under 500" + TAG_HINT(3)
+    const r = await runRoutePreflight({ objective: obj }, deps([]))
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.objective).toBe(obj)   // the agent still receives the hint
+  })
+
+  test("a real login step still asks for a test account when the hint is appended", async () => {
+    const r = await runRoutePreflight({ objective: "1. Log in\n2. Open Reports" + TAG_HINT(2) }, deps(["qa"]))
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.payload.questions.map((q) => q.key)).toEqual(["credentials"])
+      expect(r.payload.plan.join(" ")).not.toContain("Progress tagging")
+    }
+  })
+
   test("sanitizeClarifications: caps keys/length, drops odd keys and non-objects", () => {
     expect(sanitizeClarifications("x")).toBeNull()
     expect(sanitizeClarifications([1])).toBeNull()

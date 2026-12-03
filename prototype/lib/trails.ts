@@ -148,13 +148,13 @@ async function bumpStepVersion(projectId: string, trailId: string): Promise<void
 
 export async function addTrailStep(
   projectId: string, trailId: string,
-  input: { idx: number; action: StepAction; actionValue?: string; target?: Fingerprint; checkpoint?: Checkpoint; timeoutMs?: number },
+  input: { idx: number; action: StepAction; actionValue?: string; target?: Fingerprint; checkpoint?: Checkpoint; timeoutMs?: number; userStep?: number | null },
 ): Promise<string> {
   const id = uid("tstep_")
   await db!.execute({
-    sql: `INSERT INTO trail_steps (id, trail_id, project_id, idx, action, action_value, target_json, checkpoint_json, timeout_ms, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [id, trailId, projectId, input.idx, input.action, input.actionValue ?? null, j(input.target), j(input.checkpoint), input.timeoutMs ?? null, Date.now()],
+    sql: `INSERT INTO trail_steps (id, trail_id, project_id, idx, action, action_value, target_json, checkpoint_json, timeout_ms, user_step, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [id, trailId, projectId, input.idx, input.action, input.actionValue ?? null, j(input.target), j(input.checkpoint), input.timeoutMs ?? null, input.userStep ?? null, Date.now()],
   })
   await bumpStepVersion(projectId, trailId)
   return id
