@@ -1035,6 +1035,15 @@
   }
   async function uxRequestClose() {
     if (!ux || ux.step === 'creating') return   // creation finishes on its own in a few seconds
+    // KD: Cancel/X during 'extracting' closed (and aborted the in-flight request) immediately, no
+    // confirmation — easy to hit by accident mid-analysis and lose the wait with no warning. Mirrors the
+    // 'review'/… confirm below (same confirmDanger, same "stop or keep going" shape), just worded for a
+    // request that's still running rather than a result that's already back.
+    if (ux.step === 'extracting') {
+      var mineEx = ux
+      return confirmDanger('Stop extracting requirements?', 'The document is still being analysed. Closing now cancels the extraction — you would need to upload and extract again.', 'Stop extracting',
+        function () { if (ux === mineEx) uxClose() }, 'Keep waiting')
+    }
     // Extracted but not created yet → those test cases would be lost, so confirm first.
     if (ux.result && ['review', 'generated', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
       var mine = ux

@@ -11346,7 +11346,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (!file || typeof file === "string") return json({ error: "Attach a document (field \"file\")." }, 400)
         if (file.size > reqExtract.EXTRACT_MAX_BYTES) return json({ error: "The file is larger than 25 MB." }, 413)
         const bytes = new Uint8Array(await file.arrayBuffer()), filename = (file.name || "document").slice(0, 200)
-        const result = await reqExtract.extractRequirements({ bytes, filename, contentType: file.type, projectId: pid, actorEmail: meA })
+        // KD: req.signal reflects the CLIENT's own connection — Bun fires it the moment the browser's
+        // fetch is aborted (Cancel/X), well before this request would otherwise finish. Without it, a
+        // cancelled upload kept running the OpenRouter call, the S3 upload AND the DB save to completion
+        // in the background — still billed, still saved, despite the user cancelling it in the UI.
+        const result = await reqExtract.extractRequirements({ bytes, filename, contentType: file.type, projectId: pid, actorEmail: meA, signal: req.signal })
         // DEV-01/02: keep the source document (best-effort) and store the structured extraction.
         let sourceKey: string | null = null
         try { const { uploadAttachment } = await import("./lib/s3"); sourceKey = (await uploadAttachment(bytes, filename, file.type || "application/octet-stream")).key }
