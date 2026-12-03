@@ -71,6 +71,20 @@
     '#aspRoot .kv dd{word-break:break-word}',
     '#aspRoot .asp-steps{margin:4px 0 4px 18px;display:grid;gap:6px;font-size:13px;color:var(--paper)}',
     '#aspRoot .asp-steps-row td{background:var(--ink-3)}',
+    // Live run: the step being executed is highlighted with a spinner; later steps are dimmed until reached.
+    '#aspRoot .asp-steps li{padding:3px 6px;border-radius:6px;transition:background .2s}',
+    '#aspRoot .asp-steps li.is-current{background:rgba(99,102,241,.14);font-weight:600}',
+    '#aspRoot .asp-steps li.is-pending{opacity:.55}',
+    '#aspRoot .asp-steps .asp-spin{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:asp-spin .7s linear infinite}',
+    '@media (prefers-reduced-motion:reduce){#aspRoot .asp-steps .asp-spin{animation:none}}',
+    // KD-3155: the test case's own steps, each with the browser actions that carried it out nested under it.
+    '#aspRoot .asp-usteps{gap:10px}',
+    '#aspRoot .asp-usteps>li{padding:6px 8px}',
+    '#aspRoot .asp-usteps>li.is-current{font-weight:400}',
+    '#aspRoot .asp-ustep-head{font-weight:600}',
+    '#aspRoot .asp-substeps{margin:6px 0 0 22px;display:grid;gap:4px;font-size:12px;color:var(--paper-faint);list-style:lower-alpha}',
+    '#aspRoot .asp-substeps li.is-current{background:rgba(99,102,241,.10);color:var(--paper)}',
+    '#aspRoot .asp-usteps>li.is-pending .asp-substeps li.is-pending{opacity:1}',
     '#aspRoot .steps{white-space:pre-wrap;background:var(--ink-3);border-radius:10px;padding:10px 12px;font-size:13.5px}',
     '#aspRoot .btn-danger,#aspModalBg .btn-danger{color:var(--rose)}',
     '#aspModalBg .modal{max-width:520px;width:100%;max-height:90vh;overflow-y:auto;padding:22px}',
@@ -363,7 +377,7 @@
     document.body.appendChild(bg)
     $('aspModalForm').addEventListener('submit', function (e) { e.preventDefault(); if (modalSubmit) modalSubmit() })
     $('aspModalCancel').addEventListener('click', function () { if (!modalBusy) closeModal() })
-    bg.addEventListener('click', function (e) { if (e.target === bg && !modalBusy) closeModal() })
+    // KD-3155: no close on a backdrop click (a stray click outside lost what was typed) - only Cancel / Esc.
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('show') && !modalBusy) closeModal() })
   }
   // KD-3106: show/hide the submit loading state — spinner + busy label, fields and Cancel disabled.
@@ -718,11 +732,21 @@
       '<div class="mw-f"><label for="mwCredShape">Login type</label><select id="mwCredShape">' + [['password', 'Email + password'], ['otp', 'Email + one-time code'], ['token', 'API token']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === shape ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') + '</select></div>' +
       '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
   }
-  // No saved login to pick from: the New module wizard (before the module exists), or a test case in a module without credentials.
-  function wizNeedsNewCred() { return wiz.standalone ? !wizAccs().length : !wiz.created }
+  // No saved login to pick from: the New module wizard (before the module exists, or it was created without a login),
+  // or a test case in a module without credentials.
+  function wizNeedsNewCred() { return wiz.standalone ? !wizAccs().length : !(wiz.created && wiz.created.accId) }
   // A test case in an existing module: save the typed login to that module first, then use it like any saved credential.
   async function wizSaveNewCred() {
     var tc = wiz.tc
+    // KD-3155: New module wizard, module already created WITHOUT a login (first run chose "without credentials"), and the
+    // user went back and chose "with credentials": save the login to that module and link it to the test case.
+    if (!wiz.standalone && wiz.created && !wiz.created.accId && tc.exec === 'creds' && tc.newCred) {
+      var nc = tc.newCred, nb = { name: nc.name, login_email: nc.email, auth_shape: nc.shape, autosim_project_id: wiz.created.apId }
+      if (nc.shape !== 'otp') nb.password = nc.password
+      wiz.created.accId = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', nb)).account.id
+      wiz.dirty = true   // wizSaveEdits links it (test_account_id = created.accId); tc.newCred stays: the run uses its name
+      return
+    }
     if (!wiz.standalone || tc.exec !== 'creds' || wizAccs().length || !tc.newCred) return
     var c = tc.newCred, body = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: cur.project.id }
     if (c.shape !== 'otp') body.password = c.password
@@ -769,7 +793,9 @@
       var gen = wiz.gen = (wiz.gen || 0) + 1
       wiz.step = 4; wiz.run = { sid: null, status: 'starting', steps: [], startedAt: Date.now(), open: {}, error: '' }
       wizRender()
-      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) +(wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined })
+      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) +(wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined,
+        // KD-3155: "Execute without credentials" is the user's answer to "which test account?" - the server must not ask it.
+        without_credentials: tc.exec !== 'creds' })
       wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRender4()
       wizPoll(gen)
     } catch (err) {
@@ -1114,7 +1140,9 @@
       '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div></div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
       opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
-      opt('creds', 'Execute with credentials', 'For flows with a login form: the AutoSim types this email/username and password.', !wiz.standalone && wiz.created && !wiz.created.accId) + '</div></div>' +
+      // KD-3155: always selectable. After "Edit execution steps" on a module created without a login, the login form is
+      // shown again and saved to that module (wizSaveNewCred) - this used to stay disabled, a dead end.
+      opt('creds', 'Execute with credentials', 'For flows with a login form: the AutoSim types this email/username and password.') + '</div></div>' +
       (wizNeedsNewCred() ? wizNewCredHtml(tc) : '') +
       (wiz.standalone && wizAccs().length ? '<div class="mw-f" id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><label for="mwTcCred">Credentials (reference name)</label><select id="mwTcCred">' + wizAccs().map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === (tc.cred || wizAccs()[0].id) ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select></div>' : '') +
       (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wiz.standalone ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] })) : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']], tc.group) +
@@ -1130,7 +1158,7 @@
       bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'aspModWiz'
       bg.innerHTML = '<div class="modal mw" id="aspModWizBox" role="dialog" aria-modal="true" aria-labelledby="aspModWizTitle"></div>'
       document.body.appendChild(bg)
-      bg.addEventListener('click', function (e) { if (e.target === bg) wizClose() })
+      // KD-3155: no close on a backdrop click (it lost the wizard's input or hid a running test case) - only the close button / Close / Esc.
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('show')) wizClose() })
     }
     return bg
@@ -1453,6 +1481,7 @@
   function fmtWhen(ms) { try { return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch (e) { return '' } }
   var pollTimer = null
   var openRuns = {}   // runId → true while its step list is expanded (kept across live refreshes)
+  var stepsHtml = {}  // runId → last rendered step list, re-used on live refreshes so the panel never blanks to "Loading steps…"
   var STEP_RESULT = { green: ['Passed', 'green'], amber: ['Fixed', 'draft'], red: ['Failed', 'red'], skip: ['Skipped', ''] }
   function credRef(v) {   // {{cred:karthik:password}} → "karthik's password" (references only, never secrets)
     return String(v || '').replace(/\{\{cred:([^:}]+):([^}]+)\}\}/g, function (_, n, f) { return '[' + n + "'s " + f + ']' })
@@ -1481,12 +1510,45 @@
     var d
     try { d = await api('GET', tcBase + '/runs/' + encodeURIComponent(run.runId) + '/steps') } catch (e) { el.innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; return }
     var done = run.status !== 'running' && run.status !== 'paused'
-    el.innerHTML = d.steps.length ? '<ol class="asp-steps">' + d.steps.map(function (st) {
-      var r = st.verdict ? (STEP_RESULT[st.verdict] || [st.verdict, '']) : (done ? ['Not reached', ''] : ['Pending', ''])
-      if (st.verdict === 'green' && st.healed) r = ['Fixed', 'draft']
-      return '<li><span class="asp-pill ' + r[1] + '">' + esc(r[0]) + '</span> <span>' + esc(stepText(st)) + '</span>' +
+    // While the run is live, the first browser action without a verdict is the one being executed now.
+    // (curIdx, not cur: `cur` is this module's current-project state.)
+    var curIdx = -1
+    if (!done) for (var i = 0; i < d.steps.length; i++) { if (!d.steps[i].verdict) { curIdx = i; break } }
+    function pillFor(verdict, healed, current) {
+      if (current) return run.status === 'paused' ? '<span class="asp-pill draft">Waiting for input</span>'
+        : '<span class="asp-pill draft"><span class="asp-spin" aria-hidden="true"></span>Running</span>'
+      var r = verdict ? (STEP_RESULT[verdict] || [verdict, '']) : (done ? ['Not reached', ''] : ['Pending', ''])
+      if (verdict === 'green' && healed) r = ['Fixed', 'draft']
+      return '<span class="asp-pill ' + r[1] + '">' + esc(r[0]) + '</span>'
+    }
+    function liClass(verdict, current) { return current ? ' class="is-current" aria-current="step"' : (!done && !verdict ? ' class="is-pending"' : '') }
+    function actionLi(i) {
+      var st = d.steps[i], current = i === curIdx
+      return '<li' + liClass(st.verdict, current) + '>' + pillFor(st.verdict, st.healed, current) + ' <span>' + esc(stepText(st)) + '</span>' +
         (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') + '</li>'
-    }).join('') + '</ol>' : '<span class="muted">This AutoSim has no recorded steps.</span>'
+    }
+    if (!d.steps.length) return putSteps(run, '<span class="muted">This AutoSim has no recorded steps.</span>')
+    // KD-3155: recordings that know the test case's own steps list each of THOSE steps (as the user wrote them, judged by
+    // its last browser action) with the browser actions that carried it out nested under it. Older recordings: flat list.
+    var groups = d.userSteps && d.userSteps.length ? d.userSteps : null
+    if (!groups) return putSteps(run, '<ol class="asp-steps">' + d.steps.map(function (_, i) { return actionLi(i) }).join('') + '</ol>')
+    putSteps(run, '<ol class="asp-steps asp-usteps">' + groups.map(function (g) {
+      var idx = g.actionIdx || []
+      var current = idx.indexOf(curIdx) >= 0
+      var note = g.failedActions > 0 && g.verdict && g.verdict !== 'red'
+        ? ' <span class="muted" title="' + esc(g.failedActions + ' of this step\'s ' + g.actions + ' browser actions failed, but its final action passed, so the step reached its goal.') + '">(recovered)</span>'
+        : (!idx.length && g.verdict ? ' <span class="muted" title="Nothing to replay for this step: it was done together with another step, or needs no browser action (the browser is closed automatically when the run ends).">(no browser action needed)</span>' : '')
+      return '<li' + liClass(g.verdict, current) + '><div class="asp-ustep-head">' + pillFor(g.verdict, g.healed, current) +
+        ' <span>' + esc(g.text || ('Step ' + g.n)) + '</span>' + note + '</div>' +
+        (idx.length ? '<ol class="asp-substeps">' + idx.map(actionLi).join('') + '</ol>' : '') + '</li>'
+    }).join('') + '</ol>')
+  }
+  // Live refreshes re-render every few seconds: keep the last list so a redraw shows it instead of "Loading steps…",
+  // and only touch the DOM when something actually changed (no flicker, spinner animation not restarted).
+  function putSteps(run, html) {
+    stepsHtml[run.runId] = html
+    var el = $('aspSteps_' + run.runId); if (!el) return   // the row may have been redrawn while the request was in flight
+    if (el._aspHtml !== html) { el.innerHTML = html; el._aspHtml = html }
   }
 
   async function renderTestCase(apId, tcId) {
@@ -1623,15 +1685,16 @@
     var self = function () { return drawRuns(tc, tcBase) }
     var box = $('aspRuns'); if (!box) return
     var runs
-    try { runs = (await api('GET', tcBase + '/runs')).runs } catch (e) { box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return }
+    try { runs = (await api('GET', tcBase + '/runs')).runs } catch (e) { box._aspTable = null; box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return }
     if (!$('aspRuns') || box !== $('aspRuns')) return   // navigated away meanwhile
-    if (!runs.length) { box.innerHTML = '<div class="empty">No runs yet. Results of every run appear here.</div>'; return }
+    if (!runs.length) { box._aspTable = null; box.innerHTML = '<div class="empty">No runs yet. Results of every run appear here.</div>'; return }
     runs.forEach(function (r) { if ((r.status === 'running' || r.status === 'paused') && openRuns[r.runId] === undefined) openRuns[r.runId] = true })
     var done = runs.filter(function (r) { return r.status === 'green' || r.status === 'amber' || r.status === 'red' })
     var passed = done.filter(function (r) { return r.status !== 'red' }).length
     var last = runs[0]
     var P = encodeURIComponent(cur.projectId)
-    box.innerHTML =
+    var STEPS_SLOT = '\u0000steps\u0000'   // stands in for each open step list; filled from stepsHtml below
+    var tableHtml =
       '<div class="asp-card" style="margin-bottom:12px"><div class="stats" style="margin:0">' +
       stat(runs.length, 'Runs') + stat(passed, 'Passed') + stat(done.length - passed, 'Failed') +
       stat(done.length ? Math.round(passed * 100 / done.length) + '%' : '–', 'Pass rate') +
@@ -1647,15 +1710,26 @@
           '<td><span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' + (r.findings ? '<div class="muted">' + plural(r.findings, 'finding') + '</div>' : '') + '</td>' +
           '<td>' + steps + '</td><td>' + esc(fmtDur(r.durationMs)) + '</td><td class="muted">' + esc(mode) + '</td>' + triggerCell(r.trigger) +
           '<td><div class="actions"><button class="btn btn-ghost btn-sm" data-steps="' + esc(r.runId) + '" aria-expanded="' + !!openRuns[r.runId] + '">' + (openRuns[r.runId] ? 'Hide steps' : 'Steps') + '</button>' +
-          // from= lets the report page offer "Back to test case" (it only accepts a /dashboard path).
-          '<a class="btn btn-ghost btn-sm" href="/autosims/walk/' + esc(encodeURIComponent(r.runId)) + '?project=' + P + '&from=' + encodeURIComponent(urlFor({ asp: cur.project.id, tc: tc.id })) + '">Report</a>' +
+          // KD-3155: the "Report" link is hidden on the test case page (Steps + PDF cover a run here).
           (r.durationMs != null ? '<a class="btn btn-ghost btn-sm" href="/api/trails/walks/' + esc(encodeURIComponent(r.runId)) + '/report.pdf?project=' + P + '" target="_blank" rel="noopener">PDF</a>' : '') +
           '</div></td></tr>' +
-          (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">Loading steps…</div></td></tr>' : '')
+          (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">' + STEPS_SLOT + '</div></td></tr>' : '')
       }).join('') + '</tbody></table></div>'
-    box.querySelectorAll('[data-steps]').forEach(function (b) {
-      b.onclick = function () { var id = b.getAttribute('data-steps'); openRuns[id] = !openRuns[id]; self() }
-    })
+    // Live polling: rebuild the table only when its content changed (the step lists are compared separately in
+    // drawRunSteps). Replacing identical markup every 3s made the whole results area flicker during a run.
+    if (box._aspTable !== tableHtml) {
+      var i = 0, openIds = runs.filter(function (r) { return openRuns[r.runId] }).map(function (r) { return r.runId })
+      box.innerHTML = tableHtml.split(STEPS_SLOT).map(function (part, k) {
+        if (k === 0) return part
+        var id = openIds[i++]
+        return (stepsHtml[id] || 'Loading steps…') + part
+      }).join('')
+      box._aspTable = tableHtml
+      openIds.forEach(function (id) { var el = $('aspSteps_' + id); if (el && stepsHtml[id]) el._aspHtml = stepsHtml[id] })
+      box.querySelectorAll('[data-steps]').forEach(function (b) {
+        b.onclick = function () { var id = b.getAttribute('data-steps'); openRuns[id] = !openRuns[id]; self() }
+      })
+    }
     runs.forEach(function (r) { if (openRuns[r.runId]) drawRunSteps(tcBase, r) })
     if (runs.some(function (r) { return r.status === 'running' || r.status === 'paused' })) {
       pollTimer = setTimeout(function () { if ($('aspRuns') === box) drawRuns(tc, tcBase) }, 3000)
