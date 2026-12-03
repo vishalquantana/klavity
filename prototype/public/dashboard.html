@@ -9878,7 +9878,15 @@
     .tkt-panel-head {
       position: sticky;
       top: 0;
-      z-index: 2;
+      /* KD: was z-index:2 — the SAME as the attachment tile's own download/remove icons (.tkt-attach-dl-btn /
+         .tkt-attach-rm, also z-index:2) and the Markup/confirm overlay on a tile (z-index:3). A tied (or
+         lower) z-index doesn't automatically lose to a sticky element — paint order falls back to DOM
+         order, and the attachment markup sits LATER in the document than this header, so once the panel is
+         scrolled and an attachment tile's screen position reaches the header's pinned position, the tile's
+         icons painted on top of it — looking exactly like the download/close icons "overlapping" Close/
+         Full page/Delete. Needs a z-index clearly above anything that can scroll underneath it in this
+         panel, not just a sticky position. */
+      z-index: 5;
       background: var(--ink-2);
       display: flex;
       align-items: center;
@@ -14413,6 +14421,7 @@
     }
 
     .media-pv-box {
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -14542,9 +14551,13 @@
     }
 
     .media-pv-close {
+      /* KD: was anchored to .media-pv-bg (inset:0, the full viewport) at a fixed top/right — now anchored to
+         .media-pv-box (the centered content box) instead, floating just outside its corner, so it can never
+         land on unrelated fixed-positioned page chrome (e.g. a ticket panel pinned to the same viewport
+         corner) regardless of viewport size or what else is open behind the preview. */
       position: absolute;
-      top: 16px;
-      right: 20px;
+      top: -14px;
+      right: -14px;
       width: 38px;
       height: 38px;
       border: 0;
@@ -26809,7 +26822,13 @@
             close.textContent = "\u00d7"; close.setAttribute("aria-label", "Close preview"); close.title = "Close (Esc)"
             close.addEventListener("click", closeMediaPreview)
 
-            box.appendChild(holder); box.appendChild(bar); bg.appendChild(box); bg.appendChild(close)
+            // KD: close used to be anchored to the full viewport (top:16px/right:20px on .media-pv-bg,
+            // inset:0) \u2014 fine when this is the only thing on screen, but opened from a ticket's panel
+            // (sidebar, itself pinned to the viewport's top-right with its own Full page/Delete buttons),
+            // that fixed corner landed right on top of the panel's Delete button. Anchoring to .media-pv-box
+            // (the centered content box) instead means it always floats just outside THIS viewer's own
+            // image, never the viewport's literal corner \u2014 so it can't land on unrelated page chrome again.
+            box.appendChild(holder); box.appendChild(bar); box.appendChild(close); bg.appendChild(box)
             bg.addEventListener("click", function (e) { if (e.target === bg) closeMediaPreview() })
             document.addEventListener("keydown", _mediaPvKey, true)
             document.body.appendChild(bg); _mediaPvEl = bg
