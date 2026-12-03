@@ -1195,5 +1195,12 @@
     "excerpt": "Vibe coded app database bugs come from row-level security left off, missing constraints, no migrations, and unbounded queries. Here's how to check.",
     "category": "Guides",
     "date": "2026-12-02"
+  },
+  {
+    "slug": "ai-test-maintenance",
+    "title": "AI Test Maintenance: How to Stop Rewriting Broken Tests",
+    "excerpt": "AI test maintenance repairs automated tests when your app changes: patching selector drift automatically and escalating real behaviour changes.",
+    "category": "Guides",
+    "date": "2026-12-03"
   }
 ]

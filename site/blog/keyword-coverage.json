@@ -33,7 +33,8 @@
     "ai qa for landing pages": "ai-qa-for-landing-pages",
     "ai qa for headless cms sites": "ai-qa-for-headless-cms-sites",
     "ai exploratory testing": "ai-exploratory-testing",
-    "ai performance testing": "ai-performance-testing"
+    "ai performance testing": "ai-performance-testing",
+    "ai test maintenance": "ai-test-maintenance"
   },
   "tier-b": {
     "how to qa a vibe-coded app": "how-to-qa-a-vibe-coded-app",

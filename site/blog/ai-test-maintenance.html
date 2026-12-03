@@ -1,0 +1,203 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Test Maintenance: How to Stop Rewriting Broken Tests · Klavity</title>
+<meta name="description" content="AI test maintenance repairs automated tests when your app changes: patching selector drift automatically and escalating real behaviour changes.">
+<link rel="canonical" href="https://klavity.in/blog/ai-test-maintenance">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="AI Test Maintenance: How to Stop Rewriting Broken Tests"><meta property="og:description" content="AI test maintenance repairs automated tests when your app changes: patching selector drift automatically and escalating real behaviour changes.">
+<meta property="og:url" content="https://klavity.in/blog/ai-test-maintenance"><meta property="og:image" content="https://klavity.in/blog/ai-test-maintenance.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AI Test Maintenance: How to Stop Rewriting Broken Tests"><meta name="twitter:description" content="AI test maintenance repairs automated tests when your app changes: patching selector drift automatically and escalating real behaviour changes."><meta name="twitter:image" content="https://klavity.in/blog/ai-test-maintenance.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"AI Test Maintenance: How to Stop Rewriting Broken Tests","description":"AI test maintenance repairs automated tests when your app changes: patching selector drift automatically and escalating real behaviour changes.","datePublished":"2026-12-03","dateModified":"2026-12-03","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ai-test-maintenance.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ai-test-maintenance","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"AI Test Maintenance: How to Stop Rewriting Broken Tests","item":"https://klavity.in/blog/ai-test-maintenance"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ai-test-maintenance"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is AI test maintenance?","acceptedAnswer":{"@type":"Answer","text":"AI test maintenance is the practice of letting an AI agent repair and re-verify automated tests when the application changes. Instead of a developer editing selectors and assertions after every release, the agent reads the live page, works out which element now satisfies the intent of a failing step, and either patches the test or flags the failure for a human."}},{"@type":"Question","name":"Is self-healing test automation safe?","acceptedAnswer":{"@type":"Answer","text":"It is safe only when the tool knows when to stop healing. Repairing a moved selector or a reworded button is low risk. Loosening an assertion so a changed price, total or status passes destroys the point of the test. Require every repair to arrive as a reviewable diff, and reject any fix that weakens an assertion rather than re-locating an element."}},{"@type":"Question","name":"Does AI test maintenance mean I can skip test IDs?","acceptedAnswer":{"@type":"Answer","text":"No. Stable identity — data-testid attributes or consistent ARIA roles and labels — on the elements in your critical flows makes AI resolution far more reliable. Treat intent-based resolution as a safety net for inevitable drift, not a substitute for identifiable UI."}},{"@type":"Question","name":"How many end-to-end tests should a small team maintain?","acceptedAnswer":{"@type":"Answer","text":"Start with the three or four journeys that cost money when they break: signup, login, checkout and the primary contact or lead form. A large suite is a maintenance liability no matter who repairs it. Add tests only after the existing ones have survived a real refactor."}},{"@type":"Question","name":"How do I know the AI is not just hiding failures?","acceptedAnswer":{"@type":"Answer","text":"Watch your escalation queue. If the agent reports zero failures it refused to repair over several weeks, inspect its diffs — it is probably healing around real breakage. A small but non-empty escalation queue is the healthy signal."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-03</div>
+    <h1>AI Test Maintenance: How to Stop Rewriting Broken Tests</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="A failing test step is resolved by an AI repair step, which either patches the test or escalates it as a real bug">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <rect x="40" y="40" width="300" height="340" rx="14" fill="#f5f0e8" fill-opacity="0.04" stroke="#f5f0e8" stroke-opacity="0.12"/>
+  <circle cx="64" cy="66" r="5" fill="#f87171" fill-opacity="0.55"/>
+  <circle cx="82" cy="66" r="5" fill="#f5f0e8" fill-opacity="0.22"/>
+  <circle cx="100" cy="66" r="5" fill="#f5f0e8" fill-opacity="0.22"/>
+  <line x1="40" y1="88" x2="340" y2="88" stroke="#f5f0e8" stroke-opacity="0.12"/>
+  <rect x="64" y="112" width="140" height="8" rx="4" fill="#4ade80" fill-opacity="0.75"/>
+  <path d="M296 110 l6 7 11 -13" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="64" y="152" width="188" height="8" rx="4" fill="#4ade80" fill-opacity="0.75"/>
+  <path d="M296 150 l6 7 11 -13" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="52" y="182" width="276" height="48" rx="8" fill="#f87171" fill-opacity="0.10" stroke="#f87171" stroke-opacity="0.5"/>
+  <rect x="64" y="202" width="164" height="8" rx="4" fill="#f87171"/>
+  <path d="M296 198 l14 14 M310 198 l-14 14" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round"/>
+  <rect x="64" y="262" width="120" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.20"/>
+  <rect x="64" y="302" width="156" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.20"/>
+  <rect x="64" y="342" width="96" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.20"/>
+  <polyline points="340,206 392,206" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+  <path d="M392 200 l12 6 -12 6z" fill="#6366f1"/>
+  <circle cx="452" cy="206" r="44" fill="#6366f1" fill-opacity="0.14" stroke="#6366f1" stroke-width="2"/>
+  <path d="M452 182 l18 24 -18 24 -18 -24z" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="452" cy="206" r="6" fill="#6366f1"/>
+  <polyline points="500,194 556,194 556,120 600,120" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-opacity="0.8"/>
+  <path d="M600 114 l12 6 -12 6z" fill="#4ade80"/>
+  <polyline points="500,218 556,218 556,300 600,300" fill="none" stroke="#f87171" stroke-width="2.5" stroke-opacity="0.8"/>
+  <path d="M600 294 l12 6 -12 6z" fill="#f87171"/>
+  <rect x="616" y="78" width="144" height="84" rx="12" fill="#4ade80" fill-opacity="0.08" stroke="#4ade80" stroke-opacity="0.45"/>
+  <path d="M640 118 l12 13 22 -26" fill="none" stroke="#4ade80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="690" y="116" width="52" height="7" rx="3.5" fill="#4ade80" fill-opacity="0.45"/>
+  <rect x="616" y="258" width="144" height="84" rx="12" fill="#f87171" fill-opacity="0.08" stroke="#f87171" stroke-opacity="0.45"/>
+  <circle cx="654" cy="300" r="15" fill="none" stroke="#f87171" stroke-width="3"/>
+  <path d="M654 285 v-9 M639 291 l-9 -6 M669 291 l9 -6 M639 309 l-9 6 M669 309 l9 6 M654 315 v9" fill="none" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="690" y="296" width="52" height="7" rx="3.5" fill="#f87171" fill-opacity="0.45"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI test maintenance lets an agent repair, re-locate and re-verify automated tests when the app changes, instead of a developer hand-editing selectors after every release. The rule that makes it safe: auto-repair selector drift, copy changes and timing issues, but never auto-repair a changed assertion value or a missing element — those are bugs, not maintenance.</div>
+    <div class="prose"><p><strong>AI test maintenance</strong> is the practice of letting an AI agent repair, re-locate, and re-verify automated tests when the application changes, instead of a developer hand-editing selectors and assertions after every release. It works by having the agent read the live page, understand the <em>intent</em> of a failing step ("click the checkout button"), find the element that now satisfies that intent, and either patch the test or flag the change as a real bug. Done properly it removes the bulk of selector churn — the single biggest reason small teams abandon end-to-end suites — while keeping a human in the loop for anything that looks like a genuine regression rather than a rename.</p>
+
+<p>That distinction is the whole game. A test suite that silently heals around real breakage is worse than no suite at all, so the useful question isn't "can AI fix my tests" but "which failures should AI fix, and which should it escalate."</p>
+
+<h2>What is AI test maintenance, and how is it different from writing tests with AI?</h2>
+
+<p>Generating tests and maintaining them are separate problems, and most teams only solve the first one. An LLM can write a Playwright spec for your signup flow in seconds. The cost shows up three weeks later, when a designer renames a CSS class, a button becomes a link, or a form gains a step — and half the suite goes red at once.</p>
+
+<p>AI test maintenance targets that second cost. Three capabilities matter:</p>
+
+<ul>
+<li><strong>Intent-based element resolution.</strong> The test stores what the step <em>means</em>, not just a brittle <em>div &gt; div:nth-child(3)</em> path. When the DOM shifts, the agent re-resolves the target from role, label, and surrounding context.</li>
+<li><strong>Failure triage.</strong> Before patching anything, the agent classifies the failure: selector drift, timing, environment, or a real behavioural change. Only the first two are safe to auto-repair.</li>
+<li><strong>Change explanation.</strong> Every repair arrives as a reviewable diff with a reason, so you can see that "login test fixed" actually means "button moved into a modal," not "assertion loosened until it passed."</li>
+</ul>
+
+<p>If a tool offers the first without the second and third, you have a suite that can no longer fail. For the broader picture of where this sits in a modern pipeline, see our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<h2>Why do end-to-end tests break so often?</h2>
+
+<p>Almost none of it is the test's fault. The common causes, in rough order of how often they bite agencies and solo builders:</p>
+
+<ol>
+<li><strong>Selector drift.</strong> Class names, DOM nesting, and component libraries change constantly — especially in Tailwind-style codebases where classes encode styling, not identity.</li>
+<li><strong>Copy changes.</strong> Tests that assert on exact button or heading text break when marketing edits a word.</li>
+<li><strong>New steps in a flow.</strong> An added consent checkbox or email-verification screen invalidates every test that walks through onboarding.</li>
+<li><strong>Timing and async.</strong> Fixed waits that passed on a fast machine fail in CI. These surface as flakes rather than clean failures — we cover the diagnosis in <a href="/blog/fix-flaky-end-to-end-tests">how to fix flaky end-to-end tests</a>.</li>
+<li><strong>Environment drift.</strong> Expired seed data, a stale staging database, a third-party sandbox that changed its response shape.</li>
+</ol>
+
+<p>Notice that only one of those five — a genuinely changed flow — might represent a bug. The rest are maintenance tax. That ratio is why automating repair pays off, and why automating it <em>blindly</em> is dangerous.</p>
+
+<h2>What should AI repair automatically, and what should a human see?</h2>
+
+<p>Draw the line by blast radius. A useful default policy:</p>
+
+<table>
+<tr><th>Failure type</th><th>Safe to auto-repair?</th><th>Why</th></tr>
+<tr><td>Selector no longer matches, equivalent element found</td><td>Yes</td><td>The intent is unchanged; only the locator moved.</td></tr>
+<tr><td>Button or label text reworded</td><td>Yes, with diff shown</td><td>Low risk, but worth seeing in review in case the wording change was itself unintended.</td></tr>
+<tr><td>Timing / race condition</td><td>Yes — replace fixed waits with state-based waits</td><td>Waiting on a condition instead of a clock is strictly better test code.</td></tr>
+<tr><td>New required step appeared in the flow</td><td>No — escalate</td><td>Someone deliberately changed the product. The test should be updated by a person who knows whether that was intended.</td></tr>
+<tr><td>Assertion value changed (price, total, status)</td><td>Never</td><td>This is the exact shape of a real bug. Auto-healing here deletes your safety net.</td></tr>
+<tr><td>Element missing entirely, no equivalent</td><td>No — escalate as a likely bug</td><td>A vanished checkout button is a finding, not a maintenance task.</td></tr>
+</table>
+
+<p>Write this policy down before you adopt any tool, then check that the tool lets you enforce it. "Self-healing" is marketed as a single feature, but the only version worth running is the one that knows when to stop healing. <a href="/blog/what-are-self-healing-end-to-end-tests">Self-healing E2E tests</a> explains the mechanics underneath.</p>
+
+<h2>How do you set up an AI test maintenance workflow?</h2>
+
+<ol class="scan-list">
+<li><strong>Stabilise identity first.</strong> Add <em>data-testid</em> (or stable ARIA roles and labels) to the dozen elements your critical flows depend on. AI resolution is a safety net for drift, not a licence to ship unidentifiable UI.</li>
+<li><strong>Cover flows, not pages.</strong> Maintain tests for the three or four journeys that cost you money if they break — signup, checkout, contact form, login. A sprawling suite is a maintenance liability regardless of who repairs it.</li>
+<li><strong>Run on every deploy, not nightly.</strong> Repairs are cheap when you know which commit caused them. A week of accumulated drift is a rewrite.</li>
+<li><strong>Review repairs as code.</strong> Route every auto-fix through a pull request. If a diff loosens an assertion rather than re-locating an element, reject it.</li>
+<li><strong>Escalate the escalations.</strong> Failures the agent refuses to repair are your actual bug queue. Route them where your team already works — not into a dashboard nobody opens.</li>
+<li><strong>Re-baseline deliberately.</strong> After an intended redesign, approve a new baseline in one reviewed pass instead of letting fixes trickle in test by test.</li>
+</ol>
+
+<h2>What does this look like for an agency versus a solo builder?</h2>
+
+<p>For an <strong>agency or dev lead</strong>, the win is per-client leverage. You maintain one set of flows per site, and the repair work that used to land on a developer's Friday afternoon becomes a reviewable diff. It also changes the client conversation: when a CMS update breaks a form, you found it on deploy rather than hearing about it from the client's sales team.</p>
+
+<p>For a <strong>vibe coder or non-technical founder</strong>, the win is different — you probably have no suite at all, because every AI-generated refactor invalidated the tests faster than you could fix them. Maintenance automation is what makes a first suite survivable. Start with one test on your money path, let the agent keep it alive through refactors, and add a second only once the first has survived a week.</p>
+
+<h2>How do you tell whether AI test maintenance is actually working?</h2>
+
+<p>Four signals, none of which require a vendor dashboard:</p>
+
+<ul>
+<li><strong>Time from red build to green build is falling.</strong> This is the metric maintenance automation exists to move.</li>
+<li><strong>Your escalation queue is small but non-empty.</strong> Zero escalations over weeks means the agent is healing real failures — check it. A flood means your selectors are too unstable to automate around yet.</li>
+<li><strong>Nobody is skipping tests.</strong> Count <em>.skip</em> and commented-out specs. A suite that's being disabled is losing, whatever the pass rate says.</li>
+<li><strong>Clients and users stop being your detection layer.</strong> The honest measure: what fraction of last month's bugs did you find before someone outside the team did?</li>
+</ul>
+
+<p>If you want this without assembling it yourself, <a href="/autosim">AutoSim</a> runs self-healing E2E tests that repair selector drift and escalate behavioural changes instead of silently passing, <a href="/sims">Sims</a> drives AI personas through your flows to surface what no scripted test thought to try, and <a href="/snap">Snap</a> turns whatever still slips through into a reproducible bug report with console and network context attached.</p>
+
+<h2>Where to start this week</h2>
+
+<p>Pick the one flow that costs you money if it breaks. Write a single test for it, put it on your deploy pipeline, and let repairs arrive as reviewable diffs rather than Friday-afternoon work. Add the second test only after the first has survived a real refactor.</p>
+
+<p><a href="/onboarding"><strong>Try Klavity free</strong></a> — point it at your next client site or your latest AI-built app and let the suite maintain itself.</p>
+</div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Write an auto-repair policy before adopting a tool: drift and timing yes, changed assertions never.</li><li>Add data-testid or stable ARIA labels to the elements in your three or four money-path flows.</li><li>Run the suite on every deploy so each repair maps to one commit instead of a week of drift.</li><li>Route every auto-fix through a pull request and reject diffs that loosen assertions.</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is AI test maintenance?</summary><p>AI test maintenance is the practice of letting an AI agent repair and re-verify automated tests when the application changes. Instead of a developer editing selectors and assertions after every release, the agent reads the live page, works out which element now satisfies the intent of a failing step, and either patches the test or flags the failure for a human.</p></details><details><summary>Is self-healing test automation safe?</summary><p>It is safe only when the tool knows when to stop healing. Repairing a moved selector or a reworded button is low risk. Loosening an assertion so a changed price, total or status passes destroys the point of the test. Require every repair to arrive as a reviewable diff, and reject any fix that weakens an assertion rather than re-locating an element.</p></details><details><summary>Does AI test maintenance mean I can skip test IDs?</summary><p>No. Stable identity — data-testid attributes or consistent ARIA roles and labels — on the elements in your critical flows makes AI resolution far more reliable. Treat intent-based resolution as a safety net for inevitable drift, not a substitute for identifiable UI.</p></details><details><summary>How many end-to-end tests should a small team maintain?</summary><p>Start with the three or four journeys that cost money when they break: signup, login, checkout and the primary contact or lead form. A large suite is a maintenance liability no matter who repairs it. Add tests only after the existing ones have survived a real refactor.</p></details><details><summary>How do I know the AI is not just hiding failures?</summary><p>Watch your escalation queue. If the agent reports zero failures it refused to repair over several weeks, inspect its diffs — it is probably healing around real breakage. A small but non-empty escalation queue is the healthy signal.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
