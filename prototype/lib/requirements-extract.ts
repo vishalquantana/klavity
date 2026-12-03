@@ -281,6 +281,12 @@ export async function extractRequirements(opts: {
   bytes: Uint8Array; filename: string; contentType?: string
   projectId: string; actorEmail: string
   fetchImpl?: typeof fetch
+  // KD: the UI's Cancel/X only ever aborted the BROWSER's own fetch — this request kept running
+  // server-side to completion regardless (OpenRouter call, S3 upload, DB save), still billing the AI
+  // call and still saving a result the user explicitly said to stop. Passing the original request's
+  // AbortSignal through here and into the OpenRouter call means a client cancel now actually cancels
+  // the work, not just the UI's wait for it.
+  signal?: AbortSignal
 }): Promise<ExtractResult> {
   const { bytes, filename } = opts
   if (!bytes.length) throw new ExtractError("The file is empty.")
@@ -319,6 +325,7 @@ export async function extractRequirements(opts: {
         // with a wide margin under this model's own completion-token ceiling (65,536).
         max_tokens: 32000,
       }),
+      signal: opts.signal,
     })
     if (!resp.ok) {
       ok = false
@@ -355,8 +362,12 @@ export async function extractRequirements(opts: {
   } catch (e) {
     if (e instanceof ExtractError) throw e
     ok = false   // network failure etc.
-    console.warn(`[requirements-extract] ${String((e as any)?.message || e).slice(0, 300)}`)
-    throw new ExtractError("Couldn't analyse the document right now. Please try again.", 502)
+    // KD: the caller (the /extract route) already stops on an aborted signal without reading this
+    // message — the client disconnected, so nothing is listening. Skip the scary-looking warn log for
+    // what's actually just the user clicking Cancel.
+    const aborted = (e as any)?.name === "AbortError" || !!opts.signal?.aborted
+    if (!aborted) console.warn(`[requirements-extract] ${String((e as any)?.message || e).slice(0, 300)}`)
+    throw new ExtractError(aborted ? "Extraction cancelled." : "Couldn't analyse the document right now. Please try again.", aborted ? 499 : 502)
   } finally {
     recordAiCall({
       type: "requirements-extract", feature: "requirements-extract", model: MODEL,
