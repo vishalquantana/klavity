@@ -2256,6 +2256,15 @@
       max-width: 600px
     }
 
+    #ntBg .modal.mw-wide {
+      max-width: 1120px;
+      width: 96vw
+    }
+
+    #ntBg #ntProgress:not(:empty)~.mw-prev {
+      display: none
+    }
+
     #ntBg label {
       display: flex;
       flex-direction: column;
@@ -9869,7 +9878,15 @@
     .tkt-panel-head {
       position: sticky;
       top: 0;
-      z-index: 2;
+      /* KD: was z-index:2 — the SAME as the attachment tile's own download/remove icons (.tkt-attach-dl-btn /
+         .tkt-attach-rm, also z-index:2) and the Markup/confirm overlay on a tile (z-index:3). A tied (or
+         lower) z-index doesn't automatically lose to a sticky element — paint order falls back to DOM
+         order, and the attachment markup sits LATER in the document than this header, so once the panel is
+         scrolled and an attachment tile's screen position reaches the header's pinned position, the tile's
+         icons painted on top of it — looking exactly like the download/close icons "overlapping" Close/
+         Full page/Delete. Needs a z-index clearly above anything that can scroll underneath it in this
+         panel, not just a sticky position. */
+      z-index: 5;
       background: var(--ink-2);
       display: flex;
       align-items: center;
@@ -10446,6 +10463,19 @@
       background: rgba(99, 102, 241, .12);
       border-radius: 4px;
       padding: 0 3px
+    }
+
+    /* KD: URL/mention autolinking in posted comments — see renderCommentBody(). A plain mention keeps the
+       .t3-m highlight above; a RESOLVED mention (a real project member) additionally wraps it in a link,
+       so it keeps the same look with just an underline-on-hover affordance. */
+    .tkt-tl-text .t3-link,
+    .tkt-tl-text .t3-m-link {
+      color: var(--indigo);
+      text-decoration: none
+    }
+
+    .tkt-tl-text .t3-link:hover {
+      text-decoration: underline
     }
 
     /* below ~900px: collapse to a single-column stack, hide the drag gutters.
@@ -14391,6 +14421,7 @@
     }
 
     .media-pv-box {
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -14520,9 +14551,13 @@
     }
 
     .media-pv-close {
+      /* KD: was anchored to .media-pv-bg (inset:0, the full viewport) at a fixed top/right — now anchored to
+         .media-pv-box (the centered content box) instead, floating just outside its corner, so it can never
+         land on unrelated fixed-positioned page chrome (e.g. a ticket panel pinned to the same viewport
+         corner) regardless of viewport size or what else is open behind the preview. */
       position: absolute;
-      top: 16px;
-      right: 20px;
+      top: -14px;
+      right: -14px;
       width: 38px;
       height: 38px;
       border: 0;
@@ -19541,6 +19576,26 @@
           <!-- KLA-169: List view (paginated, server-driven) -->
           <div id="tktListView"></div>
           <div id="ticketsKanban">
+            <!-- KD-3158-followup: mirrors the top-level early-paint fix above (~line 18647) one level deeper.
+                 That fix stops Overview from flashing before Tickets on refresh by setting body's data-view
+                 correctly BEFORE first paint — but the List/Board sub-toggle had no equivalent: even once the
+                 Tickets view itself painted right, THESE elements still carried their static HTML default
+                 (Board active + visible, List empty) until the full boot script ran renderTicketsView() much
+                 later in the page. A reporter whose saved choice is List briefly saw Board's skeleton first.
+                 Only the non-default ("list") case needs correcting — "board" already matches the markup below. -->
+            <script>(function () {
+              try {
+                var sp = new URLSearchParams(location.search), tv = sp.get("tview")
+                if (tv !== "list" && tv !== "board") { try { tv = localStorage.getItem("klav.tktView") } catch (e) { } }
+                if (tv !== "list") return
+                var board = document.getElementById("ticketsKanban"), list = document.getElementById("tktListView")
+                var listBtn = document.getElementById("tktListBtn"), boardBtn = document.getElementById("tktBoardBtn")
+                if (board) board.classList.add("hide")
+                if (list) list.classList.remove("hide")
+                if (listBtn) listBtn.classList.add("active")
+                if (boardBtn) boardBtn.classList.remove("active")
+              } catch (e) { }
+            })()</script>
             <div class="sk-card"><span class="sk sk-av"></span>
               <div class="sk-lines"><span class="sk sk-line" style="width:62%"></span><span class="sk sk-line"
                   style="width:40%"></span></div><span class="sk sk-pill"></span>
@@ -20713,7 +20768,7 @@
         <!-- KD-2255: AutoSims sub-tabs. "Projects & Test Cases" is rendered by /vendor/autosim-projects.js into #aspRoot. -->
         <div class="asp-switch"><div class="seg" role="tablist" aria-label="AutoSims sections">
           <button type="button" role="tab" class="active" aria-selected="true" data-asp-switch="autosims">AutoSims</button>
-          <button type="button" role="tab" aria-selected="false" data-asp-switch="projects">Projects &amp; Test Cases</button>
+          <button type="button" role="tab" aria-selected="false" data-asp-switch="projects">Modules &amp; Test Cases</button>
         </div></div>
         <div class="autosims-wrap" id="aspRoot"><nav class="asp-crumbs" id="aspCrumbs" aria-label="Breadcrumb"></nav><div id="aspMain" aria-live="polite"></div></div>
         <div class="autosims-wrap">
@@ -25168,8 +25223,16 @@
           // instead of falling back to Overview. Only the view name is kept: a ticket id / sub-path belongs to the OLD project.
           function projSwitchUrl(id, hash) {
             var views = ["overview", "tickets", "triage", "recurring", "sims", "autosims", "snap", "pagebugs", "guards", "team", "settings"]
-            var url = "/dashboard?project=" + encodeURIComponent(id)
             var view = String(hash || "").replace(/^#/, "").split("/")[0].split("?")[0]
+            // KD-3158-followup: this used to rebuild the URL from scratch with ONLY ?project= + #view, silently
+            // dropping every other query param — including ?tview=list, the one param setTktView() itself
+            // writes to remember List vs Board. After switching projects while on Tickets/List, the URL lost
+            // "list" even though _tktView/localStorage still correctly said "list" — a later refresh then had
+            // the URL and the DOM/button state able to disagree. Carry tview forward when landing on Tickets.
+            var sp = new URLSearchParams()
+            sp.set("project", id)
+            try { if (view === "tickets" && new URLSearchParams(location.search).get("tview") === "list") sp.set("tview", "list") } catch (e) { }
+            var url = "/dashboard?" + sp.toString()
             return views.indexOf(view) >= 0 ? url + "#" + view : url
           }
           function projSwitchChoose(i) {
@@ -26759,7 +26822,13 @@
             close.textContent = "\u00d7"; close.setAttribute("aria-label", "Close preview"); close.title = "Close (Esc)"
             close.addEventListener("click", closeMediaPreview)
 
-            box.appendChild(holder); box.appendChild(bar); bg.appendChild(box); bg.appendChild(close)
+            // KD: close used to be anchored to the full viewport (top:16px/right:20px on .media-pv-bg,
+            // inset:0) \u2014 fine when this is the only thing on screen, but opened from a ticket's panel
+            // (sidebar, itself pinned to the viewport's top-right with its own Full page/Delete buttons),
+            // that fixed corner landed right on top of the panel's Delete button. Anchoring to .media-pv-box
+            // (the centered content box) instead means it always floats just outside THIS viewer's own
+            // image, never the viewport's literal corner \u2014 so it can't land on unrelated page chrome again.
+            box.appendChild(holder); box.appendChild(bar); box.appendChild(close); bg.appendChild(box)
             bg.addEventListener("click", function (e) { if (e.target === bg) closeMediaPreview() })
             document.addEventListener("keydown", _mediaPvKey, true)
             document.body.appendChild(bg); _mediaPvEl = bg
@@ -28858,8 +28927,45 @@
               return '<button type="button" class="tkt-cmt-att-img" data-i="' + i + '" title="' + name + '"><img src="' + esc(String(a.url)) + '" alt="' + name + '" loading="lazy"></button>'
             }).join("") + '</div>'
           }
+          // KD: this used to ONLY highlight @mentions — a pasted URL (or a bare "example.com") sat there as
+          // plain text, not clickable at all, and a mention was highlighted but never navigable. One combined
+          // regex pass (not two separate .replace() calls) so a URL's own text can never be re-matched by the
+          // mention pattern or vice versa. Escaping happens FIRST (XSS-safe), exactly as before — every group
+          // below only ever wraps an already-escaped substring, never raw user text, in new markup.
+          const CMT_LINK_TLDS = "com|net|org|io|dev|co|in|app|ai|edu|gov|info|so|me|us|uk|ca|au|ly|to|sh|xyz"
+          const CMT_LINK_RE = new RegExp(
+            "(https?://[^\\s<]+)" +                               // 1: full scheme URL
+            "|(\\bwww\\.[^\\s<]+)" +                               // 2: www.-prefixed, no scheme
+            "|\\b([\\w-]+(?:\\.[\\w-]+)*\\.(?:" + CMT_LINK_TLDS + "))\\b" + // 3: bare "label.tld" domain
+            "|(^|\\s)@([\\w.\\-]+)", "g")                          // 4,5: @mention (pre-space, handle)
+          // Common sentence punctuation right after a URL ("see example.com." / "(example.com)") is not
+          // part of the link — split it back out so the link itself stays exact and clean.
+          function cmtSplitTrailingPunct(s) {
+            const m = /^(.*?)([.,;:!?)\]}'"]+)$/.exec(s)
+            return m ? [m[1], m[2]] : [s, ""]
+          }
           function renderCommentBody(text) {
-            return esc(String(text == null ? "" : text)).replace(/(^|\s)@([\w.\-]+)/g, (_m, pre, h) => pre + '<span class="t3-m">@' + h + "</span>")
+            const esced = esc(String(text == null ? "" : text))
+            const members = (typeof projectMemberEmails === "function" ? projectMemberEmails() : [])
+            const byHandle = new Map(members.map(e => [String(e).split("@")[0].toLowerCase(), String(e)]))
+            return esced.replace(CMT_LINK_RE, (whole, urlFull, www, bareDomain, mPre, mHandle, offset, str) => {
+              if (urlFull) {
+                const [url, trail] = cmtSplitTrailingPunct(urlFull)
+                return '<a class="t3-link" href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trail
+              }
+              if (www) {
+                const [url, trail] = cmtSplitTrailingPunct(www)
+                return '<a class="t3-link" href="https://' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trail
+              }
+              if (bareDomain) {
+                if (str[offset - 1] === "@") return whole   // the domain half of an email, not a bare link
+                const [url, trail] = cmtSplitTrailingPunct(bareDomain)
+                return '<a class="t3-link" href="https://' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trail
+              }
+              const email = byHandle.get(mHandle.toLowerCase())
+              const tag = '<span class="t3-m">@' + mHandle + '</span>'
+              return mPre + (email ? '<a class="t3-m-link" href="mailto:' + email + '" title="' + email + '">' + tag + '</a>' : tag)
+            })
           }
           function renderTimelineItem(item, ticketId) {
             const el = document.createElement("div")
@@ -31507,10 +31613,23 @@
           let _tktBoardRevPid = null
           // JTBD 2.14: board selection UI sync — reassigned each render (see renderTicketsKanban).
           let syncKbSelectionUi = () => { }
-          let _tktView = "board" // "list" | "board"
           // KD-3146: remember Board vs List across a refresh — in the URL (?tview=list, so a reload or a shared link keeps it)
           // and in this browser (so coming back to Tickets later reopens the last view). Board is the default.
           const TKT_VIEW_KEY = "klav.tktView"
+          // KD: this used to default to "board" and only resolve to the real saved choice LAZILY — via
+          // savedTktView() below, called from loadTicketFiltersFromUrl(), called from tktFilterBarBind(),
+          // which only runs from inside renderTicketsView(). But renderTickets() (the Overview "Recent
+          // tickets" card) calls renderTicketsKanban() directly as part of the shared render(state) pass —
+          // a pass that ALSO runs while Tickets is the active view (see want(["overview","tickets"]) below)
+          // — and renderTicketsKanban()'s own hide/show guard trusts whatever _tktView currently holds. If
+          // that render pass reached renderTicketsKanban() before renderTicketsView() ever got a chance to
+          // correct this variable, the guard saw the stale "board" default and forced the board visible for
+          // one paint — then renderTicketsView() ran moments later and hid it again. That's the reported
+          // Board-then-List flash on refresh: a real saved-preference ("list") momentarily overridden by a
+          // wrong in-memory default, not a network-timing issue. Resolving it synchronously right here, at
+          // declaration time rather than on first use, means no code path can ever observe the wrong value.
+          let _tktView = "board" // "list" | "board"
+          try { _tktView = savedTktView(new URL(location.href).searchParams) } catch (e) { }
           function setTktView(v) {
             _tktView = v === "list" ? "list" : "board"
             try { localStorage.setItem(TKT_VIEW_KEY, _tktView) } catch (e) { }
@@ -31871,6 +31990,14 @@
 
           function renderTicketsView() {
             tktFilterBarBind()
+            // KD-3158-followup: re-sync the List/Board toggle buttons' active class EVERY render, not just
+            // tktFilterBarBind()'s one-shot bind. The one-shot bind only runs once per page load, at whichever
+            // moment _tktView first resolves — if a project switch (projSwitchUrl) dropped ?tview=list from the
+            // URL and localStorage/the URL disagreed at that instant, _tktView could resolve to "board" there,
+            // leaving "Board" marked active for the rest of the session even once the real view is List.
+            const _tvListBtn = document.getElementById("tktListBtn"), _tvBoardBtn = document.getElementById("tktBoardBtn")
+            if (_tvListBtn) _tvListBtn.classList.toggle("active", _tktView === "list")
+            if (_tvBoardBtn) _tvBoardBtn.classList.toggle("active", _tktView !== "list")
             // KLA-563: while the dedicated ticket page is open, the board/list are NEVER mounted — the page
             // renders straight from the single-ticket fetch. Bind the filter bar (so Back-to-board restores the
             // exact filter state) but skip the board fetch/DOM entirely.
@@ -31883,10 +32010,15 @@
             if (_tktView === "list") {
               const board = document.getElementById("ticketsKanban")
               if (board) board.classList.add("hide")
+              // KD-3158-followup: the list container had NO symmetric hide — only the board did. Any caller that
+              // (re)populates #tktListView (a delete's success repaint, a stale async resolve) could leave it
+              // visibly showing even while Board is the real active sub-view, since nothing ever hid it.
+              const listEl = document.getElementById("tktListView")
+              if (listEl) listEl.classList.remove("hide")
               fetchAndRenderTktList()
             } else {
               const list = document.getElementById("tktListView")
-              if (list) list.innerHTML = ""
+              if (list) { list.innerHTML = ""; list.classList.add("hide") }
               const board = document.getElementById("ticketsKanban")
               if (board) board.classList.remove("hide")
               // #536: if the full board for this project is already cached, apply filters/search/Clear
@@ -33174,6 +33306,13 @@
           function renderTicketsKanban(boardTickets) {
             const board = $("ticketsKanban")
             if (!board) return
+            // KD-3158-followup: several callers repaint this container UNCONDITIONALLY and have no idea whether
+            // List or Board is the view the user is actually on — the Overview "tickets" widget (renderTickets,
+            // shared with this Tickets-page slot), the ~25s background poll, a ticket-delete success repaint.
+            // Previously only renderTicketsView()'s own board branch ever added/removed "hide" here, so a
+            // repaint from any OTHER caller could leave real board content visible underneath an active List
+            // view. Keep this container's own hidden state in lock-step with the live _tktView on every paint.
+            if (typeof _tktView !== "undefined") board.classList.toggle("hide", _tktView === "list")
             if (!_kbSearchBound) {
               const si = $("kanbanSearch")
               if (si) {
@@ -38524,28 +38663,35 @@
 
   <!-- New Trail authoring modal -->
   <div class="modal-bg" id="ntBg">
-    <div class="modal" role="dialog" aria-modal="true" aria-label="New AutoSim">
-      <h2>New AutoSim</h2>
-      <p class="lead">Describe the path you want checked. An AutoSim will drive your site once, then replay it
-        deterministically.</p>
-      <label>Name <input id="ntName" maxlength="80" placeholder="Login and create a project" /></label>
-      <label>Start URL <input id="ntUrl" placeholder="https://yourapp.com" /></label>
-      <label>Objective
-        <textarea id="ntObj" rows="4"
-          placeholder="Log in, create a project, open it, then delete it and log out."></textarea>
-      </label>
-      <p class="hint" id="ntCleanupHint">Tip: end where you started — include cleanup steps so every run leaves your
-        data tidy.</p>
-      <label>Viewport <select id="ntViewport">
-          <option value="desktop">Desktop 1280×720</option>
-          <option value="mobile">Mobile 390×844</option>
-        </select></label>
-      <label>Test account <select id="ntAcc">
-          <option value="">(none — public pages)</option>
-        </select></label>
-      <div class="row"><button class="btn btn-indigo" id="ntGo">Create AutoSim</button><button class="btn btn-ghost"
-          id="ntCancel">Cancel</button></div>
-      <div id="ntProgress"></div>
+    <div class="modal mw mw-wide" role="dialog" aria-modal="true" aria-label="New AutoSim">
+      <div class="mw-split">
+        <div class="mw-left">
+          <div>
+            <div class="mw-eyebrow">AutoSims &middot; New</div>
+            <h2 class="mw-h3" style="margin-top:6px">New AutoSim</h2>
+          </div>
+          <p class="mw-hint" style="margin:0">Describe the path you want checked. An AutoSim will drive your site once, then replay it deterministically.</p>
+          <div class="mw-f"><label for="ntName">Name</label><input id="ntName" maxlength="80" placeholder="Login and create a project" autocomplete="off" /></div>
+          <div class="mw-f"><label for="ntUrl">Start URL</label><input id="ntUrl" placeholder="https://yourapp.com" /><div class="mw-hint">Where the AutoSim opens the browser.</div></div>
+          <div class="mw-f"><label for="ntObj">Objective</label>
+            <textarea id="ntObj" rows="4" placeholder="Log in, create a project, open it, then delete it and log out."></textarea>
+            <div class="mw-hint" id="ntCleanupHint">Tip: end where you started — include cleanup steps so every run leaves your data tidy.</div>
+          </div>
+          <div class="mw-f"><label for="ntViewport">Viewport</label><select id="ntViewport">
+              <option value="desktop">Desktop 1280×720</option>
+              <option value="mobile">Mobile 390×844</option>
+            </select></div>
+          <div class="mw-f"><label for="ntAcc">Test account</label><select id="ntAcc">
+              <option value="">(none — public pages)</option>
+            </select></div>
+          <div class="mw-lfoot"><button type="button" class="mw-saveclose" id="ntCancel">Cancel</button><button type="button" class="btn btn-indigo" id="ntGo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>Create AutoSim</button></div>
+        </div>
+        <div class="mw-right">
+          <div id="ntProgress"></div>
+          <div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>
+            <h3>Create AutoSim to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you create the AutoSim.</p><div class="mw-hintpill">&#9655; Click &ldquo;Create AutoSim&rdquo; to start</div></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -40372,6 +40518,35 @@
               ntRunningSessionId = sessionId
               var ntFailCount = 0
               var ntCancelling = false   // survives the 2s re-render, so the button can't snap back to "Cancel"
+              // The right-hand pane is the same live run view as the New test case dialog (vendor/autosim-projects.js).
+              function ntPaneCtx(s) {
+                return {
+                  name: document.getElementById("ntName").value, url: document.getElementById("ntUrl").value, objective: document.getElementById("ntObj").value,
+                  stall: humanizeStall(s.stallReason) || s.status,
+                  onCancel: async function (btn) {
+                    ntCancelling = true; btn.disabled = true; btn.textContent = "Cancelling…"
+                    try {
+                      var cr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/cancel" + projQ(), { method: "POST" })
+                      var cd = await cr.json().catch(function () { return {} })
+                      if ((!cr.ok && cr.status !== 409) || (cr.ok && cd.ok === false)) { ntCancelling = false; btn.disabled = false; btn.textContent = "Cancel run" }
+                    } catch (e) { ntCancelling = false; btn.disabled = false; btn.textContent = "Cancel run" }
+                  },
+                  onResume: async function (btn) {
+                    btn.disabled = true; btn.textContent = "Resuming…"
+                    var rr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/resume" + projQ(), { method: "POST" })
+                    if (!rr.ok) { btn.disabled = false; btn.textContent = "Resume from checkpoint"; return }
+                    var rd = await rr.json(); pollAuthor(rd.sessionId, box)
+                  },
+                  onDraft: function () { openDraftReview(s.trailId) },
+                  onActivate: async function (btn) {
+                    btn.disabled = true; btn.textContent = "Activating..."
+                    var ar = await fetch("/api/trails/" + encodeURIComponent(s.trailId) + "/approve" + projQ(), { method: "POST" })
+                    if (ar.ok) { closeNtDialog(); await render(await loadData()) }
+                    else { btn.disabled = false; btn.textContent = "Looks right - activate" }
+                  },
+                  onClose: function () { closeNtDialog() }
+                }
+              }
               ntBusy(true)
               for (var i = 0; i < 200; i++) {
                 await new Promise(function (res) { setTimeout(res, 2000) })
@@ -40384,6 +40559,11 @@
                 if (s.status !== "running") ntRunningSessionId = null
                 var html = (s.steps || []).map(function (st) { return stepLine(st, sessionId) }).join("")
                 if (s.status === "running") {
+                  if (window.klavRunPane) {
+                    window.klavRunPane(box, s, ntPaneCtx(s))
+                    if (ntCancelling) { var ntCb0 = document.getElementById("mwRunCancel"); if (ntCb0) { ntCb0.disabled = true; ntCb0.textContent = "Cancelling…" } }
+                    continue
+                  }
                   var ntElapsed = s.createdAt ? fmtSec(Math.floor((Date.now() - s.createdAt) / 1000)) : "";
                   var ntLimit = s.limitMs ? fmtSec(Math.round(s.limitMs / 1000)) : "";
                   var ntTimeStr = ntElapsed || "";
@@ -40408,6 +40588,11 @@
                   continue
                 }
                 stopAuthorLive(); ntBusy(false)
+                if (window.klavRunPane) {
+                  window.klavRunPane(box, s, ntPaneCtx(s))
+                  if (s.status !== "crystallized") document.getElementById("ntGo").disabled = false
+                  return
+                }
                 if (s.status === "crystallized") {
                   var vRunId = s.verificationRunId || ""
                   var pdfLink = vRunId ? ('<a class="walk-pdf-btn" href="' + esc("/api/trails/walks/" + encodeURIComponent(vRunId) + "/report.pdf" + projQ()) + '" target="_blank" rel="noopener" style="margin-left:8px">' + kicon("file-text", { size: 10 }) + " PDF</a>") : "";
@@ -40972,6 +41157,7 @@
 
               // KD-2255: "+ Create AutoSim" on a test case (Projects & Test Cases sub-tab).
               window.klavStartAutosimForTestCase = startAutosimForTestCase
+              window.klavOpenDraftReview = openDraftReview   // used by the Run test case view's "Review partial draft"
             }
             // KLAVITYKLA-198 / KLA-173: "+ New ticket" button + its compose modal. This wiring used to sit
             // INSIDE initTrailsView, which only runs when the AutoSims view is opened — so on a normal visit

@@ -394,6 +394,10 @@ export async function authorTrail(
     trustedOrigins?: string[]
     driveDeadlineMs?: number; textFirst?: boolean; verificationVision?: VisionResolver | false
     browserFactory?: typeof acquireBrowser; verificationWalk?: typeof walkTrail
+    /** This run's own session id: when it stops as resumable (stalled / needs_auth) its remote browser is kept open under it, still logged in. */
+    keepAliveKey?: string
+    /** Resume: the stopped run's session id whose kept browser to reconnect to (falls back to a new browser when it has expired). */
+    reuseBrowserKey?: string
     shotUploader?: (bytes: Uint8Array, contentType: string) => Promise<{ key: string }>
     verifier?: ObjectiveVerifier
     /**
@@ -749,6 +753,8 @@ export async function authorTrail(
     headless: opts.headless,
     launchArgs,
     watchdogMs: driveDeadlineMs + 30_000,
+    reuseKey: opts.reuseBrowserKey,
+    keepAliveHeadroom: !!opts.keepAliveKey,
   })
   const closeHandle = async () => {
     if (wdTimer) { clearInterval(wdTimer); wdTimer = null }
@@ -796,11 +802,14 @@ export async function authorTrail(
         partialTrailId = r.trailId
       } catch { /* best-effort; a crystallize failure must never re-throw from stall */ }
     }
+    // A resumable stop leaves the remote browser (and its login) open for a while so Resume continues inside it instead of
+    // logging in again from step 1. Cancelled / failed runs are released at once.
+    if (opts.keepAliveKey && finalStatus !== "failed" && handle?.keepAlive) { try { await handle.keepAlive(opts.keepAliveKey) } catch { /* then closeHandle() releases it */ } }
     await closeHandle()
     return { status: finalStatus, trailId: partialTrailId, verificationRunId: null, verificationVerdict: null, steps: log, stallReason: why, llmCalls, costUsd, objectiveVerified }
   }
   try {
-    const page = await handle!.newPage(viewport)
+    const page = await handle!.newPage(viewport, cp ? { keepSession: true } : { startUrl: req.baseUrl })   // resume keeps the stopped run's logged-in session; a new run starts clean
     // KLA-184 (AT6): mint_link branch - establish the session cookie by hitting the signed mint link
     // BEFORE the first recorded navigation, then leave that token-bearing URL immediately (below) so
     // it never lands in the trajectory/history/LLM payload (ADR-0001). Re-run on resume too: a fresh
@@ -1653,6 +1662,8 @@ export async function authorTrail(
           }
         }
       }
+      // Let the page a click / navigation opened finish loading first, so the step's picture shows the result, not a blank or half-loaded page.
+      if (a.op === "click" || a.op === "navigate") { try { await page.settleNetwork(POST_ACTION_SETTLE_MS) } catch { /* best effort */ } }
       try {
         const b64 = await page.screenshotJpeg(45, 10_000)
         if (b64 && b64.length > 0) {
@@ -2173,6 +2184,7 @@ export async function runAuthorNow(
     try {
       const out = await author(projectId, req, {
         model, launchArgs: CHROMIUM_PROD_ARGS,
+        keepAliveKey: sessionId, reuseBrowserKey: resumeSessionId,
         ...(fileFixtures ? { fileResolver: fileFixtures.resolve, uploadNames: Object.keys(req.attachments!) } : {}),
         onStep: (log) => updateOwnedAuthorSession(projectId, sessionId, { steps: log }).catch(() => {}),
         // KLA-55: update heartbeat each iteration so the reaper knows this session is alive.

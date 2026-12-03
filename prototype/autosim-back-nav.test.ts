@@ -13,7 +13,7 @@ test("each Projects & Test Cases level renders a back button to its parent", () 
   // Project → project list; test case → that project's Test Cases tab.
   // The Projects list is top level (the AUTOSIMS tab goes back), so it has no back link.
   expect(asp).not.toContain("label: 'Back to AutoSims'")
-  expect(asp).toContain("{ to: { asp: 'list' }, label: 'Back to Projects' }")
+  expect(asp).toContain("{ to: { asp: 'list' }, label: 'Back to Modules' }")
   expect(asp).toContain("{ to: { asp: p.id, tab: 'test-cases' }, label: 'Back to Test Cases' }")
 })
 
