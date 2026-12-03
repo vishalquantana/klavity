@@ -10,7 +10,11 @@ import { inflateRawSync } from "node:zlib"
 import { recordAiCall } from "./db"
 
 export const EXTRACT_MAX_BYTES = 25 * 1024 * 1024
-const MAX_TEXT_CHARS = 120_000
+// KD: was 120_000 — a real multi-MB .docx (DOCX = zip; its uncompressed word/document.xml text easily
+// runs well past that) got silently truncated mid-paragraph before ever reaching the model, which this
+// model's context window (1,048,576 tokens — see MODEL below) has no trouble with. Raised well past
+// what any realistic uploaded document needs.
+const MAX_TEXT_CHARS = 400_000
 const MAX_SCENARIOS = 60
 const MAX_REQUIREMENTS = 100
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
@@ -171,6 +175,28 @@ Return ONLY a JSON object with this shape:
 Rules: every scenario must link to at least one requirement. Cover the main positive flows first, then important negative/validation cases.
 Do not invent URLs, credentials, data values or expected results; list what is missing in "missing" instead. At most ${MAX_REQUIREMENTS} requirements and ${MAX_SCENARIOS} scenarios.`
 
+/** Finds the first balanced {...} object in free-form text (tolerates any prose/code-fence around it,
+ *  unlike a strip-the-fence regex) — returns null if none closes (typically a response cut off mid-JSON
+ *  by the completion-token limit). Brace/bracket counting is string- and escape-aware so braces inside
+ *  JSON string values (quoted text, code samples, etc.) don't throw off the match. */
+export function extractJsonObject(text: string): string | null {
+  const start = text.indexOf("{")
+  if (start < 0) return null
+  let depth = 0, inStr = false, esc = false
+  for (let i = start; i < text.length; i++) {
+    const c = text[i]
+    if (inStr) {
+      if (esc) esc = false
+      else if (c === "\\") esc = true
+      else if (c === '"') inStr = false
+      continue
+    }
+    if (c === '"') { inStr = true; continue }
+    if (c === "{") depth++
+    else if (c === "}") { depth--; if (depth === 0) return text.slice(start, i + 1) }
+  }
+  return null
+}
 function httpUrl(v: unknown): string | null {
   const s = typeof v === "string" ? v.trim() : ""
   return /^https?:\/\/\S+$/.test(s) && s.length <= 500 ? s : null
@@ -286,7 +312,12 @@ export async function extractRequirements(opts: {
         model: MODEL,
         messages: [{ role: "system", content: SYSTEM }, { role: "user", content: userContent }],
         response_format: { type: "json_object" },
-        max_tokens: 16000,
+        // KD: was 16000. A big/detailed document (more requirements, longer "steps" fields, up to
+        // MAX_SCENARIOS × 4000 chars each) can legitimately need more than that to finish its JSON —
+        // the model gets cut off mid-object, which is invalid JSON, surfacing as the generic "Couldn't
+        // read the extraction result" error with no indication it was actually a length cutoff. Raised
+        // with a wide margin under this model's own completion-token ceiling (65,536).
+        max_tokens: 32000,
       }),
     })
     if (!resp.ok) {
@@ -299,9 +330,22 @@ export async function extractRequirements(opts: {
     outputTokens = data.usage?.completion_tokens ?? null
     let raw: any
     try {
-      const content = String(data.choices?.[0]?.message?.content || "").replace(/^```(?:json)?\s*|\s*```$/g, "")
-      raw = JSON.parse(content)
-    } catch {
+      // KD: the stripper used to assume the ENTIRE message was one clean ```json … ``` fence (or no
+      // fence at all) — any leading/trailing commentary the model adds (more likely on a large/edge-case
+      // document) left that prose in place and broke JSON.parse outright. extractJsonObject() instead
+      // finds the actual {...} object anywhere in the text, tolerating surrounding prose either way.
+      const content = String(data.choices?.[0]?.message?.content || "")
+      const jsonText = extractJsonObject(content)
+      if (jsonText == null) {
+        // No balanced {...} at all — almost always the completion was cut off mid-object (hit max_tokens).
+        if (data.choices?.[0]?.finish_reason === "length") {
+          throw new ExtractError("The document produced more content than could be extracted in one pass. Try a shorter document, or split it into parts.", 422)
+        }
+        throw new Error("no JSON object found in model output")
+      }
+      raw = JSON.parse(jsonText)
+    } catch (e) {
+      if (e instanceof ExtractError) throw e
       ok = false
       throw new ExtractError("Couldn't read the extraction result. Please try again.", 502)
     }
