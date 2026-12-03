@@ -23,7 +23,7 @@
 
   // ── Styles (scoped; buttons/cards/modals/seg reuse the dashboard's own classes) ─
   var css = document.createElement('style')
-  css.textContent = [
+  var CSS_RULES = [
     '.autosims-card.asp-on>.autosims-wrap:not(#aspRoot){display:none}',
     '.autosims-card:not(.asp-on)>#aspRoot{display:none}',
     '.asp-switch{padding:18px 26px 0}',
@@ -97,6 +97,121 @@
     '#aspRoot .asp-ibtn:hover{color:var(--indigo);border-color:var(--indigo);background:rgba(99,102,241,.07)}',
     '#aspRoot .asp-ibtn.danger:hover{color:var(--rose);border-color:var(--rose);background:rgba(225,29,72,.07)}',
     '#aspRoot .asp-ibtn:focus-visible{outline:2px solid var(--indigo);outline-offset:1px}',
+    // New module wizard (step 1 of 3)
+    '#aspModWiz .mw{max-width:560px;width:100%;padding:0;overflow:hidden;border-radius:20px}',
+    '#aspModWiz .mw-head{display:flex;align-items:center;gap:14px;padding:20px 24px;background:rgba(99,102,241,.08);border-bottom:1px solid var(--line)}',
+    '#aspModWiz .mw-ic{width:44px;height:44px;border-radius:12px;background:rgba(99,102,241,.18);color:var(--indigo);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}',
+    '#aspModWiz .mw-title{flex:1;min-width:0}',
+    '#aspModWiz .mw-title h2{font:700 22px var(--display);margin:0 0 2px}',
+    '#aspModWiz .mw-eyebrow{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--indigo)}',
+    '#aspModWiz .mw-x{background:none;border:0;color:var(--paper-dim);cursor:pointer;padding:6px;border-radius:8px;line-height:0}#aspModWiz .mw-x:hover{background:var(--ink-3);color:var(--paper)}',
+    '#aspModWiz .mw-body{padding:22px 24px 8px}',
+    '#aspModWiz .mw-body label{display:block;font:700 14px var(--body);margin-bottom:8px}',
+    '#aspModWiz .mw-body input,#aspModWiz .mw-body textarea,#aspModWiz .mw-body select{width:100%;font:15px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}',
+    '#aspModWiz .mw-body input:focus,#aspModWiz .mw-body textarea:focus,#aspModWiz .mw-body select:focus{outline:none;border-color:var(--indigo);box-shadow:0 0 0 2px rgba(99,102,241,.25)}',
+    '#aspModWiz .mw-body textarea{min-height:120px;resize:vertical}',
+    '#aspModWiz .mw-field{margin-bottom:18px}',
+    '#aspModWiz .mw-err{color:var(--rose);font-size:13px;min-height:18px;padding:0 24px}',
+    '#aspModWiz .mw-foot{display:flex;justify-content:flex-end;gap:12px;padding:16px 24px 20px;border-top:1px solid var(--line)}',
+    '#aspModWiz .mw-foot .btn{padding:10px 20px;border-radius:12px;font-weight:700}',
+    '#aspModWiz .mw-head2{display:flex;align-items:flex-start;gap:14px;padding:22px 24px 14px}',
+    '#aspModWiz .mw-head2 h2{font:700 21px var(--display);margin:6px 0 0;line-height:1.25}',
+    '#aspModWiz .mw-prog{display:flex;gap:8px;padding:0 24px 18px}',
+    '#aspModWiz .mw-prog i{flex:1;height:5px;border-radius:99px;background:var(--ink-3)}#aspModWiz .mw-prog i.on{background:var(--indigo)}',
+    '#aspModWiz .mw-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}',
+    '#aspModWiz .mw-card{text-align:left;display:grid;gap:6px;align-content:start;background:var(--ink-2);border:1.5px solid var(--line);border-radius:16px;padding:16px;cursor:pointer;color:var(--paper);font:inherit}',
+    '#aspModWiz .mw-card.sel{border-color:var(--indigo);background:rgba(99,102,241,.08)}',
+    '#aspModWiz .mw-card b{font:700 16px var(--body)}#aspModWiz .mw-card>span:last-child{font-size:13.5px;color:var(--paper-dim)}',
+    '#aspModWiz .mw-cic{width:44px;height:44px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;background:var(--ink-3);color:var(--paper-dim);margin-bottom:8px}',
+    '#aspModWiz .mw-cic.on{background:var(--indigo);color:#fff}',
+    '#aspModWiz .mw-paths{display:grid;gap:10px}',
+    '#aspModWiz .mw-path{display:flex;align-items:center;gap:14px;border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;background:var(--ink-2)}',
+    '#aspModWiz .mw-path.sel{border-color:var(--indigo);background:rgba(99,102,241,.08)}',
+    '#aspModWiz .mw-path input{position:absolute;opacity:0;pointer-events:none}',
+    '#aspModWiz .mw-dot{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line);flex-shrink:0;position:relative}',
+    '#aspModWiz .mw-path.sel .mw-dot{border-color:var(--indigo);background:var(--indigo)}',
+    '#aspModWiz .mw-path.sel .mw-dot::after{content:\'\';position:absolute;inset:5px;border-radius:50%;background:#fff}',
+    '#aspModWiz .mw-path:has(input:focus-visible){outline:2px solid var(--indigo);outline-offset:2px}',
+    '#aspModWiz .mw-path b{display:block;font:700 15px var(--body);margin-bottom:3px}',
+    '#aspModWiz .mw-steps{display:block;font:12px var(--mono);color:var(--paper-dim)}',
+    '#aspModWiz .mw-body .mw-path{display:flex;align-items:flex-start;gap:14px;margin:0;font-weight:400}#aspModWiz .mw-body .mw-path b{display:block;font:700 15px var(--body);margin-bottom:3px}#aspModWiz .mw-body .mw-dot{display:block;width:20px;height:20px;margin-top:1px}#aspModWiz .mw-body .mw-path>span:last-child{min-width:0;flex:1}',
+    '#aspModWiz .mw-body{max-height:calc(100vh - 340px);min-height:160px;overflow-y:auto}',
+    '#aspModWiz .mw.mw-wide{max-width:1120px;border-radius:22px}',
+    '#aspModWiz .mw-split{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:0;min-height:560px}',
+    '#aspModWiz .mw-left{padding:24px;display:flex;flex-direction:column;gap:14px;max-height:86vh;overflow-y:auto}',
+    '#aspModWiz .mw-h3{font:700 22px var(--display);margin:0}',
+    '#aspModWiz .mw-f>label{display:block;font:700 13px var(--body);margin-bottom:6px}',
+    '#aspModWiz .mw-f input,#aspModWiz .mw-f textarea,#aspModWiz .mw-f select{width:100%;font:14px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}',
+    '#aspModWiz .mw-f input:focus,#aspModWiz .mw-f textarea:focus,#aspModWiz .mw-f select:focus{outline:none;border-color:var(--indigo);box-shadow:0 0 0 2px rgba(99,102,241,.25)}',
+    '#aspModWiz .mw-f textarea{min-height:96px;resize:vertical}',
+    '#aspModWiz .mw-hint{font-size:12px;color:var(--paper-faint);margin-top:5px}',
+    '#aspModWiz .mw-opts{display:grid;gap:8px}',
+    '#aspModWiz .mw-opt{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer;background:var(--ink-2)}',
+    '#aspModWiz .mw-opt.sel{border-color:var(--indigo);background:rgba(99,102,241,.08)}#aspModWiz .mw-opt.dis{opacity:.7;cursor:not-allowed}',
+    '#aspModWiz .mw-opt input{position:absolute;opacity:0;pointer-events:none}',
+    '#aspModWiz .mw-opt.sel .mw-dot{border-color:var(--indigo);background:var(--indigo)}#aspModWiz .mw-opt.sel .mw-dot::after{content:"";position:absolute;inset:5px;border-radius:50%;background:#fff}',
+    '#aspModWiz .mw-opt b{display:block;font:700 14px var(--body)}#aspModWiz .mw-steps2{display:block;font-size:12.5px;color:var(--paper-dim)}',
+    '#aspModWiz .mw-lfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:10px}',
+    '#aspModWiz .mw-saveclose{background:var(--ink-3);border:0;border-radius:10px;padding:10px 16px;font:600 14px var(--body);color:var(--indigo);cursor:pointer}',
+    '#aspModWiz .mw-right{padding:18px;min-width:0}#aspModWiz .mw-runpane,#aspModWiz .mw-rbody{min-width:0}#aspModWiz .mw-rbody{overflow-x:hidden}',
+    '#aspModWiz .mw-prev{height:100%;min-height:420px;border:1.5px dashed rgba(99,102,241,.35);border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:8px;background:rgba(99,102,241,.04)}',
+    '#aspModWiz .mw-prev h3{font:700 20px var(--display);margin:10px 0 0}#aspModWiz .mw-prev p{max-width:360px;color:var(--paper-dim);font-size:14px;margin:0}',
+    '#aspModWiz .mw-hintpill{margin-top:14px;padding:10px 18px;border-radius:99px;background:rgba(99,102,241,.12);color:var(--indigo);font:600 14px var(--body)}',
+    '@media (max-width:820px){#aspModWiz .mw-split{grid-template-columns:1fr}#aspModWiz .mw-right{display:none}}',
+    '#aspModWiz .mw-lock{background:rgba(99,102,241,.1);border-radius:12px;padding:10px 14px;display:grid;gap:2px;font-size:12.5px;color:var(--paper-dim)}#aspModWiz .mw-lock b{color:var(--indigo);font-size:13px}',
+    '#aspModWiz .mw-ro{background:var(--ink-3);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--paper-dim);white-space:pre-wrap;word-break:break-word}#aspModWiz .mw-ro.tall{max-height:120px;overflow:auto}',
+    '#aspModWiz .mw-left button:disabled{opacity:.55;cursor:not-allowed}',
+    '#aspModWiz .mw-runpane{height:100%;border:1.5px solid rgba(99,102,241,.35);border-radius:18px;display:flex;flex-direction:column;overflow:hidden;max-height:86vh}',
+    '#aspModWiz .mw-rhead{display:flex;align-items:center;gap:14px;padding:18px 20px;border-bottom:1px solid var(--line)}',
+    '#aspModWiz .mw-rtitle{flex:1;min-width:0}#aspModWiz .mw-rtitle h3{font:700 19px var(--display);margin:0}#aspModWiz .mw-rtitle div{font-size:13.5px;color:var(--paper-dim)}',
+    '#aspModWiz .mw-rstate{font-size:13px;color:var(--paper-dim);text-align:right;line-height:1.35}',
+    '#aspModWiz .mw-pause{border:1.5px solid var(--indigo);color:var(--indigo);background:none;border-radius:10px;padding:8px 14px;font:700 14px var(--body);cursor:pointer}',
+    '#aspModWiz .mw-spin,#aspModWiz .mw-sic.spin{width:26px;height:26px;border-radius:50%;border:3px solid rgba(99,102,241,.25);border-top-color:var(--indigo);animation:asp-spin .9s linear infinite;flex-shrink:0}',
+    '#aspModWiz .mw-ricon{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex-shrink:0}#aspModWiz .mw-ricon.ok{background:var(--green)}#aspModWiz .mw-ricon.bad{background:var(--rose)}',
+    '#aspModWiz .mw-rbody{padding:16px 20px;overflow-y:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}#aspModWiz .mw-rbody>*{min-width:0}#aspModWiz .mw-rbody h4{font:700 17px var(--display);margin:8px 0 0}',
+    '#aspModWiz .mw-bar{height:10px;border-radius:99px;background:var(--ink-3);overflow:hidden;position:relative}#aspModWiz .mw-bar i{position:absolute;inset:0 auto 0 0;width:100%;background:var(--indigo);border-radius:99px}',
+    '#aspModWiz .mw-bar.ind i{width:35%;animation:mw-ind 1.4s ease-in-out infinite}#aspModWiz .mw-bar.ok i{background:var(--green)}#aspModWiz .mw-bar.bad i{background:var(--rose)}',
+    '@keyframes mw-ind{0%{left:-35%}100%{left:100%}}@media (prefers-reduced-motion:reduce){#aspModWiz .mw-bar.ind i{animation:none;width:100%;opacity:.5}}',
+    '#aspModWiz .mw-counts{display:flex;gap:18px;flex-wrap:wrap;font-size:13.5px;color:var(--paper-dim)}#aspModWiz .c-ok{color:var(--green)}#aspModWiz .c-bad{color:var(--rose)}#aspModWiz .c-run{color:var(--indigo)}#aspModWiz .mw-el{margin-left:auto}',
+    '#aspModWiz .mw-step{border:1.5px solid var(--line);border-radius:14px;background:var(--ink-2)}#aspModWiz .mw-step.pass{background:rgba(15,157,107,.07);border-color:rgba(15,157,107,.3)}#aspModWiz .mw-step.fail{background:rgba(219,39,119,.07);border-color:rgba(219,39,119,.3)}#aspModWiz .mw-step.run{background:rgba(99,102,241,.08);border-color:rgba(99,102,241,.4)}',
+    '#aspModWiz .mw-srow{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;background:none;border:0;text-align:left;color:var(--paper);font:inherit;cursor:pointer}#aspModWiz .mw-step.run .mw-srow{cursor:default}',
+    '#aspModWiz .mw-sic{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;flex-shrink:0}#aspModWiz .mw-step.pass .mw-sic{background:var(--green)}#aspModWiz .mw-step.fail .mw-sic{background:var(--rose)}',
+    '#aspModWiz .mw-stext{flex:1;min-width:0;display:grid;gap:2px}#aspModWiz .mw-stext b{font:700 14.5px var(--body)}#aspModWiz .mw-stext span{font-size:12.5px;color:var(--paper-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#aspModWiz .mw-stext b{overflow-wrap:anywhere}#aspModWiz .mw-step,#aspModWiz .mw-srow,#aspModWiz .mw-sgrid{min-width:0}#aspModWiz .mw-srow>.mw-badge,#aspModWiz .mw-srow>.mw-stime{flex-shrink:0}',
+    '#aspModWiz .mw-badge{font:700 12px var(--body);padding:3px 12px;border-radius:99px;background:var(--ink-3);color:var(--paper-dim)}#aspModWiz .mw-badge.pass{background:rgba(15,157,107,.16);color:var(--green)}#aspModWiz .mw-badge.fail{background:rgba(219,39,119,.14);color:var(--rose)}#aspModWiz .mw-badge.run{background:rgba(99,102,241,.16);color:var(--indigo)}',
+    '#aspModWiz .mw-runpane{border-color:rgba(99,102,241,.55);box-shadow:0 0 0 3px rgba(99,102,241,.12)}',
+    '#aspModWiz .mw-rhead{padding:20px 24px}#aspModWiz .mw-rtitle h3{font-size:21px}#aspModWiz .mw-rstate{font-size:13px;color:var(--paper-dim);text-align:right;line-height:1.4;margin-right:6px}',
+    '#aspModWiz .mw-pause{display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:12px}',
+    '#aspModWiz .mw-rbody{padding:18px 24px;gap:14px}#aspModWiz .mw-rbody h4{font:700 22px var(--display);margin:10px 0 0}',
+    '#aspModWiz .mw-barrow{display:flex;align-items:center;gap:14px}#aspModWiz .mw-barrow .mw-bar{flex:1;height:12px}#aspModWiz .mw-barrow .mw-bar i{transition:width .5s}#aspModWiz .mw-barrow b{font:700 14px var(--body);min-width:40px;text-align:right}',
+    '#aspModWiz .mw-counts{gap:34px;align-items:center;padding-bottom:14px;border-bottom:1px solid var(--line)}#aspModWiz .mw-counts>span{display:inline-flex;align-items:center;gap:8px;color:var(--paper)}',
+    '#aspModWiz .ci{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff}#aspModWiz .ci svg{width:11px;height:11px}',
+    '#aspModWiz .ci.ok{background:var(--green)}#aspModWiz .ci.bad{background:var(--rose)}#aspModWiz .ci.run{border:2px dashed var(--indigo);animation:asp-spin 1.6s linear infinite}#aspModWiz .ci.pend{border:2px solid var(--line)}',
+    '#aspModWiz .mw-vdiv{width:1px;height:22px;background:var(--line);margin:0 -6px}#aspModWiz .mw-el{margin-left:0;color:var(--paper)}',
+    '#aspModWiz .mw-step{border-radius:16px}#aspModWiz .mw-step.run{border-color:var(--indigo)}',
+    '#aspModWiz .mw-step.pending .mw-srow{cursor:default}#aspModWiz .mw-step.pending .mw-sic{background:none;border:2px solid var(--line)}#aspModWiz .mw-step.pending .mw-badge{background:var(--ink-3)}',
+    '#aspModWiz .mw-srow{padding:16px 18px}#aspModWiz .mw-sic{width:30px;height:30px}#aspModWiz .mw-sic svg{width:15px;height:15px}#aspModWiz .mw-stext b{font-size:16px}#aspModWiz .mw-stext span{font-size:13.5px}',
+    '#aspModWiz .mw-badge{padding:5px 16px;font-size:13px}#aspModWiz .mw-stime{font:13.5px var(--mono);color:var(--paper-dim);min-width:62px;text-align:right}#aspModWiz .mw-chev{display:inline-flex;color:var(--paper-dim)}',
+    '#aspModWiz .mw-step .mw-sbody{padding:0 18px 18px;display:block}',
+    '#aspModWiz .mw-sgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start;background:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px}',
+    '#aspModWiz .mw-alist{list-style:none;margin:0;padding:0 4px 0 0;display:grid;gap:4px;align-content:start;max-height:260px;overflow-y:auto;min-width:0}#aspModWiz .mw-alist li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;color:var(--paper);font-size:14px}',
+    '#aspModWiz .mw-alist li.run{background:rgba(99,102,241,.12);color:var(--paper)}#aspModWiz .mw-at{flex:1;min-width:0;overflow-wrap:anywhere}#aspModWiz .mw-at em{color:var(--rose);font-style:normal}',
+    '#aspModWiz .mw-ai{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--green);color:#fff}#aspModWiz .mw-ai svg{width:11px;height:11px}#aspModWiz .mw-alist li.bad .mw-ai{background:var(--rose)}',
+    '#aspModWiz .mw-ai.spin{background:none;border:2px dashed var(--indigo);animation:asp-spin 1.4s linear infinite}#aspModWiz .mw-atime{font:13px var(--mono);color:var(--paper-dim)}#aspModWiz .mw-prog{color:var(--indigo);font-weight:700;font-size:13px;white-space:nowrap}',
+    // The screenshot keeps the screen's own 16:9 shape however many actions the step has (it never stretches with the list).
+    '#aspModWiz .mw-shot{position:relative;align-self:start;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--ink-3)}#aspModWiz .mw-sgrid .mw-shot img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;max-width:none;border:0;border-radius:0}#aspModWiz .mw-shot .mw-noshot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px}',
+    '#aspModWiz .mw-expand{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:9px;background:rgba(0,0,0,.55);color:#fff;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}',
+    '#aspModWiz .mw-noshot{padding:40px 12px;text-align:center;color:var(--paper-dim);font-size:13px}@media (max-width:760px){#aspModWiz .mw-sgrid{grid-template-columns:1fr}}',
+    '#aspModWiz .mw-report{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:12px;background:var(--ink)}#aspModWiz .mw-rsum{display:flex;gap:28px;flex-wrap:wrap}#aspModWiz .mw-rsum>div{display:grid;gap:4px}#aspModWiz .mw-rsum span{font-size:12px;color:var(--paper-dim)}#aspModWiz .mw-rsum b{font:700 14.5px var(--body)}',
+    '#aspModWiz .mw-ract{display:flex;gap:10px;flex-wrap:wrap}#aspModWiz .mw-pdf{display:inline-flex;align-items:center;gap:7px}',
+    '#aspModWiz .mw-verdict{font-size:13.5px}#aspModWiz .mw-verdict b{font-weight:800}#aspModWiz .v-green{color:var(--green)}#aspModWiz .v-red{color:var(--rose)}#aspModWiz .v-amber{color:var(--amber)}#aspModWiz .mw-sharemsg{font-size:12.5px;align-self:center}#aspModWiz .mw-activated{color:var(--green);font-weight:700;align-self:center}',
+    '#aspModWiz .mw-lock{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:14px;background:rgba(99,102,241,.12)}#aspModWiz .mw-lock>span:last-child{display:grid;gap:2px}#aspModWiz .mw-lockic{color:var(--indigo);display:inline-flex}',
+    '#aspModWiz .mw-ro{border:1px solid var(--line);background:var(--ink-3)}#aspModWiz .mw-opts{display:grid;gap:10px}#aspModWiz .mw-opt.dis{opacity:1;cursor:default}#aspModWiz .mw-left .mw-opt.dis:not(.sel){opacity:.6}',
+    '#aspModWiz .mw-sbody{padding:0 14px 14px 52px;display:grid;gap:8px;font-size:13px;color:var(--paper-dim)}#aspModWiz .mw-sbody p{margin:0}#aspModWiz .mw-sbody img{max-width:100%;border-radius:10px;border:1px solid var(--line)}#aspModWiz .mw-serr{color:var(--rose)}',
+    '#aspModWiz .mw-rmsg{border-radius:12px;padding:10px 14px;font-size:13.5px}#aspModWiz .mw-rmsg.ok{background:rgba(15,157,107,.12);color:var(--green)}#aspModWiz .mw-rmsg.bad{background:rgba(219,39,119,.1);color:var(--rose)}',
+    '#aspModWiz .mw-rhint{font-size:12.5px;opacity:.7;margin-top:6px}#aspModWiz .mw-rmsg{font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.5}#aspModWiz #mwRunDraft{background:#fff;border:1px solid var(--line);color:inherit}#aspModWiz .mw-rfoot{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 20px;border-top:1px solid var(--line)}',
+    '#aspModWiz .mw-foot2{justify-content:space-between;align-items:center}',
+    '#aspModWiz .mw-cancel{background:none;border:0;font:600 14px var(--body);color:var(--paper-dim);cursor:pointer;padding:10px 4px}#aspModWiz .mw-cancel:hover{color:var(--paper)}',
+    '@media (max-width:520px){#aspModWiz .mw-cards{grid-template-columns:1fr}}',
     // Upload & Extract dialog
     '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow-y:auto;padding:22px 24px}',
     '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}',
@@ -142,6 +257,7 @@
     '#aspUxBg .ux-pill{font:600 10.5px var(--body);padding:2px 8px;border-radius:99px;flex-shrink:0}#aspUxBg .ux-pill.ok{background:rgba(15,157,107,.13);color:var(--green)}#aspUxBg .ux-pill.warn{background:rgba(217,131,36,.15);color:var(--amber)}',
     '#aspUxBg .ux-chev{background:none;border:0;color:var(--paper-faint);cursor:pointer;line-height:0;padding:2px;transition:transform .15s}#aspUxBg .ux-chev[aria-expanded=true]{transform:rotate(180deg)}',
     '#aspUxBg .ux-rbody{padding:0 12px 12px 38px;display:grid;gap:6px}',
+    '#aspUxBg .ux-runone{display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap}',
     '#aspUxBg .ux-steps{white-space:pre-wrap;font-size:12.5px;color:var(--paper-dim);background:var(--ink-3);border-radius:8px;padding:8px 10px}',
     '#aspUxBg .ux-miss{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;color:var(--amber)}#aspUxBg .ux-miss svg{flex-shrink:0;margin-top:2px}',
     '#aspUxBg .ux-allready{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-top:10px}#aspUxBg .ux-allready input{width:16px;height:16px;accent-color:var(--indigo)}',
@@ -208,7 +324,9 @@
     '#aspModalBg .modal[aria-busy=true] #aspModalOk{cursor:progress;opacity:1}',
     '@media (prefers-reduced-motion:reduce){#aspModalBg .asp-spin{animation-duration:2s}}',
     '@media (max-width:640px){#aspRoot .kv{grid-template-columns:1fr}.asp-switch{padding:14px 16px 0}}',
-  ].join('\n')
+  ]
+  css.textContent = CSS_RULES.join('\n') + '\n' + CSS_RULES.filter(function (l) { return l.indexOf('#aspModWiz') > -1 }).map(function (l) { return l.split('#aspModWiz ').join('#ntBg ') }).join('\n') +
+    '\n#ntBg #ntProgress.mw-runpane:empty{display:none}#ntBg #ntProgress.mw-runpane{margin:0;height:auto;max-height:86vh;min-height:0}#ntBg .mw-runpane .mw-rbody{flex:1 1 auto;min-height:0;overflow-y:auto}#ntBg .mw-right{min-height:0}'
   document.head.appendChild(css)
 
   function toast(msg, bad) {
@@ -355,12 +473,20 @@
     })
   }
 
+  // The old "AutoSims" sub-tab is hidden for now: the AutoSims view opens on Modules & Test Cases.
+  // Set to true to bring the tab bar and the old tab back.
+  var SHOW_AUTOSIMS_TAB = false
+
   // Show the sub-tab the URL asks for. Called by the dashboard each time the AutoSims view is shown.
   async function sync() {
     // A direct /dashboard…#autosims load runs setView before initTrailsView exists, leaving the AutoSims
     // list (and the wizard this tab opens) uninitialised. initTrailsView is idempotent, so make sure here.
     if (typeof window.initTrailsView === 'function') window.initTrailsView()
     var s = state()
+    if (!SHOW_AUTOSIMS_TAB) {
+      var bar = document.querySelector('.asp-switch'); if (bar) bar.style.display = 'none'
+      if (!s.asp) { history.replaceState(null, '', urlFor({ asp: 'list' })); s = state() }
+    }
     setSwitch(!!s.asp)
     if (!s.asp) return
     $('aspMain').innerHTML = '<div class="loading">Loading…</div>'
@@ -371,7 +497,7 @@
     } catch (e) {
       // A project/test case from another Klavity project (e.g. after switching projects) → back to the list.
       if (e.status === 404 && s.asp !== 'list') { go({ asp: 'list' }, true); return }
-      $('aspMain').innerHTML = '<div class="empty">' + esc(e.message) + '<br><br>' + navLink({ asp: 'list' }, 'Back to projects') + '</div>'
+      $('aspMain').innerHTML = '<div class="empty">' + esc(e.message) + '<br><br>' + navLink({ asp: 'list' }, 'Back to modules') + '</div>'
     }
   }
   async function refresh() { if (state().asp) await sync() }
@@ -386,27 +512,27 @@
   function bindPager(key, fn) { document.querySelectorAll('[data-pg-' + key + ']').forEach(function (b) { b.onclick = function () { fn(Number(b.getAttribute('data-pg-' + key))) } }) }
 
   async function renderList() {
-    crumbs(['<span>Projects</span>'])   // top level: the AUTOSIMS tab above already goes back, no back link
+    crumbs(['<span>Modules</span>'])   // top level: the AUTOSIMS tab above already goes back, no back link
     var d = await api('GET', '/api/autosim-projects')
     role = d.role; listData = d.projects
     $('aspMain').innerHTML =
-      '<div class="head"><div><h1>Projects &amp; Test Cases</h1><p class="lead">Group AutoSims into projects and test cases. Each project keeps its own login credentials.</p></div>' +
-      '<button class="btn btn-indigo" id="aspNewProj">+ New project</button></div>' +
-      '<div class="toolbar"><input type="search" id="aspPq" placeholder="Search projects" aria-label="Search projects" value="' + esc(listState.q) + '">' +
+      '<div class="head"><div><h1>Modules &amp; Test Cases</h1><p class="lead">Group AutoSims into modules and test cases. Each module keeps its own login credentials.</p></div>' +
+      '<button class="btn btn-indigo" id="aspNewProj">+ New module</button></div>' +
+      '<div class="toolbar"><input type="search" id="aspPq" placeholder="Search modules" aria-label="Search modules" value="' + esc(listState.q) + '">' +
       '<select id="aspPsort" aria-label="Sort"><option value="updated">Last updated</option><option value="created">Newest</option><option value="name">Name</option><option value="trails">Most AutoSims</option></select></div>' +
       '<div id="aspPlist"></div>'
     $('aspPsort').value = listState.sort
     $('aspPq').addEventListener('input', function () { listState.q = this.value; listState.page = 1; drawList() })
     $('aspPsort').addEventListener('change', function () { listState.sort = this.value; drawList() })
-    $('aspNewProj').addEventListener('click', function () { editProject(null) })
+    $('aspNewProj').addEventListener('click', openModuleWizard)
     drawList()
   }
   function drawList() {
     var q = listState.q.trim().toLowerCase()
     var rows = listData.filter(function (p) { return !q || (p.name + ' ' + p.description).toLowerCase().indexOf(q) >= 0 })
     rows.sort({ updated: function (a, b) { return b.updatedAt - a.updatedAt }, created: function (a, b) { return b.createdAt - a.createdAt }, name: function (a, b) { return a.name.localeCompare(b.name) }, trails: function (a, b) { return b.trailCount - a.trailCount } }[listState.sort])
-    if (!listData.length) { $('aspPlist').innerHTML = '<div class="empty">No projects yet. Create one to start organising your AutoSims into test cases.</div>'; return }
-    if (!rows.length) { $('aspPlist').innerHTML = '<div class="empty">No projects match "' + esc(listState.q) + '".</div>'; return }
+    if (!listData.length) { $('aspPlist').innerHTML = '<div class="empty">No modules yet. Create one to start organising your AutoSims into test cases.</div>'; return }
+    if (!rows.length) { $('aspPlist').innerHTML = '<div class="empty">No modules match "' + esc(listState.q) + '".</div>'; return }
     var pages = Math.max(1, Math.ceil(rows.length / PAGE)); listState.page = Math.min(listState.page, pages)
     $('aspPlist').innerHTML = '<div class="asp-grid">' + rows.slice((listState.page - 1) * PAGE, listState.page * PAGE).map(function (p) {
       var s = { asp: p.id }
@@ -423,20 +549,626 @@
     $('aspPlist').querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { deleteProject(byId(b.dataset.del), true) } })
     bindPager('p', function (n) { listState.page = n; drawList() })
   }
+  // ── New module wizard (steps 1-2 of 4) ─────────────────────────────────────────
+  // 1 = name + description, 2 = which path to add. Steps 3-4 (test case form, run view) plug in at wizNext.
+  var WIZ_PATHS = [   // TODO: replace with the paths AutoSims already knows once that list has an API
+    { id: 'checkout', name: 'Checkout path', steps: 'Log in → Open billing → Select Pro Plan → Complete checkout' },
+    { id: 'signup', name: 'Sign up path', steps: 'Open signup → Enter details → Verify email → Land in app' },
+    { id: 'invite', name: 'Invite a teammate path', steps: 'Open team → Send invite → Accept invite' },
+  ]
+  var wiz = { step: 1, name: '', description: '', mode: 'existing', pathId: 'checkout' }
+  var WIZ_X = '<button type="button" class="mw-x" id="mwX" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>'
+  var WIZ_ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-left:6px"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+  function wizClose() {
+    var bg = $('aspModWiz'); if (bg) bg.classList.remove('show')
+    clearInterval(wiz.tick); wiz.gen = (wiz.gen || 0) + 1   // stop the live poll/timer; a run in progress keeps going server-side
+  }
+  // Step 2 "Use an existing path": pick a project (e.g. PX4 MVP), then one of ITS test cases. The chosen test
+  // case's execution steps are copied into step 3.
+  function wizLoadProjects() {
+    if (wiz.projects || wiz.loadingProjects) return
+    wiz.loadingProjects = true
+    api('GET', '/api/autosim-projects').then(function (d) {
+      wiz.projects = d.projects || []
+      if (!wiz.srcId && wiz.projects.length) wiz.srcId = wiz.projects[0].id
+    }).catch(function (e) { wiz.projects = []; wiz.projErr = e.message }).then(function () {
+      wiz.loadingProjects = false
+      if (wiz.step === 2) { wizRender(); wizLoadCases() }
+    })
+  }
+  function wizLoadCases() {
+    if (!wiz.srcId || (wiz.cases && wiz.cases.id === wiz.srcId) || wiz.loadingCases === wiz.srcId) return
+    var id = wiz.loadingCases = wiz.srcId
+    api('GET', '/api/autosim-projects/' + encodeURIComponent(id)).then(function (d) {
+      if (wiz.srcId === id) wiz.cases = { id: id, list: d.testCases || [] }
+    }).catch(function (e) { if (wiz.srcId === id) wiz.cases = { id: id, list: [], err: e.message } }).then(function () {
+      if (wiz.loadingCases === id) wiz.loadingCases = null
+      if (wiz.step === 2 && wiz.srcId === id) wizRender()
+    })
+  }
+  function wizExistingHtml() {
+    if (!wiz.projects) { wizLoadProjects(); return '<div class="loading">Loading modules...</div>' }
+    if (!wiz.srcId || !wiz.projects.some(function (p) { return p.id === wiz.srcId })) wiz.srcId = wiz.projects.length ? wiz.projects[0].id : null
+    if (!wiz.projects.length) return '<div class="empty">' + esc(wiz.projErr || 'No modules yet. Create a path in plain English instead.') + '</div>'
+    wizLoadCases()
+    var sel = '<div class="mw-field"><label for="mwSrc">Module</label><select id="mwSrc">' + wiz.projects.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === wiz.srcId ? ' selected' : '') + '>' + esc(p.name) + '</option>' }).join('') + '</select></div>'
+    if (!wiz.cases || wiz.cases.id !== wiz.srcId) return sel + '<div class="loading">Loading test cases...</div>'
+    var list = wiz.cases.list
+    if (!list.length) return sel + '<div class="empty">' + esc(wiz.cases.err || 'This module has no test cases yet.') + '</div>'
+    if (!list.some(function (t) { return t.id === wiz.tcPick })) wiz.tcPick = list[0].id
+    return sel + '<div class="mw-paths" role="radiogroup" aria-label="Test cases">' + list.map(function (t) {
+      var on = wiz.tcPick === t.id, steps = String(t.description || '').trim()
+      return '<label class="mw-path' + (on ? ' sel' : '') + '"><input type="radio" name="mwPath" value="' + esc(t.id) + '"' + (on ? ' checked' : '') + '><span class="mw-dot"></span><span><b>' + esc(t.name) + '</b><span class="mw-steps">' + esc(steps ? steps.replace(/\s*\n\s*/g, ' → ').slice(0, 160) : 'No execution steps yet') + '</span></span></label>'
+    }).join('') + '</div>'
+  }
+  function wizRender() {
+    var box = $('aspModWizBox'), h
+    if (wiz.step === 1) {
+      h = '<div class="mw-head"><span class="mw-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/></svg></span>' +
+        '<div class="mw-title"><h2 id="aspModWizTitle">New module</h2><div class="mw-eyebrow">Create a module &middot; Step 1 of 3</div></div>' + WIZ_X + '</div>' +
+        '<div class="mw-prog" aria-hidden="true"><i class="on"></i><i></i><i></i></div>' +
+        '<form id="mwForm" novalidate><div class="mw-body">' +
+        '<div class="mw-field"><label for="mwName">Module name *</label><input id="mwName" maxlength="80" placeholder="e.g. Login Module" autocomplete="off" value="' + esc(wiz.name) + '"></div>' +
+        '<div class="mw-field"><label for="mwDesc">Description</label><textarea id="mwDesc" maxlength="2000" placeholder="Add a brief description of this module...">' + esc(wiz.description) + '</textarea></div></div>' +
+        '<div class="mw-err" id="mwErr" role="alert"></div>' +
+        '<div class="mw-foot"><button type="button" class="btn btn-ghost" id="mwCancel">Cancel</button><button type="submit" class="btn btn-indigo" id="mwNext">Next' + WIZ_ARROW + '</button></div></form>'
+    } else if (wiz.step === 4) {
+      h = wizStep4()
+    } else if (wiz.step === 3) {
+      h = wizStep3()
+    } else {
+      var ex = wiz.mode === 'existing'
+      h = '<div class="mw-head2"><div class="mw-title"><div class="mw-eyebrow">Create a module &middot; Step 2 of 3</div><h2 id="aspModWizTitle">Which path do you want to add to this module?</h2></div>' + WIZ_X + '</div>' +
+        '<div class="mw-prog" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></div>' +
+        '<form id="mwForm" novalidate><div class="mw-body">' +
+        '<div class="mw-cards" role="radiogroup" aria-label="Path source">' +
+        '<button type="button" role="radio" aria-checked="' + ex + '" class="mw-card' + (ex ? ' sel' : '') + '" data-mode="existing"><span class="mw-cic' + (ex ? ' on' : '') + '"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/><path d="m2 18 10 5 10-5"/></svg></span><b>Use an existing path</b><span>Reuse a path AutoSims already knows.</span></button>' +
+        '<button type="button" role="radio" aria-checked="' + !ex + '" class="mw-card' + (!ex ? ' sel' : '') + '" data-mode="english"><span class="mw-cic' + (!ex ? ' on' : '') + '"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5L9 20H4v-5L15 4z"/><path d="M3 3v2M2 4h2M20 15v2M19 16h2"/></svg></span><b>Create a path in plain English</b><span>Describe what to test &mdash; no code needed.</span></button></div>' +
+        (ex ? wizExistingHtml() : '<div class="mw-field"><label for="mwEnglish">Describe the path</label><textarea id="mwEnglish" placeholder="e.g. Log in, open billing, pick the Pro plan and complete checkout">' + esc(wiz.english || '') + '</textarea></div>') +
+        '</div><div class="mw-err" id="mwErr" role="alert"></div>' +
+        '<div class="mw-foot mw-foot2"><button type="button" class="mw-cancel" id="mwCancel">Cancel</button><button type="submit" class="btn btn-indigo" id="mwNext">Continue' + WIZ_ARROW + '</button></div></form>'
+    }
+    box.innerHTML = h
+    box.classList.toggle('mw-wide', wiz.step >= 3)
+    if (wiz.step === 4) { wizRender4(); return }
+    $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
+    if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
+      if ($('mwCredShape')) $('mwCredShape').onchange = function () { $('mwCredPwWrap').style.display = this.value === 'otp' ? 'none' : '' } }
+    box.querySelectorAll('.mw-card').forEach(function (b) { b.onclick = function () { wiz.mode = b.dataset.mode; wizRender() } })
+    box.querySelectorAll('input[name=mwPath]').forEach(function (r) { r.onchange = function () { wiz.tcPick = r.value; box.querySelectorAll('.mw-path').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
+    if ($('mwSrc')) $('mwSrc').onchange = function () { wiz.srcId = this.value; wiz.tcPick = null; wizRender() }
+    if ($('mwEnglish')) $('mwEnglish').oninput = function () { wiz.english = this.value }
+    $('mwForm').onsubmit = wizNext
+    var f = $('mwName') || $('mwEnglish'); if (f) f.focus()
+  }
+  async function wizNext(e) {
+    e.preventDefault()
+    if (wiz.step === 1) {
+      wiz.name = $('mwName').value.trim(); wiz.description = $('mwDesc').value.trim()
+      if (!wiz.name) { $('mwErr').textContent = 'Module name is required.'; $('mwName').focus(); return }
+      // Duplicate-name check happens here (step 1), not at the final save in step 3.
+      var nxt = $('mwNext'); if (nxt) nxt.disabled = true
+      try {
+        var ex = await api('GET', '/api/autosim-projects'); wiz.projects = ex.projects || []; wiz.projectId = ex.projectId || ''
+        var low = wiz.name.toLowerCase()
+        if (wiz.projects.some(function (p) { return String(p.name || '').trim().toLowerCase() === low })) { $('mwErr').textContent = 'A module named "' + wiz.name + '" already exists.'; if (nxt) nxt.disabled = false; $('mwName').focus(); return }
+      } catch (e) { /* lookup failed: fall through, the server still enforces uniqueness on save */ }
+      if (nxt) nxt.disabled = false
+      wiz.step = 2; wizRender(); return
+    }
+    if (wiz.step === 2) {
+      var steps = '', pickUrl = ''
+      if (wiz.mode === 'existing') {
+        var pick = wiz.cases && wiz.cases.list.find(function (t) { return t.id === wiz.tcPick })
+        if (!pick) { $('mwErr').textContent = 'Select a test case to copy its steps, or choose "Create a path in plain English".'; return }
+        steps = String(pick.description || '').trim(); pickUrl = String(pick.startUrl || '').trim()
+      } else {
+        steps = ($('mwEnglish') ? $('mwEnglish').value : wiz.english || '').trim(); wiz.english = steps
+      }
+      // Copy into step 3's Execution steps (only when the choice changed, so edits made there survive Back/Next).
+      var key = wiz.mode + ':' + (wiz.mode === 'existing' ? wiz.tcPick : steps)
+      wiz.tc = wiz.tc || { name: '', url: '', steps: '', exec: 'none', group: 'Regression', status: 'active' }
+      if (wiz.prefillKey !== key) { wiz.tc.steps = steps; if (wiz.mode === 'existing') wiz.tc.url = pickUrl; wiz.prefillKey = key }
+      wiz.step = 3; wizRender(); return
+    }
+    // Step 3: Save & Close creates the module, the chosen group and the test case.
+    var tc = wizReadTc()
+    var bad = wizTcError(tc); if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    var btn = $('mwNext'); btn.disabled = true; $('mwRun').disabled = true
+    try {
+      var made = await wizCreate()
+      if (wiz.standalone) { wizClose(); await sync(); toast(wiz.dirty ? 'Test case updated' : 'Test case created') }
+      else { wizClose(); toast(wiz.dirty ? 'Test case updated' : 'Module created'); go({ asp: made.apId, tab: 'test-cases' }) }
+    } catch (err) { $('mwErr').textContent = err.message; btn.disabled = false; $('mwRun').disabled = false }
+  }
+  // Creates the module, the chosen group and the test case once (Save & Close and Run share it).
+  async function wizCreate() {
+    await wizSaveNewCred()
+    if (wiz.created) { if (wiz.dirty) await wizSaveEdits(); return wiz.created }
+    var tc = wiz.tc
+    if (wiz.standalone) {   // New test case inside the module that is already open
+      var sb = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
+      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status })
+      wiz.created = { apId: cur.project.id, tcId: st.testCase.id }
+      return wiz.created
+    }
+    var d = await api('POST', '/api/autosim-projects', { name: wiz.name, description: wiz.description })
+    var base = '/api/autosim-projects/' + encodeURIComponent(d.project.id)
+    var gid = null
+    if (tc.group) { var g = await api('POST', base + '/groups', { name: tc.group }); gid = g.group.id }
+    var accId = null
+    if (tc.exec === 'creds' && tc.newCred) {
+      var c = tc.newCred, cb = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: d.project.id }
+      if (c.shape !== 'otp') cb.password = c.password
+      try { accId = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', cb)).account.id }
+      catch (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) }
+    }
+    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: gid, test_account_id: accId, status: tc.status })
+    wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId }
+    return wiz.created
+  }
+  function wizAccs() { return (cur && cur.accounts) || [] }
+  // New module wizard: no credentials exist yet, so "Execute with credentials" asks for the same inputs as the
+  // Credentials tab's "Add credentials" form. They are saved with the module and used to run the test case.
+  function wizNewCredHtml(tc) {
+    var c = tc.newCred || {}, shape = c.shape || 'password'
+    return '<div id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '>' +
+      '<div class="mw-f"><label for="mwCredName">Reference name *</label><input id="mwCredName" maxlength="40" placeholder="e.g. admin" autocomplete="off" value="' + esc(c.name || '') + '"><div class="mw-hint">Test cases pick credentials by this name.</div></div>' +
+      '<div class="mw-f"><label for="mwCredEmail">Email ID / username *</label><input id="mwCredEmail" type="email" maxlength="200" autocomplete="off" value="' + esc(c.email || '') + '"></div>' +
+      '<div class="mw-f"><label for="mwCredShape">Login type</label><select id="mwCredShape">' + [['password', 'Email + password'], ['otp', 'Email + one-time code'], ['token', 'API token']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === shape ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') + '</select></div>' +
+      '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
+  }
+  // No saved login to pick from: the New module wizard (before the module exists), or a test case in a module without credentials.
+  function wizNeedsNewCred() { return wiz.standalone ? !wizAccs().length : !wiz.created }
+  // A test case in an existing module: save the typed login to that module first, then use it like any saved credential.
+  async function wizSaveNewCred() {
+    var tc = wiz.tc
+    if (!wiz.standalone || tc.exec !== 'creds' || wizAccs().length || !tc.newCred) return
+    var c = tc.newCred, body = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: cur.project.id }
+    if (c.shape !== 'otp') body.password = c.password
+    var acc = (await api('POST', '/api/projects/' + encodeURIComponent(cur.projectId) + '/test-accounts', body)).account
+    cur.accounts = wizAccs().concat([acc]); tc.cred = acc.id; delete tc.newCred
+    if (wiz.created) wiz.dirty = true   // the test case already exists: link the new login to it
+  }
+  function wizReadCred() {
+    if (!$('mwCredName')) return
+    wiz.tc.newCred = { name: $('mwCredName').value.trim(), email: $('mwCredEmail').value.trim(), shape: $('mwCredShape').value, password: $('mwCredPw').value }
+  }
+  function wizReadTc() {
+    if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
+    wizReadCred()
+    return wiz.tc
+  }
+  function wizTcError(tc) {
+    if (!tc.name) return { msg: 'Test case name is required.', id: 'mwTcName' }
+    if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
+    if (tc.exec === 'creds' && wizNeedsNewCred()) {
+      var c = tc.newCred || {}
+      if (!/^[a-z0-9_-]{1,40}$/.test(c.name || '')) return { msg: 'Reference name: lowercase letters, digits, _ or - (max 40).', id: 'mwCredName' }
+      if (!c.email || c.email.indexOf('@') < 0) return { msg: 'Enter the email ID / username for the login.', id: 'mwCredEmail' }
+      if (c.shape !== 'otp' && !c.password) return { msg: 'Password is required for this login type.', id: 'mwCredPw' }
+    }
+    return null
+  }
+  // ── Step 4: run the test case live. Saves the module + test case, starts the real AI recording
+  // (POST /api/trails/author, the same call the New AutoSim dialog makes) and polls its session.
+  async function wizRunStub() {
+    var tc = wizReadTc(), bad = wizTcError(tc)
+    if (!bad && tc.steps.length < 10) bad = { msg: 'Describe the execution steps (at least 10 characters) before running.', id: 'mwTcSteps' }
+    if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    $('mwErr').textContent = ''
+    $('mwRun').disabled = true; $('mwNext').disabled = true
+    try { await wizStartRun(await wizCreate()) }
+    catch (err) { $('mwErr').textContent = err.message; $('mwRun').disabled = false; $('mwNext').disabled = false }
+  }
+  // Starts the real AI recording for wiz.tc / `made` and shows the live run view (step 4). Shared by the
+  // New module wizard and "Run test case" on the requirements Review Test Cases step.
+  async function wizStartRun(made) {
+    var tc = wiz.tc
+    try {
+      var gen = wiz.gen = (wiz.gen || 0) + 1
+      wiz.step = 4; wiz.run = { sid: null, status: 'starting', steps: [], startedAt: Date.now(), open: {}, error: '' }
+      wizRender()
+      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) +(wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined })
+      wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRender4()
+      wizPoll(gen)
+    } catch (err) {
+      wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4()
+    }
+  }
+  // "Run test case" on Review Test Cases: save this one scenario as a test case (linked to its requirement),
+  // then record it live in the same run view as the New module wizard.
+  async function uxRunOne(id) {
+    var s = uxScenarios().find(function (x) { return x.id === id }); if (!s) return
+    uxReadShared()
+    var name = uxVal(s, 'title').trim(), steps = uxVal(s, 'steps').trim(), url = uxVal(s, 'url').trim() || (ux.shared && ux.shared.url) || (ux.result && ux.result.startUrl) || ''
+    var bad = !name ? 'add a test case name.' : steps.length < 10 ? 'describe the execution steps (at least 10 characters).' : !/^https?:\/\/\S+$/.test(url) ? 'add a Start URL (http:// or https://) in the row below.' : ''
+    if (bad) { ux.open[id] = true; ux.err = id + ': ' + bad; return uxDraw() }
+    ux.err = ''
+    var b = document.querySelector('[data-ux="runone"][data-id="' + id + '"]'); if (b) { b.disabled = true; b.textContent = 'Starting…' }
+    try {
+      var out = await api('POST', reqBase() + '/requirement-docs/' + encodeURIComponent(ux.result.docId) + '/test-cases', {
+        items: [{ scenario_id: s.dbId, name: name.slice(0, 120), start_url: url, steps: steps.slice(0, 4000), preconditions: uxVal(s, 'pre').trim().slice(0, 1000), expected_result: uxVal(s, 'exp').trim().slice(0, 1000) }],
+        test_account_id: null, group_id: null, status: 'active',
+      })
+      if (!out.created.length) throw new Error((out.failed[0] && out.failed[0].error) || 'Could not save the test case.')
+      var made = { apId: cur.project.id, tcId: out.created[0].testCaseId }
+      ux.created = (ux.created || []).concat([Object.assign({ testCaseId: made.tcId }, s)])
+      ux.selected[s.id] = false   // already added: "Add N Test Cases" must not add it again
+      var bg = ensureWiz(); document.body.appendChild(bg)   // on top of this dialog
+      wiz = { step: 3, tc: { name: name, url: url, steps: steps, group: '', status: 'active', exec: 'none' }, created: made }
+      bg.classList.add('show')
+      uxDraw()
+      await wizStartRun(made)
+    } catch (e) { ux.err = id + ': ' + e.message; ux.open[id] = true; uxDraw() }
+  }
+  async function wizPoll(gen) {
+    var fails = 0
+    while (wiz.gen === gen && wiz.step === 4 && wiz.run.status === 'running') {
+      await new Promise(function (r) { setTimeout(r, 2000) })
+      if (wiz.gen !== gen || wiz.step !== 4) return
+      try {
+        var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
+        if (wiz.gen !== gen) return
+        wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
+        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+        wizRender4()
+      } catch (err) { if (++fails >= 5) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
+    }
+  }
+  // The finished recording's verification run is a real run of the test case: fetch its row (result, steps,
+  // duration) so the report summary here matches the test case's Execution results table.
+  async function wizLoadResult(gen) {
+    for (var i = 0; i < 4 && wiz.gen === gen; i++) {
+      try {
+        var d = await api('GET', '/api/autosim-projects/' + encodeURIComponent(wiz.created.apId) + '/test-cases/' + encodeURIComponent(wiz.created.tcId) + '/runs')
+        var row = (d.runs || []).find(function (x) { return x.runId === wiz.run.vRunId })
+        if (row) { wiz.run.result = row; if (wiz.step === 4) wizRender4(); return }
+      } catch (e) { /* retry */ }
+      await new Promise(function (r) { setTimeout(r, 1500) })
+    }
+  }
+  // Same as "Resume from checkpoint" in the Create AutoSim dialog: continue a stopped recording from its
+  // saved checkpoint as a new session, and keep showing it live in this view.
+  async function wizResume() {
+    var b = $('mwRunResume'); if (b) { b.disabled = true; b.textContent = 'Resuming...' }
+    var r = wiz.run
+    r.resumeErr = ''
+    var stoppedOn = wizGroups().filter(function (g) { return g.status === 'fail' || g.status === 'run' })[0]   // the step the run stopped on
+    try {
+      // Same target rule as the old dialog: the server names the session to resume (a failed resume resumes its restored parent).
+      var d = await api('POST', '/api/trails/author/' + encodeURIComponent(r.resumeTarget || r.sid) + '/resume')
+      var gen = wiz.gen = (wiz.gen || 0) + 1
+      // Keep the steps already completed (with their actions and screenshots): they are not run again, the resumed session only continues.
+      r.prior = (r.prior || []).concat((r.steps || []).filter(function (a) { return a.op !== 'resumed' }).map(function (a) { return Object.assign({}, a, { _sid: r.sid }) }))
+      r.resumeFrom = stoppedOn ? stoppedOn.i : 0; r.resumeAt = Date.now(); r.seen = {}
+      r.steps = []   // they are in r.prior now; the resumed session's own log arrives with the next poll
+      r.sid = d.sessionId; r.status = 'running'; r.canResume = false; r.error = ''; r.stall = ''; r.endedAt = null
+      var T = r.stepT || {}, ks = Object.keys(T).map(Number).sort(function (x, y) { return y - x }); if (ks.length && T[ks[0]].e != null) delete T[ks[0]].e   // re-open the step that stopped
+      wizRender4(); wizPoll(gen)
+    } catch (e) {
+      // The server's plain-language refusal is shown as is (not paused / too old / no checkpoint / already resumed / another AutoSim running).
+      r.resumeErr = e.status ? (/^Request failed \(\d+\)$/.test(e.message) ? "Couldn't resume (" + e.status + '). Please start a new run.' : e.message) : 'Network error - try again.'
+      wizRender4()
+    }
+  }
+  // "Edit execution steps" on a stopped run: unlock the left panel with the test case's values; the stopped log stays on the
+  // right, read-only. "Run test case" then saves the edits to the SAME test case and starts a new run from step 1.
+  function wizEditSteps() {
+    var pane = $('mwRunPane'), log = pane ? pane.innerHTML : ''
+    clearInterval(wiz.tick); wiz.gen = (wiz.gen || 0) + 1
+    wiz.step = 3; wiz.run = null; wiz.dirty = true
+    wizRender()
+    var right = document.querySelector('#aspModWizBox .mw-right')
+    if (right && log) {
+      right.innerHTML = '<div class="mw-runpane">' + log + '</div>'
+      right.querySelectorAll('.mw-rfoot,.mw-pause').forEach(function (e) { e.remove() })
+      right.querySelectorAll('[id]').forEach(function (e) { e.removeAttribute('id') })
+      right.querySelectorAll('button').forEach(function (b) { b.disabled = true })
+    }
+    var close = function () { var c = wiz.created; wizClose(); if (ux) uxClose(); go(wiz.autosim ? { asp: c.apId, tc: c.tcId } : { asp: c.apId, tab: 'test-cases' }) }   // the test case already exists: show it
+    if ($('mwCancel')) $('mwCancel').onclick = close
+    if ($('mwTcSteps')) $('mwTcSteps').focus()
+  }
+  // Saves what was edited in the left panel to the test case this popup already created.
+  async function wizSaveEdits() {
+    var tc = wiz.tc, c = wiz.created
+    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
+    if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) patch.group_id = tc.group || null }
+    await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
+  }
+  function wizCancelRun() {
+    var b = $('mwRunCancel'); if (b) { b.disabled = true; b.textContent = 'Cancelling…' }
+    api('POST', '/api/trails/author/' + encodeURIComponent(wiz.run.sid) + '/cancel').catch(function () { if (b) { b.disabled = false; b.textContent = 'Cancel run' } })
+  }
+  function wizTick() {
+    var el = $('mwElapsed'); if (!el || !wiz.run) return
+    var end = wiz.run.endedAt || Date.now(), sec = Math.max(0, Math.floor((end - wiz.run.startedAt) / 1000))
+    el.textContent = fmtClock(sec * 1000)
+    var T = wiz.run.stepT || {}
+    document.querySelectorAll('#aspModWiz [data-mws]').forEach(function (e) { var t = T[e.getAttribute('data-mws')]; if (t && t.s != null && t.e == null) e.textContent = fmtClock(Date.now() - t.s) })
+  }
+  // The run view is rebuilt on every poll (~2s). Put the scroll position back so scrolling down to follow
+  // the log, or to read a step, does not jump to the top.
+  function setRunHtml(box, html) {
+    var old = box.querySelector('.mw-rbody'), top = old ? old.scrollTop : 0, pane = box.scrollTop
+    // Each step's action list scrolls on its own: follow the newest action, unless the user scrolled up to read.
+    var lists = function (fn) { box.querySelectorAll('.mw-step').forEach(function (s) { var b = s.querySelector('[data-mwstep]'), l = s.querySelector('.mw-alist'); if (b && l) fn(b.getAttribute('data-mwstep'), l) }) }
+    var kept = {}; lists(function (id, l) { kept[id] = { top: l.scrollTop, end: l.scrollTop + l.clientHeight >= l.scrollHeight - 8 } })
+    box.innerHTML = html
+    lists(function (id, l) { var k = kept[id]; l.scrollTop = !k || k.end ? l.scrollHeight : k.top })
+    var nu = box.querySelector('.mw-rbody'); if (nu && top) nu.scrollTop = top
+    if (pane) box.scrollTop = pane
+  }
+  function wizRender4() {
+    var pane = $('mwRunPane'); if (!pane) return
+    setRunHtml(pane, wizRunHtml())
+    pane.querySelectorAll('[data-mwstep]').forEach(function (b) { b.onclick = function () { var k = b.dataset.mwstep; wiz.run.open[k] = b.getAttribute('aria-expanded') !== 'true'; wizRender4() } })
+    if ($('mwRunCancel')) $('mwRunCancel').onclick = wizCancelRun
+    if ($('mwRunResume')) $('mwRunResume').onclick = wizResume
+    if ($('mwRunEdit')) $('mwRunEdit').onclick = wizEditSteps
+    if ($('mwRunShare')) $('mwRunShare').onclick = async function () {
+      var b = this, m = $('mwShareMsg'); b.disabled = true; m.textContent = ''
+      try {
+        var d = await api('POST', '/api/trails/walks/' + encodeURIComponent(wiz.run.vRunId) + '/share')
+        await navigator.clipboard.writeText(d.url); m.style.color = 'var(--green)'; m.textContent = 'Link copied - valid 30 days'
+      } catch (e) { m.style.color = 'var(--rose)'; m.textContent = e.message || 'Share failed.' }
+      setTimeout(function () { b.disabled = false }, 3000)
+    }
+    if ($('mwRunActivate')) $('mwRunActivate').onclick = async function () {
+      var b = this; b.disabled = true; b.textContent = 'Activating...'
+      try { await api('POST', '/api/trails/' + encodeURIComponent(wiz.run.trailId) + '/approve'); wiz.run.activated = true; toast('AutoSim activated'); wizRender4() }
+      catch (e) { b.disabled = false; b.textContent = 'Looks right - activate'; toast(e.message, true) }
+    }
+    if ($('mwRunDraft')) $('mwRunDraft').onclick = function () { var t = wiz.run.trailId; wizClose(); if (ux) uxClose(); if (typeof window.klavOpenDraftReview === 'function') window.klavOpenDraftReview(t); else toast('AutoSims is still loading. Try again in a moment.', true) }
+    if ($('mwRunView')) $('mwRunView').onclick = function () { wizClose(); if (ux) uxClose(); go({ asp: wiz.created.apId, tc: wiz.created.tcId }) }
+    if ($('mwRunClose')) $('mwRunClose').onclick = function () { wizClose(); if (ux) uxClose(); go(wiz.autosim ? { asp: wiz.created.apId, tc: wiz.created.tcId } : { asp: wiz.created.apId, tab: 'test-cases' }) }
+    wizTick()
+  }
+  // The test case's own written steps ("1. Log in" ...), so the live log is grouped by THEM, not by every
+  // low-level browser action the AI takes (open page, type email, type password, click Login -> "Step 1").
+  function wizUserSteps(text) {
+    var out = String(text || '').split(/\r?\n/).map(function (l) { return l.replace(/^\s*(?:step\s*)?\d+\s*[.):\-]\s*/i, '').replace(/^\s*[-*]\s+/, '').trim() }).filter(Boolean)
+    return out.length ? out : ['Run the test case']
+  }
+  var WIZ_TAG = /^\s*\[?\s*step\s*(\d+)\s*\]?\s*[:.\-]?\s*/i
+  // Appended to the objective: the AI starts each action's rationale with the user's step number.
+  function wizTagHint(n) {
+    return '\n\n(Progress tagging: the numbered steps above are steps 1 to ' + n + '. Begin the "rationale" of every action with "[Step N] " where N is the number, as written above, of the step whose goal that action carries out (for example every action needed to sign in, including the sign-in button, belongs to the sign-in step). Finish step N before starting step N+1 and never skip ahead.)'
+  }
+  // The steps exactly as the run view lists them, numbered, so the AI's "[Step N]" tags and the cards on screen mean the same step.
+  function wizNumbered(text) { return wizUserSteps(text).map(function (t, i) { return (i + 1) + '. ' + t }).join('\n') }
+  function wizDesc(s) {
+    var t = String(s.rationale || '').replace(WIZ_TAG, '').trim().split(/\n+/)[0]
+    if (t.length > 130) t = t.slice(0, 127).replace(/\s+\S*$/, '') + '...'
+    return t || [s.op || 'action', s.selector || s.url || ''].join(' ').trim()
+  }
+  function fmtClock(ms) { var sec = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map(function (x) { return String(x).padStart(2, '0') }).join(':') }
+  var WIZ_CHEV_UP = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>'
+  var WIZ_CHEV_DN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
+  var WIZ_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'
+  var WIZ_X_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+  var WIZ_EXPAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>'
+  var WIZ_LOCK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+  // Groups the recorded actions under the user's steps and decides each step's status.
+  function wizGroups() {
+    var r = wiz.run, defs = wizUserSteps(wiz.tc.steps), n = defs.length, st = (r.prior || []).concat(r.steps || [])   // r.prior: the steps already done before a Resume
+    var running = r.status === 'running' || r.status === 'starting', crys = r.status === 'crystallized'
+    // After "Resume from checkpoint" the new session's log starts with one untagged "resumed" placeholder per earlier action. They
+    // are not work: skip them and start at the step the run stopped on (r.resumeFrom), so the view continues from there instead of
+    // showing Step 1 until the first new action arrives. The first tagged action then decides where the run really is - if the AI
+    // had to start over (for example the login was lost) that is shown as it is.
+    var groups = defs.map(function (t, i) { return { i: i, title: t, acts: [], status: 'pending' } }), hadPrior = !!(r.prior && r.prior.length), prev = hadPrior ? 0 : Math.min(n - 1, r.resumeFrom || 0), afterResume = false, curStarted = false
+    var now = Date.now(); r.seen = r.seen || {}
+    var lastT = r.resumeAt || r.startedAt
+    st.forEach(function (a) {
+      if (a.op === 'resumed') return   // placeholder rows a resumed session starts with (one per earlier action): not work
+      if (!a._sid && !curStarted) { curStarted = true; afterResume = r.resumeFrom != null }   // first action of the resumed session
+      var m = WIZ_TAG.exec(a.rationale || ''), k = m ? Math.min(n, Math.max(1, +m[1])) - 1 : prev
+      if (k < prev && !(afterResume && m)) k = prev   // steps only move forward (except the first tagged action after a resume)
+      if (m) afterResume = false
+      if (!a._sid) {   // actions of earlier sessions keep the duration they already have
+        if (r.seen[a.idx] == null) r.seen[a.idx] = now   // poll granularity ~2s: good enough for a per-action clock
+        a.dur = Math.max(0, r.seen[a.idx] - lastT); lastT = r.seen[a.idx]
+      }
+      groups[k].acts.push(a); prev = k
+    })
+    var curIdx = st.length ? prev : 0
+    groups.forEach(function (g) {
+      if (crys) g.status = 'done'
+      else if (g.i < curIdx) g.status = 'done'
+      else if (g.i === curIdx) g.status = running ? 'run' : (st.length ? 'fail' : 'pending')
+      else g.status = 'pending'
+    })
+    r.stepT = r.stepT || {}
+    groups.forEach(function (g) {
+      var t = r.stepT[g.i] = r.stepT[g.i] || {}
+      if (g.status !== 'pending' && t.s == null) t.s = now
+      if ((g.status === 'done' || g.status === 'fail') && t.e == null) t.e = r.endedAt || now
+    })
+    return groups
+  }
+  function wizRunHtml() {
+    var r = wiz.run, running = r.status === 'running' || r.status === 'starting'
+    var done = !running, good = r.status === 'crystallized', groups = wizGroups(), n = groups.length
+    var nDone = groups.filter(function (g) { return g.status === 'done' }).length
+    var nRun = groups.filter(function (g) { return g.status === 'run' }).length
+    var nPend = groups.filter(function (g) { return g.status === 'pending' }).length
+    var nFail = groups.filter(function (g) { return g.status === 'fail' }).length
+    var curG = groups.filter(function (g) { return g.status === 'run' || g.status === 'fail' })[0]
+    var pct = Math.round((nDone + (nRun ? 0.5 : 0)) / n * 100); if (good) pct = 100
+    if (running) clearInterval(wiz.tick), wiz.tick = setInterval(wizTick, 1000); else clearInterval(wiz.tick)
+    var head = '<div class="mw-rhead"><span class="' + (running ? 'mw-spin' : good ? 'mw-ricon ok' : 'mw-ricon bad') + '">' + (running ? '' : good ? WIZ_CHECK : '!') + '</span>' +
+      '<div class="mw-rtitle"><h3>' + (running ? 'Running test case' : good ? 'Test case recorded' : r.status === 'error' ? 'Could not run' : 'Run stopped') + '</h3><div>' + esc(wiz.tc.name) + '</div></div>' +
+      '<div class="mw-rstate">' + (running ? 'Running ...<br>Step ' + (curG ? curG.i + 1 : 1) + ' of ' + n : '') + '</div>' +
+      (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Cancel run</button>' : '') + '</div>'
+    var bar = '<div class="mw-barrow"><div class="mw-bar' + (good ? ' ok' : nFail ? ' bad' : '') + '"><i style="width:' + pct + '%"></i></div><b>' + pct + '%</b></div>' +
+      '<div class="mw-counts"><span class="c-ok"><i class="ci ok">' + WIZ_CHECK + '</i>' + nDone + ' Completed</span>' + (nRun ? '<span class="c-run"><i class="ci run"></i>' + nRun + ' In Progress</span>' : '') + (nFail ? '<span class="c-bad"><i class="ci bad">' + WIZ_X_ICON + '</i>' + nFail + ' Failed</span>' : '') +
+      '<span class="c-pend"><i class="ci pend"></i>' + nPend + ' Pending</span><span class="mw-vdiv"></span><span class="mw-el">Elapsed time: <b id="mwElapsed">00:00:00</b></span></div>'
+    var P = encodeURIComponent(pid())
+    var LBL = { done: 'Completed', run: 'In Progress', fail: 'Failed', pending: 'Pending' }
+    var rows = groups.map(function (g) {
+      var open = g.i in r.open ? !!r.open[g.i] : g.status === 'run' || g.status === 'fail'
+      if (g.status === 'pending') open = false
+      var last = g.acts[g.acts.length - 1], t = r.stepT[g.i] || {}
+      var sub = g.status === 'pending' ? 'Will start after the previous step' : g.status === 'run' ? (last ? wizDesc(last) : 'Starting...') : g.status === 'fail' ? ((last && last.error) || (r.stall || 'This step did not finish')) : (last ? wizDesc(last) : 'Completed')
+      var shotAct = null; g.acts.forEach(function (a) { if (a.screenshotKey) shotAct = a })
+      // A step only ever shows its OWN screenshot: borrowing a later step's picture showed the wrong screen under this step.
+      var shotUrl = shotAct ? '/api/trails/author/' + encodeURIComponent(shotAct._sid || r.sid) + '/steps/' + encodeURIComponent(shotAct.idx) + '/screenshot?project=' + P : ''
+      var shot = shotAct ? '<img src="' + shotUrl + '" alt="Screen after step ' + (g.i + 1) + '" loading="lazy"><a class="mw-expand" href="' + shotUrl + '" target="_blank" rel="noopener" aria-label="Open screenshot full size" title="Open full size">' + WIZ_EXPAND + '</a>' : '<div class="mw-noshot">' + (g.status === 'run' ? 'Waiting for the next screenshot...' : 'No screenshot for this step.') + '</div>'
+      var list = g.acts.map(function (a) {
+        return '<li class="' + (a.ok ? 'ok' : 'bad') + '"><span class="mw-ai">' + (a.ok ? WIZ_CHECK : WIZ_X_ICON) + '</span><span class="mw-at">' + esc(wizDesc(a)) + (a.error ? '<em> - ' + esc(a.error) + '</em>' : '') + '</span><span class="mw-atime">' + fmtClock(a.dur || 0) + '</span></li>'
+      }).join('') + (!g.acts.length && g.status === 'done' ? '<li class="ok"><span class="mw-ai">' + WIZ_CHECK + '</span><span class="mw-at">' + (g.i === 0 ? 'Opened ' + esc(wiz.tc.url) : 'Completed') + '</span><span class="mw-atime">' + fmtClock(((r.stepT[g.i] || {}).e || 0) - ((r.stepT[g.i] || {}).s || 0)) + '</span></li>' : '') + (g.status === 'run' ? '<li class="run"><span class="mw-ai spin"></span><span class="mw-at">Working on the next action ...</span><span class="mw-prog">In progress</span></li>' : '')
+      return '<div class="mw-step ' + (g.status === 'done' ? 'pass' : g.status) + '"><button type="button" class="mw-srow" data-mwstep="' + g.i + '" aria-expanded="' + open + '"' + (g.status === 'pending' ? ' disabled' : '') + '>' +
+        '<span class="mw-sic' + (g.status === 'run' ? ' spin' : '') + '">' + (g.status === 'done' ? WIZ_CHECK : g.status === 'fail' ? WIZ_X_ICON : '') + '</span>' +
+        '<span class="mw-stext"><b>Step ' + (g.i + 1) + ' \u00B7 ' + esc(g.title) + '</b><span>' + esc(sub) + '</span></span>' +
+        '<span class="mw-badge ' + (g.status === 'done' ? 'pass' : g.status) + '">' + LBL[g.status] + '</span><span class="mw-stime" data-mws="' + g.i + '">' + (t.s != null ? fmtClock((t.e || Date.now()) - t.s) : '') + '</span>' +
+        '<span class="mw-chev">' + (open ? WIZ_CHEV_UP : WIZ_CHEV_DN) + '</span></button>' +
+        (open ? '<div class="mw-sbody"><div class="mw-sgrid"><ul class="mw-alist">' + (list || (g.status === 'run' ? '<li class="run"><span class="mw-ai spin"></span><span class="mw-at">Starting ...</span><span class="mw-prog">In progress</span></li>' : '<li><span class="mw-at">No actions were needed.</span></li>')) + '</ul><div class="mw-shot">' + shot + '</div></div></div>' : '') + '</div>'
+    }).join('')
+    var report = ''
+    if (good && r.vRunId && wiz.created) {
+      var rr = r.result, res = rr ? (RESULT[rr.status] || [rr.status, '']) : null
+      var rid = encodeURIComponent(r.vRunId), reportHref = '/autosims/walk/' + rid + '?project=' + P + '&from=' + encodeURIComponent(urlFor({ asp: wiz.created.apId, tc: wiz.created.tcId }))
+      var vv = String(r.verdict || '').toLowerCase()
+      var guide = vv === 'red' || vv === 'false' ? " - AutoSim couldn't replay deterministically; review the PDF before activating." : vv === 'amber' ? ' - healed but unconfirmed; review the findings queue or activate to enable enforcement.' : ''
+      report = '<h4>Execution report</h4><div class="mw-report"><div class="mw-verdict">AutoSim created (draft). Verification walk: <b class="v-' + esc(vv) + '">' + esc(String(r.verdict || '?').toUpperCase()) + '</b><span class="muted">' + esc(guide) + '</span></div><div class="mw-rsum">' +
+        '<div><span>Result</span><b>' + (res ? '<span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' : esc(String(r.verdict || 'Checking...').toUpperCase())) + '</b></div>' +
+        '<div><span>Steps</span><b>' + (rr && rr.steps ? runStepsSummary(rr) : '-') + '</b></div>' +
+        '<div><span>Duration</span><b>' + (rr ? esc(fmtDur(rr.durationMs)) : '-') + '</b></div>' +
+        '<div><span>Mode</span><b>' + (rr ? (rr.aiCalls === 0 ? 'Script replay' : 'Replay + AI fixes (' + rr.aiCalls + ')') : '-') + '</b></div>' + (rr && rr.findings ? '<div><span>Findings</span><b>' + rr.findings + '</b></div>' : '') + '</div>' +
+        '<div class="mw-ract"><a class="btn btn-ghost btn-sm" href="' + esc(reportHref) + '" target="_blank" rel="noopener">View report</a>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="mwRunShare" title="Copy a link to this report (valid 30 days)">Share</button>' +
+        '<a class="btn btn-ghost btn-sm mw-pdf" href="/api/trails/walks/' + rid + '/report.pdf?project=' + P + '" target="_blank" rel="noopener"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>PDF</a><span class="mw-sharemsg" id="mwShareMsg"></span>' +
+        '</div></div>' +
+        '<h4>Execution results</h4><div class="mw-report"><div class="mw-rsum"><div><span>When</span><b>' + (rr ? esc(fmtWhen(rr.startedAt)) : '-') + '</b></div><div><span>Result</span><b>' + (res ? '<span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' : '-') + '</b></div><div><span>Duration</span><b>' + (rr ? esc(fmtDur(rr.durationMs)) : '-') + '</b></div></div>' +
+        '<div class="muted" style="font-size:12.5px">Saved to this test case. Every later run is listed under Execution results on the test case page.</div></div>'
+    }
+    var msg = ''
+    if (r.status === 'error') msg = '<div class="mw-rmsg bad">' + esc(r.error) + '</div>'
+    else if (done && !good) msg = '<div class="mw-rmsg bad">Stopped: ' + esc(r.stall || r.status) + '. ' + (r.canResume ? 'Resume from checkpoint continues from where it stopped.' : 'The test case is saved - open it to refine the steps and record again.') + (r.resumeErr ? ' <b>Could not resume: ' + esc(r.resumeErr) + '</b>' : '') + '</div><div class="mw-rhint">Refine the objective above and hit Run test case again.</div>'
+    else if (good) msg = '<div class="mw-rmsg ok">AutoSim created (draft)' + (r.verdict ? ' \u00B7 verification: <b>' + esc(String(r.verdict).toUpperCase()) + '</b>' : '') + '.</div>'
+    var pdfBtn = good && r.vRunId ? '<a class="btn btn-ghost mw-pdf" id="mwRunPdf" href="/api/trails/walks/' + encodeURIComponent(r.vRunId) + '/report.pdf?project=' + P + '" target="_blank" rel="noopener" title="Download the execution report as a PDF"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>PDF</a>' : ''
+    var resumeBtn = done && !good && r.canResume ? '<button type="button" class="btn btn-indigo" id="mwRunResume"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>Resume from checkpoint</button>' : ''
+    var draftBtn = done && !good && r.trailId ? '<button type="button" class="mw-saveclose" id="mwRunDraft">Review partial draft</button>' : ''
+    var actBtn = good && r.trailId ? (r.activated ? '<span class="mw-activated">Activated</span>' : '<button type="button" class="btn btn-indigo" id="mwRunActivate">Looks right - activate</button>') : ''
+    var editBtn = done && !good && wiz.created ? '<button type="button" class="btn btn-ghost" id="mwRunEdit">Edit execution steps</button>' : ''
+    var foot = done ? '<div class="mw-rfoot">' + editBtn + resumeBtn + actBtn + draftBtn + pdfBtn + '<button type="button" class="mw-saveclose" id="mwRunClose">Close</button></div>' : ''
+    // Execution report / Execution results are shown on the test case detail page, not in this popup.
+    return head + '<div class="mw-rbody">' + bar + '<h4>Execution log</h4>' + rows + msg + '</div>' + foot
+  }
+  // The New AutoSim dialog (dashboard.html) shows its live run in this same view. `s` is the
+  // /api/trails/author/:id session; ctx = { name, url, objective, stall, onCancel, onResume, onDraft, onActivate, onClose }.
+  window.klavRunPane = function (box, s, ctx) {
+    var keep = wiz
+    try {
+      var st = box._rp && box._rp.sid === s.sessionId ? box._rp.state : null
+      if (!st) {
+        st = { step: 4, tc: { name: '', url: '', steps: '' }, run: { sid: s.sessionId, steps: [], open: {}, startedAt: s.createdAt || Date.now() } }
+        box._rp = { sid: s.sessionId, state: st }
+      }
+      st.tc.name = ctx.name || ''; st.tc.url = ctx.url || ''; st.tc.steps = ctx.objective || ''
+      var r = st.run
+      r.status = s.status || 'running'; r.steps = s.steps || []; r.limitMs = s.limitMs; r.stall = ctx.stall || s.stallReason || ''
+      r.verdict = s.verificationVerdict; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
+      r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = Date.now()
+      wiz = st
+      box.classList.add('mw-runpane')
+      setRunHtml(box, wizRunHtml())
+      clearInterval(st.tick); st.tick = null   // wizRunHtml arms a global tick for the wizard; this dialog runs its own below
+      var tickNt = function () {
+        var el = box.querySelector('#mwElapsed'); if (el) el.textContent = fmtClock((r.endedAt || Date.now()) - r.startedAt)
+        box.querySelectorAll('[data-mws]').forEach(function (e) { var t = (r.stepT || {})[e.getAttribute('data-mws')]; if (t && t.s != null && t.e == null) e.textContent = fmtClock(Date.now() - t.s) })
+      }
+      tickNt(); clearInterval(box._rpTick)
+      if (r.status === 'running' || r.status === 'starting') box._rpTick = setInterval(tickNt, 1000)
+      box.querySelectorAll('[data-mwstep]').forEach(function (b) { b.onclick = function () { var k = b.dataset.mwstep; r.open[k] = b.getAttribute('aria-expanded') !== 'true'; window.klavRunPane(box, s, ctx) } })
+      var hook = function (id, fn) { var el = box.querySelector('#' + id); if (el && fn) el.onclick = function () { fn(el) } }
+      hook('mwRunCancel', ctx.onCancel); hook('mwRunResume', ctx.onResume); hook('mwRunDraft', ctx.onDraft); hook('mwRunActivate', ctx.onActivate); hook('mwRunClose', ctx.onClose)
+    } finally { wiz = keep }
+  }
+  function wizStep4() {
+    var tc = wiz.tc
+    var ro = function (label, val, tall) { return '<div class="mw-f"><label>' + label + '</label><div class="mw-ro' + (tall ? ' tall' : '') + '">' + esc(val) + '</div></div>' }
+    var opt = function (t, hint, sel) { return '<label class="mw-opt dis' + (sel ? ' sel' : '') + '"><span class="mw-dot"></span><span><b>' + t + '</b><span class="mw-steps2">' + hint + '</span></span></label>' }
+    return '<div class="mw-split"><div class="mw-left"><h2 id="aspModWizTitle" class="mw-h3">' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h2>' +
+      '<div class="mw-lock"><span class="mw-lockic">' + WIZ_LOCK + '</span><span><b>Running in progress</b><span>Test case details are locked and cannot be edited.</span></span></div>' +
+      ro('Test case name', tc.name) + ro('Start URL', tc.url) + '<div class="mw-hint" style="margin-top:-8px">Where the AutoSim opens the browser.</div>' + ro('Execution steps', tc.steps, true) +
+      '<div class="mw-hint" style="margin-top:-8px">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div>' +
+      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
+      ro('Group', (wiz.standalone ? groupName(tc.group) : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
+      '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
+      '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
+  }
+  function wizStep3() {
+    var tc = wiz.tc = wiz.tc || { name: '', url: '', steps: '', exec: 'none', group: 'Regression', status: 'active' }
+    var opt = function (v, t, hint, dis) {
+      return '<label class="mw-opt' + (tc.exec === v ? ' sel' : '') + (dis ? ' dis' : '') + '"><input type="radio" name="mwExec" value="' + v + '"' + (tc.exec === v ? ' checked' : '') + (dis ? ' disabled' : '') + '><span class="mw-dot"></span><span><b>' + t + '</b><span class="mw-steps2">' + hint + '</span></span></label>'
+    }
+    var sel = function (id, label, opts, cur) {
+      return '<div class="mw-f"><label for="' + id + '">' + label + '</label><select id="' + id + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>' }).join('') + '</select></div>'
+    }
+    return '<form id="mwForm" novalidate class="mw-split"><div class="mw-left"><div><div class="mw-eyebrow">' + (wiz.autosim ? esc(cur.project.name) + ' &middot; AutoSim' : wiz.standalone ? esc(cur.project.name) + ' &middot; Test cases' : 'Create a module &middot; Step 3 of 3') + '</div><h2 id="aspModWizTitle" class="mw-h3" style="margin-top:6px">' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h2></div>' +
+      '<div class="mw-f"><label for="mwTcName">Test case name *</label><input id="mwTcName" maxlength="120" value="' + esc(tc.name) + '" autocomplete="off"></div>' +
+      '<div class="mw-f"><label for="mwTcUrl">Start URL *</label><input id="mwTcUrl" type="url" maxlength="500" placeholder="https://app.example.com/login" value="' + esc(tc.url) + '"><div class="mw-hint">Where the AutoSim opens the browser.</div></div>' +
+      '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div></div>' +
+      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
+      opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
+      opt('creds', 'Execute with credentials', 'For flows with a login form: the AutoSim types this email/username and password.', !wiz.standalone && wiz.created && !wiz.created.accId) + '</div></div>' +
+      (wizNeedsNewCred() ? wizNewCredHtml(tc) : '') +
+      (wiz.standalone && wizAccs().length ? '<div class="mw-f" id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><label for="mwTcCred">Credentials (reference name)</label><select id="mwTcCred">' + wizAccs().map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === (tc.cred || wizAccs()[0].id) ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select></div>' : '') +
+      (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wiz.standalone ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] })) : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']], tc.group) +
+      sel('mwTcStatus', 'Status', [['active', 'Active'], ['draft', 'Draft']], tc.status)) +
+      '<div class="mw-err" id="mwErr" role="alert"></div>' +
+      '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel">Cancel</button><button type="submit" class="mw-saveclose" id="mwNext"' + (wiz.autosim ? ' style="display:none"' : '') + '>Save &amp; Close</button><button type="button" class="btn btn-indigo" id="mwRun"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
+      '<div class="mw-right"><div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>' +
+      '<h3>Run test case to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you run the test case.</p><div class="mw-hintpill">&#9655; Click &ldquo;Run test case&rdquo; to start</div></div></div></form>'
+  }
+  function ensureWiz() {
+    var bg = $('aspModWiz')
+    if (!bg) {
+      bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'aspModWiz'
+      bg.innerHTML = '<div class="modal mw" id="aspModWizBox" role="dialog" aria-modal="true" aria-labelledby="aspModWizTitle"></div>'
+      document.body.appendChild(bg)
+      bg.addEventListener('click', function (e) { if (e.target === bg) wizClose() })
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('show')) wizClose() })
+    }
+    return bg
+  }
+  // "Create test case" inside a module: the same split-view dialog as step 3 of New module (form left, run preview right).
+  function openTestCaseWizard() {
+    var bg = ensureWiz()
+    wiz = { step: 3, standalone: true, tc: { name: '', url: '', steps: '', exec: 'none', group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), status: 'active' } }
+    wizRender(); bg.classList.add('show'); $('mwTcName').focus()
+  }
+  // "Create AutoSim" on a test case: the same split-view dialog, prefilled from that test case, headed "New AutoSim".
+  // Runs against the existing test case (nothing new is created); preconditions / expected result ride along as extra objective text.
+  function openAutosimWizard(tc, fullObjective) {
+    var bg = ensureWiz(), base = String(tc.description || '').trim(), full = String(fullObjective || '')
+    wiz = { step: 3, standalone: true, autosim: true, created: { apId: cur.project.id, tcId: tc.id },
+      extra: base && full.indexOf(base) === 0 ? full.slice(base.length).trim() : '',
+      tc: { name: tc.name || '', url: tc.startUrl || '', steps: base, exec: tc.testAccountId ? 'creds' : 'none', cred: tc.testAccountId || '', group: tc.groupId || '', status: tc.status || 'active' } }
+    wizRender(); bg.classList.add('show')
+  }
+  function openModuleWizard() {
+    var bg = ensureWiz()
+    wiz = { step: 1, name: '', description: '', mode: 'existing', pathId: 'checkout' }
+    wizRender(); bg.classList.add('show'); $('mwName').focus()
+  }
   function editProject(p) {
     openForm({
-      title: p ? 'Edit project' : 'New project', okLabel: p ? 'Save' : 'Create project',
+      title: p ? 'Edit module' : 'New module', okLabel: p ? 'Save' : 'Create module',
       fields: [
-        { key: 'name', label: 'Project name', required: true, max: 80, value: p && p.name, placeholder: 'e.g. Website Automation' },
+        { key: 'name', label: 'Module name', required: true, max: 80, value: p && p.name, placeholder: 'e.g. Website Automation' },
         { key: 'description', label: 'Description', type: 'textarea', max: 2000, value: p && p.description },
         // Setup steps are not asked here: the project may not be a PX4 app. Upload & Extract asks
         // "PX4 or other application" at the Start URL step and adds the PX4 steps only for PX4.
       ],
       submit: async function (v) {
-        if (p) { await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(p.id), v); toast('Project updated'); sync() }
+        if (p) { await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(p.id), v); toast('Module updated'); sync() }
         else {
           var d = await api('POST', '/api/autosim-projects', v)
-          toast('Project created'); go({ asp: d.project.id })
+          toast('Module created'); go({ asp: d.project.id })
         }
       },
     })
@@ -444,8 +1176,8 @@
   function deleteProject(p, stay) {
     confirmDanger('Delete "' + p.name + '"?',
       'Its ' + plural(p.groupCount, 'group') + ' and ' + plural(p.testCaseCount, 'test case') + ' will be deleted. Its ' + plural(p.trailCount, 'AutoSim') + ' and credentials are kept and become unassigned. This cannot be undone.',
-      'Delete project',
-      async function () { await api('DELETE', '/api/autosim-projects/' + encodeURIComponent(p.id)); toast('Project deleted'); if (stay) sync(); else go({ asp: 'list' }) })
+      'Delete module',
+      async function () { await api('DELETE', '/api/autosim-projects/' + encodeURIComponent(p.id)); toast('Module deleted'); if (stay) sync(); else go({ asp: 'list' }) })
   }
 
   // ── Project detail ────────────────────────────────────────────────────────────
@@ -463,7 +1195,7 @@
   async function renderProject(apId, tab) {
     await loadProject(apId)
     var p = cur.project
-    crumbs([navLink({ asp: 'list' }, 'Projects'), '<span>' + esc(p.name) + '</span>'], { to: { asp: 'list' }, label: 'Back to Projects' })
+    crumbs([navLink({ asp: 'list' }, 'Modules'), '<span>' + esc(p.name) + '</span>'], { to: { asp: 'list' }, label: 'Back to Modules' })
     var TABS = [['overview', 'Overview'], ['credentials', 'Credentials'], ['groups', 'Test Case Groups'], ['test-cases', 'Test Cases']]
     if (tab === 'requirements') tab = 'test-cases'   // the Requirements tab was removed: extracted test cases live under Test Cases
     if (!TABS.some(function (t) { return t[0] === tab })) tab = 'overview'
@@ -499,15 +1231,15 @@
     var isAdmin = role === 'admin', apId = cur.project.id, rows = cur.accounts
     var base = '/api/projects/' + encodeURIComponent(cur.projectId) + '/test-accounts'
     $('aspTab').innerHTML =
-      '<p class="note">Store as many logins as this project needs, each with its own reference name. Passwords are encrypted and never shown again after saving. ' +
-      '<b>Shared</b> credentials are available to every project. <a href="/autosims/auth?project=' + esc(encodeURIComponent(cur.projectId)) + '">Verify a login</a></p>' +
+      '<p class="note">Store as many logins as this module needs, each with its own reference name. Passwords are encrypted and never shown again after saving. ' +
+      '<b>Shared</b> credentials are available to every module. <a href="/autosims/auth?project=' + esc(encodeURIComponent(cur.projectId)) + '">Verify a login</a></p>' +
       (isAdmin ? '<div class="toolbar"><button class="btn btn-indigo" id="aspCredAdd">+ Add credentials</button></div>' : '<p class="note">Only project admins can add or change credentials.</p>') +
       (rows.length ? '<div class="table-wrap"><table><thead><tr><th>Reference name</th><th>Email / username</th><th>Type</th><th>Password</th><th>Scope</th><th>Updated</th><th></th></tr></thead><tbody>' +
         rows.map(function (a) {
           var mine = a.autosimProjectId === apId
           return '<tr><td><b>' + esc(a.name) + '</b></td><td>' + esc(a.loginEmail) + '</td><td>' + esc(a.authShape) + '</td>' +
             '<td>' + (a.authShape === 'otp' ? '<span class="muted">n/a</span>' : '<span aria-label="hidden">••••••••</span>') + '</td>' +
-            '<td>' + (mine ? '<span class="asp-pill green">This project</span>' : '<span class="asp-pill">Shared</span>') + '</td>' +
+            '<td>' + (mine ? '<span class="asp-pill green">This module</span>' : '<span class="asp-pill">Shared</span>') + '</td>' +
             '<td class="muted">' + esc(fmtDate(a.updatedAt)) + '</td><td><div class="actions">' +
             (isAdmin ? '<button class="btn btn-ghost btn-sm" data-cedit="' + esc(a.id) + '">Edit</button>' +
               (a.authShape !== 'otp' ? '<button class="btn btn-ghost btn-sm" data-cpw="' + esc(a.id) + '">Update password</button>' : '') +
@@ -515,7 +1247,7 @@
               '<button class="btn btn-ghost btn-sm btn-danger" data-cdel="' + esc(a.id) + '">Delete</button>' : '') +
             '</div></td></tr>'
         }).join('') + '</tbody></table></div>'
-        : '<div class="empty">No credentials yet. Add the login an AutoSim should use for this project.</div>')
+        : '<div class="empty">No credentials yet. Add the login an AutoSim should use for this module.</div>')
     var acc = function (id) { return rows.find(function (a) { return a.id === id }) }
     if ($('aspCredAdd')) $('aspCredAdd').onclick = function () {
       openForm({
@@ -578,7 +1310,7 @@
       }).join('') +
         '<div class="asp-card"><h3>Ungrouped</h3><div class="desc muted">Test cases not in any group.</div><div class="stats">' + stat(ungrouped, 'Test cases') + '</div>' +
         '<div class="actions"><button class="btn btn-ghost btn-sm" data-gview="none">View test cases</button></div></div></div>'
-        : '<div class="empty">No groups yet. Groups keep large projects tidy, for example Login Scenarios or Payment Scenarios.</div>')
+        : '<div class="empty">No groups yet. Groups keep large modules tidy, for example Login Scenarios or Payment Scenarios.</div>')
     var grp = function (id) { return cur.groups.find(function (g) { return g.id === id }) }
     var form = function (g) {
       openForm({ title: g ? 'Edit group' : 'New group', okLabel: g ? 'Save' : 'Create group',
@@ -638,7 +1370,7 @@
       } })
   }
   function deleteTestCaseConfirm(tc, after) {
-    confirmDanger('Delete test case "' + tc.name + '"?', 'Its ' + plural(tc.trailCount, 'AutoSim') + ' stay in this project, unassigned to a test case. No AutoSims are deleted.', 'Delete test case',
+    confirmDanger('Delete test case "' + tc.name + '"?', 'Its ' + plural(tc.trailCount, 'AutoSim') + ' stay in this module, unassigned to a test case. No AutoSims are deleted.', 'Delete test case',
       async function () { await api('DELETE', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/test-cases/' + encodeURIComponent(tc.id)); toast('Test case deleted'); after() })
   }
   async function moveTestCase(tc, groupId) {
@@ -656,7 +1388,7 @@
     $('aspTq').oninput = function () { tcState.q = this.value; tcState.page = 1; drawTcRows() }
     $('aspTgroup').onchange = function () { tcState.group = this.value; tcState.page = 1; drawTcRows() }
     $('aspTstatus').onchange = function () { tcState.status = this.value; tcState.page = 1; drawTcRows() }
-    $('aspTcAdd').onclick = function () { testCaseForm(null) }
+    $('aspTcAdd').onclick = function () { openTestCaseWizard() }
     $('aspTcExtract').onclick = function () { uxOpen() }
     drawTcRows()
   }
@@ -763,7 +1495,7 @@
     var tc = cur.testCases.find(function (t) { return t.id === tcId })
     if (!tc) { var e = new Error('This test case no longer exists.'); e.status = 404; throw e }
     var p = cur.project, P = encodeURIComponent(cur.projectId)
-    crumbs([navLink({ asp: 'list' }, 'Projects'), navLink({ asp: p.id }, p.name), navLink({ asp: p.id, tab: 'test-cases' }, 'Test Cases'), '<span>' + esc(tc.name) + '</span>'], { to: { asp: p.id, tab: 'test-cases' }, label: 'Back to Test Cases' })
+    crumbs([navLink({ asp: 'list' }, 'Modules'), navLink({ asp: p.id }, p.name), navLink({ asp: p.id, tab: 'test-cases' }, 'Test Cases'), '<span>' + esc(tc.name) + '</span>'], { to: { asp: p.id, tab: 'test-cases' }, label: 'Back to Test Cases' })
     var auto = cur.trails.filter(function (t) { return t.testCaseId === tc.id })[0] || null
     var cred = credOf(tc)
     var tcBase = '/api/autosim-projects/' + encodeURIComponent(p.id) + '/test-cases/' + encodeURIComponent(tc.id)
@@ -825,9 +1557,8 @@
       if (!tc.startUrl) { toast('Add a Start URL to this test case first.', true); testCaseForm(tc); return }
       if ((tc.description || '').trim().length < 10) { toast('Describe the execution steps (at least 10 characters) first.', true); testCaseForm(tc); return }
       if (tc.testAccountId && !cred) { toast('This test case\'s credentials no longer exist. Pick another login first.', true); testCaseForm(tc); return }
-      if (typeof window.klavStartAutosimForTestCase !== 'function') { toast('AutoSims is still loading. Try again in a moment.', true); return }
       var label = btn.textContent; btn.disabled = true; btn.textContent = 'Starting…'
-      try { await window.klavStartAutosimForTestCase({ id: tc.id, name: tc.name, url: tc.startUrl, objective: objectiveFor(tc, tcReq), cred: cred ? cred.name : '-', replace: replace }) }
+      try { openAutosimWizard(tc, objectiveFor(tc, tcReq)) }
       catch (e) { toast(e.message, true) }
       finally { btn.disabled = false; btn.textContent = label }
     }
@@ -1198,11 +1929,29 @@
   function uxAction(a, el) {
     if (a === 'close' || a === 'cancel') return uxRequestClose()
     if (a === 'browse') return $('uxFile').click()
-    if (a === 'remove') { ux.file = null; return uxDraw() }
+    // KD: "Choose a different file" only cleared the prior selection and redrew the dropzone — the
+    // OS file picker itself never opened, so despite the button's label the user had to click a
+    // second time (on the now-visible dropzone) to actually browse. Redraw first (swaps the file
+    // card for the hidden #uxFile input + dropzone), then click the fresh input synchronously, still
+    // inside this click handler's call stack, so the browser treats it as user-initiated and opens
+    // the picker in the same gesture.
+    if (a === 'remove') { ux.file = null; uxDraw(); return $('uxFile').click() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
-    if (a === 'source') { if (!ux.srcUrl) ux.srcUrl = URL.createObjectURL(ux.file); window.open(ux.srcUrl, '_blank', 'noopener'); return }
+    if (a === 'source') {
+      if (!ux.srcUrl) ux.srcUrl = URL.createObjectURL(ux.file)
+      // KD: window.open(blobUrl) navigated a new tab straight to the blob: URL — for a type the
+      // browser can't render inline (.docx, .txt, .md) that falls back to a download, and the
+      // suggested filename comes from the blob URL's own random id, not File.name, so it saved as
+      // e.g. "36847a6a-....docx" instead of the original name. A temporary <a download> keeps the
+      // original File.name as the save name no matter which of the accepted types it is.
+      var link = document.createElement('a')
+      link.href = ux.srcUrl; link.download = ux.file.name; link.rel = 'noopener'
+      document.body.appendChild(link); link.click(); link.remove()
+      return
+    }
     if (a === 'toggle') { var id = el.getAttribute('data-id'); ux.open[id] = !ux.open[id]; return uxDraw() }
+    if (a === 'runone') return uxRunOne(el.getAttribute('data-id'))
     if (a === 'run') { ux.step = 'details'; ux.err = ''; return uxDraw() }
     if (a === 'create') return uxCreate()
     if (a === 'finish') return uxClose()
@@ -1273,9 +2022,22 @@
   // Used on "Review Test Cases" (pickable: with its checkbox) and on "Complete Test Case Details".
   function uxRow(s, pickable) {
     var open = !!ux.open[s.id], m = uxMissing(s), sid = esc(s.id)
+    // KD: the visible id was just the raw TS-00N sequence number — once Upload & Extract has been run
+    // more than once there was no way to tell, at a glance, which document a row came from without
+    // opening it. Shows "<first letter of word 1><first letter of word 2>_<n>", capitalized (e.g. "CS_1"
+    // for "Convert static …"), or the first 4 letters of the name + "_<n>" when it's a single word — n is
+    // the same number TS-00N already carries, just without the leading zeros. sid/s.id itself is
+    // UNCHANGED and stays the key every data-ux-row, data-id, selection-state and field-id below is built
+    // from. requirementRefs ("Verifies REQ-00x", in the expanded body further down) is untouched too —
+    // this only changes the collapsed-row label.
+    var docWords = ((ux.file && ux.file.name) || '').replace(/\.[^./\\]+$/, '').trim().split(/\s+/).filter(Boolean)
+    var docTag = docWords.length === 1 ? docWords[0].slice(0, 4)
+      : docWords.length > 1 ? (docWords[0].slice(0, 1) + docWords[1].slice(0, 1)).toUpperCase() : ''
+    var num = (String(s.id).match(/\d+/) || [])[0]
+    var label = docTag && num ? (docTag + '_' + num.replace(/^0+(?=\d)/, '')) : sid
     return '<div class="ux-row' + (open ? ' open' : '') + '" data-ux-row="' + sid + '"><div class="ux-rhead">' +
       (pickable ? '<input type="checkbox" data-ux-sel="' + sid + '" aria-label="Select ' + sid + '"' + (ux.selected[s.id] ? ' checked' : '') + '>' : '') +
-      '<span class="ux-id">' + sid + '</span><span class="ux-rt">' + esc(uxVal(s, 'title')) + '</span>' + uxPill(s) +
+      '<span class="ux-id" title="' + sid + '">' + esc(label) + '</span><span class="ux-rt">' + esc(uxVal(s, 'title')) + '</span>' + uxPill(s) +
       '<button type="button" class="ux-chev" data-ux="toggle" data-id="' + sid + '" aria-expanded="' + open + '" aria-label="Edit ' + sid + '">' + ui('chevron', 15) + '</button></div>' +
       // Expanded = an edit form: everything the test case will be created with.
       (open ? '<div class="ux-rbody">' +
@@ -1286,6 +2048,7 @@
         '<label class="ux-fl" for="uxS_' + sid + '">Execution steps</label><textarea id="uxS_' + sid + '" data-ux-id="' + sid + '" data-ux-f="steps" maxlength="4000" rows="6">' + esc(uxVal(s, 'steps')) + '</textarea>' +
         '<label class="ux-fl" for="uxE_' + sid + '">Expected result</label><textarea id="uxE_' + sid + '" data-ux-id="' + sid + '" data-ux-f="exp" maxlength="1000" rows="2" placeholder="What must be true at the end for this to pass">' + esc(uxVal(s, 'exp')) + '</textarea>' +
         '<label class="ux-fl" for="uxU_' + sid + '">Start URL <span class="muted">(optional, only if this one starts somewhere else)</span></label><input id="uxU_' + sid + '" type="url" data-ux-id="' + sid + '" data-ux-f="url" maxlength="500" placeholder="' + (pickable ? 'Uses the Start URL from the next step' : 'Uses the Start URL above') + '" value="' + esc(uxVal(s, 'url')) + '">' +
+        (pickable ? '<div class="ux-runone"><button type="button" class="btn btn-indigo" data-ux="runone" data-id="' + sid + '">&#9655; Run test case</button><span class="muted">Records it now with the AI and shows the steps live.</span></div>' : '') +
         '</div>' : '') + '</div>'
   }
   function uxDraw() {
@@ -1318,13 +2081,22 @@
       case 'review':
         var reqs = r.requirements || []
         h = uxFrame('Review Extracted Requirements', uxStepper(4) +
-          '<div class="ux-tiles four">' + uxTile('layers', r.counts.requirements, 'Requirements') + uxTile('grid', r.counts.features, 'Features') +
-          uxTile('flow', r.counts.workflows, 'Workflows') + uxTile('alert', r.counts.clarifications, 'Need Clarification', r.counts.clarifications ? 'warn' : '') + '</div>' +
+          // KD-3175: the Requirements/Features/Workflows/Need Clarification summary tiles were asked to be
+          // removed from this review step — they duplicated what the Requirements list right below already
+          // shows per-item. uxTile()/.ux-tiles stay in place (the later Test Scenarios + Added/Not-added
+          // steps still use them, unchanged).
           uxFileCard(false, true) +
           ((r.documentIssues || []).length ? '<div class="ux-miss" style="margin-bottom:8px">' + ui('alert', 13) + ' Document issues: ' + esc(r.documentIssues.join(' · ')) + '</div>' : '') +
           (reqs.length ? '<div class="ux-fl">Requirements</div><div class="ux-list">' + reqs.map(function (q) {
             var key = 'q:' + q.ref, open = !!ux.open[key]
-            return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
+            // KD-3176: data-ux="toggle" used to live ONLY on the small chevron button — the click delegation
+            // (body.addEventListener('click', ...) above) resolves a click via closest('[data-ux]'), so
+            // clicking the id/title/pill text (plain spans with no data-ux) did nothing; only a precise click
+            // on the ~15px chevron icon opened the row. Putting the SAME data-ux/data-id on the header div
+            // too makes the whole row clickable (closest() still resolves to one action either way — no
+            // double-toggle) while leaving the chevron button exactly as it was for keyboard users (Tab +
+            // Enter/Space still works on it natively).
+            return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead" data-ux="toggle" data-id="' + esc(key) + '"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
               (q.ambiguous ? '<span class="ux-pill warn">Unclear</span>' : '<span class="ux-pill ok">' + (q.type === 'business_rule' ? 'Rule' : 'Functional') + '</span>') +
               '<button type="button" class="ux-chev" data-ux="toggle" data-id="' + esc(key) + '" aria-expanded="' + open + '" aria-label="Show requirement">' + ui('chevron', 15) + '</button></div>' +
               (open ? '<div class="ux-rbody">' + (q.description ? '<div>' + esc(q.description) + '</div>' : '') +

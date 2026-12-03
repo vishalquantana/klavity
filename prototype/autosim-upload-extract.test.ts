@@ -81,7 +81,7 @@ test("test case page + form: preconditions, expected result, requirement, valida
   expect(js).toContain("{ key: 'preconditions', label: 'Preconditions'")
   expect(js).toContain("{ key: 'expected_result', label: 'Expected result'")
   expect(js).toContain("api('GET', tcBase + '/validation')")
-  expect(js).toContain("objective: objectiveFor(tc, tcReq)")
+  expect(js).toContain("openAutosimWizard(tc, objectiveFor(tc, tcReq))")
   expect(js).toContain("'Expected result (before finishing, confirm this is actually shown/true in the application): '")
 })
 
