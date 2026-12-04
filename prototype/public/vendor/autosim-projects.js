@@ -732,14 +732,6 @@
       '<div class="mw-f"><label for="mwCredShape">Login type</label><select id="mwCredShape">' + [['password', 'Email + password'], ['otp', 'Email + one-time code'], ['token', 'API token']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === shape ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') + '</select></div>' +
       '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
   }
-  // KD-3155: only project admins may create a login (POST /test-accounts is admin-only, like the Credentials tab). A
-  // member who picks "Execute with credentials" where no saved login exists gets this note instead of a form that
-  // the server would reject with "Only project admins can manage test accounts."
-  function wizCanAddCred() { return role === 'admin' }
-  var WIZ_NO_CRED_MSG = 'Only project admins can add credentials. Ask an admin to add this login under the module\'s Credentials tab, then pick it here - or choose "Execute without credentials".'
-  function wizNoCredNoteHtml(tc) {
-    return '<div id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><div class="mw-hint" id="mwCredNote" tabindex="-1" style="color:var(--amber)">' + esc(WIZ_NO_CRED_MSG) + '</div></div>'
-  }
   // No saved login to pick from: the New module wizard (before the module exists, or it was created without a login),
   // or a test case in a module without credentials.
   function wizNeedsNewCred() { return wiz.standalone ? !wizAccs().length : !(wiz.created && wiz.created.accId) }
@@ -774,7 +766,6 @@
   function wizTcError(tc) {
     if (!tc.name) return { msg: 'Test case name is required.', id: 'mwTcName' }
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
-    if (tc.exec === 'creds' && wizNeedsNewCred() && !wizCanAddCred()) return { msg: WIZ_NO_CRED_MSG, id: 'mwCredNote' }
     if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
       if (!/^[a-z0-9_-]{1,40}$/.test(c.name || '')) return { msg: 'Reference name: lowercase letters, digits, _ or - (max 40).', id: 'mwCredName' }
@@ -1152,7 +1143,7 @@
       // KD-3155: always selectable. After "Edit execution steps" on a module created without a login, the login form is
       // shown again and saved to that module (wizSaveNewCred) - this used to stay disabled, a dead end.
       opt('creds', 'Execute with credentials', 'For flows with a login form: the AutoSim types this email/username and password.') + '</div></div>' +
-      (wizNeedsNewCred() ? (wizCanAddCred() ? wizNewCredHtml(tc) : wizNoCredNoteHtml(tc)) : '') +
+      (wizNeedsNewCred() ? wizNewCredHtml(tc) : '') +
       (wiz.standalone && wizAccs().length ? '<div class="mw-f" id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><label for="mwTcCred">Credentials (reference name)</label><select id="mwTcCred">' + wizAccs().map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === (tc.cred || wizAccs()[0].id) ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select></div>' : '') +
       (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wiz.standalone ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] })) : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']], tc.group) +
       sel('mwTcStatus', 'Status', [['active', 'Active'], ['draft', 'Draft']], tc.status)) +
