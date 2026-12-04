@@ -1758,13 +1758,13 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     // ws://…/devtools/browser/<id> — which Playwright can do directly, skipping its broken discovery.
     const session = await createSteelSession(cdpBase, key)
     const { default: puppeteer } = await import("puppeteer-core") // lazy: local path never loads it
-    let pptr: any
-    let resolvedWs: string
+    // Puppeteer is only a readiness probe: its wsEndpoint() is the URL it was given, not a resolved one. It MUST disconnect
+    // before Playwright attaches - Steel's proxy does not serve a second CDP client on the session while the first is
+    // connected, so Playwright's connect hung until the 45s acquire timeout ("did not start within 45s", every step Not reached).
     try {
-      pptr = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
-      resolvedWs = pptr.wsEndpoint() // ws://HOST:PORT/devtools/browser/<id> — Playwright attaches to this
+      const pptr = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
+      await safeClose(pptr.disconnect())   // drops our connection only; the Steel browser stays up (same as PuppeteerHandle.keepAlive)
     } catch (e) {
-      try { await pptr?.disconnect?.() } catch {}
       await session.release().catch(() => {})
       throw new BrowserLaunchError(
         `Could not connect to the Steel remote browser at ${cdpBase} (${String((e as any)?.message ?? e)}). Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION.`, e,
@@ -1772,24 +1772,14 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     }
     let browser: import("playwright").Browser
     try {
-      browser = await chromium.connectOverCDP(resolvedWs, { timeout: STEEL_CONNECT_TIMEOUT_MS })
+      browser = await chromium.connectOverCDP(session.connectUrl, { timeout: STEEL_CONNECT_TIMEOUT_MS })
     } catch (e) {
-      // Fall back to the puppeteer-provided endpoint via the Steel connect url if the resolved raw
-      // endpoint is not directly reachable (e.g. an internal host behind the proxy).
-      try {
-        browser = await chromium.connectOverCDP(session.connectUrl, { timeout: STEEL_CONNECT_TIMEOUT_MS })
-      } catch (e2) {
-        try { await pptr?.disconnect?.() } catch {}
-        await session.release().catch(() => {})
-        throw new BrowserLaunchError(
-          `Connected to Steel via puppeteer but Playwright could not attach (${String((e as any)?.message ?? e)}). ` +
-          `Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION and that the resolved CDP endpoint is reachable.`, e2,
-        )
-      }
+      await session.release().catch(() => {})
+      throw new BrowserLaunchError(
+        `Steel session is up but Playwright could not attach (${String((e as any)?.message ?? e)}). ` +
+        `Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION and that the Steel CDP endpoint is reachable.`, e,
+      )
     }
-    // Puppeteer only resolved the endpoint; Playwright now owns the browser. Disconnect puppeteer so it
-    // isn't a second CDP client holding the connection (best-effort; it never closes the remote browser).
-    try { await pptr?.disconnect?.() } catch {}
     return {
       browser,
       close: async () => { await safeClose(browser.close()); await safeClose(session.release()) },
