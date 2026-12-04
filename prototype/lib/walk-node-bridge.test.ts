@@ -12,6 +12,8 @@ describe("shouldUseNodeWalkWorker", () => {
   test("on for bun on Windows, off elsewhere", () => {
     expect(shouldUseNodeWalkWorker({}, { bun: "1.3" }, "win32")).toBe(true)
     expect(shouldUseNodeWalkWorker({}, { bun: "1.3" }, "linux")).toBe(false)
+    expect(shouldUseNodeWalkWorker({ AUTOSIM_CDP_URL: "wss://connect.steel.dev" }, { bun: "1.3" }, "linux")).toBe(true) // Bun ws can't upgrade to Steel
+    expect(shouldUseNodeWalkWorker({ AUTOSIM_CDP_URL: "wss://connect.steel.dev" }, { node: "22" }, "linux")).toBe(false)
     expect(shouldUseNodeWalkWorker({}, { node: "22" }, "win32")).toBe(false) // already Node: Playwright works
   })
   test("AUTOSIM_NODE_WALK overrides both ways", () => {
