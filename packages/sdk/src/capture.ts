@@ -117,7 +117,7 @@ function isTransparent(color: string): boolean {
  * bytes, so a customer page's CORS/CSP cannot taint or block the canvas. The result is less detailed than
  * html-to-image, but retains the page's layout, backgrounds, borders and text for a usable Sim review.
  */
-function renderFetchFreeFallback(
+export function renderFetchFreeFallback(
   node: HTMLElement,
   filter?: (n: HTMLElement) => boolean,
   requestedPixelRatio = 1,
@@ -174,6 +174,18 @@ function renderFetchFreeFallback(
         }
       }
 
+      // KD-3195/KD-3192 (Pending-Action-style overlap): a scrollable container's off-screen children (rows
+      // beyond its visible height) still have real, unclipped getBoundingClientRect() positions — painting
+      // them without a clip bleeds their content straight through and past the container into whatever comes
+      // after it on the page. Clip to the container's own visible box before painting its children whenever
+      // it actually clips overflow (hidden/auto/scroll on either axis) — same fix shape as the text-node clip
+      // below, just scoped to the whole subtree instead of one text run.
+      const clipsOverflow = rect.width > 0 && rect.height > 0 && (
+        style.overflowX === "hidden" || style.overflowX === "auto" || style.overflowX === "scroll" ||
+        style.overflowY === "hidden" || style.overflowY === "auto" || style.overflowY === "scroll"
+      )
+      if (clipsOverflow) { context.save(); context.beginPath(); context.rect(x, y, rect.width, rect.height); context.clip() }
+
       for (const child of Array.from(element.childNodes)) {
         if (outOfBudget()) break
         if (child instanceof HTMLElement) {
@@ -197,6 +209,8 @@ function renderFetchFreeFallback(
           context.restore()
         } catch { /* an individual text node must not abort the screenshot */ }
       }
+
+      if (clipsOverflow) context.restore()
     }
 
     paint(node, true)
