@@ -1,0 +1,180 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Applitools Alternative: Visual QA Without a Test Suite · Klavity</title>
+<meta name="description" content="The right Applitools alternative depends on whether you need cheaper pixel diffs or coverage you never had. Percy, Chromatic, Playwright, Klavity compared.">
+<link rel="canonical" href="https://klavity.in/blog/applitools-alternative">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Applitools Alternative: Visual QA Without a Test Suite"><meta property="og:description" content="The right Applitools alternative depends on whether you need cheaper pixel diffs or coverage you never had. Percy, Chromatic, Playwright, Klavity compared.">
+<meta property="og:url" content="https://klavity.in/blog/applitools-alternative"><meta property="og:image" content="https://klavity.in/blog/applitools-alternative.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Applitools Alternative: Visual QA Without a Test Suite"><meta name="twitter:description" content="The right Applitools alternative depends on whether you need cheaper pixel diffs or coverage you never had. Percy, Chromatic, Playwright, Klavity compared."><meta name="twitter:image" content="https://klavity.in/blog/applitools-alternative.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Applitools Alternative: Visual QA Without a Test Suite","description":"The right Applitools alternative depends on whether you need cheaper pixel diffs or coverage you never had. Percy, Chromatic, Playwright, Klavity compared.","datePublished":"2026-12-04","dateModified":"2026-12-04","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/applitools-alternative.svg"}},"mainEntityOfPage":"https://klavity.in/blog/applitools-alternative","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Applitools Alternative: Visual QA Without a Test Suite","item":"https://klavity.in/blog/applitools-alternative"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/applitools-alternative"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is there a free Applitools alternative?","acceptedAnswer":{"@type":"Answer","text":"Yes. Playwright ships visual comparison in the test runner via expect(page).toHaveScreenshot(), and BackstopJS is open-source visual regression against headless Chrome. Both cost nothing. Klavity is open-core, so there is a free path there too."}},{"@type":"Question","name":"Does Klavity do visual regression testing?","acceptedAnswer":{"@type":"Answer","text":"Not as a pixel-diff engine. Klavity's focus is behavioural coverage — AI personas exploring real flows, self-healing E2E tests, and bug reports with full technical context. If sub-pixel rendering comparison across many browser and viewport combinations is your core requirement, Applitools Eyes is built for that and Klavity is not a drop-in replacement for it."}},{"@type":"Question","name":"What kinds of bugs does visual testing miss?","acceptedAnswer":{"@type":"Answer","text":"Anything that is logically wrong but visually correct: a checkout that renders perfectly and charges the wrong amount, a form that looks fine and silently drops the submission, a permission check that lets the wrong user in. Visual testing answers whether a screen looks like it did before, which is a narrower question than whether it works."}},{"@type":"Question","name":"Why does Applitools need another testing framework?","acceptedAnswer":{"@type":"Answer","text":"Eyes inspects a screen; it does not navigate to one. Selenium, Cypress, Playwright, WebdriverIO, Appium or Storybook has to get the browser into the right state first. That means the cost of adopting Applitools includes building and maintaining the suite that feeds it — which is why it is a poor first QA purchase for a team with no automation yet."}},{"@type":"Question","name":"Can Applitools and Klavity run side by side?","acceptedAnswer":{"@type":"Answer","text":"Yes. A common setup is Klavity finding and maintaining the flows that matter while Eyes asserts that the critical screens inside those flows still render correctly. They operate at different layers rather than competing for the same one."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Compare · 2026-12-04</div>
+    <h1>Applitools Alternative: Visual QA Without a Test Suite</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">6 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Baseline versus current screenshot comparison next to persona-driven flow coverage">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <line x1="470" y1="48" x2="470" y2="372" stroke="#f5f0e8" stroke-opacity="0.12" stroke-width="1"/>
+
+  <rect x="56" y="78" width="170" height="120" rx="8" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-width="1.5"/>
+  <line x1="56" y1="100" x2="226" y2="100" stroke="#6366f1" stroke-width="1.5"/>
+  <circle cx="68" cy="89" r="3" fill="#6366f1"/>
+  <circle cx="79" cy="89" r="3" fill="#6366f1" fill-opacity="0.5"/>
+  <rect x="70" y="116" width="90" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="70" y="134" width="140" height="6" rx="3" fill="#f5f0e8" fill-opacity="0.16"/>
+  <rect x="70" y="150" width="120" height="6" rx="3" fill="#f5f0e8" fill-opacity="0.16"/>
+  <rect x="70" y="170" width="54" height="16" rx="5" fill="#4ade80" fill-opacity="0.75"/>
+
+  <rect x="248" y="78" width="170" height="120" rx="8" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-width="1.5"/>
+  <line x1="248" y1="100" x2="418" y2="100" stroke="#6366f1" stroke-width="1.5"/>
+  <circle cx="260" cy="89" r="3" fill="#6366f1"/>
+  <circle cx="271" cy="89" r="3" fill="#6366f1" fill-opacity="0.5"/>
+  <rect x="262" y="116" width="90" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="262" y="130" width="140" height="6" rx="3" fill="#f87171" fill-opacity="0.75"/>
+  <rect x="262" y="146" width="120" height="6" rx="3" fill="#f5f0e8" fill-opacity="0.16"/>
+  <rect x="256" y="124" width="156" height="20" rx="4" fill="none" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="262" y="170" width="54" height="16" rx="5" fill="#4ade80" fill-opacity="0.75"/>
+
+  <path d="M237 138 l-10 -6 v12 z" fill="#f5f0e8" fill-opacity="0.35"/>
+  <rect x="56" y="226" width="362" height="1" fill="#f5f0e8" fill-opacity="0.12"/>
+  <rect x="56" y="252" width="118" height="12" rx="6" fill="#6366f1" fill-opacity="0.35"/>
+  <rect x="56" y="282" width="200" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.14"/>
+  <circle cx="340" cy="300" r="22" fill="none" stroke="#f87171" stroke-width="2" stroke-opacity="0.5"/>
+  <line x1="332" y1="292" x2="348" y2="308" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="348" y1="292" x2="332" y2="308" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+
+  <circle cx="540" cy="110" r="16" fill="#6366f1" fill-opacity="0.85"/>
+  <circle cx="540" cy="186" r="16" fill="#6366f1" fill-opacity="0.6"/>
+  <circle cx="540" cy="262" r="16" fill="#6366f1" fill-opacity="0.4"/>
+  <path d="M568 110 h70 M568 186 h70 M568 262 h70" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+  <path d="M632 104 l10 6 l-10 6 z M632 180 l10 6 l-10 6 z M632 256 l10 6 l-10 6 z" fill="#6366f1"/>
+  <rect x="652" y="92" width="96" height="36" rx="7" fill="#f5f0e8" fill-opacity="0.07" stroke="#4ade80" stroke-width="1.5"/>
+  <path d="M668 110 l7 7 l13 -14" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="652" y="168" width="96" height="36" rx="7" fill="#f5f0e8" fill-opacity="0.07" stroke="#f87171" stroke-width="1.5"/>
+  <circle cx="676" cy="186" r="8" fill="none" stroke="#f87171" stroke-width="2"/>
+  <line x1="676" y1="182" x2="676" y2="187" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="676" cy="191" r="1.3" fill="#f87171"/>
+  <rect x="652" y="244" width="96" height="36" rx="7" fill="#f5f0e8" fill-opacity="0.07" stroke="#4ade80" stroke-width="1.5"/>
+  <path d="M668 262 l7 7 l13 -14" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Applitools Eyes is a visual assertion layer, not a test runner — something else has to drive the browser to the screen before Eyes can check it. So the right alternative depends on whether you already have a suite: Percy, Chromatic or Playwright's built-in screenshot comparison if you do, behavioural coverage like Klavity if you don't.</div>
+    <div class="prose"><p>The best <strong>Applitools alternative</strong> depends on what you are actually replacing. If you need pixel-level visual diffing bolted onto an automated suite you already maintain, Percy, Chromatic, or Playwright's built-in screenshot assertions cover most of that ground — and two of those cost nothing. If the real problem is that you have no test suite for visual checks to attach to, which is the normal state of affairs at a busy web agency or inside a vibe-coded app, then visual diffing is the wrong layer entirely. In that case you want something that drives the app itself and reports what broke, which is where <a href="/sims">Klavity Sims</a> and <a href="/autosim">AutoSim</a> fit.</p>
+
+<h2>What is Applitools, and what is it good at?</h2>
+<p>Applitools is a visual testing platform. Its core product, Eyes, takes a snapshot of a page or component during one of your automated tests and compares it against an approved baseline using image comparison that tolerates harmless rendering noise — antialiasing, sub-pixel shifts, dynamic content regions — instead of failing on every changed byte. Its Ultrafast Grid takes a single captured snapshot and re-renders it across browsers and viewport sizes, so you get cross-browser visual coverage without running the same test N times in N browsers.</p>
+<p>At that job it is genuinely strong. If you ship a component library, a design system, or a product where a 4px layout shift is a real defect, Applitools is a serious tool and this article is not an argument against it.</p>
+
+<h2>Why do teams look for an Applitools alternative?</h2>
+<p>Three structural reasons come up repeatedly, and only one of them is about price.</p>
+<p><strong>1. Eyes is an assertion layer, not a test runner.</strong> This is the point most comparison posts skip. Applitools does not navigate your app. Something else — Selenium, Cypress, Playwright, WebdriverIO, Appium, Storybook — has to get the browser to the screen you want to check, and then Eyes inspects it. So the true cost of adopting Applitools includes building and maintaining the suite that feeds it. If you don't have that suite, buying a visual testing tool buys you nothing yet.</p>
+<p><strong>2. Pixel diffs are blind to logic.</strong> A checkout page can render perfectly, pass every visual checkpoint, and charge the wrong amount. A form can look flawless and silently drop the submission. Visual testing answers "does this look like it did before?", which is a different question from "does this work?". Teams that adopt visual testing first and behavioural testing never tend to discover this the hard way.</p>
+<p><strong>3. Baseline review is the real maintenance cost.</strong> Every intentional redesign turns your visual suite red. Someone has to sit down and approve hundreds of diffs, and that someone is usually the person who least wants to. Reviewing baselines is not hard work, but it is recurring work, and it scales with how often you ship design changes.</p>
+
+<h2>What are the best Applitools alternatives in 2026?</h2>
+<table>
+<thead><tr><th>Tool</th><th>What it does</th><th>Needs an existing test suite?</th><th>Best for</th></tr></thead>
+<tbody>
+<tr><td><strong>Percy</strong> (BrowserStack)</td><td>Hosted visual diffing with review workflow and cross-browser rendering</td><td>Yes</td><td>Teams already inside the BrowserStack ecosystem</td></tr>
+<tr><td><strong>Chromatic</strong></td><td>Visual and interaction testing at the component level, built by the Storybook maintainers</td><td>Storybook required</td><td>Design systems and component libraries</td></tr>
+<tr><td><strong>Playwright toHaveScreenshot()</strong></td><td>Baseline-vs-current screenshot comparison built into the test runner</td><td>Yes (Playwright)</td><td>Teams on Playwright who want zero vendors</td></tr>
+<tr><td><strong>BackstopJS</strong></td><td>Open-source visual regression against headless Chrome</td><td>No — declares its own scenarios</td><td>Static sites and marketing pages, on a budget</td></tr>
+<tr><td><strong>Klavity</strong></td><td>AI personas explore the app, AutoSim generates and self-heals E2E flows, Snap captures reported bugs with full context</td><td>No</td><td>Agencies and vibe coders starting from no QA at all</td></tr>
+</tbody>
+</table>
+<p>Two of those five — Playwright's built-in comparison and BackstopJS — are free, which matters more than it sounds. If your objection to Applitools is the invoice rather than the model, you may not need to buy anything. Teams already running Playwright can turn on screenshot assertions this afternoon and see how far that gets them before evaluating a vendor.</p>
+
+<h2>How does Klavity differ from Applitools?</h2>
+<p>They solve adjacent problems and it is worth being precise about the difference. Applitools verifies that a screen your test already reached still looks correct. Klavity's job starts one step earlier: deciding which screens and flows deserve attention and getting to them without you writing the script.</p>
+<ul>
+<li><strong>Sims</strong> runs AI personas through the app the way different kinds of real users would — the impatient one, the one on a slow connection, the one who fills the form wrong — and reports what broke. It needs no test code to exist first.</li>
+<li><strong>AutoSim</strong> turns the flows worth protecting into end-to-end tests that repair their own selectors when the markup shifts, which removes the usual reason E2E suites get abandoned after a redesign.</li>
+<li><strong>Snap</strong> handles the bugs that escape anyway: a client right-clicks the broken element and the report arrives with the console log, network activity, viewport, and URL attached, instead of "the pricing page looks weird on my phone".</li>
+</ul>
+<p>The honest limitation: Klavity is not a pixel-diff engine. If your requirement is approving sub-pixel rendering differences across twelve browser-and-viewport combinations, Eyes does that and Klavity does not. The two are complementary more than they are rivals.</p>
+
+<h2>Which Applitools alternative should you pick?</h2>
+<p>Match the tool to the gap, not to the review score:</p>
+<ol>
+<li><strong>You maintain a healthy automated suite and want cheaper visual diffs.</strong> Try Playwright's built-in screenshot comparison first, then Percy if you need a hosted review workflow.</li>
+<li><strong>Your product is a component library or design system.</strong> Chromatic, because your baselines already live in Storybook.</li>
+<li><strong>You build client sites and nobody writes tests.</strong> Visual diffing is premature. Start with behavioural coverage and a real bug-intake path — see the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a> for how that sequence usually goes.</li>
+<li><strong>You shipped a vibe-coded app and have no QA process.</strong> Same answer, more urgently. AI-assisted code tends to be plausible-looking and under-tested at the edges, so the gap is logic, not layout.</li>
+</ol>
+<p>If you do want AI-driven visual checks specifically, our write-up on <a href="/blog/ai-visual-regression-testing">AI visual regression testing</a> covers where that approach earns its keep, and the <a href="/blog/browserstack-alternative">BrowserStack alternative</a> comparison is useful if you are weighing Percy as part of a broader platform decision.</p>
+
+<h2>Can you use Applitools and Klavity together?</h2>
+<p>Yes, and for a mature team that is often the right configuration. Let Klavity's personas find the flows that matter and keep the E2E suite alive; let Eyes assert that the critical screens inside those flows still render correctly. The failure mode to avoid is buying a visual testing platform as a substitute for having any automated coverage, then discovering a year later that your pixel-perfect checkout has been mis-calculating tax the whole time.</p>
+
+<h2>Scan your next client site free</h2>
+<p>You do not need an existing test suite to find out what is broken. Point Klavity at a staging URL, let the personas explore, and read the bug reports it writes.</p>
+<p><a href="/onboarding"><strong>Try Klavity free →</strong></a></p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Check whether you have a test suite before buying a visual testing tool</li><li>Try Playwright's built-in toHaveScreenshot() before paying any vendor</li><li>Pick Chromatic if your baselines already live in Storybook</li><li>Start with behavioural coverage, not pixel diffs, if you have no QA at all</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Is there a free Applitools alternative?</summary><p>Yes. Playwright ships visual comparison in the test runner via expect(page).toHaveScreenshot(), and BackstopJS is open-source visual regression against headless Chrome. Both cost nothing. Klavity is open-core, so there is a free path there too.</p></details><details><summary>Does Klavity do visual regression testing?</summary><p>Not as a pixel-diff engine. Klavity's focus is behavioural coverage — AI personas exploring real flows, self-healing E2E tests, and bug reports with full technical context. If sub-pixel rendering comparison across many browser and viewport combinations is your core requirement, Applitools Eyes is built for that and Klavity is not a drop-in replacement for it.</p></details><details><summary>What kinds of bugs does visual testing miss?</summary><p>Anything that is logically wrong but visually correct: a checkout that renders perfectly and charges the wrong amount, a form that looks fine and silently drops the submission, a permission check that lets the wrong user in. Visual testing answers whether a screen looks like it did before, which is a narrower question than whether it works.</p></details><details><summary>Why does Applitools need another testing framework?</summary><p>Eyes inspects a screen; it does not navigate to one. Selenium, Cypress, Playwright, WebdriverIO, Appium or Storybook has to get the browser into the right state first. That means the cost of adopting Applitools includes building and maintaining the suite that feeds it — which is why it is a poor first QA purchase for a team with no automation yet.</p></details><details><summary>Can Applitools and Klavity run side by side?</summary><p>Yes. A common setup is Klavity finding and maintaining the flows that matter while Eyes asserts that the critical screens inside those flows still render correctly. They operate at different layers rather than competing for the same one.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

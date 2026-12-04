@@ -1202,5 +1202,12 @@
     "excerpt": "AI test maintenance repairs automated tests when your app changes: patching selector drift automatically and escalating real behaviour changes.",
     "category": "Guides",
     "date": "2026-12-03"
+  },
+  {
+    "slug": "applitools-alternative",
+    "title": "Applitools Alternative: Visual QA Without a Test Suite",
+    "excerpt": "The right Applitools alternative depends on whether you need cheaper pixel diffs or coverage you never had. Percy, Chromatic, Playwright, Klavity compared.",
+    "category": "Compare",
+    "date": "2026-12-04"
   }
 ]
