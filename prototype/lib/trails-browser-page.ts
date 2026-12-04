@@ -1756,7 +1756,34 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     // puppeteer-core FIRST (its raw-CDP connect works against Steel — validated by the 2026-07-04
     // spike), read the resolved per-browser devtools endpoint, then attach Playwright to THAT resolved
     // ws://…/devtools/browser/<id> — which Playwright can do directly, skipping its broken discovery.
+    const t0 = Date.now()
     const session = await createSteelSession(cdpBase, key)
+    // KD-3155: Steel CLOUD (api.steel.dev, used by Dev/Production). The puppeteer-first trick below buys nothing here:
+    // on the cloud, puppeteer's wsEndpoint() is the same wss://connect.steel.dev proxy url, so Playwright goes through the
+    // proxy either way (verified 2026-12-04). Worse, puppeteer was left CONNECTED while Playwright attached, so two CDP
+    // clients auto-attached to the same browser at once (both pausing new targets until resumed) - and on Dev every attach
+    // then timed out ("Connected to Steel via puppeteer but Playwright could not attach"). Attach Playwright alone, the way
+    // Steel documents it. A timeout releases this session; acquireWalkBrowser retries with a fresh one.
+    if (!isSingleBrowserSteel(process.env.STEEL_API_URL ?? "https://api.steel.dev")) {
+      const t1 = Date.now()
+      try {
+        const browser = await chromium.connectOverCDP(session.connectUrl, { timeout: STEEL_CONNECT_TIMEOUT_MS })
+        console.log(`[trails-browser] Steel cloud session ${session.id} (${session.region}): created in ${t1 - t0}ms, Playwright attached in ${Date.now() - t1}ms`)
+        return {
+          browser,
+          close: async () => { await safeClose(browser.close()); await safeClose(session.release()) },
+          kind: "steel:" + session.region,
+        }
+      } catch (e) {
+        await session.release().catch(() => {})
+        throw new BrowserLaunchError(
+          `Steel cloud browser was created but Playwright could not attach within ${STEEL_CONNECT_TIMEOUT_MS}ms ` +
+          `(${String((e as any)?.message ?? e)}). Check the network from this server to connect.steel.dev, or raise STEEL_CONNECT_TIMEOUT_MS.`, e,
+        )
+      }
+    }
+    // Self-hosted Steel (one local browser): puppeteer resolves the real ws://host/devtools/browser/<id>, which Playwright can
+    // attach to directly.
     const { default: puppeteer } = await import("puppeteer-core") // lazy: local path never loads it
     let pptr: any
     let resolvedWs: string
