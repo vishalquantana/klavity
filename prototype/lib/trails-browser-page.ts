@@ -717,6 +717,50 @@ function pageElementsBody(fullPage: boolean): any {
 }
 /* eslint-enable */
 
+// KD-3192 (Sim full-page screenshots smear fixed/sticky overlays down the page): Playwright's own docs
+// warn that page.screenshot({ fullPage: true }) does not keep `position: fixed`/`sticky` elements pinned
+// to the viewport — Chromium effectively grows the viewport to the page's full scroll height for the
+// capture, so an element sized or positioned relative to that viewport (e.g. an open dropdown/action list
+// with a `max-height` tied to the viewport) can stretch to fill the now much-taller viewport and smear its
+// content across everything below it in the shot. The target pages (e.g. PX4) are third party, so the fix
+// has to live on our side: hide fixed/sticky elements right before the shot and restore them right after.
+// A genuine full-screen modal/app-shell (large in BOTH width and height) is left alone — same heuristic the
+// extension's own scroll-stitch full-page capture uses, for the same reason (packages/extension/src/fullpage.ts).
+function hideFixedForFullPageShotBody(): void {
+  const vw = window.innerWidth, vh = window.innerHeight
+  const touched: { el: HTMLElement; visibility: string; visibilityPrio: string; opacity: string; pointerEvents: string }[] = []
+  document.querySelectorAll<HTMLElement>("body *").forEach((el) => {
+    let pos = ""
+    try { pos = getComputedStyle(el).position } catch { return }
+    if (pos !== "fixed" && pos !== "sticky" && pos !== "-webkit-sticky") return
+    let r: DOMRect
+    try { r = el.getBoundingClientRect() } catch { return }
+    if (r.width <= 0 || r.height <= 0) return
+    if (r.height > vh * 0.6 && r.width > vw * 0.6) return   // a genuine full-screen modal/app-shell — leave it
+    touched.push({
+      el, visibility: el.style.getPropertyValue("visibility"), visibilityPrio: el.style.getPropertyPriority("visibility"),
+      opacity: el.style.getPropertyValue("opacity"), pointerEvents: el.style.getPropertyValue("pointer-events"),
+    })
+    el.style.setProperty("visibility", "hidden", "important")
+    el.style.setProperty("opacity", "0", "important")
+    el.style.setProperty("pointer-events", "none", "important")
+  });
+  (window as any).__klavFullPageShotRestore = touched
+}
+function restoreFixedAfterFullPageShotBody(): void {
+  const touched = (window as any).__klavFullPageShotRestore as
+    { el: HTMLElement; visibility: string; visibilityPrio: string; opacity: string; pointerEvents: string }[] | undefined
+  ;(touched || []).forEach((item) => {
+    if (item.visibility) item.el.style.setProperty("visibility", item.visibility, item.visibilityPrio)
+    else item.el.style.removeProperty("visibility")
+    if (item.opacity) item.el.style.setProperty("opacity", item.opacity)
+    else item.el.style.removeProperty("opacity")
+    if (item.pointerEvents) item.el.style.setProperty("pointer-events", item.pointerEvents)
+    else item.el.style.removeProperty("pointer-events")
+  });
+  (window as any).__klavFullPageShotRestore = null
+}
+
 const cap = (s: string, c: number) => (s.length > c ? s.slice(0, c - 20) + "\n…[snapshot truncated]" : s)
 
 // A click that navigates (e.g. a form POST) can destroy the page's JS context while the next snapshot's
@@ -863,7 +907,15 @@ class PlaywrightPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await gotoPastRedirect(this.page, url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: !!opts?.fullPage })).toString("base64") }
+  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
+    const fullPage = !!opts?.fullPage
+    if (fullPage) { try { await this.page.evaluate(hideFixedForFullPageShotBody) } catch {} }
+    try {
+      return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage })).toString("base64")
+    } finally {
+      if (fullPage) { try { await this.page.evaluate(restoreFixedAfterFullPageShotBody) } catch {} }
+    }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.locator(selector).count() }
@@ -1066,7 +1118,15 @@ export class PuppeteerPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: !!opts?.fullPage })) as string }
+  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
+    const fullPage = !!opts?.fullPage
+    if (fullPage) { try { await this.page.evaluate(hideFixedForFullPageShotBody) } catch {} }
+    try {
+      return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage })) as string
+    } finally {
+      if (fullPage) { try { await this.page.evaluate(restoreFixedAfterFullPageShotBody) } catch {} }
+    }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.evaluate((s: string) => document.querySelectorAll(s).length, selector) }
