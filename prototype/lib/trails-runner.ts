@@ -133,7 +133,7 @@ export interface WalkOptions {
   suppressFindings?: boolean
   /**
    * PDF task 1 — OPT-IN per-step screenshot capture. DEFAULT-OFF. When true, after each
-   * actionable step's action settles the runner captures a jpeg (quality 45), records the
+   * actionable step's action settles the runner captures a jpeg (quality 75, after a bounded settle), records the
    * run_step immediately, then queues shotUploader work off the step/deadline path. The returned
    * key is patched into the step's evidence as `screenshotKey`.
    * Capture is SKIPPED for navigate/wait steps (no meaningful state to capture).
@@ -602,6 +602,23 @@ async function defaultShotUploader(bytes: Uint8Array, contentType: string): Prom
   return { key: meta.key }
 }
 
+const STEP_SHOT_QUALITY = Math.min(95, Math.max(30, Number(process.env.AUTOSIM_STEP_SHOT_QUALITY) || 75))
+const STEP_SHOT_SETTLE_MS = Math.max(0, Number(process.env.AUTOSIM_STEP_SHOT_SETTLE_MS ?? 2_500) || 0)
+
+/** KD-3155: wait (bounded, never throws) for the document to load and the network to go quiet, then one frame for paint. */
+async function settleForShot(page: Page): Promise<void> {
+  if (!STEP_SHOT_SETTLE_MS) return
+  const until = Date.now() + STEP_SHOT_SETTLE_MS
+  const left = () => Math.max(1, until - Date.now())
+  await page.waitForLoadState("load", { timeout: left() }).catch(() => {})
+  await page.waitForLoadState("networkidle", { timeout: left() }).catch(() => {})
+  // rAF can be throttled on a background/remote browser: never wait on it for more than 300 ms.
+  await Promise.race([
+    page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))).catch(() => {}),
+    new Promise<void>((r) => setTimeout(r, 300)),
+  ])
+}
+
 /**
  * Best-effort per-step screenshot capture. Called AFTER an actionable step's action has settled.
  * Returns jpeg bytes on success, undefined on any failure (try/catch — never fails a step).
@@ -610,8 +627,13 @@ async function defaultShotUploader(bytes: Uint8Array, contentType: string): Prom
 async function maybeCaptureShot(page: Page, opts: WalkOptions): Promise<{ bytes: Uint8Array; contentType: "image/jpeg" } | undefined> {
   if (!opts.stepShots) return undefined
   try {
+    // KD-3155: let the page finish what the action started before taking its picture. A click/submit used to be shot
+    // immediately, so reports showed the page mid-transition ("Logging in...", half-rendered next page). Bounded and
+    // best-effort: a page that never goes network-idle (polling, websockets) costs at most STEP_SHOT_SETTLE_MS.
+    await settleForShot(page)
     // Capped: a busy page (PX4: 10s+ screenshots) must not eat the walk deadline; skip the shot instead.
-    const buf = await page.screenshot({ type: "jpeg", quality: 45, timeout: 5_000 })
+    // KD-3155: quality 45 smeared text in the PDF report; 75 keeps it readable (about 2x the bytes).
+    const buf = await page.screenshot({ type: "jpeg", quality: STEP_SHOT_QUALITY, timeout: 5_000 })
     const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
     return { bytes, contentType: "image/jpeg" }
   } catch {
