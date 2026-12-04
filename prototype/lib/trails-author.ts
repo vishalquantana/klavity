@@ -149,18 +149,34 @@ export function explicitClickMentions(objective: string, verb: string): number {
 const pagePath = (u: string): string => { try { return new URL(u).pathname } catch { return u } }
 
 /** Re-capture until the snapshot has real content (>= 8 chars) or the bounded retries run out. */
+export const isBlankSnapshot = (dom: string): boolean => dom.trim().length < 8
+
+/**
+ * After a click/submit: a snapshot of a route still mounting. Empty, or (Charantra "Start Onboarding") only an always-present
+ * overlay such as a feedback widget ([ref=e1], [ref=e2]). The model read that as "the form disappeared" and stopped the run.
+ * ponytail: ref-count heuristic, used only right after a commit; a genuinely tiny result page waits the bounded ~8s once.
+ */
+export const refCount = (dom: string): number => dom.match(/\[ref=/g)?.length ?? 0
+export function looksUnrendered(dom: string): boolean {
+  const t = dom.trim()
+  return isBlankSnapshot(t) || (t.length < 400 && refCount(t) <= 2)
+}
+
 export async function recaptureUntilContent(
   first: string,
   capture: () => Promise<string>,
   tries = EMPTY_SNAPSHOT_RECAPTURES,
   delayMs = EMPTY_SNAPSHOT_RECAPTURE_MS,
+  notReady: (dom: string) => boolean = isBlankSnapshot,
 ): Promise<string> {
-  let dom = first
-  for (let i = 0; i < tries && dom.trim().length < 8; i++) {
+  let dom = first, best = first
+  for (let i = 0; i < tries && notReady(dom); i++) {
     await new Promise((r) => setTimeout(r, delayMs))
     dom = await capture()
+    if (dom.trim().length >= best.trim().length) best = dom
   }
-  return dom
+  // Never hand back LESS than we already had (a re-capture mid-navigation can come back emptier).
+  return notReady(dom) ? best : dom
 }
 // KLA-129: stall if the exact same action (op+selector+value+url) fires this many consecutive
 // times without a different action in between - the model is stuck re-doing the same step.
@@ -568,6 +584,9 @@ export async function authorTrail(
   // submit - re-clicking a just-committed save is the save-loop we saw. Reset to false every iteration
   // after the guard reads it; set true only when a commit op completes successfully.
   let prevActionWasCommit = false
+  // Previous snapshot's control count + URL: a real page (>=3 controls) that a commit sent to a NEW route and that now shows
+  // only an overlay is still mounting (Charantra "Start Onboarding"). Same-URL collapses (a Save opening a modal) are left alone.
+  let prevSnapshotRefs = 0, prevSnapshotUrl = ""
   // KLA-786 (round-1 C2): cap how many times the no-op guard may auto-click a submit within a single
   // stagnation region (no DOM change). Without this the guard re-fired the same submit every ~2
   // iterations - a live save side-effect each time - until the step/deadline budget drained. Reset to 0
@@ -907,7 +926,10 @@ export async function authorTrail(
       // KLA (BookJoy login stall): a mid-navigation / not-yet-rendered page yields an EMPTY snapshot
       // (observed live: /v2/login captured as sha256("")). Feeding the model a blank observation makes
       // it flail. Wait a beat and re-capture ONCE before proceeding, so the model acts on real content.
-      if (dom.trim().length < 8) dom = await recaptureUntilContent(dom, () => snapshotPatiently(page, "snapshot re-capture"))
+      const routeChanged = !!prevSnapshotUrl && page.url() !== prevSnapshotUrl
+      const notReady = prevActionWasCommit && routeChanged && prevSnapshotRefs >= 3 ? looksUnrendered : isBlankSnapshot
+      if (notReady(dom)) dom = await recaptureUntilContent(dom, () => snapshotPatiently(page, "snapshot re-capture"), undefined, undefined, notReady)
+      prevSnapshotRefs = refCount(dom); prevSnapshotUrl = page.url()
       // KLA-786 (dialog-capture): surface any JS dialogs the previous action triggered (alert/confirm/
       // prompt). Many apps confirm a save via an alert the headless browser silently auto-dismisses
       // (BookJoy: "Customer notes updated"), leaving no DOM trace - so the loop couldn't tell the save
