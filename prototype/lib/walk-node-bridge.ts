@@ -7,7 +7,7 @@
 //
 // The worker is the walker bundled for Node (lib/walk-worker.ts) with `bun`'s S3Client aliased to a stub (lib/s3.ts is
 // not modified: local runs use its disk mode, which the worker's Bun shims support). Used only when
-// shouldUseNodeWalkWorker() is true: bun on Windows, or bun with AUTOSIM_CDP_URL set (any OS), by default; AUTOSIM_NODE_WALK=1 to force, =0 to disable.
+// shouldUseNodeWalkWorker() is true: bun on Windows by default; AUTOSIM_NODE_WALK=1 to force, =0 to disable.
 import { spawn } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -23,9 +23,9 @@ const BUNDLE = join(OUT_DIR, "walk-worker.mjs")
 export function shouldUseNodeWalkWorker(env: NodeJS.ProcessEnv = process.env, versions: Record<string, any> = process.versions, platform: string = process.platform): boolean {
   if (env.AUTOSIM_NODE_WALK === "1") return true
   if (env.AUTOSIM_NODE_WALK === "0") return false
-  // Remote CDP (Steel) under Bun on any OS: Bun's node:http hands Playwright's `ws` the 101 upgrade as a plain response, so
-  // connectOverCDP fails with "WebSocket error: wss://connect.steel.dev/ 101 Switching Protocols". Node handles it.
-  return !!versions.bun && (platform === "win32" || !!env.AUTOSIM_CDP_URL)
+  // Remote CDP (Steel) is NOT routed here: patches/playwright-core@*.patch lets Playwright attach to Steel under Bun, and on dev
+  // the worker broke anyway - `node` there resolved to Bun (same ws failure) and the worker's S3 stub cannot save screenshots.
+  return !!versions.bun && platform === "win32"
 }
 
 /** The JSON-serialisable subset of WalkOptions the worker understands (functions/signals are re-created inside it). */
