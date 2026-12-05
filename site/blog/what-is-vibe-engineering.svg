@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Vibe coding output passing through a verification gate to become vibe engineering">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <rect x="48" y="300" width="704" height="1" fill="#f5f0e8" opacity="0.08"/>
+
+  <!-- LEFT: vibe coding — loose, unverified agent output -->
+  <rect x="48" y="86" width="250" height="178" rx="12" fill="#f5f0e8" opacity="0.04"/>
+  <rect x="48" y="86" width="250" height="178" rx="12" fill="none" stroke="#f5f0e8" stroke-opacity="0.16"/>
+  <line x1="48" y1="116" x2="298" y2="116" stroke="#f5f0e8" stroke-opacity="0.16"/>
+  <circle cx="66" cy="101" r="3.5" fill="#f87171" opacity="0.7"/>
+  <circle cx="78" cy="101" r="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <circle cx="90" cy="101" r="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <rect x="70" y="138" width="148" height="7" rx="3.5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="84" y="158" width="104" height="7" rx="3.5" fill="#f5f0e8" opacity="0.22"/>
+  <rect x="84" y="178" width="172" height="7" rx="3.5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="70" y="198" width="62" height="7" rx="3.5" fill="#f5f0e8" opacity="0.18"/>
+  <rect x="84" y="218" width="130" height="7" rx="3.5" fill="#f87171" opacity="0.55"/>
+  <rect x="70" y="238" width="96" height="7" rx="3.5" fill="#f5f0e8" opacity="0.22"/>
+  <circle cx="252" cy="221" r="13" fill="#f87171" opacity="0.18"/>
+  <path d="M246 215l12 12M258 215l-12 12" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- flow in -->
+  <path d="M312 175h52" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+  <path d="M358 169l7 6-7 6" stroke="#6366f1" stroke-width="2" stroke-linecap="round" fill="none"/>
+
+  <!-- CENTRE: the verification gate -->
+  <line x1="400" y1="62" x2="400" y2="288" stroke="#6366f1" stroke-opacity="0.4" stroke-width="2" stroke-dasharray="7 8"/>
+  <path d="M400 128l44 22v34c0 27-19 44-44 54-25-10-44-27-44-54v-34z" fill="#6366f1" opacity="0.16"/>
+  <path d="M400 128l44 22v34c0 27-19 44-44 54-25-10-44-27-44-54v-34z" fill="none" stroke="#6366f1" stroke-width="2.2"/>
+  <path d="M381 177l14 15 25-29" stroke="#4ade80" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- flow out -->
+  <path d="M436 175h52" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+  <path d="M482 169l7 6-7 6" stroke="#6366f1" stroke-width="2" stroke-linecap="round" fill="none"/>
+
+  <!-- RIGHT: vibe engineering — specced, tested, verified -->
+  <rect x="502" y="86" width="250" height="178" rx="12" fill="#6366f1" opacity="0.07"/>
+  <rect x="502" y="86" width="250" height="178" rx="12" fill="none" stroke="#6366f1" stroke-opacity="0.45"/>
+  <line x1="502" y1="116" x2="752" y2="116" stroke="#6366f1" stroke-opacity="0.35"/>
+  <circle cx="520" cy="101" r="3.5" fill="#4ade80" opacity="0.8"/>
+  <circle cx="532" cy="101" r="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <circle cx="544" cy="101" r="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <rect x="540" y="141" width="150" height="7" rx="3.5" fill="#f5f0e8" opacity="0.34"/>
+  <rect x="540" y="169" width="150" height="7" rx="3.5" fill="#f5f0e8" opacity="0.34"/>
+  <rect x="540" y="197" width="150" height="7" rx="3.5" fill="#f5f0e8" opacity="0.34"/>
+  <rect x="540" y="225" width="150" height="7" rx="3.5" fill="#f5f0e8" opacity="0.34"/>
+  <path d="M518 141l5 5 8-9M518 169l5 5 8-9M518 197l5 5 8-9M518 225l5 5 8-9" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- footer rail: spec → agent → gate → ship -->
+  <rect x="48" y="340" width="108" height="8" rx="4" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="196" y="340" width="108" height="8" rx="4" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="344" y="340" width="108" height="8" rx="4" fill="#6366f1"/>
+  <rect x="492" y="340" width="108" height="8" rx="4" fill="#4ade80" opacity="0.75"/>
+  <rect x="640" y="340" width="112" height="8" rx="4" fill="#4ade80" opacity="0.3"/>
+</svg>

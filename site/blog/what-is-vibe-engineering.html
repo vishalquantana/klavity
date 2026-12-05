@@ -1,0 +1,212 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Is Vibe Engineering? The Discipline After Vibe Coding · Klavity</title>
+<meta name="description" content="Vibe engineering is using AI coding agents with engineering discipline - specs, tests, review and QA - so AI-written code is verified before it ships.">
+<link rel="canonical" href="https://klavity.in/blog/what-is-vibe-engineering">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="What Is Vibe Engineering? The Discipline After Vibe Coding"><meta property="og:description" content="Vibe engineering is using AI coding agents with engineering discipline - specs, tests, review and QA - so AI-written code is verified before it ships.">
+<meta property="og:url" content="https://klavity.in/blog/what-is-vibe-engineering"><meta property="og:image" content="https://klavity.in/blog/what-is-vibe-engineering.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="What Is Vibe Engineering? The Discipline After Vibe Coding"><meta name="twitter:description" content="Vibe engineering is using AI coding agents with engineering discipline - specs, tests, review and QA - so AI-written code is verified before it ships."><meta name="twitter:image" content="https://klavity.in/blog/what-is-vibe-engineering.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"What Is Vibe Engineering? The Discipline After Vibe Coding","description":"Vibe engineering is using AI coding agents with engineering discipline - specs, tests, review and QA - so AI-written code is verified before it ships.","datePublished":"2026-12-05","dateModified":"2026-12-05","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/what-is-vibe-engineering.svg"}},"mainEntityOfPage":"https://klavity.in/blog/what-is-vibe-engineering","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"What Is Vibe Engineering? The Discipline After Vibe Coding","item":"https://klavity.in/blog/what-is-vibe-engineering"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/what-is-vibe-engineering"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is vibe engineering?","acceptedAnswer":{"@type":"Answer","text":"Vibe engineering is the practice of using AI coding agents to produce most of your code while keeping real engineering discipline around them - a written spec before prompting, diffs small enough to review, tests that act as the agent's acceptance criteria, and automated QA that verifies the running app before users do."}},{"@type":"Question","name":"What is the difference between vibe coding and vibe engineering?","acceptedAnswer":{"@type":"Answer","text":"Both let an AI agent write the code. Vibe coding accepts the output once the screen looks right; vibe engineering requires it to clear a gate first - tests passing, the diff reviewed, the critical flows verified. Vibe coding suits throwaway prototypes, vibe engineering suits anything with real users, payments or a client attached."}},{"@type":"Question","name":"Who coined the term vibe engineering?","acceptedAnswer":{"@type":"Answer","text":"It was popularised in late 2025 by developer Simon Willison, as a corrective to the way 'vibe coding' - a phrase Andrej Karpathy introduced in early 2025 for barely reading the generated code - had stretched to cover all AI-assisted development, including carefully reviewed work."}},{"@type":"Question","name":"Do I still need tests if an AI writes the code?","acceptedAnswer":{"@type":"Answer","text":"More than before. Agents optimise for plausible code, so failures concentrate in error paths, empty states, authorisation boundaries and invented APIs - exactly the cases a happy-path click-through misses. Tests also give the agent an objective target instead of your approval."}},{"@type":"Question","name":"How do I start vibe engineering without slowing down?","acceptedAnswer":{"@type":"Answer","text":"Add one automatic verification gate rather than a QA process. Keep generation fast, persist your conventions in a project instructions file the agent reads each session, and automate the check on the running app so it happens on every change instead of when someone remembers."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Learn · 2026-12-05</div>
+    <h1>What Is Vibe Engineering? The Discipline After Vibe Coding</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Vibe coding output passing through a verification gate to become vibe engineering">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <rect x="48" y="300" width="704" height="1" fill="#f5f0e8" opacity="0.08"/>
+
+  <!-- LEFT: vibe coding — loose, unverified agent output -->
+  <rect x="48" y="86" width="250" height="178" rx="12" fill="#f5f0e8" opacity="0.04"/>
+  <rect x="48" y="86" width="250" height="178" rx="12" fill="none" stroke="#f5f0e8" stroke-opacity="0.16"/>
+  <line x1="48" y1="116" x2="298" y2="116" stroke="#f5f0e8" stroke-opacity="0.16"/>
+  <circle cx="66" cy="101" r="3.5" fill="#f87171" opacity="0.7"/>
+  <circle cx="78" cy="101" r="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <circle cx="90" cy="101" r="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <rect x="70" y="138" width="148" height="7" rx="3.5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="84" y="158" width="104" height="7" rx="3.5" fill="#f5f0e8" opacity="0.22"/>
+  <rect x="84" y="178" width="172" height="7" rx="3.5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="70" y="198" width="62" height="7" rx="3.5" fill="#f5f0e8" opacity="0.18"/>
+  <rect x="84" y="218" width="130" height="7" rx="3.5" fill="#f87171" opacity="0.55"/>
+  <rect x="70" y="238" width="96" height="7" rx="3.5" fill="#f5f0e8" opacity="0.22"/>
+  <circle cx="252" cy="221" r="13" fill="#f87171" opacity="0.18"/>
+  <path d="M246 215l12 12M258 215l-12 12" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- flow in -->
+  <path d="M312 175h52" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+  <path d="M358 169l7 6-7 6" stroke="#6366f1" stroke-width="2" stroke-linecap="round" fill="none"/>
+
+  <!-- CENTRE: the verification gate -->
+  <line x1="400" y1="62" x2="400" y2="288" stroke="#6366f1" stroke-opacity="0.4" stroke-width="2" stroke-dasharray="7 8"/>
+  <path d="M400 128l44 22v34c0 27-19 44-44 54-25-10-44-27-44-54v-34z" fill="#6366f1" opacity="0.16"/>
+  <path d="M400 128l44 22v34c0 27-19 44-44 54-25-10-44-27-44-54v-34z" fill="none" stroke="#6366f1" stroke-width="2.2"/>
+  <path d="M381 177l14 15 25-29" stroke="#4ade80" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- flow out -->
+  <path d="M436 175h52" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+  <path d="M482 169l7 6-7 6" stroke="#6366f1" stroke-width="2" stroke-linecap="round" fill="none"/>
+
+  <!-- RIGHT: vibe engineering — specced, tested, verified -->
+  <rect x="502" y="86" width="250" height="178" rx="12" fill="#6366f1" opacity="0.07"/>
+  <rect x="502" y="86" width="250" height="178" rx="12" fill="none" stroke="#6366f1" stroke-opacity="0.45"/>
+  <line x1="502" y1="116" x2="752" y2="116" stroke="#6366f1" stroke-opacity="0.35"/>
+  <circle cx="520" cy="101" r="3.5" fill="#4ade80" opacity="0.8"/>
+  <circle cx="532" cy="101" r="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <circle cx="544" cy="101" r="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <rect x="540" y="141" width="150" height="7" rx="3.5" fill="#f5f0e8" opacity="0.34"/>
+  <rect x="540" y="169" width="150" height="7" rx="3.5" fill="#f5f0e8" opacity="0.34"/>
+  <rect x="540" y="197" width="150" height="7" rx="3.5" fill="#f5f0e8" opacity="0.34"/>
+  <rect x="540" y="225" width="150" height="7" rx="3.5" fill="#f5f0e8" opacity="0.34"/>
+  <path d="M518 141l5 5 8-9M518 169l5 5 8-9M518 197l5 5 8-9M518 225l5 5 8-9" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- footer rail: spec → agent → gate → ship -->
+  <rect x="48" y="340" width="108" height="8" rx="4" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="196" y="340" width="108" height="8" rx="4" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="344" y="340" width="108" height="8" rx="4" fill="#6366f1"/>
+  <rect x="492" y="340" width="108" height="8" rx="4" fill="#4ade80" opacity="0.75"/>
+  <rect x="640" y="340" width="112" height="8" rx="4" fill="#4ade80" opacity="0.3"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Vibe engineering is using AI coding agents to write most of your code while keeping engineering discipline around them: a written spec, small reviewable diffs, tests as acceptance criteria, and automated QA before deploy. It is the deliberate opposite of vibe coding, where whatever the model produces ships if the screen looks right. The practices are not new - what changed is that agents made verification, not writing, the bottleneck.</div>
+    <div class="prose"><p><strong>Vibe engineering is the practice of using AI coding agents to write most of your code while keeping real engineering discipline around them</strong> — a written spec before the prompt, small reviewable diffs, tests that act as acceptance criteria, and a QA layer that verifies the result before users do. It is the deliberate opposite of vibe coding, where you accept whatever the model produces as long as the screen looks right. Same speed of generation; a verification gate bolted onto the end of it.</p>
+
+<h2>What is vibe engineering, and how is it different from vibe coding?</h2>
+
+<p>Both start the same way: you describe what you want, an AI agent writes it. The difference is what happens in the thirty seconds after the agent says "done."</p>
+
+<p>In vibe coding, you click through the happy path, see the thing you asked for, and ship. In vibe engineering, the agent's output has to clear something before it counts as finished — a test run, a review of the diff, a pass over the flows that broke last time. You are still not writing most of the lines yourself. You <em>are</em> responsible for knowing whether they work.</p>
+
+<p>That reframing matters because the two terms get used as if one replaced the other. They describe different risk appetites for the same tooling. Vibe coding is appropriate for a prototype you will throw away on Friday. Vibe engineering is what you need the moment something has a real user, a payment, or a client's name attached to it.</p>
+
+<h2>Where did the term come from?</h2>
+
+<p>"Vibe coding" entered the vocabulary in early 2025, after Andrej Karpathy described the experience of giving in fully to the model and barely reading the code. The phrase spread faster than its original meaning — within months it was being used for any AI-assisted development, including work that was carefully reviewed.</p>
+
+<p>"Vibe engineering" emerged in late 2025, popularised by developer Simon Willison, as a corrective: a name for what experienced engineers were actually doing with agents, which looked nothing like surrendering to the vibes. The distinction stuck because practitioners needed a way to say "yes, the AI wrote it, and no, I did not skip the engineering."</p>
+
+<h2>Which practices separate vibe engineering from vibe coding?</h2>
+
+<p>The gap is mostly process, not tooling. Both use the same editors and the same models.</p>
+
+<table>
+  <thead>
+    <tr><th>Dimension</th><th>Vibe coding</th><th>Vibe engineering</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Before the prompt</td><td>A sentence of intent</td><td>A written spec: inputs, outputs, edge cases, what must not change</td></tr>
+    <tr><td>Diff size</td><td>Whatever the agent produced, however large</td><td>Small enough that a human can actually read it</td></tr>
+    <tr><td>Definition of done</td><td>"It renders"</td><td>Tests pass, flows verified, error paths exercised</td></tr>
+    <tr><td>Tests</td><td>Added later, if ever</td><td>Written as the acceptance criteria the agent has to satisfy</td></tr>
+    <tr><td>Context for the agent</td><td>Re-explained every session</td><td>Persisted in a project instructions file the agent reads</td></tr>
+    <tr><td>Who finds the bug</td><td>A user, or the client</td><td>Your pipeline, before deploy</td></tr>
+  </tbody>
+</table>
+
+<h2>What does a vibe engineering workflow actually look like?</h2>
+
+<ol>
+  <li><strong>Write the spec, then prompt.</strong> Two or three paragraphs naming the inputs, the expected outputs, and the states that must be handled — empty, loading, failed, unauthorised. Agents are good at satisfying constraints you state and bad at inventing ones you left out.</li>
+  <li><strong>Keep the unit of work reviewable.</strong> One feature, one concern, one diff you can read end to end. A 900-line agent commit is not reviewed; it is approved.</li>
+  <li><strong>Make tests the contract.</strong> Describe the behaviour as a test before the implementation exists, and the agent has an objective target instead of your approval.</li>
+  <li><strong>Persist the context.</strong> Conventions, architecture decisions, and "we do not do it that way here" belong in a file the agent loads every session, not in a chat you will close.</li>
+  <li><strong>Verify the real app, not the diff.</strong> Code review catches shape; it does not catch a checkout that silently fails on a declined card. Something has to drive the actual UI.</li>
+  <li><strong>Close the loop on every change.</strong> The verification step has to be automatic. Any check that depends on remembering to run it will be skipped exactly when the change is risky.</li>
+</ol>
+
+<h2>What breaks first when you skip the engineering part?</h2>
+
+<p>AI agents are optimised to produce plausible code. Most of the time plausible and correct are the same thing, which is why vibe coding feels like it works. The failures cluster in the places where those two diverge — and they are predictable enough to be a checklist:</p>
+
+<ul>
+  <li><strong>Error and empty paths.</strong> The happy path is the most heavily represented pattern in any example code. The declined payment, the expired token, the zero-results state and the timed-out request are the least.</li>
+  <li><strong>Authorisation boundaries.</strong> An agent asked to build a dashboard builds a dashboard. It does not reliably ask whether user B should be able to read user A's row — see our breakdown of <a href="/blog/vibe-coded-app-authentication-bugs">authentication bugs in vibe-coded apps</a>.</li>
+  <li><strong>Cross-change regressions.</strong> Each change looks fine alone. The agent has no memory of the flow it quietly broke three features ago, because nothing is watching that flow.</li>
+  <li><strong>Invented APIs.</strong> Confidently-wrong method names and non-existent package versions are a known failure mode of code generation, and they surface at runtime rather than in review.</li>
+</ul>
+
+<p>None of these are arguments against using agents. They are arguments for having something between the agent and production.</p>
+
+<h2>How do you start vibe engineering without slowing down?</h2>
+
+<p>The honest answer is that you add one gate, not a QA department. The goal is to keep generation fast and make verification cheap enough that it always happens.</p>
+
+<p>That is the problem Klavity is built for. <a href="/sims">Sims</a> runs AI personas through your app the way real users would — wrong inputs, abandoned flows, the paths you never test — and reports what actually broke. <a href="/autosim">AutoSim</a> turns the flows that matter into self-healing end-to-end tests, so they keep passing when the agent renames a selector instead of failing for no reason. <a href="/snap">Snap</a> gives teammates and clients right-click bug reports that arrive with the console, network and environment state already attached, so nothing comes back as "cannot reproduce."</p>
+
+<p>If you want the broader framework, our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a> covers how automated verification fits a modern pipeline, and <a href="/blog/vibe-coding-best-practices">vibe coding best practices</a> covers the habits that make agent output reviewable in the first place.</p>
+
+<h2>Is vibe engineering just software engineering with extra steps?</h2>
+
+<p>Largely, yes — and that is the point. The practices are not new: specs, tests, review, QA. What changed is the ratio. When a human wrote every line, the writing was the slow part and verification kept pace with it naturally. When an agent writes a feature in four minutes, verification becomes the bottleneck, and the only way through is to automate it.</p>
+
+<p>The useful test for whether you are vibe engineering or vibe coding has nothing to do with how much code you typed. It is this: if the person who wrote the prompt disappeared tomorrow, could anyone else tell whether the app works? If the answer lives only in that person's memory of clicking around, you are vibe coding. If it lives in a spec, a test suite and a QA run, you are engineering — whoever typed it.</p>
+
+<p><strong><a href="/onboarding">Try Klavity free</a></strong> and put a verification gate between your agent and your users.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Write a spec with edge cases before you prompt the agent</li><li>Keep agent diffs small enough that a human actually reads them</li><li>Make tests the acceptance criteria, not an afterthought</li><li>Automate one verification gate between the agent and production</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is vibe engineering?</summary><p>Vibe engineering is the practice of using AI coding agents to produce most of your code while keeping real engineering discipline around them - a written spec before prompting, diffs small enough to review, tests that act as the agent's acceptance criteria, and automated QA that verifies the running app before users do.</p></details><details><summary>What is the difference between vibe coding and vibe engineering?</summary><p>Both let an AI agent write the code. Vibe coding accepts the output once the screen looks right; vibe engineering requires it to clear a gate first - tests passing, the diff reviewed, the critical flows verified. Vibe coding suits throwaway prototypes, vibe engineering suits anything with real users, payments or a client attached.</p></details><details><summary>Who coined the term vibe engineering?</summary><p>It was popularised in late 2025 by developer Simon Willison, as a corrective to the way 'vibe coding' - a phrase Andrej Karpathy introduced in early 2025 for barely reading the generated code - had stretched to cover all AI-assisted development, including carefully reviewed work.</p></details><details><summary>Do I still need tests if an AI writes the code?</summary><p>More than before. Agents optimise for plausible code, so failures concentrate in error paths, empty states, authorisation boundaries and invented APIs - exactly the cases a happy-path click-through misses. Tests also give the agent an objective target instead of your approval.</p></details><details><summary>How do I start vibe engineering without slowing down?</summary><p>Add one automatic verification gate rather than a QA process. Keep generation fast, persist your conventions in a project instructions file the agent reads each session, and automate the check on the running app so it happens on every change instead of when someone remembers.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

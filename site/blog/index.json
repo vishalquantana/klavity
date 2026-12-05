@@ -1209,5 +1209,12 @@
     "excerpt": "The right Applitools alternative depends on whether you need cheaper pixel diffs or coverage you never had. Percy, Chromatic, Playwright, Klavity compared.",
     "category": "Compare",
     "date": "2026-12-04"
+  },
+  {
+    "slug": "what-is-vibe-engineering",
+    "title": "What Is Vibe Engineering? The Discipline After Vibe Coding",
+    "excerpt": "Vibe engineering is using AI coding agents with engineering discipline - specs, tests, review and QA - so AI-written code is verified before it ships.",
+    "category": "Learn",
+    "date": "2026-12-05"
   }
 ]
