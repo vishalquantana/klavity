@@ -1756,6 +1756,7 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     // puppeteer-core FIRST (its raw-CDP connect works against Steel — validated by the 2026-07-04
     // spike), read the resolved per-browser devtools endpoint, then attach Playwright to THAT resolved
     // ws://…/devtools/browser/<id> — which Playwright can do directly, skipping its broken discovery.
+    // Under Bun, Playwright attaches only thanks to patches/playwright-core@*.patch (Bun's built-in ws instead of the bundled one).
     const session = await createSteelSession(cdpBase, key)
     const { default: puppeteer } = await import("puppeteer-core") // lazy: local path never loads it
     // Puppeteer is only a readiness probe: its wsEndpoint() is the URL it was given, not a resolved one. It MUST disconnect
