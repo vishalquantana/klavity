@@ -22,7 +22,7 @@ import { uploadScreenshotMeta } from "./s3"
 import type { AuthorModel, AuthorAction, ObjectiveVerifier, ObjectiveVerificationResult } from "./trails-author-model"
 import { ModelCallError, openRouterObjectiveVerifier } from "./trails-author-model"
 import { isKrefSelector } from "./trails-snapshot"
-import { commitVerbOf, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick } from "./trails-author-guards"
+import { commitVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick } from "./trails-author-guards"
 import type { StepAction, TrailViewport } from "./trails-types"
 import { makeFileResolver, type FileResolver, type AttachmentManifest } from "./trails-attachments"
 import { normalizeTrailViewport } from "./trails-viewport"
@@ -1431,6 +1431,9 @@ export async function authorTrail(
           let selectionOnly = false
           if (a.op === "click") {
             selectionOnly = (fp as any)?.inputType === "checkbox" || (fp as any)?.inputType === "radio"
+              // Clicking into a text field only focuses it - nothing is submitted. Counting it as a commit armed the "unconfirmed
+              // save" gate, whose forced reload on "done" then wiped an in-place result page (dev: Add Lead -> Onboarding stalled).
+              || isTextEntryField(fp)
             const toggleKey = (fp as any)?.inputType === "checkbox" ? `${persistSelector ?? a.selector}|${page.url()}` : null
             // "Click the 1st check box" is ONE step. After Save the list reloads and a NEW first row sits in the same position; the
             // model read the instruction again and ran select -> complete -> save a 2nd time (dev v11 completed two qa2 actions).

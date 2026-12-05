@@ -142,3 +142,11 @@ function matchVerb(t: Labelled, re: RegExp): string | null {
 export function commitVerbOf(t: Labelled): string | null { return matchVerb(t, COMMIT_VERB_RE) }
 /** The business-changing verb of a control for REPLAY purposes (broader than commitVerbOf), or null. */
 export function replayMutationVerbOf(t: Labelled): string | null { return matchVerb(t, REPLAY_NO_RETRY_RE) }
+
+/** A click on this only focuses a text field (typing comes next) - it submits nothing, so it is never a commit. */
+const TEXT_INPUT_TYPES = new Set(["text", "email", "tel", "number", "password", "search", "url", "date", "datetime-local", "month", "time", "week"])
+export function isTextEntryField(fp: { inputType?: unknown; domPath?: unknown } | null | undefined): boolean {
+  if (!fp) return false
+  if (typeof fp.inputType === "string") return TEXT_INPUT_TYPES.has(fp.inputType.toLowerCase())
+  return /(^|>)textarea:nth-of-type\(\d+\)$/.test(String(fp.domPath ?? ""))
+}

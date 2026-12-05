@@ -2,7 +2,7 @@
 import { test, expect, describe } from "bun:test"
 import {
   originOf, trustedOriginsFromEnv, checkNavigationOrigin, domStateKey, clickRepeatKey, isRepeatedClick,
-  classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals,
+  classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, isTextEntryField,
 } from "./trails-author-guards"
 
 const BASE = "http://px4mvp.local/"
@@ -124,4 +124,14 @@ describe("replay business-mutation classifier (no auto-retry)", () => {
     expect(cvo({ accessibleName: "Submit" })).toBeNull()
     expect(cvo({ accessibleName: "Complete" })).toBe("complete")
   })
+})
+
+test("isTextEntryField: focusing a text field is not a commit; buttons/checkboxes/submits are not text fields", () => {
+  expect(isTextEntryField({ inputType: "text" })).toBe(true)
+  expect(isTextEntryField({ inputType: "email" })).toBe(true)
+  expect(isTextEntryField({ domPath: "div:nth-of-type(1)>textarea:nth-of-type(1)" })).toBe(true)
+  expect(isTextEntryField({ inputType: "submit" })).toBe(false)
+  expect(isTextEntryField({ inputType: "checkbox" })).toBe(false)
+  expect(isTextEntryField({ domPath: "div:nth-of-type(1)>button:nth-of-type(1)" })).toBe(false)
+  expect(isTextEntryField(null)).toBe(false)
 })
