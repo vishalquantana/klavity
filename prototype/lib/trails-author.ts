@@ -1685,7 +1685,7 @@ export async function authorTrail(
         if (!recoveredSideEffect) {
           misses++
           // An invented selector syntax fails identically every time; say how to fix it, or the model retries it until the run stalls.
-          const syntaxHint = /is not a valid selector|SyntaxError/i.test(msg) ? ` (that is not valid CSS — use the element's [data-kref="eN"] ref from the snapshot instead)` : ""
+          const syntaxHint = /is not a valid selector|SyntaxError/i.test(msg) ? ` (that is not valid CSS — use the element's [data-kref="eN"] ref from the snapshot instead)` : a.op === "assert" ? ` (the CHECK failed — do NOT repeat earlier steps to make it pass; if the expected content is not on the page, stall and report this check as failed)` : ""
           history.push(`${a.op}${safeSelector ? " " + safeSelector : ""} — FAILED: ${safeMsg}${syntaxHint}`)
           if (misses >= MAX_CONSECUTIVE_MISSES) {
           try {
