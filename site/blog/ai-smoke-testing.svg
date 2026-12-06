@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI smoke testing: a deploy fans out into a short set of critical-path checks, one failing and raising an alert">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="660" cy="80" r="150" fill="#6366f1" opacity="0.07"/>
+
+  <!-- deploy node -->
+  <rect x="48" y="176" width="150" height="68" rx="12" fill="#6366f1" fill-opacity="0.16" stroke="#6366f1" stroke-width="2"/>
+  <polyline points="88,222 108,196 128,222" fill="none" stroke="#6366f1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="108" y1="196" x2="108" y2="228" stroke="#6366f1" stroke-width="3" stroke-linecap="round"/>
+  <rect x="140" y="198" width="34" height="5" rx="2.5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="140" y="212" width="24" height="5" rx="2.5" fill="#f5f0e8" opacity="0.18"/>
+
+  <!-- fan-out arrows -->
+  <path d="M206 198 C 250 198 250 96 296 96" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.6"/>
+  <path d="M206 210 C 250 210 250 170 296 170" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.6"/>
+  <path d="M206 222 C 250 222 250 244 296 244" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.6"/>
+  <path d="M206 234 C 250 234 250 318 296 318" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.6"/>
+
+  <!-- check row 1: pass -->
+  <rect x="300" y="68" width="300" height="56" rx="10" fill="#f5f0e8" fill-opacity="0.05" stroke="#4ade80" stroke-width="1.6" stroke-opacity="0.5"/>
+  <circle cx="330" cy="96" r="13" fill="#4ade80" opacity="0.2"/>
+  <polyline points="324,96 329,101 337,91" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="356" y="92" width="150" height="7" rx="3.5" fill="#f5f0e8" opacity="0.32"/>
+
+  <!-- check row 2: pass -->
+  <rect x="300" y="142" width="300" height="56" rx="10" fill="#f5f0e8" fill-opacity="0.05" stroke="#4ade80" stroke-width="1.6" stroke-opacity="0.5"/>
+  <circle cx="330" cy="170" r="13" fill="#4ade80" opacity="0.2"/>
+  <polyline points="324,170 329,175 337,165" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="356" y="166" width="174" height="7" rx="3.5" fill="#f5f0e8" opacity="0.32"/>
+
+  <!-- check row 3: FAIL -->
+  <rect x="300" y="216" width="300" height="56" rx="10" fill="#f87171" fill-opacity="0.1" stroke="#f87171" stroke-width="2"/>
+  <circle cx="330" cy="244" r="13" fill="#f87171" opacity="0.26"/>
+  <line x1="325" y1="239" x2="335" y2="249" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="335" y1="239" x2="325" y2="249" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="356" y="240" width="186" height="7" rx="3.5" fill="#f87171" opacity="0.6"/>
+
+  <!-- check row 4: pass -->
+  <rect x="300" y="290" width="300" height="56" rx="10" fill="#f5f0e8" fill-opacity="0.05" stroke="#4ade80" stroke-width="1.6" stroke-opacity="0.5"/>
+  <circle cx="330" cy="318" r="13" fill="#4ade80" opacity="0.2"/>
+  <polyline points="324,318 329,323 337,313" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="356" y="314" width="134" height="7" rx="3.5" fill="#f5f0e8" opacity="0.32"/>
+
+  <!-- alert out -->
+  <path d="M608 244 C 650 244 660 207 696 207" fill="none" stroke="#f87171" stroke-width="2.4"/>
+  <polyline points="688,201 698,207 688,213" fill="none" stroke="#f87171" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="694" y="156" width="70" height="104" rx="12" fill="#1e1b2e" stroke="#f87171" stroke-width="2"/>
+  <line x1="694" y1="180" x2="764" y2="180" stroke="#f87171" stroke-width="1.4" opacity="0.5"/>
+  <path d="M729 196 L743 222 L715 222 Z" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linejoin="round"/>
+  <line x1="729" y1="204" x2="729" y2="212" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="708" y="238" width="42" height="5" rx="2.5" fill="#f5f0e8" opacity="0.22"/>
+
+  <!-- fast-run timing bar -->
+  <rect x="300" y="372" width="300" height="6" rx="3" fill="#f5f0e8" opacity="0.1"/>
+  <rect x="300" y="372" width="74" height="6" rx="3" fill="#6366f1"/>
+</svg>

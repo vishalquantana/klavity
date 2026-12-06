@@ -1216,5 +1216,12 @@
     "excerpt": "Vibe engineering is using AI coding agents with engineering discipline - specs, tests, review and QA - so AI-written code is verified before it ships.",
     "category": "Learn",
     "date": "2026-12-05"
+  },
+  {
+    "slug": "ai-smoke-testing",
+    "title": "AI Smoke Testing: How to Catch Broken Deploys Fast",
+    "excerpt": "AI smoke testing runs a short set of critical-path checks after every deploy, generated and self-repaired by AI, so broken releases surface in minutes.",
+    "category": "Guides",
+    "date": "2026-12-06"
   }
 ]
