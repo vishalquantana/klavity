@@ -462,7 +462,9 @@ function pwSelectorKrefBody(arg: { selector: string; id: string }): { selector: 
   let base = "*", want = "", exact = false
   const t = sel.match(/^text=(["']?)(.*)\1$/s)
   const m = sel.match(/^(.*?):(has-text|text-is|text)\((["'])(.*)\3\)\s*$/s)
-  if (t) { want = t[2]; exact = !!t[1] } else if (m) { base = m[1].trim() || "*"; want = m[4]; exact = m[2] === "text-is" } else return { selector: null, count: 0 }
+  // Role shorthand the model also invents: heading=Onboarding, button="Save" (dev: three SyntaxErrors in a row stalled a passing run).
+  const r = sel.match(/^(heading|button|link|textbox|checkbox|dialog|row|cell)=(["']?)(.+)\2$/is)
+  if (t) { want = t[2]; exact = !!t[1] } else if (m) { base = m[1].trim() || "*"; want = m[4]; exact = m[2] === "text-is" } else if (r) { base = r[1]; want = r[3] } else return { selector: null, count: 0 }
   // The model often writes an ARIA role where CSS wants a tag: heading:has-text("Completed Actions"). "heading" is not an
   // element, so it matched 0 and three misses in a row stalled the run. Map the common roles to the elements that carry them.
   const ROLE_BASE: Record<string, string> = {

@@ -1373,7 +1373,7 @@ export async function authorTrail(
         } else {
           // The model sometimes writes Playwright-only selectors (h1:has-text("Dashboard")) despite the prompt.
           // Plain CSS rejects them, so resolve to the single matching element's kref instead of failing on syntax.
-          if (/:(has-text|text-is|text)\(|^text=|:visible\b/.test(a.selector!) && page.krefFor) {
+          if (/:(has-text|text-is|text)\(|^text=|:visible\b|^(heading|button|link|textbox|checkbox|dialog|row|cell)=/i.test(a.selector!) && page.krefFor) {
             const r = await bounded(page.krefFor(a.selector!), 8_000, "text selector")
             if (!r.selector) throw new Error(`selector "${a.selector}" matched ${r.count} elements (need exactly 1) — prefer the [data-kref] ref from the snapshot`)
             a.selector = r.selector
@@ -1684,7 +1684,9 @@ export async function authorTrail(
         }
         if (!recoveredSideEffect) {
           misses++
-          history.push(`${a.op}${safeSelector ? " " + safeSelector : ""} — FAILED: ${safeMsg}`)
+          // An invented selector syntax fails identically every time; say how to fix it, or the model retries it until the run stalls.
+          const syntaxHint = /is not a valid selector|SyntaxError/i.test(msg) ? ` (that is not valid CSS — use the element's [data-kref="eN"] ref from the snapshot instead)` : ""
+          history.push(`${a.op}${safeSelector ? " " + safeSelector : ""} — FAILED: ${safeMsg}${syntaxHint}`)
           if (misses >= MAX_CONSECUTIVE_MISSES) {
           try {
             const b64 = await page.screenshotJpeg(45, 10_000)
