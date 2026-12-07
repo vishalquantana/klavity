@@ -1892,11 +1892,15 @@
   // What the document left out that the Start URL step already asks for (start URL, login/credentials,
   // PX4 security code/company) is NOT "needs info" — only what the user must still write in.
   var UX_COVERED = /(url|link|web ?address|website|credential|log ?in|sign ?in|user ?name|email|password|account|security code|otp|one[- ]time|company|environment)/i
+  // KD: status is frozen to what the model extracted — editing a test case (even filling in the exact
+  // missing value) does NOT flip "Needs Info" to "Ready" here, because there is no real check that the
+  // edit actually supplies valid data. We don't want one character in the steps/preconditions box
+  // silently clearing the whole missing list (which is what blindly trusting any edit used to do). The
+  // real check happens when the test case is actually run in AutoSim; this pill is only a heads-up to
+  // open and review it before adding, not a verdict on the edit's correctness.
   function uxMissing(s) {
     var m = (s.missing || []).filter(function (x) { return !UX_COVERED.test(x) && !/expected/i.test(x) })
-    var e = ux.edits[s.id]
-    if (e && ('steps' in e || 'pre' in e)) m = []   // the user rewrote the steps/preconditions: trust them
-    if (!uxVal(s, 'exp').trim()) m.push('expected result')
+    if (!(s.expectedResult || '').trim()) m.push('expected result')
     return m
   }
   function uxReady(s) { return !uxMissing(s).length }

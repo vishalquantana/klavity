@@ -162,11 +162,14 @@ test("Needs Info ignores what the next step covers (URL, credentials, security c
   expect(uxMissing({ ...base, expectedResult: "", missing: ["expected result"] })).toEqual(["expected result"])
 })
 
-test("editing a test case's steps clears the document's gaps; an empty expected result still needs info", () => {
+// KD: status is frozen to what the model extracted — there is no real check that an edit actually
+// supplies valid data, so one keystroke in the steps/preconditions box must not silently clear gaps
+// the model flagged. The pill is a heads-up to review before adding, not a verdict on the edit.
+test("editing a test case's steps/expected result does NOT clear the document's gaps", () => {
   const s = { id: "TS-002", title: "t", steps: "1. a", preconditions: "", startUrl: "", expectedResult: "", missing: ["a valid date"] }
   expect(missingFns()(s)).toEqual(["a valid date", "expected result"])
-  expect(missingFns({ "TS-002": { steps: "1. a\n2. type 01/01/2026" } })(s)).toEqual(["expected result"])
-  expect(missingFns({ "TS-002": { steps: "1. a", exp: "Date saved" } })(s)).toEqual([])
+  expect(missingFns({ "TS-002": { steps: "1. a\n2. type 01/01/2026" } })(s)).toEqual(["a valid date", "expected result"])
+  expect(missingFns({ "TS-002": { steps: "1. a", exp: "Date saved" } })(s)).toEqual(["a valid date", "expected result"])
 })
 
 test("test case list: AI badge for document-created test cases; Edit/Delete as side-by-side icon buttons", () => {
