@@ -1223,5 +1223,12 @@
     "excerpt": "AI smoke testing runs a short set of critical-path checks after every deploy, generated and self-repaired by AI, so broken releases surface in minutes.",
     "category": "Guides",
     "date": "2026-12-06"
+  },
+  {
+    "slug": "vibe-coded-app-api-integration-bugs",
+    "title": "Vibe-Coded App API Integration Bugs: How to Find Them",
+    "excerpt": "Vibe-coded API bugs cluster in four gaps: unhandled errors, unvalidated responses, client-side keys, and missing loading states. Here is how to find them.",
+    "category": "Guides",
+    "date": "2026-12-07"
   }
 ]

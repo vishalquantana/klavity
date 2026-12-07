@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="An app window sending API requests across a boundary, with one request failing">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <rect x="40" y="90" width="250" height="240" rx="12" fill="#f5f0e8" opacity="0.05" stroke="#6366f1" stroke-width="1.5"/>
+  <rect x="40" y="90" width="250" height="28" rx="12" fill="#6366f1" opacity="0.18"/>
+  <circle cx="62" cy="104" r="4" fill="#f87171"/>
+  <circle cx="78" cy="104" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="94" cy="104" r="4" fill="#4ade80"/>
+  <rect x="64" y="142" width="140" height="9" rx="4.5" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="64" y="162" width="200" height="9" rx="4.5" fill="#f5f0e8" opacity="0.16"/>
+  <rect x="64" y="196" width="202" height="46" rx="8" fill="#f87171" opacity="0.12" stroke="#f87171" stroke-width="1.2"/>
+  <circle cx="90" cy="219" r="10" fill="none" stroke="#f87171" stroke-width="2"/>
+  <line x1="90" y1="214" x2="90" y2="220" stroke="#f87171" stroke-width="2"/>
+  <circle cx="90" cy="225" r="1.6" fill="#f87171"/>
+  <rect x="112" y="214" width="130" height="8" rx="4" fill="#f87171" opacity="0.4"/>
+  <rect x="64" y="262" width="110" height="9" rx="4.5" fill="#f5f0e8" opacity="0.12"/>
+  <line x1="400" y1="40" x2="400" y2="380" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6 8" opacity="0.6"/>
+  <polyline points="300,150 370,150 382,150" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <path d="M420 150 L488 150" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <path d="M482 144 L490 150 L482 156" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <path d="M300 219 L352 219" fill="none" stroke="#f87171" stroke-width="2.5"/>
+  <line x1="364" y1="208" x2="384" y2="230" stroke="#f87171" stroke-width="3"/>
+  <line x1="384" y1="208" x2="364" y2="230" stroke="#f87171" stroke-width="3"/>
+  <path d="M300 288 L488 288" fill="none" stroke="#f5f0e8" stroke-width="2" stroke-dasharray="5 6" opacity="0.3"/>
+  <rect x="510" y="112" width="250" height="76" rx="10" fill="#4ade80" opacity="0.1" stroke="#4ade80" stroke-width="1.5"/>
+  <path d="M532 150 L543 161 L562 138" fill="none" stroke="#4ade80" stroke-width="3"/>
+  <rect x="580" y="136" width="150" height="8" rx="4" fill="#4ade80" opacity="0.45"/>
+  <rect x="580" y="156" width="104" height="8" rx="4" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="510" y="204" width="250" height="76" rx="10" fill="#f87171" opacity="0.1" stroke="#f87171" stroke-width="1.5"/>
+  <rect x="528" y="228" width="34" height="28" rx="5" fill="none" stroke="#f87171" stroke-width="2"/>
+  <line x1="536" y1="240" x2="554" y2="240" stroke="#f87171" stroke-width="2"/>
+  <line x1="536" y1="248" x2="548" y2="248" stroke="#f87171" stroke-width="2"/>
+  <rect x="580" y="228" width="150" height="8" rx="4" fill="#f87171" opacity="0.45"/>
+  <rect x="580" y="248" width="120" height="8" rx="4" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="510" y="296" width="250" height="52" rx="10" fill="#f5f0e8" opacity="0.04" stroke="#f5f0e8" stroke-opacity="0.18" stroke-width="1.2"/>
+  <circle cx="545" cy="322" r="11" fill="none" stroke="#6366f1" stroke-width="2" stroke-dasharray="4 4"/>
+  <rect x="580" y="318" width="132" height="8" rx="4" fill="#6366f1" opacity="0.35"/>
+</svg>

@@ -1,0 +1,209 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe-Coded App API Integration Bugs: How to Find Them · Klavity</title>
+<meta name="description" content="Vibe-coded API bugs cluster in four gaps: unhandled errors, unvalidated responses, client-side keys, and missing loading states. Here is how to find them.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-api-integration-bugs">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Vibe-Coded App API Integration Bugs: How to Find Them"><meta property="og:description" content="Vibe-coded API bugs cluster in four gaps: unhandled errors, unvalidated responses, client-side keys, and missing loading states. Here is how to find them.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-api-integration-bugs"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-api-integration-bugs.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Vibe-Coded App API Integration Bugs: How to Find Them"><meta name="twitter:description" content="Vibe-coded API bugs cluster in four gaps: unhandled errors, unvalidated responses, client-side keys, and missing loading states. Here is how to find them."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-api-integration-bugs.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Vibe-Coded App API Integration Bugs: How to Find Them","description":"Vibe-coded API bugs cluster in four gaps: unhandled errors, unvalidated responses, client-side keys, and missing loading states. Here is how to find them.","datePublished":"2026-12-07","dateModified":"2026-12-07","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-api-integration-bugs.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-api-integration-bugs","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Vibe-Coded App API Integration Bugs: How to Find Them","item":"https://klavity.in/blog/vibe-coded-app-api-integration-bugs"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-api-integration-bugs"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why do AI coding tools skip API error handling?","acceptedAnswer":{"@type":"Answer","text":"Because the prompt rarely asks for it. An AI assistant answers the request you typed — 'fetch the orders and show them in a table' — and the happy path is a complete answer to that request. Failure branches are omissions rather than mistakes, which is why they survive code review: nothing looks wrong, something is just absent."}},{"@type":"Question","name":"How do I know if my vibe-coded app leaked an API key?","acceptedAnswer":{"@type":"Answer","text":"Open the browser devtools network panel, use the feature in question, and read the outbound request URLs and headers. If your private key appears there, it is public — any visitor can read the same thing. Any call that needs a secret has to run from a server route or edge function instead of the browser."}},{"@type":"Question","name":"What is the single fastest test for API integration bugs?","acceptedAnswer":{"@type":"Answer","text":"Switch the browser to offline mode and use every feature that loads or saves data. Any screen that goes blank with no error message is a missing error state, and that one test usually finds several at once."}},{"@type":"Question","name":"Do I need to read the generated code to test the integration?","acceptedAnswer":{"@type":"Answer","text":"No. Every common failure in this class is reproducible from outside the code: block a request, return a 500 or a 401, throttle the connection, test an empty account, and test an account with enough records to force pagination. Behaviour at the boundary tells you what the code does."}},{"@type":"Question","name":"Why do webhooks need idempotency in a vibe-coded app?","acceptedAnswer":{"@type":"Answer","text":"Webhook providers retry deliveries, so the same payment or signup event can arrive twice. A generated handler that simply acts on every delivery can double-fulfil an order. Handlers must verify the signature and make repeated delivery of the same event a no-op."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-07</div>
+    <h1>Vibe-Coded App API Integration Bugs: How to Find Them</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">8 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="An app window sending API requests across a boundary, with one request failing">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <rect x="40" y="90" width="250" height="240" rx="12" fill="#f5f0e8" opacity="0.05" stroke="#6366f1" stroke-width="1.5"/>
+  <rect x="40" y="90" width="250" height="28" rx="12" fill="#6366f1" opacity="0.18"/>
+  <circle cx="62" cy="104" r="4" fill="#f87171"/>
+  <circle cx="78" cy="104" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="94" cy="104" r="4" fill="#4ade80"/>
+  <rect x="64" y="142" width="140" height="9" rx="4.5" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="64" y="162" width="200" height="9" rx="4.5" fill="#f5f0e8" opacity="0.16"/>
+  <rect x="64" y="196" width="202" height="46" rx="8" fill="#f87171" opacity="0.12" stroke="#f87171" stroke-width="1.2"/>
+  <circle cx="90" cy="219" r="10" fill="none" stroke="#f87171" stroke-width="2"/>
+  <line x1="90" y1="214" x2="90" y2="220" stroke="#f87171" stroke-width="2"/>
+  <circle cx="90" cy="225" r="1.6" fill="#f87171"/>
+  <rect x="112" y="214" width="130" height="8" rx="4" fill="#f87171" opacity="0.4"/>
+  <rect x="64" y="262" width="110" height="9" rx="4.5" fill="#f5f0e8" opacity="0.12"/>
+  <line x1="400" y1="40" x2="400" y2="380" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6 8" opacity="0.6"/>
+  <polyline points="300,150 370,150 382,150" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <path d="M420 150 L488 150" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <path d="M482 144 L490 150 L482 156" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <path d="M300 219 L352 219" fill="none" stroke="#f87171" stroke-width="2.5"/>
+  <line x1="364" y1="208" x2="384" y2="230" stroke="#f87171" stroke-width="3"/>
+  <line x1="384" y1="208" x2="364" y2="230" stroke="#f87171" stroke-width="3"/>
+  <path d="M300 288 L488 288" fill="none" stroke="#f5f0e8" stroke-width="2" stroke-dasharray="5 6" opacity="0.3"/>
+  <rect x="510" y="112" width="250" height="76" rx="10" fill="#4ade80" opacity="0.1" stroke="#4ade80" stroke-width="1.5"/>
+  <path d="M532 150 L543 161 L562 138" fill="none" stroke="#4ade80" stroke-width="3"/>
+  <rect x="580" y="136" width="150" height="8" rx="4" fill="#4ade80" opacity="0.45"/>
+  <rect x="580" y="156" width="104" height="8" rx="4" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="510" y="204" width="250" height="76" rx="10" fill="#f87171" opacity="0.1" stroke="#f87171" stroke-width="1.5"/>
+  <rect x="528" y="228" width="34" height="28" rx="5" fill="none" stroke="#f87171" stroke-width="2"/>
+  <line x1="536" y1="240" x2="554" y2="240" stroke="#f87171" stroke-width="2"/>
+  <line x1="536" y1="248" x2="548" y2="248" stroke="#f87171" stroke-width="2"/>
+  <rect x="580" y="228" width="150" height="8" rx="4" fill="#f87171" opacity="0.45"/>
+  <rect x="580" y="248" width="120" height="8" rx="4" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="510" y="296" width="250" height="52" rx="10" fill="#f5f0e8" opacity="0.04" stroke="#f5f0e8" stroke-opacity="0.18" stroke-width="1.2"/>
+  <circle cx="545" cy="322" r="11" fill="none" stroke="#6366f1" stroke-width="2" stroke-dasharray="4 4"/>
+  <rect x="580" y="318" width="132" height="8" rx="4" fill="#6366f1" opacity="0.35"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Vibe-coded app API integration bugs come from four gaps AI assistants rarely fill: no error handling on failed requests, no validation of the response shape, API keys left in client-side code, and missing loading or empty states. The fastest way to find them is fault injection from the browser — go offline, block one request, throttle the network, and override the response with an error. Every bug in this class is reproducible from the devtools network panel in under five minutes.</div>
+    <div class="prose"><p><strong>Vibe-coded app API integration bugs</strong> almost always come from the same four gaps: no error handling when a request fails, no validation of the response shape the AI assumed, API keys left in client-side code, and missing loading or empty states while a call is in flight. AI coding tools write the happy path correctly — the fetch fires, the data renders in your demo — but they rarely write the branches for a 401, a 500, a timeout, an empty array, or a rate limit. The fastest way to find these bugs is to break the API on purpose: block the request, return an error, slow it down, and watch what your UI actually does.</p>
+
+<h2>Why do vibe-coded apps break at the API boundary?</h2>
+<p>The API boundary is the one place where your app depends on a system you do not control. Everything inside your app is deterministic; everything past the fetch call is a network that drops, a token that expires, a quota that throttles, and a third-party schema that changes without telling you. AI assistants generate code from the request you typed, and almost nobody types the failure cases.</p>
+<p>Three mechanics explain most of what goes wrong:</p>
+<ul>
+<li><strong>Prompt omission.</strong> You asked for "fetch the user's orders and show them in a table." You did not ask for "and show a retry button when the request 429s." The generated code is a faithful answer to the prompt you wrote, which is why the bug is invisible in review — nothing looks wrong, something is just missing.</li>
+<li><strong>Swallowed failure.</strong> Generated code very often wraps the call in a <em>try/catch</em> that logs to the console and returns nothing. The app does not crash, so it looks fine. It renders an empty page and the user has no idea why.</li>
+<li><strong>Schema assumptions.</strong> A model can produce field names and endpoint shapes that match documentation it learned, not the version of the API you are calling today. The code runs, the request succeeds, and you read <em>undefined</em> off a response whose keys were renamed. This is the same failure class covered in <a href="/blog/ai-code-hallucinations">AI code hallucinations</a>, applied to a live integration.</li>
+</ul>
+
+<h2>What are the most common vibe-coded app API integration bugs?</h2>
+<p>These are the recurring ones worth checking first, roughly in order of how often they reach production in apps built with Cursor, Lovable, Bolt, v0, or Replit:</p>
+
+<h3>1. Secrets shipped to the browser</h3>
+<p>The single highest-severity bug in this category. When you ask an AI tool to "call the OpenAI API" or "send email with Resend" from a frontend component, the straightforward implementation puts the key in client-side code, where anyone can read it from the network panel or the JavaScript bundle. Any request that carries a private key must originate from a server route, an edge function, or a backend you control.</p>
+
+<h3>2. No error state, so failure looks like emptiness</h3>
+<p>If the request fails, most generated UIs render the same thing they render for "no data": nothing. The user cannot tell the difference between "you have no invoices" and "we could not load your invoices," and so they never retry.</p>
+
+<h3>3. Unvalidated response shape</h3>
+<p>Calling <em>.map()</em> on a value that arrived as <em>null</em>, or reading a nested field that is only present on some records, produces a blank screen or a hard crash for the subset of users whose data differs from the record you tested with.</p>
+
+<h3>4. No timeout, no retry, no rate-limit handling</h3>
+<p>A hanging request with no timeout leaves a spinner on screen forever. A 429 with no backoff turns one slow moment into a broken feature — and if your code retries immediately in a loop, it makes the throttling worse.</p>
+
+<h3>5. Race conditions on fast interactions</h3>
+<p>Type into a search box, switch tabs quickly, or double-click submit, and responses can arrive out of order. Without request cancellation, the UI shows the result of an older query, or submits the same order twice.</p>
+
+<h3>6. Pagination ignored</h3>
+<p>The integration renders page one and stops. It passes every test you run on a small account, then silently hides most of the data for your first real customer.</p>
+
+<h3>7. CORS "fixed" the wrong way</h3>
+<p>When a browser call is blocked, a common generated fix is a permissive wildcard header or a public proxy. Both make the error message disappear while widening who can call your endpoint.</p>
+
+<h3>8. Webhooks without verification or idempotency</h3>
+<p>Incoming webhooks — payment confirmations especially — need signature verification and must tolerate being delivered twice. Generated handlers usually do neither, which means a retried delivery can double-fulfil an order.</p>
+
+<table>
+<tr><th>Bug</th><th>What the user sees</th><th>Fastest check</th></tr>
+<tr><td>Key in client code</td><td>Nothing — until the bill arrives</td><td>Search the network panel and bundle for your key prefix</td></tr>
+<tr><td>Swallowed error</td><td>Blank section, no message</td><td>Block the request in devtools and reload</td></tr>
+<tr><td>Unvalidated shape</td><td>Crash or blank for some users</td><td>Override the response with <em>null</em> and an empty array</td></tr>
+<tr><td>No timeout</td><td>Infinite spinner</td><td>Throttle the network to the slowest preset</td></tr>
+<tr><td>Rate limit unhandled</td><td>Feature breaks under real use</td><td>Fire the action repeatedly, watch for 429</td></tr>
+<tr><td>Race condition</td><td>Wrong or duplicated result</td><td>Double-click submit; type fast in search</td></tr>
+<tr><td>Pagination ignored</td><td>Missing records</td><td>Test with an account that has 100+ rows</td></tr>
+</table>
+
+<h2>How do you test API integrations in an app you did not write by hand?</h2>
+<p>You do not need to read the generated code line by line. You need to attack the boundary from the browser, because every one of the bugs above is reproducible from the devtools network panel:</p>
+<ol>
+<li><strong>Go offline.</strong> Switch the network to offline and use every feature that loads or saves data. Any screen that goes blank with no message is a missing error state.</li>
+<li><strong>Block one request.</strong> Right-click a request in the network panel and block that URL, then reload. This isolates a single integration failing while the rest of the app works — the realistic case.</li>
+<li><strong>Throttle hard.</strong> On the slowest throttling preset, look for missing loading states, duplicate submissions, and requests with no timeout.</li>
+<li><strong>Override the response.</strong> Return an empty array, a <em>null</em>, a 500, and a 401 for the same endpoint. The 401 case matters most: an expired session should route the user to login, not to a broken page.</li>
+<li><strong>Test an empty account.</strong> Sign up fresh and visit every screen with zero data. The empty state is the path you have never seen, because you have been testing with your own seeded account.</li>
+<li><strong>Test a full account.</strong> Then do the opposite — enough records to force pagination, long strings, and unusual characters.</li>
+<li><strong>Audit outbound requests.</strong> Read the request headers and URLs your own browser sends. If a private key is in there, it is public.</li>
+</ol>
+
+<h2>What should a pre-launch API integration checklist cover?</h2>
+<p>Before you ship, every integration should have an answer to each of these. "The AI handled it" is not an answer until you have seen it handled:</p>
+<ul>
+<li>Every request that uses a secret runs server-side.</li>
+<li>Every call has a timeout and a visible error state with a retry.</li>
+<li>Every list handles zero items, one item, and more items than fit on one page.</li>
+<li>401 and 403 route to re-authentication rather than a blank screen.</li>
+<li>Rate limits and 5xx responses back off instead of hammering.</li>
+<li>Destructive and paid actions are idempotent and cannot be double-fired.</li>
+<li>Webhook handlers verify signatures and tolerate duplicate delivery.</li>
+<li>Errors reach you, not just the user's console.</li>
+</ul>
+<p>The same discipline applies one layer down at the data level — see <a href="/blog/vibe-coded-app-database-bugs">vibe-coded app database bugs</a> — and when you are chasing a specific failure, <a href="/blog/how-to-debug-ai-generated-code">how to debug AI-generated code</a> covers the diagnosis loop.</p>
+
+<h2>How does Klavity catch API integration bugs?</h2>
+<p>Integration bugs are hard to report and easy to lose, because the evidence lives in the network panel and disappears on reload. Klavity closes that gap three ways:</p>
+<ul>
+<li><a href="/snap">Snap</a> turns a right-click into a bug report that already contains the console output, the failing network requests, and the browser context — so "it just didn't load" becomes a ticket a developer can act on.</li>
+<li><a href="/sims">Sims</a> runs AI personas through your real flows, including the paths you skip: brand-new accounts with no data, slow connections, and repeated submissions.</li>
+<li><a href="/autosim">AutoSim</a> keeps the resulting end-to-end tests passing as your AI assistant rewrites the UI around them, so the checks you added this week still run next month.</li>
+</ul>
+<p>For the wider picture of how automated QA fits around AI-assisted development, start with the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<h2>Try it on your own app</h2>
+<p>Run the offline test and the blocked-request test on your app right now — those two take five minutes and usually surface at least one missing error state. Then let Klavity run the rest of the boundary for you.</p>
+<p><a href="/onboarding"><strong>Try Klavity free</strong></a> — scan your app and see what breaks before your users do.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Move every request that uses a secret to a server route</li><li>Add a visible error state and retry to every fetch</li><li>Fault-inject from devtools: offline, blocked, throttled, 500, 401</li><li>Test both an empty account and one with enough data to paginate</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Why do AI coding tools skip API error handling?</summary><p>Because the prompt rarely asks for it. An AI assistant answers the request you typed — 'fetch the orders and show them in a table' — and the happy path is a complete answer to that request. Failure branches are omissions rather than mistakes, which is why they survive code review: nothing looks wrong, something is just absent.</p></details><details><summary>How do I know if my vibe-coded app leaked an API key?</summary><p>Open the browser devtools network panel, use the feature in question, and read the outbound request URLs and headers. If your private key appears there, it is public — any visitor can read the same thing. Any call that needs a secret has to run from a server route or edge function instead of the browser.</p></details><details><summary>What is the single fastest test for API integration bugs?</summary><p>Switch the browser to offline mode and use every feature that loads or saves data. Any screen that goes blank with no error message is a missing error state, and that one test usually finds several at once.</p></details><details><summary>Do I need to read the generated code to test the integration?</summary><p>No. Every common failure in this class is reproducible from outside the code: block a request, return a 500 or a 401, throttle the connection, test an empty account, and test an account with enough records to force pagination. Behaviour at the boundary tells you what the code does.</p></details><details><summary>Why do webhooks need idempotency in a vibe-coded app?</summary><p>Webhook providers retry deliveries, so the same payment or signup event can arrive twice. A generated handler that simply acts on every delivery can double-fulfil an order. Handlers must verify the signature and make repeated delivery of the same event a no-op.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
