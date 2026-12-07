@@ -335,7 +335,7 @@ export function classifyRedCause(
   else if (RED_SELECTOR_RE.test(text) || anyHealed || (authored != null && RED_INTERACTION_OPS.has(authored.op) && !!authored.selector)) kind = "selector-drift"
   else kind = "unknown"
 
-  const at = stepIdx != null ? `step ${stepIdx}` : "the failing step"
+  const at = stepIdx != null ? `step ${stepIdx + 1}` : "the failing step" // 1-based, same as the runner's "Step N" reason
   const At = at.charAt(0).toUpperCase() + at.slice(1)
   const doing = authoredStep ? ` (${authoredStep})` : ""
   const snippet = (walk.reasons?.find(Boolean) ?? evLines[0] ?? "").replace(/\s+/g, " ").trim().slice(0, 160)
@@ -1779,7 +1779,10 @@ export async function authorTrail(
     // a classifier throw must never turn a crystallized outcome into a failure.
     let redCause: RedCauseDiagnosis | null = null
     if (mappedVerdict === "red") {
-      try { redCause = classifyRedCause(v as RedCauseWalkInput, log) } catch (e) { console.warn("[trails-author] red-cause classify failed:", String((e as any)?.message || e)) }
+      // Walk step idx = position in traj (crystallize), NOT the author-log idx: the log has no entry for the
+      // initial navigate and has entries for failed/skipped attempts that never reached traj.
+      const trajLog = traj.map((s, i) => ({ idx: i, op: s.action, selector: (s.target as any)?.resolvedSelector ?? null, value: s.actionValue ?? null }))
+      try { redCause = classifyRedCause(v as RedCauseWalkInput, trajLog) } catch (e) { console.warn("[trails-author] red-cause classify failed:", String((e as any)?.message || e)) }
     }
     return { status: "crystallized", trailId, verificationRunId: v.runId, verificationVerdict: mappedVerdict, redCause, steps: log, stallReason: null, llmCalls, costUsd, objectiveVerified }
   } catch (e: any) {
