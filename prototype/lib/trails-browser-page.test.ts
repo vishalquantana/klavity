@@ -160,6 +160,27 @@ describe.if(RUN_BROWSER)("PlaywrightPage adapter (default)", () => {
       deviceScaleFactor: 2,
     })
   })
+
+  // Chromium's full-page screenshot renders a tall document in bands; a `position: fixed` element gets
+  // drawn into every band, so it repeats down the final image instead of appearing once. screenshotJpeg
+  // hides fixed elements just for a fullPage capture and restores them right after.
+  test("screenshotJpeg({fullPage:true}) hides position:fixed overlays for the capture, then restores them", async () => {
+    const page = await handle.newPage()
+    await page.goto(
+      "data:text/html," + encodeURIComponent(
+        '<body style="margin:0">' +
+        '<div id="floater" style="position:fixed;top:10px;right:10px;width:40px;height:40px;background:red">F</div>' +
+        '<div style="height:3000px">tall content</div></body>',
+      ),
+      20_000,
+    )
+    await page.assertVisible("#floater", 5_000)
+    const jpeg = await page.screenshotJpeg(80, 20_000, { fullPage: true })
+    expect(jpeg.length).toBeGreaterThan(100)
+    // restored after capture: still visible, and the hide/restore marker attribute left no trace
+    await page.assertVisible("#floater", 5_000)
+    expect(await page.count('[data-klavity-ovl-id]')).toBe(0)
+  })
 })
 
 describe.if(RUN_BROWSER)("acquirePlaywrightBrowser (walker seam)", () => {

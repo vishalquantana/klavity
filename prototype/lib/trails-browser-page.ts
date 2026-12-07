@@ -715,6 +715,38 @@ function pageElementsBody(fullPage: boolean): any {
   }
   return { title: clean(document.title, 120), elements: out }
 }
+
+// Chromium's full-page screenshot renders a document taller than one viewport in bands rather than a
+// single continuous shot. A `position: fixed` element (a modal, a cookie banner, a floating feedback
+// widget) is pinned to the viewport on EVERY band's render pass, so it shows up once per band in the
+// final stitched image instead of once — the "same floating widget repeated down the page" artifact.
+// Hiding fixed elements just for the capture (then restoring them right after) avoids that and matches
+// what a full-page review screenshot should show: the page's own content, not transient chrome.
+function hideFixedOverlaysBody(): string[] {
+  const ids: string[] = []
+  let n = 0
+  for (const el of Array.from(document.querySelectorAll("body *")) as HTMLElement[]) {
+    const cs = getComputedStyle(el)
+    if (cs.position !== "fixed" || cs.visibility === "hidden" || cs.display === "none") continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) continue
+    const id = "klavity-ovl-" + n++
+    el.setAttribute("data-klavity-ovl-id", id)
+    el.setAttribute("data-klavity-ovl-vis", el.style.visibility)
+    el.style.visibility = "hidden"
+    ids.push(id)
+  }
+  return ids
+}
+function restoreFixedOverlaysBody(ids: string[]): void {
+  for (const id of ids) {
+    const el = document.querySelector('[data-klavity-ovl-id="' + id + '"]') as HTMLElement | null
+    if (!el) continue
+    el.style.visibility = el.getAttribute("data-klavity-ovl-vis") || ""
+    el.removeAttribute("data-klavity-ovl-id")
+    el.removeAttribute("data-klavity-ovl-vis")
+  }
+}
 /* eslint-enable */
 
 const cap = (s: string, c: number) => (s.length > c ? s.slice(0, c - 20) + "\n…[snapshot truncated]" : s)
@@ -863,7 +895,12 @@ class PlaywrightPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await gotoPastRedirect(this.page, url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: !!opts?.fullPage })).toString("base64") }
+  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs })).toString("base64")
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: true })).toString("base64") }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.locator(selector).count() }
@@ -1066,7 +1103,12 @@ export class PuppeteerPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: !!opts?.fullPage })) as string }
+  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64" })) as string
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: true })) as string }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.evaluate((s: string) => document.querySelectorAll(s).length, selector) }
