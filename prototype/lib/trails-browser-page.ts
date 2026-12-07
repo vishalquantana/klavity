@@ -715,6 +715,51 @@ function pageElementsBody(fullPage: boolean): any {
   }
   return { title: clean(document.title, 120), elements: out }
 }
+
+// Sim-preview readiness (KLAVITYKLA): resolve once the DOM has gone `stableMs` without a mutation
+// (an animated splash screen / streamed-in content has finished changing the page), or `maxMs` total
+// has elapsed — whichever comes first. A page with continuous background activity (a live ticker,
+// polling) never blocks past maxMs; the caller gets `stabilized:false` back instead of hanging, so it
+// can proceed with a shot anyway rather than waiting forever. Mutations are not filtered by node/
+// attribute type: a false "still changing" read (e.g. a blinking cursor) only costs waiting, never a
+// wrong screenshot, and maxMs bounds that cost. Once quiet, also waits (briefly, itself bounded) for
+// webfonts + two animation frames so the paint the caller's screenshot sees matches the DOM it just
+// confirmed is settled.
+//
+// Known limitation: this detects an ONGOING or just-finished transition (continuous/step-wise DOM
+// changes — the common real case, e.g. a splash with multiple loading states), not a FUTURE one. A
+// page that sits completely inert for longer than `stableMs` and then makes one sudden, unheralded
+// change (no prior mutation, no network activity for waitForPageReady's settleNetwork to catch
+// either) will read as stable just before that change — no observation-based check can distinguish
+// "truly done" from "quiet so far, for reasons unknown" without either a fixed wait long enough to
+// cover that silence (reintroducing the inflexible-delay problem this replaces) or a longer `stableMs`
+// paid by every page. Callers needing to rule this out for a specific known-slow target should raise
+// `stableMs`/`maxMs` for that call.
+function domStableBody(opts: { stableMs: number; maxMs: number }): Promise<{ stabilized: boolean; waitedMs: number; mutations: number }> {
+  return new Promise((resolve) => {
+    const start = Date.now()
+    let lastMutation = start
+    let mutations = 0
+    const obs = new MutationObserver((records) => { mutations += records.length; lastMutation = Date.now() })
+    try { obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true }) } catch { }
+    const finish = (stabilized: boolean) => {
+      try { obs.disconnect() } catch { }
+      const fontsReady = (document as any).fonts?.ready ? (document as any).fonts.ready.catch(() => { }) : Promise.resolve()
+      const twoFrames = new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+      Promise.race([
+        Promise.all([fontsReady, twoFrames]),
+        new Promise<void>((r) => setTimeout(r, 300)), // never let the paint-settle check itself overrun the caller's budget
+      ]).then(() => resolve({ stabilized, waitedMs: Date.now() - start, mutations }))
+    }
+    const tick = () => {
+      const now = Date.now()
+      if (now - start >= opts.maxMs) { finish(false); return }
+      if (now - lastMutation >= opts.stableMs) { finish(true); return }
+      setTimeout(tick, 100)
+    }
+    setTimeout(tick, 100)
+  })
+}
 /* eslint-enable */
 
 const cap = (s: string, c: number) => (s.length > c ? s.slice(0, c - 20) + "\n…[snapshot truncated]" : s)
@@ -791,6 +836,14 @@ export interface BrowserPage {
    * just returns (best-effort). Mirrors the replay runner's post-action networkidle wait.
    */
   settleNetwork(timeoutMs: number): Promise<void>
+  /**
+   * Wait until the DOM has stopped mutating for `stableMs` ms (a load-time transition — splash
+   * screen, streamed-in content — has finished), or `maxMs` total has elapsed (bounded fallback: a
+   * page with continuous background activity never blocks past this). Optional: only the real
+   * drivers implement it; callers treat a missing implementation as "no DOM-stability signal
+   * available" and fall back to their own flat wait.
+   */
+  waitForDomStable?(opts: { stableMs: number; maxMs: number }): Promise<{ stabilized: boolean; waitedMs: number; mutations: number }>
   /**
    * KLA-786 (dialog-capture): return the JS dialogs (alert/confirm/prompt/beforeunload) that fired since
    * the last call, clearing the buffer. The adapter installs a dialog handler so these are captured
@@ -945,6 +998,10 @@ class PlaywrightPage implements BrowserPage {
   }
   async waitMs(ms: number) { await new Promise((r) => setTimeout(r, ms)) }
   async settleNetwork(timeoutMs: number) { await this.page.waitForLoadState("networkidle", { timeout: timeoutMs }).catch(() => {}) }
+  async waitForDomStable(opts: { stableMs: number; maxMs: number }) {
+    try { return await this.page.evaluate(domStableBody, opts) }
+    catch { return { stabilized: false, waitedMs: 0, mutations: 0 } }
+  }
   async interceptNetwork(mocks: NetworkMock[]): Promise<void> {
     // Remove any previously installed Klavity route handlers before installing fresh ones.
     await this.page.unroute("**/*").catch(() => {})
@@ -1152,6 +1209,10 @@ export class PuppeteerPage implements BrowserPage {
   async settleNetwork(timeoutMs: number) {
     // Puppeteer's waitForNetworkIdle (idleTime 500ms); fall back to a short flat wait on older builds.
     try { await this.page.waitForNetworkIdle({ timeout: timeoutMs, idleTime: 500 }) } catch { await this.waitMs(Math.min(timeoutMs, 800)) }
+  }
+  async waitForDomStable(opts: { stableMs: number; maxMs: number }) {
+    try { return await this.page.evaluate(domStableBody, opts) }
+    catch { return { stabilized: false, waitedMs: 0, mutations: 0 } }
   }
   async interceptNetwork(mocks: NetworkMock[]): Promise<void> {
     // Puppeteer: enable request interception and handle each request against the mock list.

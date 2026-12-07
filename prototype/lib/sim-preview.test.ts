@@ -122,6 +122,36 @@ test("screenshotUrl rejects an empty/too-small screenshot", async () => {
   await expect(screenshotUrl("https://example.com", { settleMs: 0 }, { acquire })).rejects.toThrow(/empty screenshot/)
 })
 
+// ── KLAVITYKLA: page readiness before the shot (settleNetwork → waitForDomStable → flat settleMs) ──
+
+test("screenshotUrl: runs settleNetwork then waitForDomStable (when the driver supports them) before shooting", async () => {
+  const order: string[] = []
+  const acquire = async () => ({
+    kind: "local",
+    async newPage() {
+      return {
+        url() { return "" },
+        async guardNavigations() { },
+        async goto(u: string) { order.push("goto:" + u) },
+        async settleNetwork(ms: number) { order.push("settleNetwork:" + ms) },
+        async waitForDomStable(opts: { stableMs: number; maxMs: number }) { order.push(`waitForDomStable:${opts.stableMs}/${opts.maxMs}`); return { stabilized: true, waitedMs: 10, mutations: 0 } },
+        async waitMs(ms: number) { order.push("waitMs:" + ms) },
+        async screenshotJpeg() { order.push("screenshot"); return "QUJD".repeat(50) },
+      } as any
+    },
+    async close() { },
+  } as any)
+  await screenshotUrl("https://example.com", { networkIdleMs: 1234, domStableMs: 111, domStableMaxMs: 2222, settleMs: 50 }, { acquire })
+  expect(order).toEqual(["goto:https://example.com", "settleNetwork:1234", "waitForDomStable:111/2222", "waitMs:50", "screenshot"])
+})
+
+test("screenshotUrl: a driver without waitForDomStable falls back to the flat settleMs wait only (no throw)", async () => {
+  const { acquire, calls } = fakeAcquire({ b64: "SGVsbG8".repeat(30) })
+  const res = await screenshotUrl("https://example.com", { settleMs: 20 }, { acquire })
+  expect(res.imageB64.length).toBeGreaterThan(100)
+  expect(calls.waited).toBe(1) // the legacy fallback wait still ran
+})
+
 test("defaultPreviewPersona is an ephemeral first-visitor persona with 3 insights", () => {
   const p = defaultPreviewPersona()
   expect(p.name).toBeTruthy()
