@@ -1685,7 +1685,11 @@ export async function authorTrail(
         if (!recoveredSideEffect) {
           misses++
           // An invented selector syntax fails identically every time; say how to fix it, or the model retries it until the run stalls.
-          const syntaxHint = /is not a valid selector|SyntaxError/i.test(msg) ? ` (that is not valid CSS — use the element's [data-kref="eN"] ref from the snapshot instead)` : a.op === "assert" ? ` (the CHECK failed — do NOT repeat earlier steps to make it pass; if the expected content is not on the page, stall and report this check as failed)` : ""
+          // A guessed tag selector ("h1" for a heading that is really an h2/div) matches 0 or many; checked before the assert
+          // hint, which would wrongly tell the model the CHECK failed and make it retry the same guess until stuck.
+          const syntaxHint = /is not a valid selector|SyntaxError/i.test(msg) ? ` (that is not valid CSS — use the element's [data-kref="eN"] ref from the snapshot instead)`
+            : /matched \d+ elements \(need exactly 1\)/.test(msg) ? ` (your selector was a guess — find the element in the snapshot by its text and use its [data-kref="eN"] ref; do NOT retry "${safeSelector}")`
+            : a.op === "assert" ? ` (the CHECK failed — do NOT repeat earlier steps to make it pass; if the expected content is not on the page, stall and report this check as failed)` : ""
           history.push(`${a.op}${safeSelector ? " " + safeSelector : ""} — FAILED: ${safeMsg}${syntaxHint}`)
           if (misses >= MAX_CONSECUTIVE_MISSES) {
           try {
