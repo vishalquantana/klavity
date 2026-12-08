@@ -22,7 +22,7 @@ import { uploadScreenshotMeta } from "./s3"
 import type { AuthorModel, AuthorAction, ObjectiveVerifier, ObjectiveVerificationResult } from "./trails-author-model"
 import { ModelCallError, openRouterObjectiveVerifier } from "./trails-author-model"
 import { isKrefSelector } from "./trails-snapshot"
-import { commitVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick } from "./trails-author-guards"
+import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick } from "./trails-author-guards"
 import type { StepAction, TrailViewport } from "./trails-types"
 import { makeFileResolver, type FileResolver, type AttachmentManifest } from "./trails-attachments"
 import { normalizeTrailViewport } from "./trails-viewport"
@@ -339,7 +339,11 @@ export function classifyRedCause(
   // timing regex alone called a disabled button or an ambiguous selector a flake.
   const stepErr = String(walk.failingStepError ?? "")
   let kind: RedCauseKind
-  if (RED_STATE_RE.test(text) || STEP_DISABLED_RE.test(stepErr)) kind = "state-dependence"
+  // An assert whose target vanished AFTER a replayed mutation (Save/Create/Submit...) = the replay re-applied a one-time
+  // change the app now rejects (e.g. duplicate record), not a flake. Walk-wide network noise must not outrank this.
+  const goneAfterMutation = /checkpoint_(gone|failed)/.test(stepErr) && stepIdx != null &&
+    authorLog.some((a) => a.idx < stepIdx && a.op === "click" && !!replayMutationVerbOf({ resolvedSelector: a.selector }))
+  if (RED_STATE_RE.test(text) || STEP_DISABLED_RE.test(stepErr) || goneAfterMutation) kind = "state-dependence"
   else if (STEP_LOCATOR_RE.test(stepErr)) kind = "selector-drift"
   else if (RED_TIMING_RE.test(text) || hasNetFail) kind = "timing-flake"
   else if (RED_SELECTOR_RE.test(text) || anyHealed || (authored != null && RED_INTERACTION_OPS.has(authored.op) && !!authored.selector)) kind = "selector-drift"

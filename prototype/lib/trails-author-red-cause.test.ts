@@ -142,3 +142,16 @@ test("failing step error: ambiguous selector -> selector-drift, not timing-flake
 test("no failing step error: walk-wide network noise still reads as timing-flake (unchanged)", () => {
   expect(classifyRedCause(noisyRed(""), authorLog).kind).toBe("timing-flake")
 })
+
+test("checkpoint gone after a replayed Save -> state-dependence, not timing-flake (duplicate record on replay)", () => {
+  const log: Log = [
+    { idx: 0, op: "navigate", selector: null, value: "https://app.example.com" },
+    { idx: 1, op: "type", selector: "#first", value: "test2345678" },
+    { idx: 2, op: "click", selector: 'role=button[name="Save"s]', value: null },
+    { idx: 3, op: "assert", selector: 'role=button[name="test2345678 TT"s]', value: null },
+  ]
+  const walk = { ...noisyRed("checkpoint_gone | regression"), steps: [{ idx: 2, verdict: "green" }, { idx: 3, verdict: "red" }] }
+  expect(classifyRedCause(walk, log).kind).toBe("state-dependence")
+  // no mutation before the assert -> unchanged behaviour
+  expect(classifyRedCause(walk, log.filter((a) => a.idx !== 2)).kind).toBe("timing-flake")
+})
