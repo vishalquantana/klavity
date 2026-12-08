@@ -2460,6 +2460,29 @@ async function mount() {
               // native menu would win. Capture runs before any host bubble/target handler.
   }
 
+  // KLAVITYKLA: reportBtn's own click (and the right-click-drag above) are themselves clicks/mousedowns on
+  // the page — if the reporter is capturing an OPEN page dropdown/menu, that click lands "outside" it and
+  // the page's own click-outside-to-close handler closes the dropdown before any capture happens. A keydown
+  // is not a click or mousedown, so a page's outside-click dropdown logic never sees it and the dropdown
+  // survives. Alt+Shift+S runs the EXACT same entrypoint as clicking the launcher (startBugReport already
+  // branches correctly on composer-open/closed/minimized — see #637 above), just without dispatching a click.
+  document.addEventListener("keydown", (e) => {
+    if (!(e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && (e.key === "s" || e.key === "S"))) return
+    // This listener is never torn down (the widget has no unmount), so if `mount()` ever ran more than once
+    // on the same page (e.g. the embed script got included twice), every past instance's listener is still
+    // live. Only the instance whose OWN launcher host is still attached may act — a stale instance reacting
+    // too would call ITS OWN (orphaned) startBugReport/openReport and build a second, untracked composer.
+    if (!host.isConnected) return
+    // Deliberately NOT gated on isEditableTarget (unlike the plain 's' submit shortcut): the whole point of
+    // this hotkey is capturing a page's OWN open dropdown/combobox, and a great many of those use a text
+    // <input> (searchable combobox) or a native <select> as their trigger — exactly what isEditableTarget
+    // matches, so that guard was blocking capture in precisely the case this exists for. It's safe to skip:
+    // no browser inserts a character into a text field while Alt is held, so Alt+Shift+S can never "steal" a
+    // real keystroke the way plain 's' could.
+    e.preventDefault()
+    void startBugReport()
+  }, true)
+
   const banner = (text: string) => {
     let el = root.getElementById("kw-banner") as HTMLDivElement | null
     if (!el) { el = document.createElement("div"); el.id = "kw-banner"
