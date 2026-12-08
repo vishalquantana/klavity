@@ -227,8 +227,17 @@
     '#aspModWiz .mw-cancel{background:none;border:0;font:600 14px var(--body);color:var(--paper-dim);cursor:pointer;padding:10px 4px}#aspModWiz .mw-cancel:hover{color:var(--paper)}',
     '@media (max-width:520px){#aspModWiz .mw-cards{grid-template-columns:1fr}}',
     // Upload & Extract dialog
-    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow-y:auto;padding:22px 24px}',
-    '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}',
+    // KLAVITYKLA: was a single scrolling block (overflow-y:auto on .asp-ux itself) — with enough requirements/
+    // test cases the whole dialog hit max-height and scrolled as one, so the Back/Generate/Add button row at
+    // the bottom scrolled out of view along with everything else. Now only the body between the (fixed) title
+    // and the (fixed) action row scrolls, so the primary button is always visible without scrolling to find it.
+    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow:hidden;padding:22px 24px;display:flex;flex-direction:column}',
+    // #aspUxBody is a static wrapper (only its innerHTML is replaced per step) sitting between .asp-ux and
+    // .ux-head/.ux-body/.ux-acts — display:contents removes it from the box tree so those three are direct
+    // flex children of .asp-ux, instead of all being squashed into one unflexed, clipped child box.
+    '#aspUxBg #aspUxBody{display:contents}',
+    '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
@@ -262,7 +271,18 @@
     '#aspUxBg .ux-tic{color:var(--indigo)}#aspUxBg .ux-tn{font:600 20px var(--display)}#aspUxBg .ux-tk{font-size:11.5px;color:var(--paper-dim)}',
     '#aspUxBg .ux-tile.green .ux-tic{color:var(--green)}#aspUxBg .ux-tile.warn{background:rgba(217,131,36,.12)}#aspUxBg .ux-tile.warn .ux-tic{color:var(--amber)}',
     '#aspUxBg .ux-clar{font-size:13px;color:var(--paper-dim);margin-bottom:6px}#aspUxBg .ux-clar summary{cursor:pointer;color:var(--amber);font-weight:600}#aspUxBg .ux-clar ul{margin:6px 0 0 18px;display:grid;gap:4px}',
-    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin}',
+    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
+    // KLAVITYKLA: every scrollable panel in this file (Upload & Extract, the run wizard, the project tabs/
+    // table) was relying on scrollbar-width alone — Firefox-only, and with no track/thumb colors — so WebKit/
+    // Blink (Chrome, Edge) fell back to the bulky native arrowed scrollbar seen in the review screenshots.
+    // One shared thin/rounded treatment (same tokens the dashboard's own kb-hscroll/kdd-menu already use)
+    // for every such panel, vertical or horizontal.
+    '#aspUxBg .ux-body::-webkit-scrollbar,#aspUxBg .ux-list::-webkit-scrollbar,#aspModalBg .modal::-webkit-scrollbar,#aspModWiz .mw-body::-webkit-scrollbar,#aspModWiz .mw-left::-webkit-scrollbar,#aspModWiz .mw-ro.tall::-webkit-scrollbar,#aspModWiz .mw-rbody::-webkit-scrollbar,#aspModWiz .mw-alist::-webkit-scrollbar,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar{width:8px}',
+    '#aspRoot .asp-tabs::-webkit-scrollbar,#aspRoot .table-wrap::-webkit-scrollbar{height:8px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-track,#aspUxBg .ux-list::-webkit-scrollbar-track,#aspModalBg .modal::-webkit-scrollbar-track,#aspModWiz .mw-body::-webkit-scrollbar-track,#aspModWiz .mw-left::-webkit-scrollbar-track,#aspModWiz .mw-ro.tall::-webkit-scrollbar-track,#aspModWiz .mw-rbody::-webkit-scrollbar-track,#aspModWiz .mw-alist::-webkit-scrollbar-track,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-track,#aspRoot .asp-tabs::-webkit-scrollbar-track,#aspRoot .table-wrap::-webkit-scrollbar-track{background:var(--ink-3);border-radius:999px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-thumb,#aspUxBg .ux-list::-webkit-scrollbar-thumb,#aspModalBg .modal::-webkit-scrollbar-thumb,#aspModWiz .mw-body::-webkit-scrollbar-thumb,#aspModWiz .mw-left::-webkit-scrollbar-thumb,#aspModWiz .mw-ro.tall::-webkit-scrollbar-thumb,#aspModWiz .mw-rbody::-webkit-scrollbar-thumb,#aspModWiz .mw-alist::-webkit-scrollbar-thumb,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-thumb,#aspRoot .asp-tabs::-webkit-scrollbar-thumb,#aspRoot .table-wrap::-webkit-scrollbar-thumb{background:var(--paper-faint);border-radius:999px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-thumb:hover,#aspUxBg .ux-list::-webkit-scrollbar-thumb:hover,#aspModalBg .modal::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-body::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-left::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-ro.tall::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-rbody::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-alist::-webkit-scrollbar-thumb:hover,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-thumb:hover,#aspRoot .asp-tabs::-webkit-scrollbar-thumb:hover,#aspRoot .table-wrap::-webkit-scrollbar-thumb:hover{background:var(--paper-dim)}',
+    '#aspUxBg .ux-body,#aspModalBg .modal,#aspModWiz .mw-body,#aspModWiz .mw-left,#aspModWiz .mw-ro.tall,#aspModWiz .mw-rbody,#aspModWiz .mw-alist,#ntBg .mw-runpane .mw-rbody,#aspRoot .asp-tabs,#aspRoot .table-wrap{scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
     '#aspUxBg .ux-row{border-bottom:1px solid var(--line)}#aspUxBg .ux-row:last-child{border-bottom:0}',
     '#aspUxBg .ux-rhead{display:flex;align-items:center;gap:10px;padding:9px 12px;font-size:13px}',
     '#aspUxBg .ux-rhead input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo);flex-shrink:0}',
@@ -286,7 +306,7 @@
     '#aspUxBg .ux-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
     '#aspUxBg .ux-fails{margin:0 0 10px 18px;font-size:12.5px;color:var(--rose);display:grid;gap:4px}',
     '#aspUxBg .ux-err{color:var(--rose);font-size:13px;margin-top:10px}',
-    '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
+    '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px;flex-shrink:0}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
     // Figma look for every card of this popup: black primary buttons (cream in dark theme), compact
     // white secondary buttons, bold sans titles, black active step, neutral selected radios.
     '#aspUxBg .asp-ux{max-width:520px;border-radius:16px;padding:20px 22px}',
@@ -2165,9 +2185,11 @@
   function uxNote(text) { return '<div class="ux-note">' + ui('info', 15) + '<span>' + text + '</span></div>' }
   function uxErr() { return ux.err ? '<div class="ux-err" role="alert">' + esc(ux.err) + '</div>' : '' }
   function uxFrame(title, inner, left, right) {
+    // KLAVITYKLA: only the body scrolls (see .ux-body/.asp-ux) — the title and the action row (with the
+    // primary button) stay outside it so they're never pushed out of view by a long requirements/test-case list.
     return '<div class="ux-head"><div><div class="ux-eyebrow">Upload &amp; Extract</div><h2 id="aspUxTitle">' + esc(title) + '</h2></div>' +
       '<button type="button" class="ux-x" data-ux="close" aria-label="Close"' + (ux.step === 'creating' ? ' disabled' : '') + '>' + ui('x', 18) + '</button></div>' +
-      inner + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
+      '<div class="ux-body">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
   }
 
   // One extracted test case: header (name + Needs Info/Ready pill) and, when opened, its edit form.
