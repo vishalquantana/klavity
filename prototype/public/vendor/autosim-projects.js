@@ -837,7 +837,7 @@
         var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
         if (wiz.gen !== gen) return
         wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
-        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
         wizRender4()
       } catch (err) { if (++fails >= 5) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
@@ -1073,7 +1073,9 @@
     var msg = ''
     if (r.status === 'error') msg = '<div class="mw-rmsg bad">' + esc(r.error) + '</div>'
     else if (done && !good) msg = '<div class="mw-rmsg bad">Stopped: ' + esc(r.stall || r.status) + '. ' + (r.canResume ? 'Resume from checkpoint continues from where it stopped.' : 'The test case is saved - open it to refine the steps and record again.') + (r.resumeErr ? ' <b>Could not resume: ' + esc(r.resumeErr) + '</b>' : '') + '</div><div class="mw-rhint">Refine the objective above and hit Run test case again.</div>'
-    else if (good) msg = '<div class="mw-rmsg ok">AutoSim created (draft)' + (r.verdict ? ' \u00B7 verification: <b>' + esc(String(r.verdict).toUpperCase()) + '</b>' : '') + '.</div>'
+    else if (good) msg = '<div class="mw-rmsg ok">AutoSim created (draft)' + (r.verdict ? ' \u00B7 verification: <b>' + esc(String(r.verdict).toUpperCase()) + '</b>' : '') + '.</div>' +
+      // The recording steps above can all be Completed while the follow-up script replay (verification) fails: say why.
+      (String(r.verdict).toLowerCase() === 'red' && r.redCause ? '<div class="mw-rmsg bad">' + (r.redCause.authoredStep ? 'Replay failed at: ' + esc(r.redCause.authoredStep) + '. ' : '') + esc(r.redCause.explanation || '') + (r.redCause.remedy ? ' <b>' + esc(r.redCause.remedy) + '</b>' : '') + '</div>' : '')
     var pdfBtn = good && r.vRunId ? '<a class="btn btn-ghost mw-pdf" id="mwRunPdf" href="/api/trails/walks/' + encodeURIComponent(r.vRunId) + '/report.pdf?project=' + P + '" target="_blank" rel="noopener" title="Download the execution report as a PDF"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>PDF</a>' : ''
     var resumeBtn = done && !good && r.canResume ? '<button type="button" class="btn btn-indigo" id="mwRunResume"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>Resume from checkpoint</button>' : ''
     var draftBtn = done && !good && r.trailId ? '<button type="button" class="mw-saveclose" id="mwRunDraft">Review partial draft</button>' : ''
@@ -1096,7 +1098,7 @@
       st.tc.name = ctx.name || ''; st.tc.url = ctx.url || ''; st.tc.steps = ctx.objective || ''
       var r = st.run
       r.status = s.status || 'running'; r.steps = s.steps || []; r.limitMs = s.limitMs; r.stall = ctx.stall || s.stallReason || ''
-      r.verdict = s.verificationVerdict; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
+      r.verdict = s.verificationVerdict; r.redCause = s.redCause || null; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
       r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = Date.now()
       wiz = st
       box.classList.add('mw-runpane')
@@ -1707,7 +1709,9 @@
         var steps = r.steps ? runStepsSummary(r) : '<span class="muted">–</span>'
         var mode = r.aiCalls === 0 ? 'Script replay' : 'Replay + AI fixes (' + r.aiCalls + ')'
         return '<tr><td>' + esc(fmtWhen(r.startedAt)) + (r.current ? '' : '<div class="muted">previous recording</div>') + '</td>' +
-          '<td><span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' + (r.findings ? '<div class="muted">' + plural(r.findings, 'finding') + '</div>' : '') + '</td>' +
+          '<td><span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' + (r.findings ? '<div class="muted">' + plural(r.findings, 'finding') + '</div>' : '') +
+            // Why it failed (e.g. the browser never connected, so every step is "Not reached").
+            (r.status === 'red' && r.reason ? '<div class="muted" style="font-size:12px;max-width:320px;white-space:normal" title="' + esc(r.reason) + '">' + esc(r.reason.length > 160 ? r.reason.slice(0, 160) + '…' : r.reason) + '</div>' : '') + '</td>' +
           '<td>' + steps + '</td><td>' + esc(fmtDur(r.durationMs)) + '</td><td class="muted">' + esc(mode) + '</td>' + triggerCell(r.trigger) +
           '<td><div class="actions"><button class="btn btn-ghost btn-sm" data-steps="' + esc(r.runId) + '" aria-expanded="' + !!openRuns[r.runId] + '">' + (openRuns[r.runId] ? 'Hide steps' : 'Steps') + '</button>' +
           // KD-3155: the "Report" link is hidden on the test case page (Steps + PDF cover a run here).
@@ -1892,11 +1896,15 @@
   // What the document left out that the Start URL step already asks for (start URL, login/credentials,
   // PX4 security code/company) is NOT "needs info" — only what the user must still write in.
   var UX_COVERED = /(url|link|web ?address|website|credential|log ?in|sign ?in|user ?name|email|password|account|security code|otp|one[- ]time|company|environment)/i
+  // KD: status is frozen to what the model extracted — editing a test case (even filling in the exact
+  // missing value) does NOT flip "Needs Info" to "Ready" here, because there is no real check that the
+  // edit actually supplies valid data. We don't want one character in the steps/preconditions box
+  // silently clearing the whole missing list (which is what blindly trusting any edit used to do). The
+  // real check happens when the test case is actually run in AutoSim; this pill is only a heads-up to
+  // open and review it before adding, not a verdict on the edit's correctness.
   function uxMissing(s) {
     var m = (s.missing || []).filter(function (x) { return !UX_COVERED.test(x) && !/expected/i.test(x) })
-    var e = ux.edits[s.id]
-    if (e && ('steps' in e || 'pre' in e)) m = []   // the user rewrote the steps/preconditions: trust them
-    if (!uxVal(s, 'exp').trim()) m.push('expected result')
+    if (!(s.expectedResult || '').trim()) m.push('expected result')
     return m
   }
   function uxReady(s) { return !uxMissing(s).length }

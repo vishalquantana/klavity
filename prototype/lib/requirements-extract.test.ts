@@ -92,6 +92,34 @@ test("normalizeExtract: REQ/TS ids, scenario→requirement links, preconditions/
   expect(normalizeExtract(null, "a.txt")).toMatchObject({ documentTitle: "a.txt", requirements: [], scenarios: [] })
 })
 
+// KLAVITYKLA: a weaker/lite-tier model can find more requirements than it bothers writing scenarios for
+// (the open-ended "extract everything" task it under-delivers on) — make that gap visible in documentIssues
+// instead of the review just quietly showing fewer test cases with no indication anything was skipped.
+test("normalizeExtract: requirements with no scenario are surfaced as a document issue", () => {
+  const out = normalizeExtract({
+    requirements: [
+      { ref: "R1", title: "Login" },
+      { ref: "R2", title: "Password reset" },
+      { ref: "R3", title: "Export report" },
+    ],
+    scenarios: [
+      { title: "User login with valid credentials", requirementRefs: ["R1"], steps: "1. Log in", expectedResult: "Dashboard shown" },
+    ],
+  }, "fr.pdf")
+  expect(out.requirements.map(r => r.ref)).toEqual(["REQ-001", "REQ-002", "REQ-003"])
+  expect(out.documentIssues).toEqual([
+    "2 requirements found but no test scenario was generated for them: REQ-002 (Password reset), REQ-003 (Export report)",
+  ])
+})
+
+test("normalizeExtract: no document-issue note when every requirement has a scenario", () => {
+  const out = normalizeExtract({
+    requirements: [{ ref: "R1", title: "Login" }],
+    scenarios: [{ title: "Login", requirementRefs: ["R1"], steps: "1. Log in", expectedResult: "Dashboard shown" }],
+  }, "fr.pdf")
+  expect(out.documentIssues).toEqual([])
+})
+
 let savedKey: string | undefined
 beforeEach(() => { savedKey = process.env.OPENROUTER_API_KEY; process.env.OPENROUTER_API_KEY = "test-key" })
 afterEach(() => { if (savedKey === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = savedKey })

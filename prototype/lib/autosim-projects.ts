@@ -284,13 +284,15 @@ export interface TestCaseRun {
    *  passed + healed ("fixed") + review + failed. notRun = steps - executed (skipped or not reached). */
   steps: number; executed: number; passed: number; failed: number; healed: number; review: number
   skipped: number; notRun: number; findings: number
+  /** Why the run failed (first summary reason, e.g. the browser never connected), or null. */
+  reason: string | null
 }
 
 /** Execution history of a test case — every Walk of every AutoSim it has had (re-recordings included). */
 export async function testCaseRuns(projectId: string, testCaseId: string, limit = 50): Promise<TestCaseRun[]> {
   const r = await db!.execute({
     sql: `SELECT tr.id, tr.trail_id, t.name AS trail_name, t.status AS trail_status, tr.trigger, tr.status, tr.llm_calls,
-                 tr.started_at, tr.finished_at,
+                 tr.started_at, tr.finished_at, json_extract(tr.summary_json, '$.reasons[0]') AS reason,
                  COUNT(rs.id) AS step_rows,
                  (SELECT COUNT(*) FROM trail_steps ts WHERE ts.project_id=tr.project_id AND ts.trail_id=tr.trail_id) AS trail_steps,
                  -- Every executed step lands in exactly ONE bucket: passed (clean) | fixed (self-healed, then passed) |
@@ -321,6 +323,7 @@ export async function testCaseRuns(projectId: string, testCaseId: string, limit 
     healed: Number(x.healed), review: Number(x.review), skipped: Number(x.skipped),
     notRun: Math.max(0, Math.max(Number(x.trail_steps || 0), Number(x.step_rows || 0)) - Number(x.executed)),
     findings: Number(x.findings),
+    reason: x.reason == null ? null : s(x.reason),
   }))
   await applyUserStepResults(projectId, runs)
   return runs
