@@ -534,6 +534,11 @@
       visibility: hidden
     }
 
+    /* Sim detail (/sim/:id) is shown inside the shell: the Sims list hides, the detail frame shows. */
+    #simDetailCard { display: none !important; padding: 0; overflow: hidden; }
+    body.sim-detail-open #simDetailCard { display: block !important; }
+    body.sim-detail-open [data-view~="sims"]:not(#simDetailCard) { display: none !important; }
+    #simDetailFrame { display: block; width: 100%; height: calc(100vh - 120px); min-height: 520px; border: 0; background: transparent; }
     /* view switching — show only blocks tagged for the active view */
     body[data-view="overview"] [data-view]:not([data-view~="overview"]),
     body[data-view="snap"] [data-view]:not([data-view~="snap"]),
@@ -18698,6 +18703,8 @@
       var v = h.split('/')[0].split('?')[0], b = document.body;
       var tktPage = h.indexOf('tickets/') === 0 && h.length > 8 || !!document.querySelector('meta[name="klav-boot-ticket"]');
       if (tktPage) v = 'tickets';
+      // /sim/<id> (Sim profile) and /app (Sims Studio) are shown inside the shell on the Sims view: paint the detail panel from the first frame
+      if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { v = 'sims'; b.classList.add('sim-detail-open'); if (!h) { try { history.replaceState(null, '', location.pathname + location.search + '#sims'); } catch (e) { } } }   // #sims so the boot routing below also lands on the Sims view
       if (V.indexOf(v) < 0 || v === 'overview') return;
       b.setAttribute('data-view', v); b.setAttribute('data-view-preset', '1');
       if (tktPage) b.classList.add('tkt-page-open');   // the ticket page, not the board behind it
@@ -19727,6 +19734,12 @@
           <div id="supSaved" class="sup-saved">Reactions saved — see them in <a href="#triage"
               onclick="setView('triage')" style="color:var(--indigo)">Sim Reports</a> or the full <a href="/sim-runs"
               id="supRunsLink" style="color:var(--indigo)">run history</a>.</div>
+        </div>
+
+        <!-- Sim detail: /sim/:id loaded (?embed=1) inside the shell so the sidebar + top bar stay -->
+        <div class="card full" id="simDetailCard" data-view="sims">
+          <iframe id="simDetailFrame" title="Sim detail"></iframe>
+          <script>try { if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { var _sdf = document.getElementById('simDetailFrame'), _sdq = new URLSearchParams(location.search); _sdq.set('embed', '1'); _sdf.setAttribute('src', location.pathname + '?' + _sdq.toString()); } } catch (e) { }</script>
         </div>
 
         <!-- Sims tab: each Sim with the feedback they have given (primary Sims view) -->
@@ -37198,6 +37211,7 @@
                 });
               }
               function setView(v) {
+                if (window.__klavSetViewReady && typeof window.klavCloseSimDetail === 'function') window.klavCloseSimDetail();   // leaving the Sim detail (/sim/:id) for any view
                 document.body.removeAttribute('data-view-preset');   // KD-3158: the early first-paint view is now set up for real
                 // #652: any navigation instantly aborts an in-flight idle prefetch so it can never race — or
                 // delay — the view we're about to load. A fresh pass is scheduled at the end of this function.
@@ -37300,6 +37314,61 @@
                 });
               }
               window.setView = setView;
+              // /sim/:id inside the shell: the real sidebar + top bar stay; only the content area swaps to the Sim profile.
+              (function () {
+                var FRAME_ID = 'simDetailFrame';
+                // /sim/<id> (a Sim's profile) and /app (the Sims Studio) are both shown inside the shell
+                function detailId() { var m = location.pathname.match(/^\/(?:sim\/([^/]+)|(app))\/?$/); return m && m[1] !== 'new' ? (m[1] || m[2]) : null; }
+                function isDetailHref(h) { try { var p = new URL(h, location.href).pathname; return /^\/app\/?$/.test(p) || (/^\/sim\/[^/]+\/?$/.test(p) && !/^\/sim\/new\/?$/.test(p)); } catch (e) { return false; } }
+                function isOpen() { return document.body.classList.contains('sim-detail-open'); }
+                function open(href, push) {
+                  var u = new URL(href, location.href), frame = document.getElementById(FRAME_ID);
+                  if (!frame) { location.href = u.pathname + u.search; return; }
+                  if (document.body.getAttribute('data-view') !== 'sims') { window.__klavViewFromPop = true; try { setView('sims'); } finally { window.__klavViewFromPop = false; } }
+                  var shown = u.pathname + u.search + '#sims';
+                  if (push && shown !== location.pathname + location.search + location.hash) history.pushState(null, '', shown);
+                  var e = new URL(u.href); e.searchParams.set('embed', '1');
+                  if (frame.getAttribute('src') !== e.pathname + e.search) frame.setAttribute('src', e.pathname + e.search);
+                  document.body.classList.add('sim-detail-open');
+                  window.scrollTo(0, 0);
+                }
+                window.klavOpenSimDetail = function (href) { if (!isDetailHref(href)) return false; open(href, true); return true; };   // called from inside the frame ("Open in Studio", "Edit")
+                window.klavCloseSimDetail = function () {
+                  var wasOpen = isOpen();
+                  document.body.classList.remove('sim-detail-open');
+                  var frame = document.getElementById(FRAME_ID);
+                  if (frame && frame.getAttribute('src')) frame.removeAttribute('src');
+                  // setView() builds the next URL from location.pathname: leave /sim/<id> so it becomes /dashboard#<view>
+                  if (wasOpen && detailId()) { try { var cq = new URLSearchParams(location.search); cq.delete('sim'); history.replaceState(null, '', '/dashboard' + (cq.toString() ? '?' + cq.toString() : '')); } catch (e) { } }
+                };
+                // Keep the address bar in step with what the frame shows; if it navigated to some other page, load that page normally.
+                var simFrame = document.getElementById(FRAME_ID);
+                if (simFrame) simFrame.addEventListener('load', function () {
+                  var l; try { l = simFrame.contentWindow.location; } catch (e) { return; }
+                  if (!l || !simFrame.getAttribute('src') || l.href === 'about:blank') return;
+                  if (isDetailHref(l.pathname)) {
+                    var q = new URLSearchParams(l.search); q.delete('embed');
+                    var shown = l.pathname + (q.toString() ? '?' + q.toString() : '') + '#sims';
+                    if (shown !== location.pathname + location.search + location.hash) history.replaceState(null, '', shown);
+                  } else { window.location.href = l.pathname + l.search + l.hash; }
+                });
+                // Clicking a Sim in the list opens its detail in place (modified clicks keep the normal new-tab behaviour).
+                document.addEventListener('click', function (ev) {
+                  if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+                  var a = ev.target && ev.target.closest ? ev.target.closest('a[href^="/sim/"], a[href^="/app"]') : null;
+                  if (!a || a.target === '_blank' || !isDetailHref(a.getAttribute('href'))) return;
+                  ev.preventDefault();
+                  open(a.getAttribute('href'), true);
+                });
+                // Back/Forward between the list and a detail entry.
+                window.addEventListener('popstate', function () {
+                  if (detailId()) open(location.pathname + location.search, false);
+                  else if (isOpen()) window.klavCloseSimDetail();
+                });
+                // Direct load / refresh of /sim/:id: once the shell has booted its first view, open the detail.
+                function boot() { if (detailId() && !isOpen()) open(location.pathname + location.search, false); }
+                if (document.readyState === 'complete') setTimeout(boot, 0); else window.addEventListener('load', function () { setTimeout(boot, 0); });
+              })();
               window.klavSetView = setView; // exposed so card-go buttons (onclick="setView(...)") and inline handlers can call it
               // KD-3089: browser Back/Forward between view entries shows that view again. Ticket entries (state.tkt, /t/…)
               // are left to the ticket handler; an entry whose view is already showing (e.g. ?ticket= panels) is a no-op.
