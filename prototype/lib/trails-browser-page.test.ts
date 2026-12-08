@@ -160,6 +160,62 @@ describe.if(RUN_BROWSER)("PlaywrightPage adapter (default)", () => {
       deviceScaleFactor: 2,
     })
   })
+
+  // KLAVITYKLA: premature Sim review on a still-loading page (an animated splash screen like
+  // icici.bank.in's, or content streamed in after navigation). waitForDomStable must tell "still
+  // transitioning" from "done" from "never settles" — not just guess with a flat delay.
+  test("waitForDomStable: resolves stabilized=true only once a multi-step splash transition actually finishes", async () => {
+    const page = await handle.newPage()
+    // Models a splash screen that keeps visibly changing (progressive render / step indicator) for
+    // ~1.2s before landing on final content — the ICICI-bank-like case: each step RESETS the quiet
+    // timer, so a short flat delay (the old 800ms wait) would have captured an intermediate step.
+    const SPLASH = "data:text/html," + encodeURIComponent(`<!doctype html><html><body>
+      <div id="splash">Loading…</div>
+      <script>
+        var n = 0
+        var iv = setInterval(function () {
+          n++
+          document.getElementById('splash').textContent = (n >= 4) ? 'Real content' : ('Loading step ' + n)
+          if (n >= 4) clearInterval(iv)
+        }, 400)
+      </script>
+    </body></html>`)
+    await page.goto(SPLASH, 20_000)
+    // stableMs (500) is deliberately LARGER than the 400ms gap between steps, so the quiet-window
+    // check can never be satisfied mid-sequence — it only passes once the steps actually stop.
+    const result = await page.waitForDomStable!({ stableMs: 500, maxMs: 8000 })
+    expect(result.stabilized).toBe(true)
+    expect(result.mutations).toBeGreaterThan(0)          // saw the step-by-step splash updates
+    expect(result.waitedMs).toBeGreaterThanOrEqual(1600) // didn't resolve before the LAST step (~1.6s in)
+    expect(result.waitedMs).toBeLessThan(8000)           // and didn't fall through to the timeout fallback
+    await page.assertTextEquals("#splash", "Real content", 1000)
+  })
+
+  test("waitForDomStable: falls back with stabilized=false (never blocks past maxMs) for a page that never goes idle", async () => {
+    const page = await handle.newPage()
+    const NEVER_IDLE = "data:text/html," + encodeURIComponent(`<!doctype html><html><body>
+      <div id="ticker">0</div>
+      <script>setInterval(function () {
+        document.getElementById('ticker').textContent = String(Number(document.getElementById('ticker').textContent) + 1)
+      }, 100)</script>
+    </body></html>`)
+    await page.goto(NEVER_IDLE, 20_000)
+    const start = Date.now()
+    const result = await page.waitForDomStable!({ stableMs: 300, maxMs: 800 })
+    expect(result.stabilized).toBe(false)
+    // bounded: resolves close to maxMs, not indefinitely (generous upper bound for CI jitter + the
+    // paint-settle tail, which is itself capped at 300ms)
+    expect(Date.now() - start).toBeLessThan(800 + 300 + 1000)
+  })
+
+  test("waitForDomStable: resolves quickly (no unnecessary delay) for an already-static page", async () => {
+    const page = await handle.newPage()
+    await page.goto(FIXTURE, 20_000)
+    const result = await page.waitForDomStable!({ stableMs: 300, maxMs: 5000 })
+    expect(result.stabilized).toBe(true)
+    expect(result.mutations).toBe(0)
+    expect(result.waitedMs).toBeLessThan(1500) // a static page shouldn't pay anywhere near the 5s max
+  })
 })
 
 describe.if(RUN_BROWSER)("acquirePlaywrightBrowser (walker seam)", () => {

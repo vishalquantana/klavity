@@ -11353,7 +11353,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (!file || typeof file === "string") return json({ error: "Attach a document (field \"file\")." }, 400)
         if (file.size > reqExtract.EXTRACT_MAX_BYTES) return json({ error: "The file is larger than 25 MB." }, 413)
         const bytes = new Uint8Array(await file.arrayBuffer()), filename = (file.name || "document").slice(0, 200)
-        const result = await reqExtract.extractRequirements({ bytes, filename, contentType: file.type, projectId: pid, actorEmail: meA })
+        // KD: req.signal reflects the CLIENT's own connection — Bun fires it the moment the browser's
+        // fetch is aborted (Cancel/X), well before this request would otherwise finish. Without it, a
+        // cancelled upload kept running the OpenRouter call, the S3 upload AND the DB save to completion
+        // in the background — still billed, still saved, despite the user cancelling it in the UI.
+        const result = await reqExtract.extractRequirements({ bytes, filename, contentType: file.type, projectId: pid, actorEmail: meA, signal: req.signal })
         // DEV-01/02: keep the source document (best-effort) and store the structured extraction.
         let sourceKey: string | null = null
         try { const { uploadAttachment } = await import("./lib/s3"); sourceKey = (await uploadAttachment(bytes, filename, file.type || "application/octet-stream")).key }
@@ -11583,7 +11587,9 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // GET .../test-cases/:tcid/runs/:runId/steps — that run's step-by-step outcome (live while running).
         if (seg.length === 6 && seg[3] === "runs" && seg[5] === "steps" && req.method === "GET") {
           const steps = await asp.testCaseRunSteps(pid, tc.id, seg[4])
-          return steps ? json({ steps }) : json({ error: "Not found" }, 404)
+          if (!steps) return json({ error: "Not found" }, 404)
+          // KD-3155: userSteps = the same run by the test case's own numbered steps (null for older recordings).
+          return json({ steps, userSteps: await asp.testCaseRunUserSteps(pid, seg[4], steps) })
         }
         // GET .../test-cases/:tcid/script — the Playwright script the current AutoSim replays (download).
         if (seg.length === 4 && seg[3] === "script" && req.method === "GET") {
@@ -12102,7 +12108,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (testAccount && !(await getTestAccountByName(projectId, testAccount))) return json({ error: `unknown test account "${testAccount}"` }, 400)
       // Objective pre-flight (shared with the v1 route): ask for missing MANDATORY inputs BEFORE any session/browser exists.
       // 422 carries `error` text too so older UI builds still show the questions. AUTOSIM_PREFLIGHT=0 disables.
-      const pre = await runRoutePreflight({ objective, testAccount, hasAttachments: !!attachments, clarifications: (body as any).clarifications }, { listAccountNames: async () => (await listTestAccounts(projectId)).map((a) => a.name) })
+      // KD-3155: `without_credentials: true` = the user chose "Execute without credentials"; no account question then.
+      const pre = await runRoutePreflight({ objective, testAccount, hasAttachments: !!attachments, clarifications: (body as any).clarifications, withoutCredentials: (body as any).without_credentials === true }, { listAccountNames: async () => (await listTestAccounts(projectId)).map((a) => a.name) })
       if (!pre.ok) return json(pre.payload, 422)
       const authoredObjective = pre.objective
       testAccount = pre.testAccount

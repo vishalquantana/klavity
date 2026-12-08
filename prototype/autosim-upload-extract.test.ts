@@ -27,7 +27,7 @@ test("the flow has every step up to adding the test cases, with the pre-filled d
   expect(js).toContain("({ title: s.title, steps: s.steps, pre: s.preconditions || '', exp: s.expectedResult || '', url: s.startUrl || '' })[f]")
   expect(js).toContain('data-ux-f="pre"')
   expect(js).toContain('data-ux-f="exp"')
-  expect(js).toContain("url: r.startUrl || ''")
+  expect(js).toContain("url: uxStartUrl() || ''")
 })
 
 test("no run step after generating: adding closes the popup and shows them on the Test Cases board", () => {
@@ -44,14 +44,31 @@ test("no run step after generating: adding closes the popup and shows them on th
 
 test("extract → add (linked to scenarios) endpoints", () => {
   expect(js).toContain("'/extract' + (p ? '?project=' + encodeURIComponent(p) : '')")
-  expect(js).toContain("fd.append('file', ux.file, ux.file.name)")
-  expect(js).toContain("'/requirement-docs/' + encodeURIComponent(ux.result.docId) + '/test-cases'")
+  expect(js).toContain("fd.append('file', f, f.name)")
+  expect(js).toContain("'/requirement-docs/' + encodeURIComponent(docId) + '/test-cases'")
   expect(js).toContain("scenario_id: sc.dbId")
 })
 
 test("client-side file checks match the server (PDF/DOCX/TXT/MD, ≤25 MB)", () => {
   expect(js).toContain("var UX_MAX = 25 * 1024 * 1024")
   expect(js).toContain("var UX_EXT = /\\.(pdf|docx|txt|md)$/i")
+})
+
+test("multi-file upload: the picker accepts several files, and extraction + creation are per-document", () => {
+  // the native dialog (and drag/drop) allow selecting/dropping more than one file at once
+  expect(js).toContain('<input type="file" id="uxFile" accept=".pdf,.docx,.txt,.md" multiple hidden>')
+  expect(js).toContain("if (t.id === 'uxFile') { uxPick(t.files); t.value = ''; return }")
+  expect(js).toContain("uxPick(e.dataTransfer.files)")
+  // one /extract call per queued file; a failure on one doesn't stop the rest
+  expect(js).toContain("for (var i = 0; i < total; i++) {")
+  expect(js).toContain("failed.push(f.name + ': ' + (d.error || ('Extraction failed (' + r.status + ')')))")
+  // ids are namespaced per document only when more than one is involved, so merged scenarios/requirements
+  // from different documents never collide in the selected/open/edits maps
+  expect(js).toContain("if (total > 1) {")
+  expect(js).toContain("d.scenarios.forEach(function (s) { s.id = tag + s.id })")
+  // the create step groups the selection back by source document (the API is scoped to one doc per call)
+  expect(js).toContain("if (!byDoc[sc._docId]) { byDoc[sc._docId] = []; docOrder.push(sc._docId) }")
+  expect(js).toContain("byDoc[sc._docId].push(sc)")
 })
 
 test("no backdrop close; closing before the test cases are added asks before discarding them", () => {
@@ -145,11 +162,14 @@ test("Needs Info ignores what the next step covers (URL, credentials, security c
   expect(uxMissing({ ...base, expectedResult: "", missing: ["expected result"] })).toEqual(["expected result"])
 })
 
-test("editing a test case's steps clears the document's gaps; an empty expected result still needs info", () => {
+// KD: status is frozen to what the model extracted — there is no real check that an edit actually
+// supplies valid data, so one keystroke in the steps/preconditions box must not silently clear gaps
+// the model flagged. The pill is a heads-up to review before adding, not a verdict on the edit.
+test("editing a test case's steps/expected result does NOT clear the document's gaps", () => {
   const s = { id: "TS-002", title: "t", steps: "1. a", preconditions: "", startUrl: "", expectedResult: "", missing: ["a valid date"] }
   expect(missingFns()(s)).toEqual(["a valid date", "expected result"])
-  expect(missingFns({ "TS-002": { steps: "1. a\n2. type 01/01/2026" } })(s)).toEqual(["expected result"])
-  expect(missingFns({ "TS-002": { steps: "1. a", exp: "Date saved" } })(s)).toEqual([])
+  expect(missingFns({ "TS-002": { steps: "1. a\n2. type 01/01/2026" } })(s)).toEqual(["a valid date", "expected result"])
+  expect(missingFns({ "TS-002": { steps: "1. a", exp: "Date saved" } })(s)).toEqual(["a valid date", "expected result"])
 })
 
 test("test case list: AI badge for document-created test cases; Edit/Delete as side-by-side icon buttons", () => {

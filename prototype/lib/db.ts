@@ -1621,6 +1621,10 @@ export async function applySchema(c: Client) {
   // KLA-67: per-step action timeout override (ms). NULL = runner uses adaptive default (min 5s, max 15s).
   if (needCol("trail_steps", "timeout_ms")) await c.execute("ALTER TABLE trail_steps ADD COLUMN timeout_ms INTEGER")
     .catch((e: any) => console.warn("trail_steps.timeout_ms ALTER skipped:", e?.message || e))
+  // KD-3155: the test case's own numbered step (1-based) this recorded action carries out. NULL = recorded before
+  // this existed or without step tags; results then fall back to listing every action.
+  if (needCol("trail_steps", "user_step")) await c.execute("ALTER TABLE trail_steps ADD COLUMN user_step INTEGER")
+    .catch((e: any) => console.warn("trail_steps.user_step ALTER skipped:", e?.message || e))
   // KLA-93: per-trail named environments (staging/prod/etc.) stored as JSON array [{name,baseUrl}].
   if (needCol("trails", "environments_json")) await c.execute("ALTER TABLE trails ADD COLUMN environments_json TEXT")
     .catch((e: any) => console.warn("trails.environments_json ALTER skipped:", e?.message || e))

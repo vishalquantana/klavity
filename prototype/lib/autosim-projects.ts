@@ -9,6 +9,7 @@
 // Nothing here ever deletes a Trail, a walk, or a credential.
 import { db } from "./db"
 import { RECORDING_PENDING_TTL_MS } from "./trails-recording"
+import { groupByUserStep, overallFromGroups, parseUserSteps, type UserStepResult } from "./user-step-groups"
 
 export type TestCaseStatus = "active" | "draft" | "archived"
 export const TEST_CASE_STATUSES: TestCaseStatus[] = ["active", "draft", "archived"]
@@ -290,13 +291,15 @@ export interface TestCaseRun {
   hasRecording: boolean
   /** ready = video saved | processing = still being encoded/uploaded (run already finished) | failed = could not be saved | none = nothing was recorded. */
   recordingStatus: "ready" | "processing" | "failed" | "none"
+  /** Why the run failed (first summary reason, e.g. the browser never connected), or null. */
+  reason: string | null
 }
 
 /** Execution history of a test case — every Walk of every AutoSim it has had (re-recordings included). */
 export async function testCaseRuns(projectId: string, testCaseId: string, limit = 50): Promise<TestCaseRun[]> {
   const r = await db!.execute({
     sql: `SELECT tr.id, tr.trail_id, t.name AS trail_name, t.status AS trail_status, tr.trigger, tr.status, tr.llm_calls,
-                 tr.started_at, tr.finished_at,
+                 tr.started_at, tr.finished_at, json_extract(tr.summary_json, '$.reasons[0]') AS reason,
                  COUNT(rs.id) AS step_rows,
                  (SELECT COUNT(*) FROM trail_steps ts WHERE ts.project_id=tr.project_id AND ts.trail_id=tr.trail_id) AS trail_steps,
                  -- Every executed step lands in exactly ONE bucket: passed (clean) | fixed (self-healed, then passed) |
@@ -321,7 +324,7 @@ export async function testCaseRuns(projectId: string, testCaseId: string, limit 
           GROUP BY tr.id ORDER BY tr.started_at DESC LIMIT ?`,
     args: [Date.now() - RECORDING_PENDING_TTL_MS, Date.now() - RECORDING_PENDING_TTL_MS, projectId, testCaseId, limit],
   })
-  return r.rows.map((x: any) => ({
+  const runs: TestCaseRun[] = r.rows.map((x: any) => ({
     runId: s(x.id), trailId: s(x.trail_id), trailName: s(x.trail_name), current: x.trail_status !== "archived",
     trigger: s(x.trigger), status: s(x.status), startedAt: Number(x.started_at),
     durationMs: x.finished_at != null ? Number(x.finished_at) - Number(x.started_at) : null,
@@ -337,15 +340,61 @@ export async function testCaseRuns(projectId: string, testCaseId: string, limit 
     // a saved recording always wins over any leftover marker
     recordingStatus: Number(x.has_recording) === 1 ? "ready"
       : Number(x.rec_pending) === 1 ? "processing"
-      : (Number(x.rec_failed) === 1 || Number(x.rec_stale) === 1) ? "failed"
-      : "none",
+        : (Number(x.rec_failed) === 1 || Number(x.rec_stale) === 1) ? "failed"
+          : "none",
+    reason: x.reason == null ? null : s(x.reason),
   }))
+  await applyUserStepResults(projectId, runs)
+  return runs
+}
+
+/**
+ * KD-3155: for runs whose recording knows the test case's own steps, count and judge by THOSE steps (e.g. 4) instead
+ * of every browser action (e.g. 10): a step's result is its last action's (see lib/user-step-groups.ts), and a
+ * finished run passes when every step passed. Runs recorded before step tags keep the per-action numbers.
+ */
+async function applyUserStepResults(projectId: string, runs: TestCaseRun[]): Promise<void> {
+  if (!runs.length) return
+  const rows = await db!.execute({
+    sql: `SELECT tr.id AS run_id, t.intent, ts.user_step, rs.verdict, rs.healed
+          FROM trail_runs tr
+          JOIN trails t ON t.id=tr.trail_id AND t.project_id=tr.project_id
+          JOIN trail_steps ts ON ts.trail_id=tr.trail_id AND ts.project_id=tr.project_id
+          LEFT JOIN run_steps rs ON rs.run_id=tr.id AND rs.step_id=ts.id AND rs.project_id=tr.project_id
+          WHERE tr.project_id=? AND tr.id IN (${runs.map(() => "?").join(",")})
+          ORDER BY tr.id, ts.idx`,
+    args: [projectId, ...runs.map((x) => x.runId)],
+  })
+  const byRun = new Map<string, { intent: string; actions: { userStep: number | null; verdict: string | null; healed: boolean }[] }>()
+  for (const x of rows.rows as any[]) {
+    const id = s(x.run_id)
+    if (!byRun.has(id)) byRun.set(id, { intent: s(x.intent), actions: [] })
+    byRun.get(id)!.actions.push({ userStep: x.user_step == null ? null : Number(x.user_step), verdict: x.verdict == null ? null : s(x.verdict), healed: Number(x.healed) === 1 })
+  }
+  for (const run of runs) {
+    const d = byRun.get(run.runId)
+    const groups = d ? groupByUserStep(d.actions, parseUserSteps(d.intent)) : null
+    if (!groups) continue
+    const executed = groups.filter((g) => g.verdict === "green" || g.verdict === "amber" || g.verdict === "red")
+    run.steps = groups.length
+    run.executed = executed.length
+    run.passed = groups.filter((g) => g.verdict === "green" && !g.healed).length
+    run.healed = groups.filter((g) => (g.verdict === "green" || g.verdict === "amber") && g.healed).length
+    run.review = groups.filter((g) => g.verdict === "amber" && !g.healed).length
+    run.failed = groups.filter((g) => g.verdict === "red").length
+    run.skipped = groups.filter((g) => g.verdict === "skip").length
+    run.notRun = groups.length - executed.length
+    // Only a FINISHED run is re-judged; running / paused / needs-login keep their live status.
+    if (run.status === "green" || run.status === "amber" || run.status === "red") run.status = overallFromGroups(groups)
+  }
 }
 
 export interface RunStepRow {
   idx: number; action: string; value: string | null; target: string | null; checkpoint: string | null
   /** null = not reached yet (run still going, or it stopped before this step). */
   verdict: string | null; healed: boolean; diagnosis: string | null
+  /** KD-3155: the test case's own numbered step this action belongs to (null = recorded before step tags). */
+  userStep: number | null
 }
 
 /** A run's step-by-step outcome: every recorded step of the AutoSim it ran, with that run's verdict
@@ -358,7 +407,7 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
   })
   if (!own.rows.length) return null
   const r = await db!.execute({
-    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, rs.verdict, rs.healed, rs.diagnosis
+    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, ts.user_step, rs.verdict, rs.healed, rs.diagnosis
           FROM trail_runs tr
           JOIN trail_steps ts ON ts.trail_id=tr.trail_id AND ts.project_id=tr.project_id
           LEFT JOIN run_steps rs ON rs.run_id=tr.id AND rs.step_id=ts.id AND rs.project_id=tr.project_id
@@ -373,8 +422,19 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
       target: t ? (t.accessibleName || t.text || t.testId || (t.inputType ? t.inputType + " field" : null) || t.role || null) : null,
       checkpoint: c ? (c.description || null) : null,
       verdict: x.verdict == null ? null : s(x.verdict), healed: Number(x.healed) === 1, diagnosis: x.diagnosis == null ? null : s(x.diagnosis),
+      userStep: x.user_step == null ? null : Number(x.user_step),
     }
   })
+}
+
+/** KD-3155: a run's results by the test case's own numbered steps (null when the recording has no step tags). */
+export async function testCaseRunUserSteps(projectId: string, runId: string, actions: RunStepRow[]): Promise<UserStepResult[] | null> {
+  if (!actions.some((a) => a.userStep != null)) return null
+  const t = await db!.execute({
+    sql: `SELECT t.intent FROM trail_runs tr JOIN trails t ON t.id=tr.trail_id AND t.project_id=tr.project_id WHERE tr.project_id=? AND tr.id=?`,
+    args: [projectId, runId],
+  })
+  return groupByUserStep(actions, parseUserSteps(t.rows.length ? s((t.rows[0] as any).intent) : ""))
 }
 
 /** The Playwright script a Trail replays (from its steps + cached selectors). Credentials appear as
@@ -408,7 +468,7 @@ interface ScriptBundle {
   name: string; intent: string; baseUrl: string; viewport: unknown
   steps: { action: string; actionValue?: string; target?: Record<string, unknown>; checkpoint?: { description: string }; timeoutMs?: number }[]
 }
-export class ScriptImportError extends Error {}
+export class ScriptImportError extends Error { }
 
 /**
  * Import a script exported by trailPlaywrightScript (on this or another Klavity server) as the test
@@ -428,7 +488,7 @@ export async function importTrailScript(projectId: string, tc: TestCase, script:
   const baseUrl = tc.startUrl || b.baseUrl
   if (!/^https?:\/\//.test(String(baseUrl))) throw new ScriptImportError("Set a start URL on this test case first.")
   let fromOrigin = "", toOrigin = ""
-  try { fromOrigin = new URL(b.baseUrl).origin; toOrigin = new URL(baseUrl).origin } catch {}
+  try { fromOrigin = new URL(b.baseUrl).origin; toOrigin = new URL(baseUrl).origin } catch { }
   const { crystallize } = await import("./trails-crystallize")
   const { setTrailStatus } = await import("./trails")
   const { trailId } = await crystallize(projectId, {
