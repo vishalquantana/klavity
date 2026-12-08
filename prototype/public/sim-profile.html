@@ -144,7 +144,12 @@ if (window.top !== window.self) document.addEventListener('click', function (e) 
   if (!a) return
   var h = a.getAttribute('href')
   if (!h || h.charAt(0) === '#' || /^javascript/i.test(h)) return
-  if (h.charAt(0) === '/' || /^https?:\/\//i.test(h)) { e.preventDefault(); window.top.location.href = h }
+  if (h.charAt(0) === '/' || /^https?:\/\//i.test(h)) {
+    e.preventDefault()
+    // Studio / another Sim: let the shell swap its frame in place (a full reload flashed the dashboard)
+    try { if (window.parent && typeof window.parent.klavOpenSimDetail === 'function' && window.parent.klavOpenSimDetail(h)) return } catch (err) { }
+    window.top.location.href = h
+  }
 })
 const COLORS = ["#6366f1","#e8a24a","#10b981","#ec4899","#06b6d4","#8b5cf6"]
 const col = (s) => COLORS[[...String(s||"")].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORS.length]

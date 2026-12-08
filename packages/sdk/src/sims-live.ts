@@ -857,6 +857,12 @@ function ensureHost(): ShadowRoot {
   if (hostEl && shadowRoot) return shadowRoot
   hostEl = document.createElement('div')
   hostEl.id = HOST_ID
+  // Full-viewport fixed host, same shape as the composer's (core/modal.ts) — mark it data-klavity-ui so
+  // the full-page scroll-stitch capture (sharp-capture.ts's findTopFixedStickyHeaders) always hides it
+  // instead of treating it as a real page modal backdrop. Without this, the "Sims are running…" card /
+  // "Sims feedback" panel stayed visible in every stitched frame and repeated down Full Page captures
+  // whenever it was open (KLAVITYKLA).
+  hostEl.setAttribute('data-klavity-ui', 'sims-live')
   hostEl.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;'
   shadowRoot = hostEl.attachShadow({ mode: 'open' })
   injectSimStyles(shadowRoot)

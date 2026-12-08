@@ -462,7 +462,9 @@ function pwSelectorKrefBody(arg: { selector: string; id: string }): { selector: 
   let base = "*", want = "", exact = false
   const t = sel.match(/^text=(["']?)(.*)\1$/s)
   const m = sel.match(/^(.*?):(has-text|text-is|text)\((["'])(.*)\3\)\s*$/s)
-  if (t) { want = t[2]; exact = !!t[1] } else if (m) { base = m[1].trim() || "*"; want = m[4]; exact = m[2] === "text-is" } else return { selector: null, count: 0 }
+  // Role shorthand the model also invents: heading=Onboarding, button="Save" (dev: three SyntaxErrors in a row stalled a passing run).
+  const r = sel.match(/^(heading|button|link|textbox|checkbox|dialog|row|cell)=(["']?)(.+)\2$/is)
+  if (t) { want = t[2]; exact = !!t[1] } else if (m) { base = m[1].trim() || "*"; want = m[4]; exact = m[2] === "text-is" } else if (r) { base = r[1]; want = r[3] } else return { selector: null, count: 0 }
   // The model often writes an ARIA role where CSS wants a tag: heading:has-text("Completed Actions"). "heading" is not an
   // element, so it matched 0 and three misses in a row stalled the run. Map the common roles to the elements that carry them.
   const ROLE_BASE: Record<string, string> = {
@@ -715,6 +717,83 @@ function pageElementsBody(fullPage: boolean): any {
   }
   return { title: clean(document.title, 120), elements: out }
 }
+
+// Chromium's full-page screenshot renders a document taller than one viewport in bands rather than a
+// single continuous shot. A `position: fixed` element (a modal, a cookie banner, a floating feedback
+// widget) is pinned to the viewport on EVERY band's render pass, so it shows up once per band in the
+// final stitched image instead of once — the "same floating widget repeated down the page" artifact.
+// Hiding fixed elements just for the capture (then restoring them right after) avoids that and matches
+// what a full-page review screenshot should show: the page's own content, not transient chrome.
+function hideFixedOverlaysBody(): string[] {
+  const ids: string[] = []
+  let n = 0
+  for (const el of Array.from(document.querySelectorAll("body *")) as HTMLElement[]) {
+    const cs = getComputedStyle(el)
+    if (cs.position !== "fixed" || cs.visibility === "hidden" || cs.display === "none") continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) continue
+    const id = "klavity-ovl-" + n++
+    el.setAttribute("data-klavity-ovl-id", id)
+    el.setAttribute("data-klavity-ovl-vis", el.style.visibility)
+    el.style.visibility = "hidden"
+    ids.push(id)
+  }
+  return ids
+}
+function restoreFixedOverlaysBody(ids: string[]): void {
+  for (const id of ids) {
+    const el = document.querySelector('[data-klavity-ovl-id="' + id + '"]') as HTMLElement | null
+    if (!el) continue
+    el.style.visibility = el.getAttribute("data-klavity-ovl-vis") || ""
+    el.removeAttribute("data-klavity-ovl-id")
+    el.removeAttribute("data-klavity-ovl-vis")
+  }
+}
+
+// Sim-preview readiness (KLAVITYKLA): resolve once the DOM has gone `stableMs` without a mutation
+// (an animated splash screen / streamed-in content has finished changing the page), or `maxMs` total
+// has elapsed — whichever comes first. A page with continuous background activity (a live ticker,
+// polling) never blocks past maxMs; the caller gets `stabilized:false` back instead of hanging, so it
+// can proceed with a shot anyway rather than waiting forever. Mutations are not filtered by node/
+// attribute type: a false "still changing" read (e.g. a blinking cursor) only costs waiting, never a
+// wrong screenshot, and maxMs bounds that cost. Once quiet, also waits (briefly, itself bounded) for
+// webfonts + two animation frames so the paint the caller's screenshot sees matches the DOM it just
+// confirmed is settled.
+//
+// Known limitation: this detects an ONGOING or just-finished transition (continuous/step-wise DOM
+// changes — the common real case, e.g. a splash with multiple loading states), not a FUTURE one. A
+// page that sits completely inert for longer than `stableMs` and then makes one sudden, unheralded
+// change (no prior mutation, no network activity for waitForPageReady's settleNetwork to catch
+// either) will read as stable just before that change — no observation-based check can distinguish
+// "truly done" from "quiet so far, for reasons unknown" without either a fixed wait long enough to
+// cover that silence (reintroducing the inflexible-delay problem this replaces) or a longer `stableMs`
+// paid by every page. Callers needing to rule this out for a specific known-slow target should raise
+// `stableMs`/`maxMs` for that call.
+function domStableBody(opts: { stableMs: number; maxMs: number }): Promise<{ stabilized: boolean; waitedMs: number; mutations: number }> {
+  return new Promise((resolve) => {
+    const start = Date.now()
+    let lastMutation = start
+    let mutations = 0
+    const obs = new MutationObserver((records) => { mutations += records.length; lastMutation = Date.now() })
+    try { obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true }) } catch { }
+    const finish = (stabilized: boolean) => {
+      try { obs.disconnect() } catch { }
+      const fontsReady = (document as any).fonts?.ready ? (document as any).fonts.ready.catch(() => { }) : Promise.resolve()
+      const twoFrames = new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+      Promise.race([
+        Promise.all([fontsReady, twoFrames]),
+        new Promise<void>((r) => setTimeout(r, 300)), // never let the paint-settle check itself overrun the caller's budget
+      ]).then(() => resolve({ stabilized, waitedMs: Date.now() - start, mutations }))
+    }
+    const tick = () => {
+      const now = Date.now()
+      if (now - start >= opts.maxMs) { finish(false); return }
+      if (now - lastMutation >= opts.stableMs) { finish(true); return }
+      setTimeout(tick, 100)
+    }
+    setTimeout(tick, 100)
+  })
+}
 /* eslint-enable */
 
 const cap = (s: string, c: number) => (s.length > c ? s.slice(0, c - 20) + "\n…[snapshot truncated]" : s)
@@ -792,6 +871,14 @@ export interface BrowserPage {
    */
   settleNetwork(timeoutMs: number): Promise<void>
   /**
+   * Wait until the DOM has stopped mutating for `stableMs` ms (a load-time transition — splash
+   * screen, streamed-in content — has finished), or `maxMs` total has elapsed (bounded fallback: a
+   * page with continuous background activity never blocks past this). Optional: only the real
+   * drivers implement it; callers treat a missing implementation as "no DOM-stability signal
+   * available" and fall back to their own flat wait.
+   */
+  waitForDomStable?(opts: { stableMs: number; maxMs: number }): Promise<{ stabilized: boolean; waitedMs: number; mutations: number }>
+  /**
    * KLA-786 (dialog-capture): return the JS dialogs (alert/confirm/prompt/beforeunload) that fired since
    * the last call, clearing the buffer. The adapter installs a dialog handler so these are captured
    * (with their text) and closed — without a handler the automation framework silently auto-dismisses
@@ -863,7 +950,12 @@ class PlaywrightPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await gotoPastRedirect(this.page, url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: !!opts?.fullPage })).toString("base64") }
+  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs })).toString("base64")
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: true })).toString("base64") }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.locator(selector).count() }
@@ -945,6 +1037,10 @@ class PlaywrightPage implements BrowserPage {
   }
   async waitMs(ms: number) { await new Promise((r) => setTimeout(r, ms)) }
   async settleNetwork(timeoutMs: number) { await this.page.waitForLoadState("networkidle", { timeout: timeoutMs }).catch(() => {}) }
+  async waitForDomStable(opts: { stableMs: number; maxMs: number }) {
+    try { return await this.page.evaluate(domStableBody, opts) }
+    catch { return { stabilized: false, waitedMs: 0, mutations: 0 } }
+  }
   async interceptNetwork(mocks: NetworkMock[]): Promise<void> {
     // Remove any previously installed Klavity route handlers before installing fresh ones.
     await this.page.unroute("**/*").catch(() => {})
@@ -1066,7 +1162,12 @@ export class PuppeteerPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: !!opts?.fullPage })) as string }
+  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64" })) as string
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: true })) as string }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.evaluate((s: string) => document.querySelectorAll(s).length, selector) }
@@ -1152,6 +1253,10 @@ export class PuppeteerPage implements BrowserPage {
   async settleNetwork(timeoutMs: number) {
     // Puppeteer's waitForNetworkIdle (idleTime 500ms); fall back to a short flat wait on older builds.
     try { await this.page.waitForNetworkIdle({ timeout: timeoutMs, idleTime: 500 }) } catch { await this.waitMs(Math.min(timeoutMs, 800)) }
+  }
+  async waitForDomStable(opts: { stableMs: number; maxMs: number }) {
+    try { return await this.page.evaluate(domStableBody, opts) }
+    catch { return { stabilized: false, waitedMs: 0, mutations: 0 } }
   }
   async interceptNetwork(mocks: NetworkMock[]): Promise<void> {
     // Puppeteer: enable request interception and handle each request against the mock list.
@@ -1756,15 +1861,16 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     // puppeteer-core FIRST (its raw-CDP connect works against Steel — validated by the 2026-07-04
     // spike), read the resolved per-browser devtools endpoint, then attach Playwright to THAT resolved
     // ws://…/devtools/browser/<id> — which Playwright can do directly, skipping its broken discovery.
+    // Under Bun, Playwright attaches only thanks to patches/playwright-core@*.patch (Bun's built-in ws instead of the bundled one).
     const session = await createSteelSession(cdpBase, key)
     const { default: puppeteer } = await import("puppeteer-core") // lazy: local path never loads it
-    let pptr: any
-    let resolvedWs: string
+    // Puppeteer is only a readiness probe: its wsEndpoint() is the URL it was given, not a resolved one. It MUST disconnect
+    // before Playwright attaches - Steel's proxy does not serve a second CDP client on the session while the first is
+    // connected, so Playwright's connect hung until the 45s acquire timeout ("did not start within 45s", every step Not reached).
     try {
-      pptr = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
-      resolvedWs = pptr.wsEndpoint() // ws://HOST:PORT/devtools/browser/<id> — Playwright attaches to this
+      const pptr = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
+      await safeClose(pptr.disconnect())   // drops our connection only; the Steel browser stays up (same as PuppeteerHandle.keepAlive)
     } catch (e) {
-      try { await pptr?.disconnect?.() } catch {}
       await session.release().catch(() => {})
       throw new BrowserLaunchError(
         `Could not connect to the Steel remote browser at ${cdpBase} (${String((e as any)?.message ?? e)}). Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION.`, e,
@@ -1772,24 +1878,14 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     }
     let browser: import("playwright").Browser
     try {
-      browser = await chromium.connectOverCDP(resolvedWs, { timeout: STEEL_CONNECT_TIMEOUT_MS })
+      browser = await chromium.connectOverCDP(session.connectUrl, { timeout: STEEL_CONNECT_TIMEOUT_MS })
     } catch (e) {
-      // Fall back to the puppeteer-provided endpoint via the Steel connect url if the resolved raw
-      // endpoint is not directly reachable (e.g. an internal host behind the proxy).
-      try {
-        browser = await chromium.connectOverCDP(session.connectUrl, { timeout: STEEL_CONNECT_TIMEOUT_MS })
-      } catch (e2) {
-        try { await pptr?.disconnect?.() } catch {}
-        await session.release().catch(() => {})
-        throw new BrowserLaunchError(
-          `Connected to Steel via puppeteer but Playwright could not attach (${String((e as any)?.message ?? e)}). ` +
-          `Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION and that the resolved CDP endpoint is reachable.`, e2,
-        )
-      }
+      await session.release().catch(() => {})
+      throw new BrowserLaunchError(
+        `Steel session is up but Playwright could not attach (${String((e as any)?.message ?? e)}). ` +
+        `Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION and that the Steel CDP endpoint is reachable.`, e,
+      )
     }
-    // Puppeteer only resolved the endpoint; Playwright now owns the browser. Disconnect puppeteer so it
-    // isn't a second CDP client holding the connection (best-effort; it never closes the remote browser).
-    try { await pptr?.disconnect?.() } catch {}
     return {
       browser,
       close: async () => { await safeClose(browser.close()); await safeClose(session.release()) },

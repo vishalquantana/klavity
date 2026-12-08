@@ -227,8 +227,17 @@
     '#aspModWiz .mw-cancel{background:none;border:0;font:600 14px var(--body);color:var(--paper-dim);cursor:pointer;padding:10px 4px}#aspModWiz .mw-cancel:hover{color:var(--paper)}',
     '@media (max-width:520px){#aspModWiz .mw-cards{grid-template-columns:1fr}}',
     // Upload & Extract dialog
-    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow-y:auto;padding:22px 24px}',
-    '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}',
+    // KLAVITYKLA: was a single scrolling block (overflow-y:auto on .asp-ux itself) — with enough requirements/
+    // test cases the whole dialog hit max-height and scrolled as one, so the Back/Generate/Add button row at
+    // the bottom scrolled out of view along with everything else. Now only the body between the (fixed) title
+    // and the (fixed) action row scrolls, so the primary button is always visible without scrolling to find it.
+    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow:hidden;padding:22px 24px;display:flex;flex-direction:column}',
+    // #aspUxBody is a static wrapper (only its innerHTML is replaced per step) sitting between .asp-ux and
+    // .ux-head/.ux-body/.ux-acts — display:contents removes it from the box tree so those three are direct
+    // flex children of .asp-ux, instead of all being squashed into one unflexed, clipped child box.
+    '#aspUxBg #aspUxBody{display:contents}',
+    '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
@@ -262,7 +271,18 @@
     '#aspUxBg .ux-tic{color:var(--indigo)}#aspUxBg .ux-tn{font:600 20px var(--display)}#aspUxBg .ux-tk{font-size:11.5px;color:var(--paper-dim)}',
     '#aspUxBg .ux-tile.green .ux-tic{color:var(--green)}#aspUxBg .ux-tile.warn{background:rgba(217,131,36,.12)}#aspUxBg .ux-tile.warn .ux-tic{color:var(--amber)}',
     '#aspUxBg .ux-clar{font-size:13px;color:var(--paper-dim);margin-bottom:6px}#aspUxBg .ux-clar summary{cursor:pointer;color:var(--amber);font-weight:600}#aspUxBg .ux-clar ul{margin:6px 0 0 18px;display:grid;gap:4px}',
-    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin}',
+    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
+    // KLAVITYKLA: every scrollable panel in this file (Upload & Extract, the run wizard, the project tabs/
+    // table) was relying on scrollbar-width alone — Firefox-only, and with no track/thumb colors — so WebKit/
+    // Blink (Chrome, Edge) fell back to the bulky native arrowed scrollbar seen in the review screenshots.
+    // One shared thin/rounded treatment (same tokens the dashboard's own kb-hscroll/kdd-menu already use)
+    // for every such panel, vertical or horizontal.
+    '#aspUxBg .ux-body::-webkit-scrollbar,#aspUxBg .ux-list::-webkit-scrollbar,#aspModalBg .modal::-webkit-scrollbar,#aspModWiz .mw-body::-webkit-scrollbar,#aspModWiz .mw-left::-webkit-scrollbar,#aspModWiz .mw-ro.tall::-webkit-scrollbar,#aspModWiz .mw-rbody::-webkit-scrollbar,#aspModWiz .mw-alist::-webkit-scrollbar,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar{width:8px}',
+    '#aspRoot .asp-tabs::-webkit-scrollbar,#aspRoot .table-wrap::-webkit-scrollbar{height:8px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-track,#aspUxBg .ux-list::-webkit-scrollbar-track,#aspModalBg .modal::-webkit-scrollbar-track,#aspModWiz .mw-body::-webkit-scrollbar-track,#aspModWiz .mw-left::-webkit-scrollbar-track,#aspModWiz .mw-ro.tall::-webkit-scrollbar-track,#aspModWiz .mw-rbody::-webkit-scrollbar-track,#aspModWiz .mw-alist::-webkit-scrollbar-track,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-track,#aspRoot .asp-tabs::-webkit-scrollbar-track,#aspRoot .table-wrap::-webkit-scrollbar-track{background:var(--ink-3);border-radius:999px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-thumb,#aspUxBg .ux-list::-webkit-scrollbar-thumb,#aspModalBg .modal::-webkit-scrollbar-thumb,#aspModWiz .mw-body::-webkit-scrollbar-thumb,#aspModWiz .mw-left::-webkit-scrollbar-thumb,#aspModWiz .mw-ro.tall::-webkit-scrollbar-thumb,#aspModWiz .mw-rbody::-webkit-scrollbar-thumb,#aspModWiz .mw-alist::-webkit-scrollbar-thumb,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-thumb,#aspRoot .asp-tabs::-webkit-scrollbar-thumb,#aspRoot .table-wrap::-webkit-scrollbar-thumb{background:var(--paper-faint);border-radius:999px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-thumb:hover,#aspUxBg .ux-list::-webkit-scrollbar-thumb:hover,#aspModalBg .modal::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-body::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-left::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-ro.tall::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-rbody::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-alist::-webkit-scrollbar-thumb:hover,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-thumb:hover,#aspRoot .asp-tabs::-webkit-scrollbar-thumb:hover,#aspRoot .table-wrap::-webkit-scrollbar-thumb:hover{background:var(--paper-dim)}',
+    '#aspUxBg .ux-body,#aspModalBg .modal,#aspModWiz .mw-body,#aspModWiz .mw-left,#aspModWiz .mw-ro.tall,#aspModWiz .mw-rbody,#aspModWiz .mw-alist,#ntBg .mw-runpane .mw-rbody,#aspRoot .asp-tabs,#aspRoot .table-wrap{scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
     '#aspUxBg .ux-row{border-bottom:1px solid var(--line)}#aspUxBg .ux-row:last-child{border-bottom:0}',
     '#aspUxBg .ux-rhead{display:flex;align-items:center;gap:10px;padding:9px 12px;font-size:13px}',
     '#aspUxBg .ux-rhead input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo);flex-shrink:0}',
@@ -286,7 +306,7 @@
     '#aspUxBg .ux-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
     '#aspUxBg .ux-fails{margin:0 0 10px 18px;font-size:12.5px;color:var(--rose);display:grid;gap:4px}',
     '#aspUxBg .ux-err{color:var(--rose);font-size:13px;margin-top:10px}',
-    '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
+    '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px;flex-shrink:0}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
     // Figma look for every card of this popup: black primary buttons (cream in dark theme), compact
     // white secondary buttons, bold sans titles, black active step, neutral selected radios.
     '#aspUxBg .asp-ux{max-width:520px;border-radius:16px;padding:20px 22px}',
@@ -837,7 +857,7 @@
         var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
         if (wiz.gen !== gen) return
         wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
-        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
         wizRender4()
       } catch (err) { if (++fails >= 5) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
@@ -1073,7 +1093,9 @@
     var msg = ''
     if (r.status === 'error') msg = '<div class="mw-rmsg bad">' + esc(r.error) + '</div>'
     else if (done && !good) msg = '<div class="mw-rmsg bad">Stopped: ' + esc(r.stall || r.status) + '. ' + (r.canResume ? 'Resume from checkpoint continues from where it stopped.' : 'The test case is saved - open it to refine the steps and record again.') + (r.resumeErr ? ' <b>Could not resume: ' + esc(r.resumeErr) + '</b>' : '') + '</div><div class="mw-rhint">Refine the objective above and hit Run test case again.</div>'
-    else if (good) msg = '<div class="mw-rmsg ok">AutoSim created (draft)' + (r.verdict ? ' \u00B7 verification: <b>' + esc(String(r.verdict).toUpperCase()) + '</b>' : '') + '.</div>'
+    else if (good) msg = '<div class="mw-rmsg ok">AutoSim created (draft)' + (r.verdict ? ' \u00B7 verification: <b>' + esc(String(r.verdict).toUpperCase()) + '</b>' : '') + '.</div>' +
+      // The recording steps above can all be Completed while the follow-up script replay (verification) fails: say why.
+      (String(r.verdict).toLowerCase() === 'red' && r.redCause ? '<div class="mw-rmsg bad">' + (r.redCause.authoredStep ? 'Replay failed at: ' + esc(r.redCause.authoredStep) + '. ' : '') + esc(r.redCause.explanation || '') + (r.redCause.remedy ? ' <b>' + esc(r.redCause.remedy) + '</b>' : '') + '</div>' : '')
     var pdfBtn = good && r.vRunId ? '<a class="btn btn-ghost mw-pdf" id="mwRunPdf" href="/api/trails/walks/' + encodeURIComponent(r.vRunId) + '/report.pdf?project=' + P + '" target="_blank" rel="noopener" title="Download the execution report as a PDF"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>PDF</a>' : ''
     var resumeBtn = done && !good && r.canResume ? '<button type="button" class="btn btn-indigo" id="mwRunResume"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>Resume from checkpoint</button>' : ''
     var draftBtn = done && !good && r.trailId ? '<button type="button" class="mw-saveclose" id="mwRunDraft">Review partial draft</button>' : ''
@@ -1096,7 +1118,7 @@
       st.tc.name = ctx.name || ''; st.tc.url = ctx.url || ''; st.tc.steps = ctx.objective || ''
       var r = st.run
       r.status = s.status || 'running'; r.steps = s.steps || []; r.limitMs = s.limitMs; r.stall = ctx.stall || s.stallReason || ''
-      r.verdict = s.verificationVerdict; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
+      r.verdict = s.verificationVerdict; r.redCause = s.redCause || null; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
       r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = Date.now()
       wiz = st
       box.classList.add('mw-runpane')
@@ -1707,7 +1729,9 @@
         var steps = r.steps ? runStepsSummary(r) : '<span class="muted">–</span>'
         var mode = r.aiCalls === 0 ? 'Script replay' : 'Replay + AI fixes (' + r.aiCalls + ')'
         return '<tr><td>' + esc(fmtWhen(r.startedAt)) + (r.current ? '' : '<div class="muted">previous recording</div>') + '</td>' +
-          '<td><span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' + (r.findings ? '<div class="muted">' + plural(r.findings, 'finding') + '</div>' : '') + '</td>' +
+          '<td><span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' + (r.findings ? '<div class="muted">' + plural(r.findings, 'finding') + '</div>' : '') +
+            // Why it failed (e.g. the browser never connected, so every step is "Not reached").
+            (r.status === 'red' && r.reason ? '<div class="muted" style="font-size:12px;max-width:320px;white-space:normal" title="' + esc(r.reason) + '">' + esc(r.reason.length > 160 ? r.reason.slice(0, 160) + '…' : r.reason) + '</div>' : '') + '</td>' +
           '<td>' + steps + '</td><td>' + esc(fmtDur(r.durationMs)) + '</td><td class="muted">' + esc(mode) + '</td>' + triggerCell(r.trigger) +
           '<td><div class="actions"><button class="btn btn-ghost btn-sm" data-steps="' + esc(r.runId) + '" aria-expanded="' + !!openRuns[r.runId] + '">' + (openRuns[r.runId] ? 'Hide steps' : 'Steps') + '</button>' +
           // KD-3155: the "Report" link is hidden on the test case page (Steps + PDF cover a run here).
@@ -1892,11 +1916,15 @@
   // What the document left out that the Start URL step already asks for (start URL, login/credentials,
   // PX4 security code/company) is NOT "needs info" — only what the user must still write in.
   var UX_COVERED = /(url|link|web ?address|website|credential|log ?in|sign ?in|user ?name|email|password|account|security code|otp|one[- ]time|company|environment)/i
+  // KD: status is frozen to what the model extracted — editing a test case (even filling in the exact
+  // missing value) does NOT flip "Needs Info" to "Ready" here, because there is no real check that the
+  // edit actually supplies valid data. We don't want one character in the steps/preconditions box
+  // silently clearing the whole missing list (which is what blindly trusting any edit used to do). The
+  // real check happens when the test case is actually run in AutoSim; this pill is only a heads-up to
+  // open and review it before adding, not a verdict on the edit's correctness.
   function uxMissing(s) {
     var m = (s.missing || []).filter(function (x) { return !UX_COVERED.test(x) && !/expected/i.test(x) })
-    var e = ux.edits[s.id]
-    if (e && ('steps' in e || 'pre' in e)) m = []   // the user rewrote the steps/preconditions: trust them
-    if (!uxVal(s, 'exp').trim()) m.push('expected result')
+    if (!(s.expectedResult || '').trim()) m.push('expected result')
     return m
   }
   function uxReady(s) { return !uxMissing(s).length }
@@ -2157,9 +2185,11 @@
   function uxNote(text) { return '<div class="ux-note">' + ui('info', 15) + '<span>' + text + '</span></div>' }
   function uxErr() { return ux.err ? '<div class="ux-err" role="alert">' + esc(ux.err) + '</div>' : '' }
   function uxFrame(title, inner, left, right) {
+    // KLAVITYKLA: only the body scrolls (see .ux-body/.asp-ux) — the title and the action row (with the
+    // primary button) stay outside it so they're never pushed out of view by a long requirements/test-case list.
     return '<div class="ux-head"><div><div class="ux-eyebrow">Upload &amp; Extract</div><h2 id="aspUxTitle">' + esc(title) + '</h2></div>' +
       '<button type="button" class="ux-x" data-ux="close" aria-label="Close"' + (ux.step === 'creating' ? ' disabled' : '') + '>' + ui('x', 18) + '</button></div>' +
-      inner + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
+      '<div class="ux-body">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
   }
 
   // One extracted test case: header (name + Needs Info/Ready pill) and, when opened, its edit form.

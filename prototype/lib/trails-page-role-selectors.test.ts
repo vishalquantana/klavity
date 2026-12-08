@@ -34,6 +34,11 @@ describe.skipIf(!RUN)("role words as selector bases (real browser)", () => {
     expect((await page.krefFor('button:has-text("Save")')).count).toBe(1)
     expect((await page.krefFor('h4:has-text("Completed Actions")')).count).toBe(1)      // plain tags unchanged
   })
+  test("role=text shorthand (heading=Onboarding) resolves instead of throwing a CSS SyntaxError", async () => {
+    const page = await open()
+    expect((await page.krefFor("heading=Completed Actions")).count).toBe(1)
+    expect((await page.krefFor('button="Save"')).count).toBe(1)
+  })
 })
 
 describe.skipIf(!RUN)("checkbox target check (real browser)", () => {

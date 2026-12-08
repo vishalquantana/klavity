@@ -3460,7 +3460,7 @@ function mb(e, t, r = {}) {
     }
     return pe && (b.selector = pe.selector, b.selectorText = pe.text), b;
   };
-  let ye = e, Ie = 0, Ve = null, Se = null, zt = null, Kn = t.replayState === "attached", ar = null, jr = null, qe = "idle", Je = null, he = null, wt = null, At = !1, br = "", xt = 0, De = null, le = !1, Ce = "", Ue = null, st = null, Ke = null, Lt = null, Xe = !1;
+  let ye = e, Ie = 0, Ve = null, Se = null, $t = null, Kn = t.replayState === "attached", ar = null, jr = null, qe = "idle", Je = null, he = null, wt = null, At = !1, br = "", xt = 0, De = null, le = !1, Ce = "", Ue = null, st = null, Ke = null, Lt = null, Xe = !1;
   const bn = [];
   function kn(m) {
     if (typeof window > "u") return;
@@ -5044,7 +5044,7 @@ function mb(e, t, r = {}) {
             const F = D == null ? void 0 : D.find((q) => q.id === C.id);
             F && (F.thumb = O);
           }
-          $t();
+          Dt();
         }
         b(C.id) && Vh(C.id, O, m);
       }
@@ -5069,7 +5069,7 @@ function mb(e, t, r = {}) {
         j && (j.enhancing = W);
       }
     };
-    F(!0), $t();
+    F(!0), Dt();
     let q = null;
     try {
       q = await R(D, { images: b ? 1 : 0, ...b ? { shot: b } : {} });
@@ -5084,12 +5084,12 @@ function mb(e, t, r = {}) {
         const Y = W == null ? void 0 : W.find((j) => j.id === m);
         !Y || W === he && Y.edited || (Y.title = String(q.summary || "").trim() || Y.title, Y.actualResult = q.actualResult || "", Y.expectedResult = q.expectedResult || "", Y.stepsToReproduce = Array.isArray(q.stepsToReproduce) ? q.stepsToReproduce : [], q.suggestedSeverity && (Y.suggestedSeverity = q.suggestedSeverity), q.suggestedPriority && (Y.suggestedPriority = q.suggestedPriority), Y.description = Hc(Y));
       }
-    $t();
+    Dt();
   }
   function js() {
     if (!he || Xe) return;
     const m = a.getElementById("klavity-side");
-    De || (De = document.createElement("div"), De.className = "kl-mr", De.id = "klavity-mr", De.setAttribute("role", "dialog"), De.setAttribute("aria-label", "AI Analysis Complete"), (m || ce).appendChild(De)), m && (m.scrollTop = 0, m.classList.add("kl-mr-open")), $t();
+    De || (De = document.createElement("div"), De.className = "kl-mr", De.id = "klavity-mr", De.setAttribute("role", "dialog"), De.setAttribute("aria-label", "AI Analysis Complete"), (m || ce).appendChild(De)), m && (m.scrollTop = 0, m.classList.add("kl-mr-open")), Dt();
   }
   function Qn() {
     var m;
@@ -5131,7 +5131,7 @@ function mb(e, t, r = {}) {
   function Gh(m) {
     return eb(m.description, m.title);
   }
-  function $t() {
+  function Dt() {
     if (Ws(), !De || !he) return;
     if (Ke) {
       ef();
@@ -5159,17 +5159,17 @@ function mb(e, t, r = {}) {
       const A = C.target.checked;
       he.forEach((N) => {
         N.selected = A;
-      }), At = !0, $t();
+      }), At = !0, Dt();
     }), (E = m("#kl-mr-submit")) == null || E.addEventListener("click", () => {
       tf();
     }), De.querySelectorAll(".kl-mr-card").forEach((C) => {
       var N, O, D;
       const A = he.find((F) => F.id === C.dataset.id);
       A && ((N = C.querySelector(".kl-mr-cb")) == null || N.addEventListener("change", (F) => {
-        A.selected = F.target.checked, At = !0, $t();
+        A.selected = F.target.checked, At = !0, Dt();
       }), (O = C.querySelector(".kl-mr-edit")) == null || O.addEventListener("click", () => {
         var F;
-        Ue = A.id, st = { title: A.title, kind: A.kind === "feature" ? "feature" : "bug", priority: String(A.suggestedPriority || "").toUpperCase(), description: A.description, ts: Na(A.startSec, A.endSec) }, $t(), (F = De == null ? void 0 : De.querySelector("#kl-mr-ed-title")) == null || F.focus();
+        Ue = A.id, st = { title: A.title, kind: A.kind === "feature" ? "feature" : "bug", priority: String(A.suggestedPriority || "").toUpperCase(), description: A.description, ts: Na(A.startSec, A.endSec) }, Dt(), (F = De == null ? void 0 : De.querySelector("#kl-mr-ed-title")) == null || F.focus();
       }), (D = C.querySelector(".kl-mr-ts")) == null || D.addEventListener("click", () => Xh(typeof A.startSec == "number" ? A.startSec : 0)));
     }), Ue && st && Qh();
   }
@@ -5178,7 +5178,7 @@ function mb(e, t, r = {}) {
     const m = st, b = (q) => De.querySelector(q), v = b("#kl-mr-ed-save"), R = () => {
       v && (v.disabled = !(m.title.trim() && m.description.trim()));
     }, E = () => {
-      Ue = null, st = null, $t();
+      Ue = null, st = null, Dt();
     };
     (C = b("#kl-mr-ed-title")) == null || C.addEventListener("input", (q) => {
       m.title = q.target.value, R();
@@ -5195,7 +5195,7 @@ function mb(e, t, r = {}) {
         he = null, qe = "idle", Qn(), Jt();
         return;
       }
-      $t(), Jt();
+      Dt(), Jt();
     }), v == null || v.addEventListener("click", () => {
       const q = he.find((Y) => Y.id === Ue);
       if (!q || !m.title.trim() || !m.description.trim()) return;
@@ -5203,7 +5203,7 @@ function mb(e, t, r = {}) {
       const X = Oa.find((Y) => Y.priority === m.priority);
       X && (q.suggestedPriority = X.priority, q.suggestedSeverity = X.severity);
       const W = Qy(m.ts);
-      q.startSec = W.startSec, q.endSec = W.endSec, At = !0, Ue = null, st = null, $t();
+      q.startSec = W.startSec, q.endSec = W.endSec, At = !0, Ue = null, st = null, Dt();
     });
   }
   function ef() {
@@ -5226,7 +5226,7 @@ function mb(e, t, r = {}) {
       ...O.suggestedSeverity ? { suggestedSeverity: O.suggestedSeverity } : {},
       ...O.suggestedPriority ? { suggestedPriority: O.suggestedPriority } : {}
     }), C = m[0], A = m.slice(1);
-    le = !0, Ce = "", $t();
+    le = !0, Ce = "", Dt();
     try {
       Zn && await Fs;
       const O = await Promise.all(d.slice()), D = Je, F = {
@@ -5284,14 +5284,14 @@ function mb(e, t, r = {}) {
           }
         }
       if (Xe) return;
-      le = !1, Ke = { refs: W, failed: Y }, At = !1, $t();
+      le = !1, Ke = { refs: W, failed: Y }, At = !1, Dt();
     } catch (O) {
       try {
         console.error("[Klavity] multi-issue submit failed:", O);
       } catch {
       }
       if (Xe) return;
-      le = !1, Ce = n.debug ? `Couldn't create the tickets — ${(O == null ? void 0 : O.message) || "Unknown error"}` : "Couldn't create the tickets. Please check your connection and try again.", $t();
+      le = !1, Ce = n.debug ? `Couldn't create the tickets — ${(O == null ? void 0 : O.message) || "Unknown error"}` : "Couldn't create the tickets. Please check your connection and try again.", Dt();
     }
   }
   let Xr = null, Hs = null, Gr = null;
@@ -5920,10 +5920,10 @@ function mb(e, t, r = {}) {
           }
           ut();
         }
-      }, V.onStatus = (Ae, Ft) => {
-        Ae === "idle" ? Te() : re("info", Ft);
-      }, V.onError = (Ae, Ft) => {
-        Ft && re("err", Ft, 4e3);
+      }, V.onStatus = (Ae, Ut) => {
+        Ae === "idle" ? Te() : re("info", Ut);
+      }, V.onError = (Ae, Ut) => {
+        Ut && re("err", Ut, 4e3);
       }, V.onStop = () => {
         if (!O) {
           ue && (N = Ui(N, ue), ue = ""), N && (N = qc(N)), te.value = N;
@@ -5956,22 +5956,22 @@ function mb(e, t, r = {}) {
         }
         Qt();
       };
-    }, Dt = () => {
+    }, Ft = () => {
       if (rt === "server" && t.dictationStreamUrl && ls.isSupported()) {
         const V = new ls({ url: t.dictationStreamUrl });
         return mt(V), V;
       }
       return en() ?? Ht();
     };
-    A = Dt(), cr.addEventListener("click", () => {
-      C ? A.stop() : (j(), O = !1, N = te.value, A = Dt(), C = !0, We(!0), A.start(), q());
+    A = Ft(), cr.addEventListener("click", () => {
+      C ? A.stop() : (j(), O = !1, N = te.value, A = Ft(), C = !0, We(!0), A.start(), q());
     }), Xr = () => {
       C && A.stop();
     }, Hs = (V = 2500) => C ? new Promise((oe) => {
       let ue = !1;
       const Ae = () => {
-        ue || (ue = !0, clearTimeout(Ft), O = !0, C && (C = !1, We(!1), X(), Te()), oe());
-      }, Ft = setTimeout(Ae, V);
+        ue || (ue = !0, clearTimeout(Ut), O = !0, C && (C = !1, We(!1), X(), Te()), oe());
+      }, Ut = setTimeout(Ae, V);
       D.push(Ae);
       try {
         A.stop();
@@ -6278,7 +6278,7 @@ function mb(e, t, r = {}) {
     );
   }
   function ii() {
-    zt && (document.removeEventListener("keydown", zt, { capture: !0 }), zt = null);
+    $t && (document.removeEventListener("keydown", $t, { capture: !0 }), $t = null);
   }
   function ro() {
     const m = a.getElementById("klavity-hero-stage"), b = a.getElementById("klavity-hero-tools");
@@ -6460,15 +6460,15 @@ function mb(e, t, r = {}) {
         Ht && (Ht.disabled = !El(m)), Qt && (Qt.disabled = !Cl(m));
       }, mt = () => {
         C.shapes.length ? se[m] = { w: E.width, h: E.height, shapes: C.shapes.map((I) => _a(I)) } : delete se[m], Hr(m), en();
-      }, Dt = (I) => {
+      }, Ft = (I) => {
         C.selected = I, St && (St.hidden = !(j === "text" || I && I.type === "text")), C.redraw();
       }, V = (I) => {
         const B = C.selected;
         return !B || !C.shapes.includes(B) ? !1 : (Mr(m), I(B), C.redraw(), mt(), !0);
       }, oe = { after: null }, ue = (I) => {
         var B;
-        j = I, v.querySelectorAll("[data-tool]").forEach((G) => G.classList.toggle("kl-on", G.dataset.tool === I)), I !== "select" && C.selected && Dt(null), St && (St.hidden = !(I === "text" || C.selected && C.selected.type === "text")), E.style.cursor = I === "select" ? "default" : "crosshair", (B = oe.after) == null || B.call(oe);
-      }, Ae = v.querySelector(".kl-hcolor-custom"), Ft = v.querySelector(".kl-hcolor-input"), pc = (I) => {
+        j = I, v.querySelectorAll("[data-tool]").forEach((G) => G.classList.toggle("kl-on", G.dataset.tool === I)), I !== "select" && C.selected && Ft(null), St && (St.hidden = !(I === "text" || C.selected && C.selected.type === "text")), E.style.cursor = I === "select" ? "default" : "crosshair", (B = oe.after) == null || B.call(oe);
+      }, Ae = v.querySelector(".kl-hcolor-custom"), Ut = v.querySelector(".kl-hcolor-input"), pc = (I) => {
         v.querySelectorAll("[data-color]").forEach((B) => B.classList.toggle("kl-on", B === I)), Ae && Ae.classList.toggle("kl-on", Ae === I);
       }, no = (I, B) => {
         re = I, pc(B);
@@ -6477,12 +6477,12 @@ function mb(e, t, r = {}) {
           H.color = I;
         });
       };
-      if (v.querySelectorAll("[data-tool]").forEach((I) => I.addEventListener("click", () => ue(I.dataset.tool))), v.querySelectorAll("[data-color]").forEach((I) => I.addEventListener("click", () => no(I.dataset.color, I))), Ae && Ft) {
-        Ae.addEventListener("click", () => Ft.click());
+      if (v.querySelectorAll("[data-tool]").forEach((I) => I.addEventListener("click", () => ue(I.dataset.tool))), v.querySelectorAll("[data-color]").forEach((I) => I.addEventListener("click", () => no(I.dataset.color, I))), Ae && Ut) {
+        Ae.addEventListener("click", () => Ut.click());
         const I = () => {
-          Ae.style.background = Ft.value, no(Ft.value, Ae);
+          Ae.style.background = Ut.value, no(Ut.value, Ae);
         };
-        Ft.addEventListener("input", I), Ft.addEventListener("change", I);
+        Ut.addEventListener("input", I), Ut.addEventListener("change", I);
       }
       const io = v.querySelector(".kl-hmask-cb");
       io && io.addEventListener("change", () => {
@@ -6659,7 +6659,7 @@ function mb(e, t, r = {}) {
         }), H.addEventListener("blur", () => {
           We = null;
           const Oe = H.value.trim();
-          Oe && Oe !== I.text && (Dt(I), V((Nt) => {
+          Oe && Oe !== I.text && (Ft(I), V((Nt) => {
             Nt.text = Oe;
           })), it(H);
         }, { once: !0 }), H.addEventListener("keydown", (Oe) => {
@@ -6689,10 +6689,10 @@ function mb(e, t, r = {}) {
           C.uiScale = 1 / Ai();
           const G = C.hitHandle(B.x, B.y), H = G ? C.selected : C.hitShape(B.x, B.y);
           if (!H) {
-            Dt(null), gt > 1 && Sc(I);
+            Ft(null), gt > 1 && Sc(I);
             return;
           }
-          H !== C.selected && Dt(H);
+          H !== C.selected && Ft(H);
           const ie = C.shapeBounds(H) || { x: B.x, y: B.y, w: 0, h: 0 };
           tt = { shape: H, orig: _a(H), bounds: ie, mode: G ? "resize" : "move", handle: G, grabX: B.x, grabY: B.y, snap: Jn(m), moved: !1 };
           const Be = H.color;
@@ -6845,7 +6845,7 @@ function mb(e, t, r = {}) {
         Or && (Or = !1, C.redraw());
       });
       const Ec = { v: "select", p: "pen", l: "line", r: "rect", o: "circle", a: "arrow", t: "text", c: "count", b: "pixelate", k: "crop" };
-      zt = (I) => {
+      $t = (I) => {
         if (!document.body.contains(s)) {
           ii();
           return;
@@ -6865,11 +6865,11 @@ function mb(e, t, r = {}) {
         if (C.selected && (I.key === "Delete" || I.key === "Backspace")) {
           I.preventDefault();
           const H = C.selected, ie = C.shapes.indexOf(H);
-          ie >= 0 && (Mr(m), C.shapes.splice(ie, 1), Dt(null), mt());
+          ie >= 0 && (Mr(m), C.shapes.splice(ie, 1), Ft(null), mt());
           return;
         }
         if (C.selected && I.key === "Escape") {
-          I.preventDefault(), Dt(null);
+          I.preventDefault(), Ft(null);
           return;
         }
         const G = I.key.toLowerCase();
@@ -6882,7 +6882,7 @@ function mb(e, t, r = {}) {
           return;
         }
         Ec[G] && (I.preventDefault(), ue(Ec[G]));
-      }, document.addEventListener("keydown", zt, { capture: !0 });
+      }, document.addEventListener("keydown", $t, { capture: !0 });
     }
   }
   function mf(m) {
@@ -6978,13 +6978,13 @@ function mb(e, t, r = {}) {
       document.addEventListener("keydown", en, { capture: !0 }), Ht(j), A.querySelector("#klavity-save-ann").addEventListener("click", async () => {
         Mr(m), E.shapes.length ? se[m] = { w: R.width, h: R.height, shapes: E.shapes.map((V) => ({ ...V })) } : delete se[m], Hr(m), mt(), Me();
       }), A.querySelector("#klavity-cancel-ann").addEventListener("click", () => mt());
-      function Dt(V) {
+      function Ft(V) {
         const oe = R.getBoundingClientRect();
         return { x: (V.clientX - oe.left) / oe.width * R.width, y: (V.clientY - oe.top) / oe.height * R.height };
       }
       R.addEventListener("pointerdown", (V) => {
         ve = !0;
-        const oe = Dt(V);
+        const oe = Ft(V);
         if ({ x: We, y: St } = oe, j === "pen" && (Te = [oe]), j === "text") {
           ve = !1;
           const ue = document.createElement("input");
@@ -6997,11 +6997,11 @@ function mb(e, t, r = {}) {
           });
         }
       }), R.addEventListener("pointermove", (V) => {
-        ve && j === "pen" && Te.push(Dt(V));
+        ve && j === "pen" && Te.push(Ft(V));
       }), R.addEventListener("pointerup", (V) => {
         if (!ve) return;
         ve = !1;
-        const oe = Dt(V);
+        const oe = Ft(V);
         j === "pen" && Te.length > 1 ? E.addShape({ type: "pen", color: re, points: Te }) : j === "rect" ? E.addShape({ type: "rect", color: re, x: Math.min(We, oe.x), y: Math.min(St, oe.y), w: Math.abs(oe.x - We), h: Math.abs(oe.y - St) }) : j === "circle" ? E.addShape({ type: "circle", color: re, x: (We + oe.x) / 2, y: (St + oe.y) / 2, rx: Math.abs(oe.x - We) / 2, ry: Math.abs(oe.y - St) / 2 }) : j === "arrow" && E.addShape({ type: "arrow", color: re, x1: We, y1: St, x2: oe.x, y2: oe.y });
       });
     }, v.src = b;
@@ -7787,7 +7787,7 @@ async function Vb(e = {}, t = Xa()) {
       if (!wt) {
         wt = !0;
         try {
-          zt.state !== "inactive" && zt.stop();
+          $t.state !== "inactive" && $t.stop();
         } catch {
         }
       }
@@ -7911,14 +7911,14 @@ async function Vb(e = {}, t = Xa()) {
       typeof document < "u" && document.addEventListener("visibilitychange", Ie);
     } catch {
     }
-    const Ve = Math.max(15e4, Math.floor(e.videoBitsPerSecond ?? Bb)), Se = Math.max(16e3, Math.floor(e.audioBitsPerSecond ?? qb)), zt = new t.MediaRecorder(ye, { mimeType: a, videoBitsPerSecond: Ve, audioBitsPerSecond: Se }), Kn = [];
+    const Ve = Math.max(15e4, Math.floor(e.videoBitsPerSecond ?? Bb)), Se = Math.max(16e3, Math.floor(e.audioBitsPerSecond ?? qb)), $t = new t.MediaRecorder(ye, { mimeType: a, videoBitsPerSecond: Ve, audioBitsPerSecond: Se }), Kn = [];
     let ar = 0, jr = 0, qe = 0, Je = 0, he = 0, wt = !1;
     const At = () => {
       if (u === "idle") return 0;
       const le = t.now() - jr - qe;
       return Math.max(0, le - (Je ? t.now() - Je : 0));
     };
-    zt.ondataavailable = (le) => {
+    $t.ondataavailable = (le) => {
       var Ce, Ue;
       if (le != null && le.data && le.data.size) {
         Kn.push(le.data), ar += le.data.size;
@@ -7937,7 +7937,7 @@ async function Vb(e = {}, t = Xa()) {
     const xt = new Promise((le) => {
       br = le;
     }), De = M;
-    return zt.onstop = async () => {
+    return $t.onstop = async () => {
       ae && t.caf(ae), $e && (t.clearInterval($e), $e = 0), he && (t.clearInterval(he), he = 0);
       try {
         typeof document < "u" && document.removeEventListener("visibilitychange", Ie);
@@ -7975,7 +7975,7 @@ async function Vb(e = {}, t = Xa()) {
         hadCamera: se,
         hadAudio: ht
       });
-    }, zt.start(1e3), jr = t.now(), p("recording"), he = t.setInterval(() => {
+    }, $t.start(1e3), jr = t.now(), p("recording"), he = t.setInterval(() => {
       var Ce;
       const le = At();
       try {
@@ -7987,7 +7987,7 @@ async function Vb(e = {}, t = Xa()) {
       pause() {
         if (u === "recording") {
           try {
-            zt.pause();
+            $t.pause();
           } catch {
           }
           Je = t.now(), p("paused");
@@ -7996,7 +7996,7 @@ async function Vb(e = {}, t = Xa()) {
       resume() {
         if (u === "paused") {
           try {
-            zt.resume();
+            $t.resume();
           } catch {
           }
           qe += t.now() - Je, Je = 0, p("recording");
@@ -16753,7 +16753,7 @@ function b0(e, t = {}) {
   };
 }
 const uh = "klav-sims-live", dh = "klav-sims-overlay", Cd = "klav-sims-ext-css";
-let Ut = null, on = null, Vt = null, Dn = null;
+let zt = null, on = null, Vt = null, Dn = null;
 const Ur = /* @__PURE__ */ new Map(), Xt = /* @__PURE__ */ new Map();
 let Is = 0, or = !1, cn = null, qn = null, Si = !1, Sr = null, fl = 0, an = 0, Br = /* @__PURE__ */ new Set(), Mt = null, qr = null, Bt = null, fr = [];
 const mr = /* @__PURE__ */ new Set();
@@ -17141,13 +17141,13 @@ function jn(e) {
 const fh = { HIGH: "h", MED: "m", LOW: "l" }, Rd = { HIGH: 0, MED: 1, LOW: 2 };
 function A0(e) {
   if (!e) return !1;
-  if (e === Vt || e === Ut || e.id === dh || e.id === uh || e.id === "klavity-widget-host") return !0;
+  if (e === Vt || e === zt || e.id === dh || e.id === uh || e.id === "klavity-widget-host") return !0;
   const t = e.classList;
   return !!t && t.contains("klav-halo");
 }
 function L0(e) {
   const t = [];
-  for (const r of [Vt, Ut])
+  for (const r of [Vt, zt])
     r && (t.push({ el: r, vis: r.style.visibility }), r.style.visibility = "hidden");
   try {
     return e();
@@ -17322,10 +17322,10 @@ async function F0(e, t = {}) {
   return D0(e);
 }
 function U0() {
-  if (Ut && on) return on;
-  Ut = document.createElement("div"), Ut.id = uh, Ut.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;", on = Ut.attachShadow({ mode: "open" }), Mb(on);
+  if (zt && on) return on;
+  zt = document.createElement("div"), zt.id = uh, zt.setAttribute("data-klavity-ui", "sims-live"), zt.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;", on = zt.attachShadow({ mode: "open" }), Mb(on);
   const e = document.createElement("style");
-  return e.textContent = C0, on.appendChild(e), document.body.appendChild(Ut), on;
+  return e.textContent = C0, on.appendChild(e), document.body.appendChild(zt), on;
 }
 function bh() {
   if (Vt) return Vt;
@@ -17354,7 +17354,7 @@ function vh() {
 }
 function B0(e, t = {}) {
   if (!(typeof document > "u")) {
-    if (!Ut || !Ut.isConnected) {
+    if (!zt || !zt.isConnected) {
       wh(e.map((r) => r.id), e, t);
       return;
     }
@@ -17796,7 +17796,7 @@ function Ad(e) {
   t && (Os.add(ml(t.entry.simId, t.obs)), t1(e));
 }
 function r1(e, t, r) {
-  if (!Ut) return;
+  if (!zt) return;
   const n = Ur.get(e);
   if (!n) {
     console.warn(`[KlavitySims] renderFeedback: simId "${e}" not registered`);
@@ -17812,7 +17812,7 @@ function r1(e, t, r) {
   }
 }
 function ja() {
-  Wa(), Xt.clear(), Is = 0, Ur.clear(), Os.clear(), gl.length = 0, or = !1, cn = null, qn = null, Si = !1, Sr = null, fl = 0, an = 0, Br = /* @__PURE__ */ new Set(), Mt = null, qr = null, Bt = null, fr = [], mr.clear(), Wn = !1, gr = "", Dn == null || Dn.abort(), Dn = null, ct = null, un = null, xr = null, $r = null, kt = null, dn = null, nr = null, rr = null, hr = null, qt = null, it(Vt), Vt = null, it(Ut), Ut = null, on = null, hh(!1);
+  Wa(), Xt.clear(), Is = 0, Ur.clear(), Os.clear(), gl.length = 0, or = !1, cn = null, qn = null, Si = !1, Sr = null, fl = 0, an = 0, Br = /* @__PURE__ */ new Set(), Mt = null, qr = null, Bt = null, fr = [], mr.clear(), Wn = !1, gr = "", Dn == null || Dn.abort(), Dn = null, ct = null, un = null, xr = null, $r = null, kt = null, dn = null, nr = null, rr = null, hr = null, qt = null, it(Vt), Vt = null, it(zt), zt = null, on = null, hh(!1);
 }
 const ss = {
   deploy: wh,
