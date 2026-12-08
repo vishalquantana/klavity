@@ -10167,7 +10167,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   }
   // Sim Profile page — clicking a Sim row in the dashboard opens /sim/:id (read-only persona +
   // its triaged feedback + the calls that seeded it). The id is read client-side from the path.
-  if (req.method === "GET" && /^\/sim\/[^/]+$/.test(path)) return me ? htmlPage(PUB + "/sim-profile.html") : loginGate(path, url.search)
+  // The page is served inside the dashboard shell (sidebar + top bar); the shell loads this same URL with ?embed=1 in an iframe.
+  if (req.method === "GET" && /^\/sim\/[^/]+$/.test(path)) return me ? (url.searchParams.get("embed") === "1" ? htmlPage(PUB + "/sim-profile.html") : await dashboardPage(req, me)) : loginGate(path, url.search)
   if (req.method === "GET" && path === "/onboarding") {
     // The onboarding wizard is the signup flow for new users (email → OTP → name project → add URL →
     // install extension → pick Sims, inline). ensureAccount gives every verified user a default
