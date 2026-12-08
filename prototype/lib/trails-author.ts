@@ -790,7 +790,8 @@ export async function authorTrail(
     // R1: a user cancellation is terminal - it must never leave a resumable (stalled / needs_auth) session.
     if (opts.abortSignal?.aborted) { why = "cancelled by user"; finalStatus = "failed" }
     // KLA-57: persist checkpoint before closing so the session is resumable.
-    if (opts.onCheckpoint) {
+    // A user cancel is terminal (never resumable), so skip the checkpoint write: it only delayed the "cancelled" status.
+    if (opts.onCheckpoint && !opts.abortSignal?.aborted) {
       try { await saveCheckpoint(snapshotCheckpoint(currentUrl)) } catch {}
     }
     // KLA-57: crystallize whatever we have when we stall with > 1 step (skip pure-navigate-only runs).

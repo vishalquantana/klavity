@@ -40534,7 +40534,10 @@
                   name: document.getElementById("ntName").value, url: document.getElementById("ntUrl").value, objective: document.getElementById("ntObj").value,
                   stall: humanizeStall(s.stallReason) || s.status,
                   onCancel: async function (btn) {
-                    ntCancelling = true; btn.disabled = true; btn.textContent = "Cancelling…"
+                    // Ask first; the run keeps going unless the user confirms.
+                    var ntOk = await klavConfirm({ title: "Cancel this run?", message: "The run will stop now and cannot be resumed.", confirmText: "Yes, cancel run", cancelText: "Keep running" })
+                    if (!ntOk || myGen !== ntPollGen) return
+                    ntCancelling = true; btn = document.getElementById("mwRunCancel") || btn; btn.disabled = true; btn.textContent = "Cancelling…"
                     try {
                       var cr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/cancel" + projQ(), { method: "POST" })
                       var cd = await cr.json().catch(function () { return {} })
@@ -40559,7 +40562,7 @@
               }
               ntBusy(true)
               for (var i = 0; i < 200; i++) {
-                await new Promise(function (res) { setTimeout(res, 2000) })
+                await new Promise(function (res) { setTimeout(res, ntCancelling ? 400 : 2000) })
                 if (myGen !== ntPollGen) return
                 var r; try { r = await fetch("/api/trails/author/" + sessionId + projQ()) } catch (e) { ntFailCount++; if (ntFailCount < 6) { await new Promise(function (res) { setTimeout(res, ntFailCount * 1000) }); continue } break }
                 if (myGen !== ntPollGen) return
