@@ -10163,12 +10163,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     const studioRow = studioProj ? await projectById(studioProj.id).catch(() => null) : null
     const studioLock = studioRow ? snapLocked(studioRow) : null
     if (studioLock) return new Response(null, { status: 302, headers: { location: studioLock.upgradeUrl } })
-    return file(PUB + "/index.html")
+    // Served inside the dashboard shell (sidebar + top bar); the shell loads this same URL in an iframe, so an iframe request gets the bare Studio.
+    if (url.searchParams.get("embed") === "1" || req.headers.get("sec-fetch-dest") === "iframe") return file(PUB + "/index.html")
+    return await dashboardPage(req, me)
   }
   // Sim Profile page — clicking a Sim row in the dashboard opens /sim/:id (read-only persona +
   // its triaged feedback + the calls that seeded it). The id is read client-side from the path.
   // The page is served inside the dashboard shell (sidebar + top bar); the shell loads this same URL with ?embed=1 in an iframe.
-  if (req.method === "GET" && /^\/sim\/[^/]+$/.test(path)) return me ? (url.searchParams.get("embed") === "1" ? htmlPage(PUB + "/sim-profile.html") : await dashboardPage(req, me)) : loginGate(path, url.search)
+  if (req.method === "GET" && /^\/sim\/[^/]+$/.test(path)) return me ? (url.searchParams.get("embed") === "1" || req.headers.get("sec-fetch-dest") === "iframe" ? htmlPage(PUB + "/sim-profile.html") : await dashboardPage(req, me)) : loginGate(path, url.search)
   if (req.method === "GET" && path === "/onboarding") {
     // The onboarding wizard is the signup flow for new users (email → OTP → name project → add URL →
     // install extension → pick Sims, inline). ensureAccount gives every verified user a default
