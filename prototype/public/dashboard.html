@@ -33602,6 +33602,13 @@
               colEl.appendChild(list)
               boardEl.appendChild(colEl)
             })
+            // KLAVITYKLA: the board is rebuilt FROM SCRATCH on every render — including the silent ~15s
+            // boardRevTick poll and the ~25s dashboard poll firing while the user is just idly looking at it
+            // (no action, no visible change) — and a brand-new .kanban element always starts at scrollLeft 0.
+            // That reset a scrolled-right board back to the left a few seconds after the cursor went idle,
+            // with nothing the user did to explain it. Carry the old board's scroll position onto the new one.
+            const _prevBoardEl = board.querySelector(".kanban")
+            const _prevScrollLeft = _prevBoardEl ? _prevBoardEl.scrollLeft : 0
             board.innerHTML = ""
             // JTBD 2.14: shared bulk bar above the board — same controls/undo/failures as the list view.
             const rerenderBoard = () => renderTicketsKanban(_tktBoardTickets)
@@ -33610,6 +33617,7 @@
             const bulkBar = buildBulkBar(board, projId, { onDone: rerenderBoard, onClear: rerenderBoard, optimistic: boardBulkOptimistic })
             board.appendChild(bulkBar)
             board.appendChild(boardEl)
+            if (_prevScrollLeft > 0) boardEl.scrollLeft = _prevScrollLeft
             wireKanbanResize(boardEl) // KD-165: restore + wire each column's drag-resize handle
             wireKanbanHScroll(board, boardEl) // KD-297: horizontal scrollbar pinned to the viewport bottom
             // Live count/visibility sync when selection changes via checkbox or shift-click (no full rebuild).
