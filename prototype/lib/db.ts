@@ -2382,7 +2382,7 @@ export async function sweepOrphanedWalks(c: Client, freshMs = DEFAULT_STALE_MS):
 }
 
 // ── R5: accurate, idempotent, race-safe ending of a walk whose worker is gone ─────────────────────────────────────────────
-export type WalkInterruptKind = "worker_killed" | "worker_crashed" | "heartbeat_stale" | "server_restart"
+export type WalkInterruptKind = "worker_killed" | "worker_crashed" | "heartbeat_stale" | "server_restart" | "cancelled"
 export interface WalkInterruption { kind: WalkInterruptKind; error: string; detail?: Record<string, unknown> }
 
 /** What the interrupted walk had durably recorded. The step AFTER the last recorded one may have been mid-flight: if it was a

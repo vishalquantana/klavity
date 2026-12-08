@@ -1038,6 +1038,7 @@
         '<div><span>Duration</span><b>' + (rr ? esc(fmtDur(rr.durationMs)) : '-') + '</b></div>' +
         '<div><span>Mode</span><b>' + (rr ? (rr.aiCalls === 0 ? 'Script replay' : 'Replay + AI fixes (' + rr.aiCalls + ')') : '-') + '</b></div>' + (rr && rr.findings ? '<div><span>Findings</span><b>' + rr.findings + '</b></div>' : '') + '</div>' +
         '<div class="mw-ract"><a class="btn btn-ghost btn-sm" href="' + esc(reportHref) + '" target="_blank" rel="noopener">View report</a>' +
+        '<a class="btn btn-ghost btn-sm" data-recorded-replay="' + esc(r.vRunId) + '" href="' + esc(reportHref + '#recordingSection') + '" target="_blank" rel="noopener" title="Watch the recording of this run (opens the report at the video)">Replay</a>' +
         '<button type="button" class="btn btn-ghost btn-sm" id="mwRunShare" title="Copy a link to this report (valid 30 days)">Share</button>' +
         '<a class="btn btn-ghost btn-sm mw-pdf" href="/api/trails/walks/' + rid + '/report.pdf?project=' + P + '" target="_blank" rel="noopener"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>PDF</a><span class="mw-sharemsg" id="mwShareMsg"></span>' +
         '</div></div>' +
@@ -1453,6 +1454,7 @@
   function fmtWhen(ms) { try { return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch (e) { return '' } }
   var pollTimer = null
   var openRuns = {}   // runId → true while its step list is expanded (kept across live refreshes)
+  var openVideos = {} // runId → true while its inline recording player is open (kept across refreshes)
   var STEP_RESULT = { green: ['Passed', 'green'], amber: ['Fixed', 'draft'], red: ['Failed', 'red'], skip: ['Skipped', ''] }
   function credRef(v) {   // {{cred:karthik:password}} → "karthik's password" (references only, never secrets)
     return String(v || '').replace(/\{\{cred:([^:}]+):([^}]+)\}\}/g, function (_, n, f) { return '[' + n + "'s " + f + ']' })
@@ -1643,23 +1645,54 @@
         // (self-healed, then passed), needs review, failed — so the breakdown always adds up to "executed".
         var steps = r.steps ? runStepsSummary(r) : '<span class="muted">–</span>'
         var mode = r.aiCalls === 0 ? 'Script replay' : 'Replay + AI fixes (' + r.aiCalls + ')'
+        // from= lets the report page offer "Back to test case" (it only accepts a /dashboard path).
+        var reportHref = '/autosims/walk/' + esc(encodeURIComponent(r.runId)) + '?project=' + P + '&from=' + encodeURIComponent(urlFor({ asp: cur.project.id, tc: tc.id }))
         return '<tr><td>' + esc(fmtWhen(r.startedAt)) + (r.current ? '' : '<div class="muted">previous recording</div>') + '</td>' +
           '<td><span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' + (r.findings ? '<div class="muted">' + plural(r.findings, 'finding') + '</div>' : '') + '</td>' +
           '<td>' + steps + '</td><td>' + esc(fmtDur(r.durationMs)) + '</td><td class="muted">' + esc(mode) + '</td>' + triggerCell(r.trigger) +
           '<td><div class="actions"><button class="btn btn-ghost btn-sm" data-steps="' + esc(r.runId) + '" aria-expanded="' + !!openRuns[r.runId] + '">' + (openRuns[r.runId] ? 'Hide steps' : 'Steps') + '</button>' +
-          // from= lets the report page offer "Back to test case" (it only accepts a /dashboard path).
-          '<a class="btn btn-ghost btn-sm" href="/autosims/walk/' + esc(encodeURIComponent(r.runId)) + '?project=' + P + '&from=' + encodeURIComponent(urlFor({ asp: cur.project.id, tc: tc.id })) + '">Report</a>' +
+          '<a class="btn btn-ghost btn-sm" href="' + reportHref + '">Report</a>' +
+          // Replay = watch what the run did. A saved video plays INLINE under the row (toggle). While the video is still being encoded (it is saved after the run finishes) the row
+          // says so and the table keeps refreshing; one that could not be saved says so. A run with only a session replay (no video) links to the report's replay section.
+          (r.recordingStatus === 'ready' ? '<button class="btn btn-ghost btn-sm" data-replay-toggle="' + esc(r.runId) + '" aria-expanded="' + !!openVideos[r.runId] + '">' + (openVideos[r.runId] ? 'Hide replay' : 'Replay') + '</button>' : '') +
+          (r.recordingStatus === 'processing' ? '<span class="asp-pill draft" data-recording-processing="' + esc(r.runId) + '" title="The run is finished; its video is still being prepared. This updates by itself.">Processing recording…</span>' : '') +
+          (r.recordingStatus === 'failed' ? '<span class="muted" data-recording-failed="' + esc(r.runId) + '" title="The run finished but its video could not be saved.">Recording unavailable</span>' : '') +
+          ((r.hasReplay && r.recordingStatus !== 'ready' && r.recordingStatus !== 'processing') ? '<a class="btn btn-ghost btn-sm" data-replay-link="' + esc(r.runId) + '" href="' + reportHref + '#replaySection">Replay</a>' : '') +
           (r.durationMs != null ? '<a class="btn btn-ghost btn-sm" href="/api/trails/walks/' + esc(encodeURIComponent(r.runId)) + '/report.pdf?project=' + P + '" target="_blank" rel="noopener">PDF</a>' : '') +
           '</div></td></tr>' +
-          (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">Loading steps…</div></td></tr>' : '')
+          (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">Loading steps…</div></td></tr>' : '') +
+          (r.recordingStatus === 'ready' && openVideos[r.runId] ? recordingRow(r, P) : '')
       }).join('') + '</tbody></table></div>'
     box.querySelectorAll('[data-steps]').forEach(function (b) {
       b.onclick = function () { var id = b.getAttribute('data-steps'); openRuns[id] = !openRuns[id]; self() }
     })
+    box.querySelectorAll('[data-replay-toggle]').forEach(function (b) {
+      b.onclick = function () { var id = b.getAttribute('data-replay-toggle'); openVideos[id] = !openVideos[id]; self() }
+    })
+    // a recording that cannot be decoded inline is never a dead frame: say so, the Download link stays
+    box.querySelectorAll('video[data-run-video]').forEach(function (v) {
+      v.addEventListener('error', function () { var m = v.parentNode.querySelector('[data-video-error]'); if (m) m.style.display = '' })
+    })
     runs.forEach(function (r) { if (openRuns[r.runId]) drawRunSteps(tcBase, r) })
-    if (runs.some(function (r) { return r.status === 'running' || r.status === 'paused' })) {
-      pollTimer = setTimeout(function () { if ($('aspRuns') === box) drawRuns(tc, tcBase) }, 3000)
+    // keep refreshing while a run is live OR a finished run's video is still being prepared
+    if (runs.some(function (r) { return r.status === 'running' || r.status === 'paused' || r.recordingStatus === 'processing' })) {
+      pollTimer = setTimeout(function tick() {
+        if ($('aspRuns') !== box) return
+        // a redraw would rebuild the table and restart a video that is being watched: wait until it stops
+        var playing = [].some.call(box.querySelectorAll('video[data-run-video]'), function (v) { return !v.paused && !v.ended })
+        if (playing) { pollTimer = setTimeout(tick, 3000); return }
+        drawRuns(tc, tcBase)
+      }, 3000)
     }
+  }
+  // The inline recording player shown under a run row (the same endpoint the report page plays).
+  function recordingRow(r, P) {
+    var src = '/api/trails/walks/' + encodeURIComponent(r.runId) + '/recording/video?project=' + P
+    return '<tr class="asp-video-row"><td colspan="7"><div class="asp-video" style="padding:6px 0">' +
+      '<video data-run-video="' + esc(r.runId) + '" controls preload="metadata" playsinline src="' + esc(src) + '" style="width:100%;max-width:880px;border-radius:12px;background:#111;display:block"></video>' +
+      '<div class="muted" data-video-error style="display:none;color:var(--rose);margin-top:6px">This recording couldn’t play here. Download it to view.</div>' +
+      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download="walk-' + esc(r.runId) + '.webm">Download recording</a></div>' +
+      '</div></td></tr>'
   }
 
   // ── Requirement validation helpers (F-01) ─────────────────────────────────────

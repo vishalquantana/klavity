@@ -243,3 +243,12 @@ All currently passing baselines recorded in the audit, one file at a time, `--ti
 
 ## 6. Test data and safety
 Fixture-only mutations; temp SQLite files; ports 18771/18772 and per-test random ports; generated credentials stored only in the fixture/seed; never touch `:4317`, PID 28836, the shared `local.db`, Docker/Steel (use mocks for Steel failure cases; a real-Steel nightly smoke is a separate, user-approved job).
+
+
+## Stability pass 2 test changes (uncommitted)
+| Test | Change |
+|---|---|
+| `server.trails-dashboard-ui.e2e` `[KNOWN F-06]` | rewritten to `[REGRESSION F-06]`: the refreshed page must reach the final status by itself (was: assert it stays stale) |
+| `server.trails-dashboard-ui.e2e` `[KNOWN F-07 + B-04]` | rewritten to `[REGRESSION F-07 + B-04]`: Cancel after a restart ends the row as cancelled and releases the button (was: assert nothing happens) |
+| `lib/trails-worker-orphan.e2e.test.ts` | NEW `[REGRESSION B-02]`: closing the worker's pipe aborts the walk (red cancelled) and the worker exits |
+| `server.trails-replay.route` `[KNOWN B-02]` | unchanged and still green (hard-kill recovery window is not changed) |

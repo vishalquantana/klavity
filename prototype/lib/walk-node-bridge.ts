@@ -29,7 +29,7 @@ export function shouldUseNodeWalkWorker(env: NodeJS.ProcessEnv = process.env, ve
 /** The JSON-serialisable subset of WalkOptions the worker understands (functions/signals are re-created inside it). */
 export function serializeWalkOptions(opts: WalkOptions): Record<string, unknown> {
   const o = opts as any
-  const keep = ["fixtureUrl", "replay", "launchArgs", "headless", "deadlineMs", "scaleDeadlineWithSteps", "runId", "stepShots", "suppressFindings", "environmentName", "_deferInfraAlert", "_priorAttempt", "_ownerId"]
+  const keep = ["fixtureUrl", "replay", "launchArgs", "headless", "deadlineMs", "scaleDeadlineWithSteps", "runId", "stepShots", "record", "suppressFindings", "environmentName", "_deferInfraAlert", "_priorAttempt", "_ownerId"]
   const out: Record<string, unknown> = {}
   for (const k of keep) if (o[k] !== undefined) out[k] = o[k]
   if (o.vision) out.vision = true
@@ -92,15 +92,23 @@ export async function walkTrailViaNode(projectId: string, trailId: string, opts:
     let out = "", err = "", lineBuf = ""
     // N-3: answer the worker's screenshot-upload requests with the SERVER's uploader (the caller's, else the real S3/local-disk one). Never throws, never blocks the walk.
     const answer = async (reqLine: string) => {
-      let id = ""
+      let id = "", isRecording = false
       try {
         const req = JSON.parse(reqLine.slice(WALK_UPLOAD_MARK.length)); id = String(req.id)
         const bytes = new Uint8Array(Buffer.from(String(req.b64 || ""), "base64"))
-        const up = (opts as any).shotUploader ?? (async (b: Uint8Array, ct: string) => { const { uploadScreenshotMeta } = await import("./s3"); return { key: (await uploadScreenshotMeta(b, ct)).key } })
-        const { key } = await up(bytes, String(req.contentType || "image/jpeg"))
+        isRecording = req.kind === "recording"
+        let key: string
+        if (isRecording) {
+          // run recording (webm/gif/png): the caller's recordingUploader, else the real S3/local-disk one
+          const rup = (opts as any).recordingUploader ?? (async (b: Uint8Array, ct: string, ext: string) => { const { uploadRecordingObject } = await import("./s3"); return { key: (await uploadRecordingObject(b, ct, ext)).key } })
+          ;({ key } = await rup(bytes, String(req.contentType || "application/octet-stream"), String(req.ext || "bin")))
+        } else {
+          const up = (opts as any).shotUploader ?? (async (b: Uint8Array, ct: string) => { const { uploadScreenshotMeta } = await import("./s3"); return { key: (await uploadScreenshotMeta(b, ct)).key } })
+          ;({ key } = await up(bytes, String(req.contentType || "image/jpeg")))
+        }
         child.stdin.write(WALK_UPLOAD_RESULT_MARK + JSON.stringify({ id, key }) + "\n")
       } catch (e: any) {
-        console.warn(`[walk-node-bridge] screenshot upload failed: ${String(e?.message || e).slice(0, 200)}`)
+        console.warn(`[walk-node-bridge] ${isRecording ? "recording" : "screenshot"} upload failed: ${String(e?.message || e).slice(0, 200)}`)
         try { child.stdin.write(WALK_UPLOAD_RESULT_MARK + JSON.stringify({ id, error: String(e?.message || e).slice(0, 200) }) + "\n") } catch { /* worker already gone */ }
       }
     }

@@ -192,3 +192,30 @@ Phase 0 → Phase 1 (+ parts of Phase 6 for F-03 after S-03) → Phase 3 → Pha
 - **Tests:** `[KNOWN N-3]` replaced by `[REGRESSION N-3] 8a` (key present, real JPEG bytes reach the server), `8b` (default uploader), `8c` (failing storage: walk RED with reason, warning emitted, no hang).
 - **Before / after:** before: 8a `screenshotKey` undefined, 8c unexpectedly got a key (the worker wrote to local disk); 8b passed (control). After: 3/3 pass. `walk-node-bridge` 12/12, replay baseline 21/21, `trails-runner.e2e` 15/15 (1 skip), `recovery` 8/8.
 - **Remaining risk:** the screenshot goes through the stdout pipe as base64 (~100-300 KB per shot, serialised with the log stream); recordings, HAR and trace still cannot be produced in the worker (RB-14, separate). Linux in-process mode never used the stub, so the new tests are worker-only (skipped there).
+
+
+## Stability pass 2 (same branch; UNCOMMITTED, awaiting approval)
+
+### B-02: the walk worker outlived the server (FIXED for the worker/pipe path; hard-kill recovery window unchanged)
+- **Root cause:** `lib/walk-worker.ts` only reacted to stdin lines; nothing handled stdin closing, and the server had no `SIGTERM`/`SIGINT` handler. When the server stopped, the worker kept running the whole walk unattended (reproduced: the walk finished GREEN ~10.7 s after the pipe closed). On Windows the OS killed it with the server, which hid the problem.
+- **Fix:** the worker aborts the walk when its stdin closes (it ends red "cancelled" at the next step boundary, releasing its browser) and force-exits after a grace period (`KLAV_WALK_ORPHAN_GRACE_MS`, default 20 s). The server aborts all in-flight walks on `SIGTERM`/`SIGINT` (`abortAllWalks`, new in `lib/trails-browser.ts`) and exits after at most 4 s.
+- **Files:** `lib/walk-worker.ts`, `lib/trails-browser.ts`, `server.ts`.
+- **Test:** `lib/trails-worker-orphan.e2e.test.ts` (new, real worker + Chromium). Before: row GREEN after 10.7 s, test fails (`Expected "red", Received "green"`). After: worker exits in 3.3 s, row red `cancelled`, later steps never ran.
+- **Remaining risk:** a HARD kill of the server (Windows `Stop-Process -Force`, OOM) still leaves the row `running` until the stale reaper (up to ~120 s) or a user Cancel (see F-07). The boot sweep deliberately leaves rows with a fresh heartbeat alone (blue/green safety). The `SIGTERM` handler is not exercised by an automated test yet (needs the Linux run).
+
+### F-07 (and the cancel half of B-04): Cancel after a server restart did nothing (FIXED)
+- **Root cause:** `POST /api/trails/walks/:id/cancel` only signalled an in-memory handle. After a restart there is none, so it answered `{ ok:false, queued:true }`, nothing ever acted on the request, the row stayed `running`, and the dashboard button stayed on "cancelling…" forever.
+- **Fix:** when no handle exists the route ends the row itself (`finalizeInterruptedWalk`, new kind `cancelled`, red, `summary.error` starts with "cancelled", guarded by `status='running'` so it is idempotent). Response is `{ ok, queued:false, ended }`.
+- **Files:** `server.ts`, `lib/db.ts` (type only).
+- **Test:** `server.trails-dashboard-ui.e2e.test.ts` `[REGRESSION F-07 + B-04] 12` (real browser). Before: backend `running`, button "cancelling…" (fails). After: backend red "cancelled", button released, list agrees.
+- **Remaining risk:** if the walk is genuinely running in ANOTHER server slot (blue/green overlap) Cancel now ends its row while it keeps going; closing that needs the owner fence (R8, off by default). One intermittent failure of this test was seen in 1 of 5 full-file runs and could not be reproduced in 7 further runs (cause not established).
+
+### F-06: the dashboard never updated after a refresh (FIXED)
+- **Root cause:** only the tab that pressed Run polled (`runTrail`). A refreshed page rendered "running" once and never read the dashboard again.
+- **Fix:** `public/dashboard.html`: after every render, if the list has a running walk, re-read and re-render every 3 s until none is running; skipped while this page is driving a run itself (`_pageRuns`), failed reads retry.
+- **Test:** `[REGRESSION F-06] 14` (real browser). Before: pill stays "running" 15 s after the backend went green. After: converges to green by itself and the Live button disappears.
+- **Remaining risk:** the Run button still looks idle (enabled) on a refreshed page while a walk runs (cosmetic, separate); polling continues only while the tab is open.
+
+### B-04 (remaining) and N-2: NOT changed
+- B-04: cancel still stores `red` with `summary.error="cancelled"` (there is no `cancelled` status) and still only takes effect at the next step boundary. Adding a status is a contract change (Phase 5b); needs your decision.
+- N-2: waiting for approval of the timeout semantics (see the proposal in the chat).

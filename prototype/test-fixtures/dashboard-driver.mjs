@@ -16,7 +16,11 @@ let browser = null, ctx = null, page = null
 const consoleErrors = []
 
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n")
-const rows = (p) => p.waitForSelector(".trail", { timeout: 30_000 })
+// Dev hides the legacy per-trail AutoSims list behind `.asp-on` (autosim-projects.js, SHOW_AUTOSIMS_TAB=false) and re-applies it on every view sync.
+// This driver tests that legacy list (run / cancel / walks), so it forces the legacy list visible with CSS (robust to the class being re-toggled).
+// Test-only: no app code is changed, and the list's own behaviour is exactly what is exercised.
+const LEGACY_CSS = ".autosims-card.asp-on>.autosims-wrap:not(#aspRoot){display:block!important}.autosims-card.asp-on>#aspRoot{display:none!important}"
+const rows = async (p) => { await p.addStyleTag({ content: LEGACY_CSS }); return p.waitForSelector(".trail", { timeout: 30_000 }) }
 
 async function snap(trailId) {
   return await page.evaluate((tid) => {

@@ -154,7 +154,7 @@ import { runRoutePreflight } from "./lib/author-preflight-route"
 import { buildJourney } from "./lib/trail-journey"
 import { getAuthorSessionByTrail, ResumeConflictError, resumeEligibilityError, resumabilityOf, runAuthorNow, getAuthorSession, getActiveAuthorSession, listStalledAuthorSessions, listNeedsAuthSessionsForAutoResume, AUTOSIM_DEADLINE_MS_DEFAULT } from "./lib/trails-author"
 import { userFacingStallReason, userFacingResumeError } from "./lib/author-checkpoint"
-import { WalkBusyError, cancelCurrentWalk, cancelCurrentAuthor, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
+import { WalkBusyError, cancelCurrentWalk, abortAllWalks, cancelCurrentAuthor, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
 import { mintShareToken, resolveShareToken, renderWalkPdf, revokeShareToken, listShareTokens, extendShareToken, recordShareView, checkSharePasscode } from "./lib/trails-share"
 import { gatherWalkReport } from "./lib/trails-report"
 import { handleMcpMessage } from "./lib/mcp/rpc"
@@ -12455,7 +12455,13 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (!walk) return json({ error: "Not found" }, 404)
       if (walk.status !== "running") return json({ error: "Walk is not running" }, 409)
       const signalled = cancelCurrentWalk(runId)
-      return json({ ok: signalled, queued: !signalled })
+      if (signalled) return json({ ok: true, queued: false })
+      // F-07 / B-04: the row says 'running' but this process holds no handle for it (the server restarted mid-walk, or the worker is gone), so there is nobody to signal and
+      // nothing that would ever act on the request: previously the answer was { ok:false, queued:true } and the walk stayed 'running' until the stale reaper (minutes).
+      // The user asked for it to stop, so end the row now ('running' -> red, summary.error "cancelled"). Idempotent and race-safe: the UPDATE re-asserts status='running'.
+      const { finalizeInterruptedWalk } = await import("./lib/db")
+      const ended = db ? await finalizeInterruptedWalk(db, runId, { kind: "cancelled", error: "cancelled: this walk was no longer being executed by the server (it restarted or its worker was gone), so it was ended on request" }).catch(() => false) : false
+      return json({ ok: ended, queued: false, ended })
     }
 
     // POST /api/trails/walks/:runId/resume — KLA-104: provide a secret to a paused Walk.
@@ -17082,6 +17088,17 @@ async function handleVoiceStreamUpgrade(
 
 // KD-2255: one stray background rejection (a browser op that fails after its AutoSim was cancelled and the
 // browser closed) used to exit the whole server, and the container (restart: no) stayed down. Log it instead.
+// B-02: on a normal stop (deploy, Ctrl+C, docker stop) tell every in-flight walk to abort, so its worker stops and releases its browser instead of finishing the walk unattended.
+// Best effort and bounded: the process exits after a short grace period whether or not the walks have wound down. (A hard kill cannot be caught; the worker covers that by
+// aborting itself when its stdin closes, see lib/walk-worker.ts.)
+for (const sig of ["SIGTERM", "SIGINT"] as const) {
+  process.on(sig, () => {
+    const n = abortAllWalks()
+    console.log(`[shutdown] ${sig}: signalled ${n} in-flight walk(s) to abort`)
+    setTimeout(() => process.exit(0), n > 0 ? 4000 : 0).unref?.()
+  })
+}
+
 process.on("unhandledRejection", (reason) => {
   console.error("[unhandledRejection] kept server alive:", String((reason as any)?.stack || reason).split("\n").slice(0, 4).join(" | "))
 })

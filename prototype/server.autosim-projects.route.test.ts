@@ -194,6 +194,10 @@ test("one AutoSim per test case over HTTP; script export; results summary", asyn
   expect(runs.status).toBe(200)
   expect(runs.body.runs[0]).toMatchObject({ runId: "run_one" + ts, status: "green", current: true, durationMs: 3000, aiCalls: 0 })
   expect((await call("x", "GET", `${base}/runs`, undefined, OTHER)).status).toBe(404)
+  // [REGRESSION replay-link] the runs list says which runs have a session replay, so the table offers "Replay" only where one exists
+  expect(runs.body.runs[0]).toMatchObject({ hasReplay: false, hasRecording: false })
+  await raw.execute({ sql: "INSERT INTO walk_replays (id,run_id,project_id,segments_gz,n_segments,n_events,created_at) VALUES (?,?,?,'x',1,10,1)", args: ["wr_one" + ts, "run_one" + ts, P] })
+  expect((await call("me", "GET", `${base}/runs`)).body.runs[0]).toMatchObject({ hasReplay: true, hasRecording: false })
   // step-by-step outcome of that run: recorded steps + this run's verdicts (unreached = null)
   const st = (id: string, idx: number, action: string, val: string | null, target: any) => raw.execute({ sql: "INSERT INTO trail_steps (id,trail_id,project_id,idx,action,action_value,target_json,created_at) VALUES (?,?,?,?,?,?,?,?)", args: [id + ts, "trl_one" + ts, P, idx, action, val, target ? JSON.stringify(target) : null, NOW] })
   await st("st_nav", 0, "navigate", "https://x.test/", null)
