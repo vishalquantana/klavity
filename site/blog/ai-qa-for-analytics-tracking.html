@@ -1,0 +1,205 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI QA for Analytics Tracking: Catch Broken Events Early · Klavity</title>
+<meta name="description" content="AI QA for analytics tracking runs real user flows and verifies at the network layer that each event fired once, with the right payload.">
+<link rel="canonical" href="https://klavity.in/blog/ai-qa-for-analytics-tracking">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="AI QA for Analytics Tracking: Catch Broken Events Early"><meta property="og:description" content="AI QA for analytics tracking runs real user flows and verifies at the network layer that each event fired once, with the right payload.">
+<meta property="og:url" content="https://klavity.in/blog/ai-qa-for-analytics-tracking"><meta property="og:image" content="https://klavity.in/blog/ai-qa-for-analytics-tracking.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AI QA for Analytics Tracking: Catch Broken Events Early"><meta name="twitter:description" content="AI QA for analytics tracking runs real user flows and verifies at the network layer that each event fired once, with the right payload."><meta name="twitter:image" content="https://klavity.in/blog/ai-qa-for-analytics-tracking.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"AI QA for Analytics Tracking: Catch Broken Events Early","description":"AI QA for analytics tracking runs real user flows and verifies at the network layer that each event fired once, with the right payload.","datePublished":"2026-12-08","dateModified":"2026-12-08","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ai-qa-for-analytics-tracking.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ai-qa-for-analytics-tracking","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"AI QA for Analytics Tracking: Catch Broken Events Early","item":"https://klavity.in/blog/ai-qa-for-analytics-tracking"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ai-qa-for-analytics-tracking"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is AI QA for analytics tracking?","acceptedAnswer":{"@type":"Answer","text":"It is the use of automated AI agents to complete real user flows in a browser and then verify the outbound analytics requests: that the expected event fired, fired exactly once, carried the required parameters, and went to the production measurement or pixel ID."}},{"@type":"Question","name":"Why don't normal QA tests catch broken analytics events?","acceptedAnswer":{"@type":"Answer","text":"Click-through testing, visual regression, and most E2E suites assert on what the user sees. A broken tracking event produces no visible defect, no console error, and no user complaint, so it passes every check that looks only at the interface."}},{"@type":"Question","name":"Why do analytics events break after unrelated changes?","acceptedAnswer":{"@type":"Answer","text":"Tracking usually hangs off selectors, component lifecycles, or router hooks. A CSS class rename, a component swap, a framework upgrade, or a consent-banner change can detach a listener without anyone touching analytics code."}},{"@type":"Question","name":"Why do single-page apps under-report pageviews?","acceptedAnswer":{"@type":"Answer","text":"Classic snippets send a pageview on document load. Client-side navigation in React, Next.js, or Vue never reloads the document, so without a router listener dispatching a pageview per route change, every session looks like a single-page bounce."}},{"@type":"Question","name":"What should I check first on a vibe-coded app?","acceptedAnswer":{"@type":"Answer","text":"Confirm the measurement ID is real rather than a placeholder, confirm the tracking script actually loads and is not blocked by CSP, confirm event names match the platform's expected schema, and verify the signup and purchase events end to end before anything else."}},{"@type":"Question","name":"Should I verify tracking in my analytics dashboard?","acceptedAnswer":{"@type":"Answer","text":"Not as your test oracle. Analytics platforms process data on a delay and realtime views cover only a short recent window, so the dashboard cannot tell you which deploy broke which event. Assert on the outbound network requests during the test run instead."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-08</div>
+    <h1>AI QA for Analytics Tracking: Catch Broken Events Early</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI QA for analytics tracking: a browser flow emitting analytics events, one verified, one missing, one duplicated">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="690" cy="70" r="150" fill="#6366f1" opacity="0.07"/>
+  <rect x="48" y="52" width="250" height="150" rx="12" fill="#f5f0e8" opacity="0.05" stroke="#6366f1" stroke-width="1.5"/>
+  <line x1="48" y1="82" x2="298" y2="82" stroke="#6366f1" stroke-width="1.5" opacity="0.6"/>
+  <circle cx="64" cy="67" r="4" fill="#f87171" opacity="0.7"/>
+  <circle cx="78" cy="67" r="4" fill="#f5f0e8" opacity="0.3"/>
+  <circle cx="92" cy="67" r="4" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="68" y="104" width="120" height="9" rx="4" fill="#f5f0e8" opacity="0.22"/>
+  <rect x="68" y="124" width="190" height="9" rx="4" fill="#f5f0e8" opacity="0.14"/>
+  <rect x="68" y="156" width="96" height="28" rx="6" fill="#6366f1"/>
+  <path d="M150 178 l10 16 l6 -7 l10 4 z" fill="#f5f0e8" opacity="0.9"/>
+  <path d="M298 127 C 350 127, 350 104, 404 104" stroke="#6366f1" stroke-width="2" fill="none" stroke-dasharray="5 5"/>
+  <path d="M298 127 C 350 127, 350 188, 404 188" stroke="#6366f1" stroke-width="2" fill="none" stroke-dasharray="5 5"/>
+  <path d="M298 127 C 350 127, 350 272, 404 272" stroke="#6366f1" stroke-width="2" fill="none" stroke-dasharray="5 5"/>
+  <rect x="404" y="84" width="236" height="40" rx="8" fill="#f5f0e8" opacity="0.06" stroke="#4ade80" stroke-width="1.5"/>
+  <rect x="420" y="99" width="112" height="10" rx="5" fill="#4ade80" opacity="0.55"/>
+  <circle cx="612" cy="104" r="13" fill="#4ade80" opacity="0.18"/>
+  <polyline points="605,104 610,110 619,99" stroke="#4ade80" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <rect x="404" y="168" width="236" height="40" rx="8" fill="#f5f0e8" opacity="0.06" stroke="#f87171" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="420" y="183" width="84" height="10" rx="5" fill="#f87171" opacity="0.45"/>
+  <circle cx="612" cy="188" r="13" fill="#f87171" opacity="0.18"/>
+  <line x1="606" y1="182" x2="618" y2="194" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="618" y1="182" x2="606" y2="194" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="412" y="258" width="236" height="40" rx="8" fill="none" stroke="#f87171" stroke-width="1.2" opacity="0.45"/>
+  <rect x="404" y="252" width="236" height="40" rx="8" fill="#f5f0e8" opacity="0.06" stroke="#f87171" stroke-width="1.5"/>
+  <rect x="420" y="267" width="128" height="10" rx="5" fill="#f87171" opacity="0.45"/>
+  <circle cx="612" cy="272" r="13" fill="#f87171" opacity="0.18"/>
+  <rect x="605" y="266" width="14" height="4" rx="2" fill="#f87171"/>
+  <rect x="605" y="274" width="14" height="4" rx="2" fill="#f87171"/>
+  <rect x="48" y="252" width="250" height="56" rx="10" fill="#6366f1" opacity="0.14" stroke="#6366f1" stroke-width="1.5"/>
+  <circle cx="80" cy="280" r="11" fill="#6366f1"/>
+  <polyline points="74,280 79,286 87,274" stroke="#1e1b2e" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <rect x="104" y="268" width="150" height="9" rx="4" fill="#f5f0e8" opacity="0.4"/>
+  <rect x="104" y="285" width="104" height="8" rx="4" fill="#f5f0e8" opacity="0.2"/>
+  <polyline points="404,360 452,360 452,336 500,336 500,372 548,372 548,330 596,330 596,352 644,352" stroke="#6366f1" stroke-width="2.2" fill="none" opacity="0.75"/>
+  <line x1="404" y1="384" x2="644" y2="384" stroke="#f5f0e8" stroke-width="1.2" opacity="0.18"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI QA for analytics tracking means an automated agent drives a real user journey and then asserts, at the network layer, that the expected analytics events fired exactly once with the right parameters and the right destination ID. It catches the only class of bug with no error signal: the page works perfectly while the data behind it is wrong. Verify at the network layer, never in the analytics dashboard, which is too slow and too aggregated to tell you which deploy broke what.</div>
+    <div class="prose"><p><strong>AI QA for analytics tracking</strong> means using automated agents to drive real user journeys through a site or app and then verify, at the network layer, that the expected analytics events actually fired with the right parameters. Instead of a human clicking through a checkout and squinting at a tag debugger, an AI QA agent completes the flow, captures every outbound request to GA4, Meta, or your warehouse pipeline, and flags events that are missing, malformed, or double-counted. It catches the one class of bug that never shows up as a visible defect: the site looks perfect, and the data behind it is quietly wrong.</p>
+
+<h2>Why do analytics events break without anyone noticing?</h2>
+
+<p>Because a broken tracking event is a silent failure. When a button is misaligned, someone complains within a day. When that same button stops firing its <em>sign_up</em> event, the page still works, the user still converts, and nothing in the interface looks wrong. The failure only surfaces weeks later, when a client opens a report, sees conversions trending toward zero, and asks whether the campaign stopped working or the tracking did.</p>
+
+<p>Three structural reasons this keeps happening to agencies and solo builders alike:</p>
+
+<ul>
+  <li><strong>Tracking is invisible to every normal QA pass.</strong> Click-through testing, visual regression, and even most E2E suites assert on what the user sees. None of them assert on what the browser sent.</li>
+  <li><strong>It breaks as a side effect of unrelated work.</strong> A refactor that renames a CSS class, a component swap, a framework upgrade, or a consent-banner change can all detach a listener without touching a single line of analytics code.</li>
+  <li><strong>Verification is slow, so it gets skipped.</strong> Analytics platforms process data on a delay; realtime views cover only a short recent window. Waiting on a dashboard to confirm a deploy is a bad feedback loop, so people stop checking.</li>
+</ul>
+
+<h2>What does AI QA for analytics tracking actually check?</h2>
+
+<p>The useful assertion is not "did a request go out" but "did the right request go out, once, with the right payload." A good automated check covers four layers:</p>
+
+<ol>
+  <li><strong>Event fired.</strong> The expected event name appears in the outbound network traffic after the triggering interaction — not before it, and not on page load.</li>
+  <li><strong>Parameters correct.</strong> Required fields are present and plausibly typed: a value that should be a number is not the string <em>"undefined"</em>, a currency field is not empty, an item array is not <code>[]</code>.</li>
+  <li><strong>Fired exactly once.</strong> Duplicate events are worse than missing ones, because they inflate reported conversions and nobody investigates a number that looks good.</li>
+  <li><strong>Correct destination.</strong> The measurement or pixel ID in the request matches the production property — not a staging property, and not a placeholder left behind by a scaffolding tool.</li>
+</ol>
+
+<h2>What breaks most often in client analytics setups?</h2>
+
+<table>
+  <thead>
+    <tr><th>Failure mode</th><th>What it looks like in reports</th><th>How to catch it</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Event never fires</td><td>Conversions flatline after a deploy</td><td>Drive the flow, assert the event appears in network traffic</td></tr>
+    <tr><td>Event fires twice</td><td>Conversions and revenue inflated; ROAS looks great</td><td>Count matching requests per interaction, assert exactly one</td></tr>
+    <tr><td>Missing or null parameters</td><td>Reports populate but segment as "(not set)"</td><td>Assert required keys exist and are non-empty</td></tr>
+    <tr><td>Placeholder or staging ID in production</td><td>Zero data, or data landing in the wrong property</td><td>Assert the ID in the request matches the production value</td></tr>
+    <tr><td>SPA route change sends no pageview</td><td>All sessions attributed to the landing page only</td><td>Navigate client-side, assert a pageview per route change</td></tr>
+    <tr><td>Consent banner blocks everything</td><td>Traffic drops sharply with no traffic change</td><td>Run the flow in both accept and reject consent states</td></tr>
+  </tbody>
+</table>
+
+<h3>The single-page app trap</h3>
+
+<p>Classic analytics snippets send a pageview when the document loads. In a React, Next.js, or Vue app, client-side navigation never reloads the document — so unless someone wired a router listener to dispatch a pageview, every session in the report looks like a one-page bounce. This is one of the most common tracking defects in modern builds, and it is completely invisible unless a test actually navigates between routes and watches the wire.</p>
+
+<h2>How do you QA analytics tracking on a vibe-coded app?</h2>
+
+<p>If the app came out of Cursor, Bolt, Lovable, v0, or Replit, assume the analytics layer is scaffolding until proven otherwise. AI code generators are good at producing code that looks right, and tracking code is the ideal hiding place for plausible-looking placeholders because nothing fails loudly.</p>
+
+<p>Check these first, in this order:</p>
+
+<ul>
+  <li><strong>Is the measurement ID real?</strong> Search the codebase for placeholder patterns — <code>G-XXXXXXX</code>, <code>YOUR_ID_HERE</code>, <code>process.env.ANALYTICS_ID</code> with no value set in the production environment.</li>
+  <li><strong>Does the snippet load at all?</strong> A tracking script imported into a component that never mounts, or blocked by a strict Content-Security-Policy header, loads nothing and throws nothing visible.</li>
+  <li><strong>Are the event names invented?</strong> Generated code frequently emits event names that sound right but do not match the platform's expected schema, so the event arrives and then gets ignored by the reports you care about.</li>
+  <li><strong>Does the money flow emit money events?</strong> Signup and purchase are the only two events most founders truly need. Verify those end to end before worrying about anything else. Our guide to <a href="/blog/vibe-coded-app-payment-flow-bugs">vibe-coded app payment flow bugs</a> covers the adjacent failures in the same path.</li>
+</ul>
+
+<h2>How does Klavity verify tracking automatically?</h2>
+
+<p>Klavity treats tracking as part of the user journey, not a separate audit. <a href="/sims">Sims</a> sends AI personas through real flows — browse, add to cart, sign up, check out — in a real browser, so the events fire exactly the way a human's would. <a href="/autosim">AutoSim</a> turns the flows you care about into self-healing E2E tests, which matters here because tracking assertions are famously brittle: when a selector changes, you want the test to adapt rather than go red and get muted. And when something is wrong, <a href="/snap">Snap</a> captures the console and network context alongside the screenshot, so a tracking bug arrives as evidence instead of a vague "analytics seems off" message.</p>
+
+<p>The practical outcome for an agency is that tracking regressions get caught in the same run as functional ones, before the client's marketing team notices a gap in their reporting. For broader context on where automated checks fit into a release process, see the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>, and the <a href="/blog/pre-launch-qa-checklist-for-web-agencies">pre-launch QA checklist for web agencies</a> for the full handover pass.</p>
+
+<h2>What should an analytics tracking QA checklist include?</h2>
+
+<ol>
+  <li><strong>Write down the events that matter.</strong> Usually three to six: pageview, signup, lead or contact, add to cart, purchase. If it is not on the list, it does not get asserted — scope creep is why tracking QA dies.</li>
+  <li><strong>Assert at the network layer.</strong> Inspect outbound requests during the run. Never use the analytics dashboard as your test oracle; it is too slow and too aggregated to tell you which deploy broke what.</li>
+  <li><strong>Run the full funnel, not the single click.</strong> Many events only fire correctly with real upstream state — a cart with items, an authenticated session, a valid form submission.</li>
+  <li><strong>Test both consent states.</strong> Accept and reject. A consent implementation that blocks everything, or one that blocks nothing, are both bugs — one costs you data, the other costs you compliance.</li>
+  <li><strong>Check IDs on every environment.</strong> Production should never emit to a test property, and staging should never pollute production data.</li>
+  <li><strong>Re-run on every deploy.</strong> Tracking breaks as collateral damage from unrelated changes, so a one-time audit at launch has a short shelf life.</li>
+</ol>
+
+<h2>Is manual tag debugging still necessary?</h2>
+
+<p>Yes, for building and diagnosing — a tag debugger or browser devtools is still the fastest way to understand why a specific event is malformed. What manual debugging cannot do is run every day, on every deploy, across every flow, without anyone remembering to do it. That is the division of labour: humans design the measurement plan and diagnose the hard cases, automated agents prove it still works on Tuesday.</p>
+
+<p>Analytics tracking is the highest-leverage thing to automate in QA precisely because it has no natural error signal. Functional bugs eventually get reported by users. Broken tracking just produces a quieter report, and quieter reports get mistaken for quieter months.</p>
+
+<p><strong><a href="/onboarding">Scan your next client site free</a></strong> — run an AI QA pass that checks both the flows and the events behind them, before your client's marketing team finds the gap.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>List the three to six events that matter and assert only those</li><li>Verify at the network layer, not in the analytics dashboard</li><li>Assert each event fires exactly once — duplicates inflate conversions</li><li>Run every flow in both accept and reject consent states</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is AI QA for analytics tracking?</summary><p>It is the use of automated AI agents to complete real user flows in a browser and then verify the outbound analytics requests: that the expected event fired, fired exactly once, carried the required parameters, and went to the production measurement or pixel ID.</p></details><details><summary>Why don't normal QA tests catch broken analytics events?</summary><p>Click-through testing, visual regression, and most E2E suites assert on what the user sees. A broken tracking event produces no visible defect, no console error, and no user complaint, so it passes every check that looks only at the interface.</p></details><details><summary>Why do analytics events break after unrelated changes?</summary><p>Tracking usually hangs off selectors, component lifecycles, or router hooks. A CSS class rename, a component swap, a framework upgrade, or a consent-banner change can detach a listener without anyone touching analytics code.</p></details><details><summary>Why do single-page apps under-report pageviews?</summary><p>Classic snippets send a pageview on document load. Client-side navigation in React, Next.js, or Vue never reloads the document, so without a router listener dispatching a pageview per route change, every session looks like a single-page bounce.</p></details><details><summary>What should I check first on a vibe-coded app?</summary><p>Confirm the measurement ID is real rather than a placeholder, confirm the tracking script actually loads and is not blocked by CSP, confirm event names match the platform's expected schema, and verify the signup and purchase events end to end before anything else.</p></details><details><summary>Should I verify tracking in my analytics dashboard?</summary><p>Not as your test oracle. Analytics platforms process data on a delay and realtime views cover only a short recent window, so the dashboard cannot tell you which deploy broke which event. Assert on the outbound network requests during the test run instead.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
