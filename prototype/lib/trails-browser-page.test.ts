@@ -672,7 +672,7 @@ describe("connectWithTransientRetry (Steel session-ready race)", () => {
     expect(n).toBe(4)
   })
   test("classifier", () => {
-    for (const m of ["read ECONNRESET", "connect ECONNREFUSED 127.0.0.1:3000", "WebSocket connection to 'ws://x' failed: Connection ended", "Expected 101 status code"]) expect(isTransientCdpConnectError(new Error(m))).toBe(true)
+    for (const m of ["read ECONNRESET", "connect ECONNREFUSED 127.0.0.1:3000", "WebSocket connection to 'ws://x' failed: Connection ended", "Expected 101 status code", "The socket connection was closed unexpectedly. For more information, pass `verbose: true`"]) expect(isTransientCdpConnectError(new Error(m))).toBe(true)
     for (const m of ["Unexpected server response: 401", "Invalid credentials", "timeout"]) expect(isTransientCdpConnectError(new Error(m))).toBe(false)
   })
 })

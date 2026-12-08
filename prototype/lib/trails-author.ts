@@ -5,7 +5,7 @@
 // refine UX). Secrets: the model only ever sees {{cred:...}} placeholders (credFields); values are
 // resolved at fill time and never logged (history/trajectory keep the placeholder).
 import { crystallize, isTransientNetworkError, retryTransient, type Trajectory, type TrajectoryStep } from "./trails-crystallize"
-import { deleteTrail, setTrailStatus } from "./trails"
+import { deleteTrail, setTrailStatus, listRunSteps } from "./trails"
 import { ToolError } from "./mcp/tool-error"
 import { walkTrail, walkTrailWithBrowserRetry, scaledWalkDeadlineMs } from "./trails-runner"
 import { shouldUseNodeWalkWorker, walkTrailViaNode } from "./walk-node-bridge"
@@ -281,6 +281,8 @@ export interface RedCauseWalkInput {
   steps?: Array<{ idx: number; verdict: string; healed?: boolean; failureKind?: string }>
   reasons?: string[]
   failureKind?: string
+  /** The failing step's OWN recorded error (run_steps evidence). Without it the cause was guessed from walk-wide noise. */
+  failingStepError?: string | null
   evidence?: {
     consoleLogs?: Array<{ level?: string; text?: string }>
     pageErrors?: Array<{ message?: string }>
@@ -296,6 +298,10 @@ const RED_STATE_RE = /already\s+(exist|register|taken|been|present|logged|signed
 const RED_TIMING_RE = /timeout|timed\s+out|timing|too\s+slow|navigation|net::|network|connection|econn|socket|transient|flake|deadline|took\s+too\s+long|not\s+settle|didn.?t\s+settle|exceeded|no\s+response/i
 // Locator signals: the element couldn't be found / acted on - the recorded selector drifted.
 const RED_SELECTOR_RE = /not\s+found|no\s+(such\s+)?element|couldn.?t\s+find|could\s+not\s+find|unable\s+to\s+(find|locate)|locator|selector|not\s+visible|detached|element\s+is\s+not|missing\s+element|0\s+elements?|no\s+matching|waiting\s+for\s+(selector|locator)|did\s+not\s+resolve/i
+
+// Failing-step error signals. A disabled control on replay = the form saw no change (authoring already applied it) or data differs.
+const STEP_DISABLED_RE = /not\s+enabled|is\s+disabled|element\s+is\s+disabled/i
+const STEP_LOCATOR_RE = /strict\s+mode\s+violation|resolved\s+to\s+\d+\s+elements|matched\s+\d+\s+elements|ambiguous|\b0\s+elements?|not\s+found/i
 
 const RED_INTERACTION_OPS = new Set(["click", "type", "select", "hover", "assert", "clearField", "keyPress", "upload", "waitForSelector"])
 
@@ -329,8 +335,12 @@ export function classifyRedCause(
 
   // Precedence: an explicit state-conflict signal is strongest, then a clear transient/timing signal,
   // then a locator signal (or a healed step / an interaction step whose selector is the obvious suspect).
+  // The step's own error is checked first: Playwright wraps EVERY actionability failure in "Timeout Nms exceeded", so the
+  // timing regex alone called a disabled button or an ambiguous selector a flake.
+  const stepErr = String(walk.failingStepError ?? "")
   let kind: RedCauseKind
-  if (RED_STATE_RE.test(text)) kind = "state-dependence"
+  if (RED_STATE_RE.test(text) || STEP_DISABLED_RE.test(stepErr)) kind = "state-dependence"
+  else if (STEP_LOCATOR_RE.test(stepErr)) kind = "selector-drift"
   else if (RED_TIMING_RE.test(text) || hasNetFail) kind = "timing-flake"
   else if (RED_SELECTOR_RE.test(text) || anyHealed || (authored != null && RED_INTERACTION_OPS.has(authored.op) && !!authored.selector)) kind = "selector-drift"
   else kind = "unknown"
@@ -338,7 +348,7 @@ export function classifyRedCause(
   const at = stepIdx != null ? `step ${stepIdx + 1}` : "the failing step" // 1-based, same as the runner's "Step N" reason
   const At = at.charAt(0).toUpperCase() + at.slice(1)
   const doing = authoredStep ? ` (${authoredStep})` : ""
-  const snippet = (walk.reasons?.find(Boolean) ?? evLines[0] ?? "").replace(/\s+/g, " ").trim().slice(0, 160)
+  const snippet = (stepErr.replace(/\s*Call log:[\s\S]*/, "") || walk.reasons?.find(Boolean) || evLines[0] || "").replace(/\s+/g, " ").trim().slice(0, 160)
   const because = snippet ? ` — "${snippet}"` : ""
 
   let explanation: string
@@ -1786,7 +1796,13 @@ export async function authorTrail(
       // Walk step idx = position in traj (crystallize), NOT the author-log idx: the log has no entry for the
       // initial navigate and has entries for failed/skipped attempts that never reached traj.
       const trajLog = traj.map((s, i) => ({ idx: i, op: s.action, selector: (s.target as any)?.resolvedSelector ?? null, value: s.actionValue ?? null }))
-      try { redCause = classifyRedCause(v as RedCauseWalkInput, trajLog) } catch (e) { console.warn("[trails-author] red-cause classify failed:", String((e as any)?.message || e)) }
+      let failingStepError: string | null = null
+      try {
+        const red = (await listRunSteps(projectId, v.runId)).find((s) => s.verdict === "red")
+        const ev: any = red?.evidence ?? {}
+        failingStepError = [ev.error, ev.reason, red?.diagnosis].filter((x) => typeof x === "string" && x).join(" | ") || null
+      } catch { /* best effort: classify without it */ }
+      try { redCause = classifyRedCause({ ...(v as RedCauseWalkInput), failingStepError }, trajLog) } catch (e) { console.warn("[trails-author] red-cause classify failed:", String((e as any)?.message || e)) }
     }
     return { status: "crystallized", trailId, verificationRunId: v.runId, verificationVerdict: mappedVerdict, redCause, steps: log, stallReason: null, llmCalls, costUsd, objectiveVerified }
   } catch (e: any) {
