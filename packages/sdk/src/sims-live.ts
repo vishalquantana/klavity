@@ -857,11 +857,14 @@ function ensureHost(): ShadowRoot {
   if (hostEl && shadowRoot) return shadowRoot
   hostEl = document.createElement('div')
   hostEl.id = HOST_ID
-  // The widget's own full-page/viewport renders (safeToPngFullPage/safeToPngViewport, used for both the
-  // Sim-review screenshot and the bug-report capture) walk the DOM and drop any node the `notKlavityChrome`
-  // filter rejects — but that filter only recognizes `klavity-widget-host` and [data-klavity-ui], not this
-  // host's own id. Without this attribute the "Sim is analysing this page…" launcher pill (bottom-right,
-  // fixed) got rendered straight into the captured screenshot, overlapping and obscuring the host page's UI.
+  // Two separate capture paths both key off [data-klavity-ui] to leave this host out of what they
+  // capture, and neither recognized it without this attribute (only `klavity-widget-host` was special-
+  // cased by id): widget.ts's `notKlavityChrome` filter (used by safeToPngFullPage/safeToPngViewport for
+  // both the Sim-review screenshot and the bug-report capture) — without it, the "Sim is analysing this
+  // page…" launcher pill (bottom-right, fixed) got rendered straight into the captured image, overlapping
+  // the host page's UI. And sharp-capture.ts's findTopFixedStickyHeaders (full-page scroll-stitch capture)
+  // — without it, the "Sims are running…" card / "Sims feedback" panel was treated as a real page modal
+  // backdrop and repeated down every stitched frame of a Full Page capture whenever it was open (KLAVITYKLA).
   hostEl.setAttribute('data-klavity-ui', 'sims-live')
   hostEl.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;'
   shadowRoot = hostEl.attachShadow({ mode: 'open' })
