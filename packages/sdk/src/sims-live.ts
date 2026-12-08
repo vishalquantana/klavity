@@ -857,6 +857,12 @@ function ensureHost(): ShadowRoot {
   if (hostEl && shadowRoot) return shadowRoot
   hostEl = document.createElement('div')
   hostEl.id = HOST_ID
+  // The widget's own full-page/viewport renders (safeToPngFullPage/safeToPngViewport, used for both the
+  // Sim-review screenshot and the bug-report capture) walk the DOM and drop any node the `notKlavityChrome`
+  // filter rejects — but that filter only recognizes `klavity-widget-host` and [data-klavity-ui], not this
+  // host's own id. Without this attribute the "Sim is analysing this page…" launcher pill (bottom-right,
+  // fixed) got rendered straight into the captured screenshot, overlapping and obscuring the host page's UI.
+  hostEl.setAttribute('data-klavity-ui', 'sims-live')
   hostEl.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;'
   shadowRoot = hostEl.attachShadow({ mode: 'open' })
   injectSimStyles(shadowRoot)
@@ -877,6 +883,7 @@ function ensureOverlay(): HTMLElement {
 
   overlayEl = document.createElement('div')
   overlayEl.id = OVERLAY_HOST_ID
+  overlayEl.setAttribute('data-klavity-ui', 'sims-live-overlay') // same reasoning as hostEl above — keep it out of page captures
   overlayEl.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483640;pointer-events:none;overflow:visible;'
   document.body.appendChild(overlayEl)
   return overlayEl
