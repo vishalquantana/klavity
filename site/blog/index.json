@@ -1237,5 +1237,12 @@
     "excerpt": "AI QA for analytics tracking runs real user flows and verifies at the network layer that each event fired once, with the right payload.",
     "category": "Guides",
     "date": "2026-12-08"
+  },
+  {
+    "slug": "vibe-coded-app-state-management-bugs",
+    "title": "Vibe Coded App State Management Bugs: How to Find Them",
+    "excerpt": "Vibe coded app state management bugs come from duplicated sources of truth. Here are the seven most common patterns and how to reproduce each one.",
+    "category": "Guides",
+    "date": "2026-12-09"
   }
 ]

@@ -1,0 +1,186 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Coded App State Management Bugs: How to Find Them · Klavity</title>
+<meta name="description" content="Vibe coded app state management bugs come from duplicated sources of truth. Here are the seven most common patterns and how to reproduce each one.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-state-management-bugs">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Vibe Coded App State Management Bugs: How to Find Them"><meta property="og:description" content="Vibe coded app state management bugs come from duplicated sources of truth. Here are the seven most common patterns and how to reproduce each one.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-state-management-bugs"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-state-management-bugs.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Vibe Coded App State Management Bugs: How to Find Them"><meta name="twitter:description" content="Vibe coded app state management bugs come from duplicated sources of truth. Here are the seven most common patterns and how to reproduce each one."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-state-management-bugs.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Vibe Coded App State Management Bugs: How to Find Them","description":"Vibe coded app state management bugs come from duplicated sources of truth. Here are the seven most common patterns and how to reproduce each one.","datePublished":"2026-12-09","dateModified":"2026-12-09","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-state-management-bugs.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-state-management-bugs","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Vibe Coded App State Management Bugs: How to Find Them","item":"https://klavity.in/blog/vibe-coded-app-state-management-bugs"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-state-management-bugs"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why do AI coding tools create state management bugs?","acceptedAnswer":{"@type":"Answer","text":"Because a prompt only shows the model the feature in front of it. It cannot see that the value you asked for already lives in a global store, the URL and the database, so it adds a fresh local copy. Each feature is correct alone and inconsistent in combination."}},{"@type":"Question","name":"What is the fastest way to find state bugs in a vibe-coded app?","acceptedAnswer":{"@type":"Answer","text":"Run your core flows wrong on purpose: add then remove an item and check every number on screen, hard refresh at step three of a flow, click submit twice quickly, log out and log in as a second user, and open the app in two tabs. Keep the browser console open throughout."}},{"@type":"Question","name":"Which state management bugs should I fix before launching?","acceptedAnswer":{"@type":"Answer","text":"Anything that can write twice — payments, orders, invites — and anything that leaks one user's state to another, because those corrupt data rather than just annoying people. Lost progress in signup or checkout comes next. Stale badges and counters can wait for the first iteration."}},{"@type":"Question","name":"Can automated testing catch state management bugs?","acceptedAnswer":{"@type":"Answer","text":"It can catch the symptoms: two values disagreeing, a refresh losing data, a duplicate record from a double click. Persona-driven testing that walks multi-step flows finds far more of these than single-page checks. Deciding which copy of the state should be authoritative is still a human call."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-09</div>
+    <h1>Vibe Coded App State Management Bugs: How to Find Them</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Three copies of the same state value drifting out of sync in a vibe-coded app">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="690" cy="60" r="150" fill="#6366f1" opacity="0.07"/>
+
+  <rect x="56" y="54" width="200" height="130" rx="10" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="56" y="54" width="200" height="130" rx="10" fill="none" stroke="#6366f1" stroke-width="1.6" opacity="0.7"/>
+  <line x1="56" y1="82" x2="256" y2="82" stroke="#6366f1" stroke-width="1.4" opacity="0.5"/>
+  <circle cx="72" cy="68" r="3.5" fill="#f87171"/>
+  <circle cx="84" cy="68" r="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="78" y="106" width="100" height="10" rx="5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="78" y="128" width="64" height="10" rx="5" fill="#f5f0e8" opacity="0.18"/>
+  <rect x="190" y="104" width="48" height="26" rx="13" fill="#f87171" opacity="0.85"/>
+
+  <rect x="300" y="54" width="200" height="130" rx="10" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="300" y="54" width="200" height="130" rx="10" fill="none" stroke="#6366f1" stroke-width="1.6" opacity="0.7"/>
+  <line x1="300" y1="82" x2="500" y2="82" stroke="#6366f1" stroke-width="1.4" opacity="0.5"/>
+  <circle cx="316" cy="68" r="3.5" fill="#f87171"/>
+  <rect x="322" y="106" width="100" height="10" rx="5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="322" y="128" width="78" height="10" rx="5" fill="#f5f0e8" opacity="0.18"/>
+  <rect x="434" y="104" width="48" height="26" rx="13" fill="#f87171" opacity="0.5"/>
+
+  <rect x="544" y="54" width="200" height="130" rx="10" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="544" y="54" width="200" height="130" rx="10" fill="none" stroke="#6366f1" stroke-width="1.6" opacity="0.7"/>
+  <line x1="544" y1="82" x2="744" y2="82" stroke="#6366f1" stroke-width="1.4" opacity="0.5"/>
+  <circle cx="560" cy="68" r="3.5" fill="#f87171"/>
+  <rect x="566" y="106" width="100" height="10" rx="5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="566" y="128" width="50" height="10" rx="5" fill="#f5f0e8" opacity="0.18"/>
+  <rect x="678" y="104" width="48" height="26" rx="13" fill="#f87171" opacity="0.28"/>
+
+  <path d="M156 196 L156 232 L400 232 L400 196" fill="none" stroke="#f87171" stroke-width="2" opacity="0.65" stroke-dasharray="6 5"/>
+  <path d="M644 196 L644 232 L400 232" fill="none" stroke="#f87171" stroke-width="2" opacity="0.65" stroke-dasharray="6 5"/>
+  <path d="M400 232 L400 268 M392 258 L400 268 L408 258" fill="none" stroke="#6366f1" stroke-width="2.4"/>
+
+  <rect x="256" y="276" width="288" height="64" rx="32" fill="#6366f1" opacity="0.16"/>
+  <rect x="256" y="276" width="288" height="64" rx="32" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <circle cx="300" cy="308" r="15" fill="#4ade80" opacity="0.9"/>
+  <path d="M293 308 L298 313 L308 302" fill="none" stroke="#1e1b2e" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="330" y="296" width="150" height="10" rx="5" fill="#f5f0e8" opacity="0.5"/>
+  <rect x="330" y="314" width="104" height="10" rx="5" fill="#f5f0e8" opacity="0.26"/>
+
+  <path d="M400 340 L400 372 M392 362 L400 372 L408 362" fill="none" stroke="#4ade80" stroke-width="2.2" opacity="0.8"/>
+  <rect x="330" y="378" width="140" height="8" rx="4" fill="#4ade80" opacity="0.4"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Vibe coded app state management bugs happen because AI coding tools add new state for each feature instead of reusing what exists, leaving two or three copies of the same truth that drift apart. They are sequence bugs, not screen bugs: reproduce them by acting out of order, refreshing mid-flow, double-clicking submit and using two tabs at once.</div>
+    <div class="prose"><p><strong>Vibe coded app state management bugs</strong> come from one root cause: AI coding tools create a new piece of state every time you ask for a new feature, instead of reusing the state that already exists. The result is two or three copies of the same truth — a cart count in the header, a cart array in the page, a cart row in the database — that drift apart the moment a user does something out of order. You find these bugs by testing sequences rather than screens: add then remove, submit then go back, log out in one tab while the other is still open, refresh mid-flow. A screen that looks correct on first load is not evidence that its state is correct.</p>
+
+<h2>Why does AI-generated code get state management wrong?</h2>
+<p>State is the part of an app that cannot be inferred from a single prompt. When you ask Cursor, Lovable, v0, Bolt or Replit for "a wishlist button on the product card," the model can see the product card. It cannot see that you already keep a <em>wishlist</em> array in a context provider three folders away, that the server also stores wishlist rows, and that the header badge reads from a third place. So it does the locally reasonable thing: it adds a <em>useState</em> next to the button and makes that button work.</p>
+<p>Each feature you add this way is correct in isolation and slightly wrong in combination. Three mechanics account for most of the damage:</p>
+<ul>
+<li><strong>Duplicated sources of truth.</strong> The same value lives in component state, a global store, the URL and the database. Nothing keeps them in sync, so whichever one you happen to render decides what the user believes.</li>
+<li><strong>Optimistic updates with no rollback.</strong> Generated code commonly updates the UI first and fires the request second. When the request fails, the <em>catch</em> block logs to the console and leaves the optimistic value on screen. The user sees a saved item that was never saved.</li>
+<li><strong>State that only exists in memory.</strong> Multi-step flows keep progress in a variable rather than in the URL, storage or the server. A refresh, a back button or a shared link drops the user into step three of a form with no data behind it.</li>
+</ul>
+<p>None of this shows up in a demo, because a demo is a single forward pass through the happy path. It shows up when a real user hesitates, reloads, opens a second tab, or changes their mind.</p>
+
+<h2>What are the most common vibe coded app state management bugs?</h2>
+<p>These are the patterns worth checking first, in rough order of how often they survive to production in AI-built apps:</p>
+<ol>
+<li><strong>Stale derived values.</strong> A total, count or badge computed once and never recomputed. Remove an item and the list updates while the total does not.</li>
+<li><strong>Lost progress on refresh.</strong> Wizards, checkouts and onboarding flows that hold the current step in memory only. Reload at step three and you land on an empty step three, not step one.</li>
+<li><strong>Zombie state after logout.</strong> Cached user data left in a store or in <em>localStorage</em> when the session ends. The next user on that browser sees the previous user's name, cart or drafts until a hard refresh.</li>
+<li><strong>Double submission.</strong> No disabled state or in-flight guard on a submit button, so a second click creates a second order, invite or payment intent.</li>
+<li><strong>Unrolled-back optimistic writes.</strong> The UI shows success while the server rejected the write, which also makes the bug unreproducible later — the user's screen and your database disagree about what happened.</li>
+<li><strong>Race conditions between requests.</strong> Two fetches in flight; the slower one resolves last and overwrites fresher data. Typing fast in a search box is the usual trigger.</li>
+<li><strong>State not scoped to the right identity.</strong> A value keyed to the component rather than the record, so opening item B still shows item A's edits.</li>
+</ol>
+<p>Many of these overlap with what we covered in <a href="/blog/vibe-coded-app-database-bugs">vibe coded app database bugs</a> — the same missing-constraint habit that lets a duplicate row through is the habit that lets a duplicate click through.</p>
+
+<h2>How do you test for state management bugs in a vibe-coded app?</h2>
+<p>State bugs are sequence bugs, so the test has to be a sequence. The cheapest useful exercise is to take each core flow and run it wrong on purpose: out of order, twice, interrupted, and in two tabs.</p>
+<table>
+<thead><tr><th>Bug class</th><th>How to reproduce it in two minutes</th><th>What correct behaviour looks like</th></tr></thead>
+<tbody>
+<tr><td>Stale derived values</td><td>Add three items, remove one, read every number on screen</td><td>Totals, counts and badges all agree after every change</td></tr>
+<tr><td>Lost progress</td><td>Reach step 3 of a flow, hard refresh</td><td>You resume at step 3 with your data, or are sent to step 1 cleanly</td></tr>
+<tr><td>Zombie state</td><td>Log in, log out, log in as a second user</td><td>No trace of the first user anywhere in the UI</td></tr>
+<tr><td>Double submission</td><td>Click submit twice, fast</td><td>Button disables on first click; one record created</td></tr>
+<tr><td>Optimistic write</td><td>Block the request in devtools, then save</td><td>UI reverts and shows an error the user can act on</td></tr>
+<tr><td>Request race</td><td>Type a query fast, then clear it</td><td>Results match the current input, not a stale one</td></tr>
+<tr><td>Cross-tab drift</td><td>Open two tabs, change data in one, act in the other</td><td>Second tab reconciles or refuses the stale action</td></tr>
+</tbody>
+</table>
+<p>Two habits make this much faster. First, keep the browser console open the whole time — swallowed state errors almost always leave a trace there even when the UI looks fine. Second, capture the evidence as you go rather than afterwards. A state bug you cannot reproduce is a state bug nobody fixes, which is why <a href="/snap">Snap</a> records the console, network and DOM alongside the screenshot when you right-click to file the report.</p>
+
+<h2>Which state bugs should you fix before launch?</h2>
+<p>Not all of them, and not in the order you find them. Rank by whether the bug can corrupt data or money:</p>
+<ul>
+<li><strong>Fix now:</strong> anything that can write twice (payments, orders, invites) and anything that leaks one user's state to another. These create liabilities, not annoyances.</li>
+<li><strong>Fix before you tell anyone about the launch:</strong> lost progress in signup, checkout or onboarding. This is where abandonment is permanent and silent.</li>
+<li><strong>Fix in the first iteration:</strong> stale badges, cosmetic counters, cross-tab drift. Visible, embarrassing, rarely destructive.</li>
+</ul>
+<p>The structural fix underneath all three is the same, and it is worth doing once rather than patching seven times: decide for each value where it lives — server, URL, or one store — and delete the other copies. AI tools will keep adding copies as long as copies exist to imitate, so the cleanup pays for itself on the next feature you prompt.</p>
+
+<h2>Can AI QA catch state management bugs automatically?</h2>
+<p>Partly, and the part it catches is the part humans skip. Static review and single-page checks are poor at state bugs by definition — the defect only exists in the transition between steps. What works is driving the app the way a user would, including the awkward paths.</p>
+<p>That is what persona-driven testing is for: <a href="/sims">Sims</a> walks real flows as different users — the one who changes their mind, the one who refreshes, the one who double-clicks — and surfaces where the app's state stops agreeing with itself. <a href="/autosim">AutoSim</a> then pins those sequences as end-to-end tests that repair their own selectors when the AI tool rewrites your markup next week, which matters a lot in a vibe-coded codebase where class names and component structure change with every prompt.</p>
+<p>The honest limit: automation can tell you two numbers disagree or that a refresh lost data. It cannot tell you which copy of the state was supposed to be authoritative. That decision stays yours. For how the pieces fit together across a whole project, see the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>, and for a broader pre-launch sweep, <a href="/blog/how-to-qa-a-vibe-coded-app">how to QA a vibe-coded app</a>.</p>
+
+<h2>What should you do next?</h2>
+<p>Pick your three highest-stakes flows — signup, checkout, and whatever your app is actually for. Run each one twice, interrupted, in two tabs, with the console open. You will know within fifteen minutes whether your app has a state problem or a styling problem, and those two need very different afternoons.</p>
+<p><strong><a href="/onboarding">Try Klavity free</a></strong> — run persona-driven state checks on your app before your users find the drift.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Test sequences, not screens — state bugs live in transitions</li><li>Delete duplicate copies of state; pick one authoritative home</li><li>Fix double-write and cross-user leaks before anything cosmetic</li><li>Block the request in devtools to expose optimistic writes</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Why do AI coding tools create state management bugs?</summary><p>Because a prompt only shows the model the feature in front of it. It cannot see that the value you asked for already lives in a global store, the URL and the database, so it adds a fresh local copy. Each feature is correct alone and inconsistent in combination.</p></details><details><summary>What is the fastest way to find state bugs in a vibe-coded app?</summary><p>Run your core flows wrong on purpose: add then remove an item and check every number on screen, hard refresh at step three of a flow, click submit twice quickly, log out and log in as a second user, and open the app in two tabs. Keep the browser console open throughout.</p></details><details><summary>Which state management bugs should I fix before launching?</summary><p>Anything that can write twice — payments, orders, invites — and anything that leaks one user's state to another, because those corrupt data rather than just annoying people. Lost progress in signup or checkout comes next. Stale badges and counters can wait for the first iteration.</p></details><details><summary>Can automated testing catch state management bugs?</summary><p>It can catch the symptoms: two values disagreeing, a refresh losing data, a duplicate record from a double click. Persona-driven testing that walks multi-step flows finds far more of these than single-page checks. Deciding which copy of the state should be authoritative is still a human call.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
