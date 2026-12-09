@@ -19571,6 +19571,10 @@
               <option value="">All assignees</option>
               <option value="__unassigned__">Unassigned</option>
             </select>
+            <select id="fbReporter" title="Filter by reporter">
+              <option value="">All reporters</option>
+              <option value="__unreported__">Anonymous</option>
+            </select>
             <select id="fbSource" title="Filter by source">
               <option value="">All sources</option>
               <option value="sim">Sim / AI</option>
@@ -26160,6 +26164,25 @@
               if (typeof updateTktMultiSelect === "function") updateTktMultiSelect("fbAssignee")
             }
           }
+          // "Reported by" filter: who filed the ticket (t.reporterEmail), not who it's assigned to.
+          // Read-only and never changes locally, so this only needs refreshing when the ticket set itself changes.
+          function projectReporterEmails() {
+            return [...new Set(((state && state.tickets) || []).map(t => t.reporterEmail).filter(Boolean).map(e => String(e).trim().toLowerCase()).filter(Boolean))].sort()
+          }
+          function refreshReporterOptions() {
+            const emails = projectReporterEmails()
+            const fb = document.getElementById("fbReporter")
+            if (!fb) return
+            const cur = fb.value
+            Array.from(fb.querySelectorAll("option[data-reporter]")).forEach(o => o.remove())
+            emails.forEach(e => {
+              const opt = document.createElement("option")
+              opt.value = e; opt.textContent = e; opt.setAttribute("data-reporter", "1")
+              fb.appendChild(opt)
+            })
+            fb.value = cur
+            if (typeof updateTktMultiSelect === "function") updateTktMultiSelect("fbReporter")
+          }
           function setTicketAssigneeLocal(ticketId, assignee) {
             ;[state.tickets || [], _tktBoardTickets || []].forEach(list => {
               const t = list.find(x => String(x.id) === String(ticketId))
@@ -31619,7 +31642,7 @@
             return `<div class="dup-ack" role="status" aria-label="Known issue, reported ${n} times"><span class="dup-ico">${kicon('refresh-cw', { size: 14 })}</span><span>Known issue &mdash; ${timesLabel.toLowerCase()}</span>${detail}</div>`
           }
           // ── KLA-169: Tickets filter bar + list view ──────────────────────────────────────────────────────
-          let _tktFilters = { status: "", priority: "", label: "", assignee: "", source: "", search: "" }
+          let _tktFilters = { status: "", priority: "", label: "", assignee: "", reporter: "", source: "", search: "" }
           let _tktListState = { page: 1, limit: 50, totalPages: 1, total: 0, loading: false }
           let _tktBoardState = { loading: false }
           let _tktBoardTickets = []
@@ -31676,6 +31699,7 @@
                 priority: Array.isArray(_tktFilters.priority) ? _tktFilters.priority.join(",") : (_tktFilters.priority || ""),
                 label: Array.isArray(_tktFilters.label) ? _tktFilters.label.join(",") : (_tktFilters.label || ""),
                 assignee: Array.isArray(_tktFilters.assignee) ? _tktFilters.assignee.join(",") : (_tktFilters.assignee || ""),
+                reporter: Array.isArray(_tktFilters.reporter) ? _tktFilters.reporter.join(",") : (_tktFilters.reporter || ""),
                 source: Array.isArray(_tktFilters.source) ? _tktFilters.source.join(",") : (_tktFilters.source || ""),
                 q: _tktFilters.search
               }
@@ -31689,7 +31713,7 @@
           function loadTicketFiltersFromUrl() {
             try {
               const sp = new URL(location.href).searchParams
-                ;["status", "priority", "label", "assignee", "source"].forEach(key => {
+                ;["status", "priority", "label", "assignee", "reporter", "source"].forEach(key => {
                   const val = sp.get(key)
                   _tktFilters[key] = val ? val.split(",").map(s => s.trim()).filter(Boolean) : []
                 })
@@ -31708,6 +31732,7 @@
           let _tktQuick = "all"
           function tktQuickToFilters(q) {
             _tktFilters.assignee = []
+            _tktFilters.reporter = []
             _tktFilters.priority = []
             _tktFilters.source = []
             _tktFilters.status = []
@@ -31732,7 +31757,7 @@
             const any = v => Array.isArray(v) ? v.length > 0 : !!v
             // KD-3139: an Overview KPI-card filter (_kbFilter, e.g. "Open" / "Recurring") also narrows the board, so it
             // counts as active — otherwise it was invisible and un-clearable and silently hid tickets on the board.
-            return any(f.status) || any(f.priority) || any(f.label) || any(f.assignee) || any(f.source) || !!(f.search && String(f.search).trim()) || !!_kbFilter
+            return any(f.status) || any(f.priority) || any(f.label) || any(f.assignee) || any(f.reporter) || any(f.source) || !!(f.search && String(f.search).trim()) || !!_kbFilter
           }
           function syncTktClearBtn() {
             const fbClear = document.getElementById("fbClearBtn")
@@ -31757,11 +31782,12 @@
             const pri = Array.isArray(f.priority) ? f.priority.slice().sort().join(",") : (f.priority || "")
             const assign = Array.isArray(f.assignee) ? f.assignee.join(",") : (f.assignee || "")
             const src = Array.isArray(f.source) ? f.source.join(",") : (f.source || "")
-            if ((pri === "high,urgent" || pri === "urgent,high") && !hasStatus && !hasLabel && !assign && !src) return "high"
-            if (src === "sim" && !hasStatus && !hasLabel && !pri && !assign) return "auto"
-            if (assign === "__unassigned__" && !hasStatus && !hasLabel && !pri && !src) return "unassigned"
-            if (assign && state && assign === state.email && !hasStatus && !hasLabel && !pri && !src) return "mine"
-            if (!assign && !pri && !src && !hasStatus && !hasLabel) return "all"
+            const hasReporter = Array.isArray(f.reporter) ? f.reporter.length > 0 : !!f.reporter
+            if ((pri === "high,urgent" || pri === "urgent,high") && !hasStatus && !hasLabel && !assign && !src && !hasReporter) return "high"
+            if (src === "sim" && !hasStatus && !hasLabel && !pri && !assign && !hasReporter) return "auto"
+            if (assign === "__unassigned__" && !hasStatus && !hasLabel && !pri && !src && !hasReporter) return "unassigned"
+            if (assign && state && assign === state.email && !hasStatus && !hasLabel && !pri && !src && !hasReporter) return "mine"
+            if (!assign && !pri && !src && !hasStatus && !hasLabel && !hasReporter) return "all"
             return "__none__"
           }
 
@@ -31786,6 +31812,7 @@
             { id: "fbPriority", key: "priority", defaultLabel: "All priorities", title: "Priority" },
             { id: "fbLabel", key: "label", defaultLabel: "All labels", title: "Label" },
             { id: "fbAssignee", key: "assignee", defaultLabel: "All assignees", title: "Assignee" },
+            { id: "fbReporter", key: "reporter", defaultLabel: "All reporters", title: "Reported by" },
             { id: "fbSource", key: "source", defaultLabel: "All sources", title: "Source" },
           ]
 
@@ -31950,17 +31977,19 @@
             const fbPriority = document.getElementById("fbPriority")
             const fbLabel = document.getElementById("fbLabel")
             const fbAssignee = document.getElementById("fbAssignee")
+            const fbReporter = document.getElementById("fbReporter")
             const fbSource = document.getElementById("fbSource")
             const fbClear = document.getElementById("fbClearBtn")
             const listBtn = document.getElementById("tktListBtn")
             const boardBtn = document.getElementById("tktBoardBtn")
-            if (!fbStatus || !fbPriority || !fbLabel || !fbAssignee || !fbSource || !fbClear) return
+            if (!fbStatus || !fbPriority || !fbLabel || !fbAssignee || !fbReporter || !fbSource || !fbClear) return
             _tktFbBound = true
 
             loadTicketFiltersFromUrl()
             if (listBtn) listBtn.classList.toggle("active", _tktView === "list")
             if (boardBtn) boardBtn.classList.toggle("active", _tktView !== "list")
             refreshAssigneeOptions()
+            refreshReporterOptions()
             refreshTicketLabelOptions()
             TKT_MS_CONFIGS.forEach(initTktMultiSelect)
 
@@ -31999,7 +32028,7 @@
             renderQuickChips()
 
             fbClear.addEventListener("click", () => {
-              _tktFilters = { status: [], priority: [], label: [], assignee: [], source: [], search: "" }
+              _tktFilters = { status: [], priority: [], label: [], assignee: [], reporter: [], source: [], search: "" }
               _kbFilter = null   // KD-3139: Clear also drops an Overview KPI-card filter
               if (searchEl) searchEl.value = ""
               updateAllTktMultiSelects()
@@ -32076,6 +32105,13 @@
                 if (!match) return false
               }
             }
+            if (f.reporter && f.reporter.length) {
+              const wantR = Array.isArray(f.reporter) ? f.reporter : [f.reporter]
+              if (wantR.length) {
+                const match = wantR.some(r => r === "__unreported__" ? (!t.reporterEmail || t.reporterEmail === "") : (t.reporterEmail || "") === r)
+                if (!match) return false
+              }
+            }
             if (f.source && f.source.length) {
               const wantS = Array.isArray(f.source) ? f.source : String(f.source).split(",").filter(Boolean)
               if (wantS.length) {
@@ -32130,6 +32166,8 @@
             if (l) sp.set("label", l)
             const a = Array.isArray(_tktFilters.assignee) ? _tktFilters.assignee.join(",") : _tktFilters.assignee
             if (a) sp.set("assignee", a === "__unassigned__" ? "" : a)
+            const rp = Array.isArray(_tktFilters.reporter) ? _tktFilters.reporter.join(",") : _tktFilters.reporter
+            if (rp) sp.set("reporter", rp === "__unreported__" ? "" : rp)
             const src = Array.isArray(_tktFilters.source) ? _tktFilters.source.join(",") : _tktFilters.source
             if (src) sp.set("source", src)
             if (_tktFilters.search) sp.set("q", _tktFilters.search)
@@ -33361,6 +33399,7 @@
               })
             }
             refreshAssigneeOptions()
+            refreshReporterOptions()
             // KLA-779: if we're about to render the board from the TINY state.tickets fallback (the board cache is
             // cold), kick off the full 200-row board fetch so filters like "My items"/assignee run over the COMPLETE
             // set, not a truncated preview (the reported "only 5 of 20+"). Gated tightly to avoid a fetch spin:
