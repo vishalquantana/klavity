@@ -107,6 +107,16 @@ test("URL preview renders sentiment with helpers that exist, and a display failu
   expect(DASH).not.toMatch(/normSentiment\(/)
 })
 
+// ── regression: the "run history" link after a persisted run must carry the active project ────────────────────────────
+// [bug] clicking "run history" in the "Reactions saved…" banner dropped the active project, so /sim-runs fell back to
+// whichever project sits first in its own dropdown instead of the one the Sim was just run against.
+test("the persisted-run banner's run-history link carries the active project (?project=pid), not a bare /sim-runs", () => {
+  const run = fn(DASH, "async function runSimUrlPreview(")
+  expect(run).toContain('const srHref = "/sim-runs?project=" + encodeURIComponent(pid)')
+  expect(run).toContain('href="${esc(srHref)}" id="supRunsLink"')
+  expect(run).not.toContain('href="/sim-runs" id="supRunsLink"')
+})
+
 // ── picker appears once a URL is entered; Run Sims disabled until a Sim is ticked ─────────────────────────────────────
 test("picker shows when a URL is typed (2+ Sims) and Run Sims is disabled until a Sim is ticked", () => {
   const refresh = fn(DASH, "function supPickRefresh(")
