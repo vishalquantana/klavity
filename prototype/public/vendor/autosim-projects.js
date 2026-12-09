@@ -862,7 +862,7 @@
   async function wizPoll(gen) {
     var fails = 0
     while (wiz.gen === gen && wiz.step === 4 && wiz.run.status === 'running') {
-      await new Promise(function (r) { setTimeout(r, 2000) })
+      await new Promise(function (r) { setTimeout(r, wiz.run.cancelling ? 400 : 2000) })
       if (wiz.gen !== gen || wiz.step !== 4) return
       try {
         var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
@@ -934,9 +934,15 @@
     if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) patch.group_id = tc.group || null }
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
-  function wizCancelRun() {
+  async function wizCancelRun() {
+    // Ask first; the run keeps going unless the user confirms.
+    var ok = typeof window.klavConfirm === 'function'
+      ? await window.klavConfirm({ title: 'Cancel this run?', message: 'The run will stop now and cannot be resumed.', confirmText: 'Yes, cancel run', cancelText: 'Keep running' })
+      : window.confirm('Cancel this run?\n\nThe run will stop now and cannot be resumed.')
+    if (!ok || !wiz.run || wiz.run.status !== 'running') return
+    wiz.run.cancelling = true   // the poll loop checks every 400ms instead of 2s until the run ends
     var b = $('mwRunCancel'); if (b) { b.disabled = true; b.textContent = 'Cancelling…' }
-    api('POST', '/api/trails/author/' + encodeURIComponent(wiz.run.sid) + '/cancel').catch(function () { if (b) { b.disabled = false; b.textContent = 'Cancel run' } })
+    api('POST', '/api/trails/author/' + encodeURIComponent(wiz.run.sid) + '/cancel').catch(function () { wiz.run.cancelling = false; var b2 = $('mwRunCancel'); if (b2) { b2.disabled = false; b2.textContent = 'Cancel run' } })
   }
   function wizTick() {
     var el = $('mwElapsed'); if (!el || !wiz.run) return
