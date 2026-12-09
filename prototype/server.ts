@@ -85,7 +85,7 @@ import { videoMimeFromName, isVideoAttachment } from "./lib/attachment-video"
 import { buildIssueHtml, escapeHtml, sanitizeClientContext, clientContextLines, sanitizeReporter, sanitizeClientInfo, reporterLines, clientInfoLines, buildLogAttachmentText, LOG_ATTACHMENT_FILENAME, redactSensitiveUrlsInText } from "./lib/feedback"
 import { evaluateLabelRules, hostConventionEnv } from "./lib/label-rules"
 import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
-import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode } from "./lib/test-accounts"
+import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName } from "./lib/test-accounts"
 import { adoptObjectiveOtpCode } from "./lib/trails-creds"
 import * as asp from "./lib/autosim-projects"
 import * as reqExtract from "./lib/requirements-extract"
@@ -15671,16 +15671,25 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (req.method === "POST" && sub === "/test-accounts") {
           if (access !== "admin") return json({ error: "Only project admins can manage test accounts." }, 403)
           const body = await req.json().catch(() => ({}))
-          const name = String(body.name || "").trim()
+          const displayName = String(body.name || "").trim().slice(0, 120)
           const loginEmail = String(body.login_email || "").trim()
           const password = body.password !== undefined ? String(body.password) : ""
           const authShape = String(body.auth_shape || "password")
-          if (!/^[a-z0-9_-]{1,40}$/.test(name)) return json({ error: "name must be 1-40 chars: a-z 0-9 _ -" }, 400)
+          if (!displayName) return json({ error: "Reference name is required." }, 400)
           if (!loginEmail || loginEmail.length > 200 || !loginEmail.includes("@")) return json({ error: "login_email required" }, 400)
           if (authShape !== "password" && authShape !== "otp" && authShape !== "token") return json({ error: "auth_shape must be 'password', 'otp', or 'token'" }, 400)
           if (authShape === "password" && (!password || password.length > 200)) return json({ error: "password required (max 200 chars)" }, 400)
           if (authShape === "token" && (!password || password.length > 2000)) return json({ error: "token required (max 2000 chars)" }, 400)
-          if (await getTestAccountByName(pid, name)) return json({ error: `A test account named "${name}" already exists.` }, 409)
+          // The Reference name is free text (any charset) — only the internal {{cred:<name>:field}} lookup
+          // key has to stay a-z0-9_- (see lib/test-accounts.ts's sanitizeCredName). Auto-resolve a collision
+          // on that derived key by suffixing, rather than rejecting the save: two different display names
+          // can legitimately sanitize down to the same key (e.g. "John 1-3" and "JOHN_1_3").
+          const baseKey = sanitizeCredName(displayName)
+          let name = baseKey
+          for (let n = 2; await getTestAccountByName(pid, name); n++) {
+            const suffix = "-" + n
+            name = (baseKey.length + suffix.length > 40 ? baseKey.slice(0, 40 - suffix.length) : baseKey) + suffix
+          }
           // KD-2255: optional AutoSim project scope — must belong to THIS Klavity project.
           const autosimProjectId = body.autosim_project_id ? String(body.autosim_project_id) : null
           if (autosimProjectId && !(await asp.getAutosimProject(pid, autosimProjectId))) return json({ error: "Unknown AutoSim project." }, 400)
@@ -15689,7 +15698,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           if (otpCodeRaw !== undefined && authShape !== "password") return json({ error: "otp_code is only for password-type accounts." }, 400)
           let id: string
           try {
-            id = await createTestAccount(pid, { name, loginEmail, password: (authShape === "password" || authShape === "token") ? password : undefined, authShape: authShape as "password" | "otp" | "token", createdBy: me, autosimProjectId, otpCode: otpCodeRaw })
+            id = await createTestAccount(pid, { name, displayName, loginEmail, password: (authShape === "password" || authShape === "token") ? password : undefined, authShape: authShape as "password" | "otp" | "token", createdBy: me, autosimProjectId, otpCode: otpCodeRaw })
           } catch (e: any) { return json({ error: String(e?.message || "invalid test account") }, 400) }
           const account = await getTestAccountById(pid, id)
           if (!account) return json({ error: "Internal error: account vanished after insert" }, 500)

@@ -757,7 +757,7 @@
   function wizNewCredHtml(tc) {
     var c = tc.newCred || {}, shape = c.shape || 'password'
     return '<div id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '>' +
-      '<div class="mw-f"><label for="mwCredName">Reference name *</label><input id="mwCredName" maxlength="40" placeholder="e.g. admin" autocomplete="off" value="' + esc(c.name || '') + '"><div class="mw-hint">Test cases pick credentials by this name.</div></div>' +
+      '<div class="mw-f"><label for="mwCredName">Reference name *</label><input id="mwCredName" maxlength="80" placeholder="e.g. admin" autocomplete="off" value="' + esc(c.name || '') + '"><div class="mw-hint">Test cases pick credentials by this name.</div></div>' +
       '<div class="mw-f"><label for="mwCredEmail">Email ID / username *</label><input id="mwCredEmail" type="email" maxlength="200" autocomplete="off" value="' + esc(c.email || '') + '"></div>' +
       '<div class="mw-f"><label for="mwCredShape">Login type</label><select id="mwCredShape">' + [['password', 'Email + password'], ['otp', 'Email + one-time code'], ['token', 'API token']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === shape ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') + '</select></div>' +
       '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><div class="mw-pwwrap"><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><button type="button" class="mw-pweye" id="mwCredPwEye" aria-label="Show password" aria-pressed="false">' + WIZ_EYE + '</button></div><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
@@ -798,7 +798,8 @@
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
     if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
-      if (!/^[a-z0-9_-]{1,40}$/.test(c.name || '')) return { msg: 'Reference name: lowercase letters, digits, _ or - (max 40).', id: 'mwCredName' }
+      // Free text — any charset. The server derives the a-z0-9_- {{cred:...}} lookup key from whatever's typed here.
+      if (!c.name) return { msg: 'Reference name is required.', id: 'mwCredName' }
       if (!c.email || c.email.indexOf('@') < 0) return { msg: 'Enter the email ID / username for the login.', id: 'mwCredEmail' }
       if (c.shape !== 'otp' && !c.password) return { msg: 'Password is required for this login type.', id: 'mwCredPw' }
     }
@@ -1155,7 +1156,7 @@
       '<div class="mw-lock"><span class="mw-lockic">' + WIZ_LOCK + '</span><span><b>Running in progress</b><span>Test case details are locked and cannot be edited.</span></span></div>' +
       ro('Test case name', tc.name) + ro('Start URL', tc.url) + '<div class="mw-hint" style="margin-top:-8px">Where the AutoSim opens the browser.</div>' + ro('Execution steps', tc.steps, true) +
       '<div class="mw-hint" style="margin-top:-8px">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div>' +
-      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
+      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
       ro('Group', (wiz.standalone ? groupName(tc.group) : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
@@ -1299,7 +1300,7 @@
       (rows.length ? '<div class="table-wrap"><table><thead><tr><th>Reference name</th><th>Email / username</th><th>Type</th><th>Password</th><th>Scope</th><th>Updated</th><th></th></tr></thead><tbody>' +
         rows.map(function (a) {
           var mine = a.autosimProjectId === apId
-          return '<tr><td><b>' + esc(a.name) + '</b></td><td>' + esc(a.loginEmail) + '</td><td>' + esc(a.authShape) + '</td>' +
+          return '<tr><td><b>' + esc(a.displayName) + '</b></td><td>' + esc(a.loginEmail) + '</td><td>' + esc(a.authShape) + '</td>' +
             '<td>' + (a.authShape === 'otp' ? '<span class="muted">n/a</span>' : '<span aria-label="hidden">••••••••</span>') + '</td>' +
             '<td>' + (mine ? '<span class="asp-pill green">This module</span>' : '<span class="asp-pill">Shared</span>') + '</td>' +
             '<td class="muted">' + esc(fmtDate(a.updatedAt)) + '</td><td><div class="actions">' +
@@ -1315,7 +1316,7 @@
       openForm({
         title: 'Add credentials', okLabel: 'Save credentials',
         fields: [
-          { key: 'name', label: 'Reference name', required: true, max: 40, placeholder: 'e.g. admin', pattern: /^[a-z0-9_-]{1,40}$/, patternMsg: 'Reference name: lowercase letters, digits, _ or - (max 40).', hint: 'Test cases pick credentials by this name.' },
+          { key: 'name', label: 'Reference name', required: true, max: 80, placeholder: 'e.g. admin', hint: 'Test cases pick credentials by this name.' },
           { key: 'login_email', label: 'Email ID / username', required: true, type: 'email', max: 200 },
           { key: 'auth_shape', label: 'Login type', type: 'select', value: 'password', options: [{ value: 'password', label: 'Email + password' }, { value: 'otp', label: 'Email + one-time code' }, { value: 'token', label: 'API token' }] },
           { key: 'password', label: 'Password / token', type: 'password', max: 2000, hint: 'Leave empty for one-time-code logins.' },
@@ -1331,14 +1332,14 @@
     $('aspTab').querySelectorAll('[data-cedit]').forEach(function (b) {
       b.onclick = function () {
         var a = acc(b.dataset.cedit)
-        openForm({ title: 'Edit "' + a.name + '"', fields: [{ key: 'login_email', label: 'Email ID / username', required: true, type: 'email', max: 200, value: a.loginEmail }],
+        openForm({ title: 'Edit "' + a.displayName + '"', fields: [{ key: 'login_email', label: 'Email ID / username', required: true, type: 'email', max: 200, value: a.loginEmail }],
           submit: async function (v) { await api('PATCH', base + '/' + encodeURIComponent(a.id), v); toast('Credentials updated'); refreshTab('credentials') } })
       }
     })
     $('aspTab').querySelectorAll('[data-cpw]').forEach(function (b) {
       b.onclick = function () {
         var a = acc(b.dataset.cpw)
-        openForm({ title: 'Update password for "' + a.name + '"', okLabel: 'Update password', fields: [{ key: 'password', label: 'New password / token', type: 'password', required: true, max: 2000 }],
+        openForm({ title: 'Update password for "' + a.displayName + '"', okLabel: 'Update password', fields: [{ key: 'password', label: 'New password / token', type: 'password', required: true, max: 2000 }],
           submit: async function (v) { await api('PATCH', base + '/' + encodeURIComponent(a.id), { password: v.password }); toast('Password updated') } })
       }
     })
@@ -1352,7 +1353,7 @@
     $('aspTab').querySelectorAll('[data-cdel]').forEach(function (b) {
       b.onclick = function () {
         var a = acc(b.dataset.cdel)
-        confirmDanger('Delete "' + a.name + '"?', 'Test cases and AutoSims that log in with these credentials will stop working. Deletion is blocked while any of them still uses them.', 'Delete credentials',
+        confirmDanger('Delete "' + a.displayName + '"?', 'Test cases and AutoSims that log in with these credentials will stop working. Deletion is blocked while any of them still uses them.', 'Delete credentials',
           async function () { await api('DELETE', base + '/' + encodeURIComponent(a.id)); toast('Credentials deleted'); refreshTab('credentials') })
       }
     })
@@ -1395,7 +1396,7 @@
   }
 
   // ── Test cases ────────────────────────────────────────────────────────────────
-  function credLabel(a) { return a.name + ' (' + a.loginEmail + ')' + (a.autosimProjectId ? '' : ' · shared') }
+  function credLabel(a) { return a.displayName + ' (' + a.loginEmail + ')' + (a.autosimProjectId ? '' : ' · shared') }
   function credOf(tc) { return tc && tc.testAccountId ? cur.accounts.find(function (a) { return a.id === tc.testAccountId }) || null : null }
   function testCaseForm(tc) {
     var apBase = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
