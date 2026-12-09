@@ -2217,10 +2217,24 @@
     // UNCHANGED and stays the key every data-ux-row, data-id, selection-state and field-id below is built
     // from. requirementRefs ("Verifies REQ-00x", in the expanded body further down) is untouched too —
     // this only changes the collapsed-row label.
-    var docWords = ((ux.file && ux.file.name) || '').replace(/\.[^./\\]+$/, '').trim().split(/\s+/).filter(Boolean)
-    var docTag = docWords.length === 1 ? docWords[0].slice(0, 4)
-      : docWords.length > 1 ? (docWords[0].slice(0, 1) + docWords[1].slice(0, 1)).toUpperCase() : ''
-    var num = (String(s.id).match(/\d+/) || [])[0]
+    // uxScenarios() tags every scenario with s._docId (the doc it was extracted from); ux.file (singular)
+    // never existed on the ux state (only the plural ux.files queue + ux.docs results), so this always
+    // read undefined and silently fell back to sid below — the tag never actually appeared. Look the
+    // scenario's OWN doc up in ux.docs instead, so multi-upload rows each get their real source's tag.
+    var srcDoc = (ux.docs || []).filter(function (d) { return d.docId === s._docId })[0]
+    // Filenames often lead with punctuation ("_Scope for…", "- Project Report") or carry punctuation/digit-only
+    // tokens ("__", "-", "2026") from how they were saved — split on whitespace first, then drop any token
+    // with no LETTER in it at all (so it never counts as "word 1"/"word 2"), and take each kept word's first
+    // LETTER rather than its literal first character (so "_Scope" contributes "S", not "_", and a word is
+    // never represented by a digit).
+    var docWords = ((srcDoc && srcDoc.fileName) || '').replace(/\.[^./\\]+$/, '').trim().split(/\s+/).filter(function (w) { return /[a-z]/i.test(w) })
+    var firstLetter = function (w) { return (w.match(/[a-z]/i) || [''])[0] }
+    var docTag = docWords.length === 1 ? docWords[0].replace(/^[^a-z]+/i, '').slice(0, 4)
+      : docWords.length > 1 ? (firstLetter(docWords[0]) + firstLetter(docWords[1])).toUpperCase() : ''
+    // Multi-upload ids get a "<doc index>." prefix (see uxExtract's `tag = (i + 1) + '.'`), e.g. "2.TS-001"
+    // — the FIRST digit run there is that doc-index, not the TS sequence number. Take the LAST digit run
+    // instead so both "TS-001" and "2.TS-001" end up with the real sequence number ("001"), not the prefix.
+    var num = (String(s.id).match(/\d+/g) || []).pop()
     var label = docTag && num ? (docTag + '_' + num.replace(/^0+(?=\d)/, '')) : sid
     return '<div class="ux-row' + (open ? ' open' : '') + '" data-ux-row="' + sid + '"><div class="ux-rhead">' +
       (pickable ? '<input type="checkbox" data-ux-sel="' + sid + '" aria-label="Select ' + sid + '"' + (ux.selected[s.id] ? ' checked' : '') + '>' : '') +

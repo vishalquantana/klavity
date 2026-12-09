@@ -149,6 +149,60 @@ test("each test case opens as an edit form (name, preconditions, steps, expected
   expect(js).toContain("uxSyncRow(id)")
 })
 
+// KD-3178 (PR #262): the collapsed row shows "<doc initials>_<n>" instead of the raw TS-00N id, so a
+// multi-upload review can tell at a glance which document a row came from. The fix resolves the doc via
+// the scenario's OWN s._docId against ux.docs — not the nonexistent singular ux.file, which always read
+// undefined and silently fell back to the plain id (the bug that shipped in #262).
+const uxRowFn = (docs: any[]) => new Function("docs",
+  `var ux = { open: {}, edits: {}, selected: {}, docs: docs }
+   function ui() { return '' }
+   ${helper("esc")}
+   var UX_COVERED = ${js.match(/var UX_COVERED = (\/.*\/i)/)![1]}
+   ${helper("uxMissing")}
+   ${helper("uxPill")}
+   ${helper("uxVal")}
+   ${helper("uxRow")}
+   return uxRow`)(docs) as (s: any, pickable: boolean) => string
+
+function idSpan(html: string): string {
+  return (html.match(/<span class="ux-id"[^>]*>([^<]*)<\/span>/) || [, ""])[1]
+}
+
+test("KD-3178: row label is the doc's initials + number, resolved from the scenario's OWN source doc (not a nonexistent single ux.file)", () => {
+  const scenario = { id: "TS-003", title: "t", steps: "1. a", preconditions: "", startUrl: "", expectedResult: "ok", missing: [], requirementRefs: [] }
+  // Single doc, multi-word name → first letter of each of the first two words, uppercased.
+  const uxRow = uxRowFn([{ docId: "d1", fileName: "Convert static html.docx" }])
+  expect(idSpan(uxRow({ ...scenario, _docId: "d1" }, true))).toBe("CS_3")
+  // Single-word doc name → first 4 letters.
+  const uxRowOneWord = uxRowFn([{ docId: "d1", fileName: "Signup.docx" }])
+  expect(idSpan(uxRowOneWord({ ...scenario, _docId: "d1" }, true))).toBe("Sign_3")
+})
+
+test("KD-3178: leading/standalone punctuation in the filename is never picked as a word's \"letter\"", () => {
+  const scenario = { id: "TS-001", title: "t", steps: "1. a", preconditions: "", startUrl: "", expectedResult: "ok", missing: [], requirementRefs: [] }
+  // "_Scope for PM - Quantana __ Ascenra.docx": a leading "_" stuck to "Scope", plus punctuation-only
+  // tokens ("-", "__") that must not count as "word 1"/"word 2" on their own.
+  const uxRow = uxRowFn([{ docId: "d1", fileName: "_Scope for PM - Quantana __ Ascenra.docx" }])
+  expect(idSpan(uxRow({ ...scenario, _docId: "d1" }, true))).toBe("SF_1")
+  // A word that's all digits (e.g. a year) isn't a "letter" either — skip straight to the next real word.
+  const uxRowYear = uxRowFn([{ docId: "d1", fileName: "2026 Release Notes.docx" }])
+  expect(idSpan(uxRowYear({ ...scenario, _docId: "d1" }, true))).toBe("RN_1")
+})
+
+test("KD-3178: a multi-upload review tags each scenario with ITS OWN document, not whichever was uploaded first/last", () => {
+  const scenario = { id: "TS-001", title: "t", steps: "1. a", preconditions: "", startUrl: "", expectedResult: "ok", missing: [], requirementRefs: [] }
+  const docs = [{ docId: "d1", fileName: "Alpha onboarding.docx" }, { docId: "d2", fileName: "Beta checkout.docx" }]
+  const uxRow = uxRowFn(docs)
+  expect(idSpan(uxRow({ ...scenario, id: "1.TS-001", _docId: "d1" }, true))).toBe("AO_1")
+  expect(idSpan(uxRow({ ...scenario, id: "2.TS-001", _docId: "d2" }, true))).toBe("BC_1")
+})
+
+test("KD-3178: an unresolvable _docId (or no docs at all) falls back to the plain id, same as before the tag existed", () => {
+  const scenario = { id: "TS-004", title: "t", steps: "1. a", preconditions: "", startUrl: "", expectedResult: "ok", missing: [], requirementRefs: [] }
+  expect(idSpan(uxRowFn([])({ ...scenario, _docId: "missing" }, true))).toBe("TS-004")
+  expect(idSpan(uxRowFn([{ docId: "d1", fileName: "Doc.docx" }])({ ...scenario, _docId: "other" }, true))).toBe("TS-004")
+})
+
 // "Needs Info" only for what the user must still write in — not for start URL / login / PX4 codes,
 // which the details step already asks for.
 const missingFns = (edits: Record<string, any> = {}) => new Function("edits",
