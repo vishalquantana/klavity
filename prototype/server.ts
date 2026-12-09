@@ -16066,6 +16066,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const priorities = sp.get("priority") ? sp.get("priority")!.split(",").filter(Boolean) : []
         const rawAssignee = sp.has("assignee") ? (sp.get("assignee") ?? "") : undefined
         const assignees = rawAssignee !== undefined ? rawAssignee.split(",").map(s => s.trim()) : undefined
+        const rawReporter = sp.has("reporter") ? (sp.get("reporter") ?? "") : undefined
+        const reporters = rawReporter !== undefined ? rawReporter.split(",").map(s => s.trim()) : undefined
         const rawSource = sp.get("source") ?? ""
         const sources = rawSource ? rawSource.split(",").map(s => s.trim()).filter(Boolean) : []
         const rawLabel = sp.get("label")?.trim() || undefined
@@ -16075,7 +16077,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const search = (sp.get("q") ?? "").trim().slice(0, 500) || undefined
         const page = Math.max(1, Number(sp.get("page") || "1"))
         const limit = Math.min(200, Math.max(1, Number(sp.get("limit") || "50")))
-        const result = await listTicketsPaginated(proj.id, { statuses, priorities, assignees, sources, labels, search, page, limit })
+        const result = await listTicketsPaginated(proj.id, { statuses, priorities, assignees, reporters, sources, labels, search, page, limit })
         const ticketIds = result.tickets.map((t: any) => t.id)
         const labelsMap = await labelsForFeedbackBatch(ticketIds)
         result.tickets = result.tickets.map((t: any) => ({ ...t, labels: labelsMap[t.id] || [] }))
