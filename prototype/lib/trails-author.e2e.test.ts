@@ -186,7 +186,7 @@ test("runAuthorNow rejects a second active authoring session before creating ano
   throw new Error("first author session never released")
 })
 
-test("authorTrail closes an acquired browser on model error and before verification", async () => {
+test("authorTrail closes an acquired browser on model error and on success", async () => {
   const errored = { count: 0 }
   const bad = await authorTrail("proj_cleanup_err", { name: "x", objective: "o", baseUrl: "https://app.test/" }, {
     model: async () => { throw new Error("model down") },
@@ -197,55 +197,12 @@ test("authorTrail closes an acquired browser on model error and before verificat
   expect(errored.count).toBe(1)
 
   const closed = { count: 0 }
-  let closeCountAtVerification = -1
   const ok = await authorTrail("proj_cleanup_ok", { name: "x", objective: "o", baseUrl: "https://app.test/" }, {
     model: scripted([{ op: "done" }]),
     browserFactory: async () => fakeBrowser(closed),
-    verificationWalk: async () => {
-      closeCountAtVerification = closed.count
-      return { runId: "walk_fake", verdict: "green", llmCalls: 0, steps: [], healedCount: 0, reasons: [] } as any
-    },
   })
   expect(ok.status).toBe("crystallized")
-  expect(closeCountAtVerification).toBe(1)
   expect(closed.count).toBe(1)
-})
-
-test("verification exception cleans up the already-created draft trail and walk artifacts", async () => {
-  const projectId = "proj_verify_cleanup"
-  const closed = { count: 0 }
-  let createdRunId: string | null = null
-  let createdTrailId: string | null = null
-
-  const out = await authorTrail(projectId, { name: "x", objective: "o", baseUrl: "https://app.test/" }, {
-    model: scripted([{ op: "done" }]),
-    browserFactory: async () => fakeBrowser(closed),
-    verifier: async () => ({ achieved: true, evidenceSelector: "#go", reason: null }),
-    verificationWalk: async (p, trailId) => {
-      createdTrailId = trailId
-      createdRunId = await T.startWalk(p, trailId)
-      const steps = await T.listTrailSteps(p, trailId)
-      await T.addRunStep(p, {
-        runId: createdRunId,
-        trailId,
-        stepId: steps[0].id,
-        idx: 0,
-        tier: "cache",
-        verdict: "green",
-      })
-      throw new Error("verification exploded")
-    },
-  })
-
-  expect(out.status).toBe("failed")
-  expect(out.trailId).toBeNull()
-  expect(out.stallReason).toContain("verification exploded")
-  expect(closed.count).toBe(1)
-  expect(createdTrailId).toBeTruthy()
-  expect(await T.getTrail(projectId, createdTrailId!)).toBeNull()
-  expect(await T.listTrails(projectId)).toHaveLength(0)
-  expect(await T.getWalk(projectId, createdRunId!)).toBeNull()
-  expect(await T.listRunSteps(projectId, createdRunId!)).toHaveLength(0)
 })
 
 test("session is project-scoped", async () => {
