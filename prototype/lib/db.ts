@@ -1574,6 +1574,11 @@ export async function applySchema(c: Client) {
   }
   if (needCol("test_accounts", "autosim_project_id")) await c.execute("ALTER TABLE test_accounts ADD COLUMN autosim_project_id TEXT").catch((e: any) =>
     console.warn("test_accounts.autosim_project_id ALTER skipped:", e?.message || e))
+  // The user's own free-text "Reference name" (any charset). `name` stays the sanitized a-z0-9_- lookup
+  // key {{cred:<name>:field}} placeholders are resolved by — existing rows' name already satisfies that
+  // charset, so NULL here just falls back to name (see test-accounts.ts row2acc) with nothing to backfill.
+  if (needCol("test_accounts", "display_name")) await c.execute("ALTER TABLE test_accounts ADD COLUMN display_name TEXT").catch((e: any) =>
+    console.warn("test_accounts.display_name ALTER skipped:", e?.message || e))
   // Optional encrypted test security code (MFA) for password-type accounts. Nullable, no default/backfill: existing
   // rows stay NULL and keep resolving {{cred:<acct>:otp}} through the guarded env path.
   if (needCol("test_accounts", "otp_code_enc")) await c.execute("ALTER TABLE test_accounts ADD COLUMN otp_code_enc TEXT").catch((e: any) =>

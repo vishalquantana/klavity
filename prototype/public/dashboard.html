@@ -20344,7 +20344,7 @@
             </p>
             <div id="taccList" class="tacc-list"></div>
             <div class="tacc-add">
-              <input id="taccName" placeholder="name (e.g. admin)" maxlength="40" />
+              <input id="taccName" placeholder="name (e.g. admin)" maxlength="80" />
               <input id="taccEmail" type="text" placeholder="login email" />
               <input id="taccPw" type="password" placeholder="password" autocomplete="new-password" />
               <button class="btn btn-indigo btn-sm" id="taccAdd">Add account</button>
@@ -35980,11 +35980,14 @@
             list.innerHTML = (d.accounts || []).map(function (a) {
               var methodText = a.authShape === "otp" ? "emailed OTP" : a.authShape === "token" ? "api token" : "static password"
               var rotBtn = a.authShape !== "otp"
-                ? '<button class="btn btn-ghost btn-sm" data-tacc-rot="' + esc(String(a.id)) + '" data-tacc-rot-name="' + esc(a.name) + '" title="Rotate secret">Rotate</button>'
+                ? '<button class="btn btn-ghost btn-sm" data-tacc-rot="' + esc(String(a.id)) + '" data-tacc-rot-name="' + esc(a.displayName) + '" title="Rotate secret">Rotate</button>'
                 : ''
-              return '<div class="tacc-row"><b>' + esc(a.name) + '</b><span class="tacc-badge">' + esc(methodText) + '</span><span class="tacc-email">' + esc(a.loginEmail) + '</span>'
+              // displayName is the human label (shown + used in the Rotate/Delete prompts); name is the internal
+              // a-z0-9_- {{cred:name:…}} lookup key — the Delete confirm needs BOTH: the friendly name to ask
+              // about, and the real key so the "steps using {{cred:…}}" reference it shows is actually accurate.
+              return '<div class="tacc-row"><b>' + esc(a.displayName) + '</b><span class="tacc-badge">' + esc(methodText) + '</span><span class="tacc-email">' + esc(a.loginEmail) + '</span>'
                 + rotBtn
-                + '<button class="btn btn-ghost btn-sm" data-tacc-del="' + esc(String(a.id)) + '" data-tacc-del-name="' + esc(a.name) + '">Delete</button></div>'
+                + '<button class="btn btn-ghost btn-sm" data-tacc-del="' + esc(String(a.id)) + '" data-tacc-del-name="' + esc(a.displayName) + '" data-tacc-del-key="' + esc(a.name) + '">Delete</button></div>'
             }).join("") || '<div class="muted">No test accounts yet.</div>'
           }
           var _taccWired = false
@@ -36029,8 +36032,8 @@
                 password: shape === "otp" ? "" : $("taccPw").value,
                 auth_shape: shape
               }
-              if (!/^[a-z0-9_-]{1,40}$/.test(body.name)) {
-                if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "Name must be 1–40 chars: lowercase letters, digits, _ or -." }
+              if (!body.name) {
+                if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "A reference name is required." }
                 return
               }
               if (!body.login_email || !body.login_email.includes("@")) {
@@ -36070,7 +36073,8 @@
               }
               var b = e.target.closest("[data-tacc-del]"); if (!b) return
               var accName = b.dataset.taccDelName || "this account"
-              if (!confirm("Delete test account \"" + accName + "\"?\n\nAny AutoSim steps using {{cred:" + accName + ":…}} will fail.")) return
+              var accKey = b.dataset.taccDelKey || accName
+              if (!confirm("Delete test account \"" + accName + "\"?\n\nAny AutoSim steps using {{cred:" + accKey + ":…}} will fail.")) return
               var pid = curProjId(); if (!pid) return
               var msg = $("taccMsg"); if (msg) msg.textContent = ""
               var r = await fetch("/api/projects/" + encodeURIComponent(pid) + "/test-accounts/" + encodeURIComponent(b.dataset.taccDel), { method: "DELETE" })
@@ -38929,7 +38933,7 @@
           style="margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--paper-1)">
           <p style="font-size:12px;color:var(--muted);margin:0 0 8px">New test account — AutoSim uses this email &amp;
             password to log in. Stored encrypted.</p>
-          <input id="wizAccName" placeholder="name (e.g. admin)" maxlength="40" autocomplete="off"
+          <input id="wizAccName" placeholder="name (e.g. admin)" maxlength="80" autocomplete="off"
             style="display:block;width:100%;margin-bottom:6px" />
           <input id="wizAccEmail" type="text" placeholder="login email" autocomplete="off"
             style="display:block;width:100%;margin-bottom:6px" />
@@ -40452,8 +40456,10 @@
                 var d = await r.json(); var sel = $("ntAcc"); sel.length = 1
                 var wizAccSel = document.getElementById("wizAcc"); if (wizAccSel) wizAccSel.length = 1
                   ; (d.accounts || []).forEach(function (a) {
-                    var o = document.createElement("option"); o.value = a.name; o.textContent = a.name + " (" + a.loginEmail + ")"; sel.appendChild(o)
-                    if (wizAccSel) { var o2 = document.createElement("option"); o2.value = a.name; o2.textContent = a.name + " (" + a.loginEmail + ")"; wizAccSel.appendChild(o2) }
+                    // option value stays the a-z0-9_- lookup key (what the authoring API expects as testAccount);
+                    // only the visible text switches to the user's own "Reference name" text.
+                    var o = document.createElement("option"); o.value = a.name; o.textContent = a.displayName + " (" + a.loginEmail + ")"; sel.appendChild(o)
+                    if (wizAccSel) { var o2 = document.createElement("option"); o2.value = a.name; o2.textContent = a.displayName + " (" + a.loginEmail + ")"; wizAccSel.appendChild(o2) }
                   })
                 // Inline "add a test account" — admin-only (POST /test-accounts is admin-gated). Non-admins keep
                 // the original "Add test accounts in Settings" hint and never see the __add__ option.
@@ -40503,7 +40509,7 @@
                   password: document.getElementById("wizAccPw").value,
                   auth_shape: "password"
                 }
-                if (!/^[a-z0-9_-]{1,40}$/.test(body.name)) { if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "Name must be 1–40 chars: lowercase letters, digits, _ or -." } return }
+                if (!body.name) { if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "A reference name is required." } return }
                 // QA C2.3: match the server contract — a real email shape + the 200-char bounds — so we don't round-trip
                 // a request the server will just reject.
                 if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.login_email) || body.login_email.length > 200) { if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "Enter a valid login email (max 200 chars)." } return }
@@ -40516,14 +40522,14 @@
                     { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify(body) })
                   if (r.ok) {
                     var d = await r.json().catch(function () { return {} })
-                    var acc = d.account || { name: body.name, loginEmail: body.login_email }
-                    var o = document.createElement("option"); o.value = acc.name; o.textContent = acc.name + " (" + (acc.loginEmail || body.login_email) + ")"
+                    var acc = d.account || { name: body.name, displayName: body.name, loginEmail: body.login_email }
+                    var o = document.createElement("option"); o.value = acc.name; o.textContent = (acc.displayName || acc.name) + " (" + (acc.loginEmail || body.login_email) + ")"
                     var addOpt = sel.querySelector('option[value="__add__"]')
                     if (addOpt) sel.insertBefore(o, addOpt); else sel.appendChild(o)
                     sel.value = acc.name; _wizAccPrev = acc.name
                     // Keep the "new trail" dropdown (#ntAcc) in sync so the account is available there too.
                     var nt = document.getElementById("ntAcc")
-                    if (nt) { var o3 = document.createElement("option"); o3.value = acc.name; o3.textContent = acc.name + " (" + (acc.loginEmail || body.login_email) + ")"; nt.appendChild(o3) }
+                    if (nt) { var o3 = document.createElement("option"); o3.value = acc.name; o3.textContent = (acc.displayName || acc.name) + " (" + (acc.loginEmail || body.login_email) + ")"; nt.appendChild(o3) }
                     resetForm(); showForm(false)
                     // Reflect the new choice in the review step if it's currently rendered.
                     var rev = document.getElementById("wizRevAcc"); if (rev && typeof renderWizReview === "function") renderWizReview()
