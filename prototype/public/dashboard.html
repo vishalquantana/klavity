@@ -25990,7 +25990,10 @@
               }).join("")
 
               if (data.persisted) {
-          savedEl.innerHTML = `Reactions saved in <b>${esc(env)}</b> environment — see them in <a href="#triage" onclick="setView('triage')" style="color:var(--indigo)">Sim Reports</a> or the full <a href="/sim-runs" id="supRunsLink" style="color:var(--indigo)">run history</a>.`
+          // Carry the active project so /sim-runs opens on it instead of falling back to its own dropdown's
+          // top project (that page has no other way to know which project the Sim was just run against).
+          const srHref = "/sim-runs?project=" + encodeURIComponent(pid)
+          savedEl.innerHTML = `Reactions saved in <b>${esc(env)}</b> environment — see them in <a href="#triage" onclick="setView('triage')" style="color:var(--indigo)">Sim Reports</a> or the full <a href="${esc(srHref)}" id="supRunsLink" style="color:var(--indigo)">run history</a>.`
                 savedEl.classList.add("show")
               }
             } catch (e) {
