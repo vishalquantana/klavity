@@ -85,7 +85,7 @@ import { videoMimeFromName, isVideoAttachment } from "./lib/attachment-video"
 import { buildIssueHtml, escapeHtml, sanitizeClientContext, clientContextLines, sanitizeReporter, sanitizeClientInfo, reporterLines, clientInfoLines, buildLogAttachmentText, LOG_ATTACHMENT_FILENAME, redactSensitiveUrlsInText } from "./lib/feedback"
 import { evaluateLabelRules, hostConventionEnv } from "./lib/label-rules"
 import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
-import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode } from "./lib/test-accounts"
+import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName } from "./lib/test-accounts"
 import { adoptObjectiveOtpCode } from "./lib/trails-creds"
 import * as asp from "./lib/autosim-projects"
 import * as reqExtract from "./lib/requirements-extract"
@@ -10163,11 +10163,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     const studioRow = studioProj ? await projectById(studioProj.id).catch(() => null) : null
     const studioLock = studioRow ? snapLocked(studioRow) : null
     if (studioLock) return new Response(null, { status: 302, headers: { location: studioLock.upgradeUrl } })
-    return file(PUB + "/index.html")
+    // Served inside the dashboard shell (sidebar + top bar); the shell loads this same URL in an iframe, so an iframe request gets the bare Studio.
+    if (url.searchParams.get("embed") === "1" || req.headers.get("sec-fetch-dest") === "iframe") return file(PUB + "/index.html")
+    return await dashboardPage(req, me)
   }
   // Sim Profile page — clicking a Sim row in the dashboard opens /sim/:id (read-only persona +
   // its triaged feedback + the calls that seeded it). The id is read client-side from the path.
-  if (req.method === "GET" && /^\/sim\/[^/]+$/.test(path)) return me ? htmlPage(PUB + "/sim-profile.html") : loginGate(path, url.search)
+  // The page is served inside the dashboard shell (sidebar + top bar); the shell loads this same URL with ?embed=1 in an iframe.
+  if (req.method === "GET" && /^\/sim\/[^/]+$/.test(path)) return me ? (url.searchParams.get("embed") === "1" || req.headers.get("sec-fetch-dest") === "iframe" ? htmlPage(PUB + "/sim-profile.html") : await dashboardPage(req, me)) : loginGate(path, url.search)
   if (req.method === "GET" && path === "/onboarding") {
     // The onboarding wizard is the signup flow for new users (email → OTP → name project → add URL →
     // install extension → pick Sims, inline). ensureAccount gives every verified user a default
@@ -15674,16 +15677,25 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (req.method === "POST" && sub === "/test-accounts") {
           if (access !== "admin") return json({ error: "Only project admins can manage test accounts." }, 403)
           const body = await req.json().catch(() => ({}))
-          const name = String(body.name || "").trim()
+          const displayName = String(body.name || "").trim().slice(0, 120)
           const loginEmail = String(body.login_email || "").trim()
           const password = body.password !== undefined ? String(body.password) : ""
           const authShape = String(body.auth_shape || "password")
-          if (!/^[a-z0-9_-]{1,40}$/.test(name)) return json({ error: "name must be 1-40 chars: a-z 0-9 _ -" }, 400)
+          if (!displayName) return json({ error: "Reference name is required." }, 400)
           if (!loginEmail || loginEmail.length > 200 || !loginEmail.includes("@")) return json({ error: "login_email required" }, 400)
           if (authShape !== "password" && authShape !== "otp" && authShape !== "token") return json({ error: "auth_shape must be 'password', 'otp', or 'token'" }, 400)
           if (authShape === "password" && (!password || password.length > 200)) return json({ error: "password required (max 200 chars)" }, 400)
           if (authShape === "token" && (!password || password.length > 2000)) return json({ error: "token required (max 2000 chars)" }, 400)
-          if (await getTestAccountByName(pid, name)) return json({ error: `A test account named "${name}" already exists.` }, 409)
+          // The Reference name is free text (any charset) — only the internal {{cred:<name>:field}} lookup
+          // key has to stay a-z0-9_- (see lib/test-accounts.ts's sanitizeCredName). Auto-resolve a collision
+          // on that derived key by suffixing, rather than rejecting the save: two different display names
+          // can legitimately sanitize down to the same key (e.g. "John 1-3" and "JOHN_1_3").
+          const baseKey = sanitizeCredName(displayName)
+          let name = baseKey
+          for (let n = 2; await getTestAccountByName(pid, name); n++) {
+            const suffix = "-" + n
+            name = (baseKey.length + suffix.length > 40 ? baseKey.slice(0, 40 - suffix.length) : baseKey) + suffix
+          }
           // KD-2255: optional AutoSim project scope — must belong to THIS Klavity project.
           const autosimProjectId = body.autosim_project_id ? String(body.autosim_project_id) : null
           if (autosimProjectId && !(await asp.getAutosimProject(pid, autosimProjectId))) return json({ error: "Unknown AutoSim project." }, 400)
@@ -15692,7 +15704,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           if (otpCodeRaw !== undefined && authShape !== "password") return json({ error: "otp_code is only for password-type accounts." }, 400)
           let id: string
           try {
-            id = await createTestAccount(pid, { name, loginEmail, password: (authShape === "password" || authShape === "token") ? password : undefined, authShape: authShape as "password" | "otp" | "token", createdBy: me, autosimProjectId, otpCode: otpCodeRaw })
+            id = await createTestAccount(pid, { name, displayName, loginEmail, password: (authShape === "password" || authShape === "token") ? password : undefined, authShape: authShape as "password" | "otp" | "token", createdBy: me, autosimProjectId, otpCode: otpCodeRaw })
           } catch (e: any) { return json({ error: String(e?.message || "invalid test account") }, 400) }
           const account = await getTestAccountById(pid, id)
           if (!account) return json({ error: "Internal error: account vanished after insert" }, 500)
@@ -16069,6 +16081,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const priorities = sp.get("priority") ? sp.get("priority")!.split(",").filter(Boolean) : []
         const rawAssignee = sp.has("assignee") ? (sp.get("assignee") ?? "") : undefined
         const assignees = rawAssignee !== undefined ? rawAssignee.split(",").map(s => s.trim()) : undefined
+        const rawReporter = sp.has("reporter") ? (sp.get("reporter") ?? "") : undefined
+        const reporters = rawReporter !== undefined ? rawReporter.split(",").map(s => s.trim()) : undefined
         const rawSource = sp.get("source") ?? ""
         const sources = rawSource ? rawSource.split(",").map(s => s.trim()).filter(Boolean) : []
         const rawLabel = sp.get("label")?.trim() || undefined
@@ -16078,7 +16092,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const search = (sp.get("q") ?? "").trim().slice(0, 500) || undefined
         const page = Math.max(1, Number(sp.get("page") || "1"))
         const limit = Math.min(200, Math.max(1, Number(sp.get("limit") || "50")))
-        const result = await listTicketsPaginated(proj.id, { statuses, priorities, assignees, sources, labels, search, page, limit })
+        const result = await listTicketsPaginated(proj.id, { statuses, priorities, assignees, reporters, sources, labels, search, page, limit })
         const ticketIds = result.tickets.map((t: any) => t.id)
         const labelsMap = await labelsForFeedbackBatch(ticketIds)
         result.tickets = result.tickets.map((t: any) => ({ ...t, labels: labelsMap[t.id] || [] }))

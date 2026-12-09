@@ -857,6 +857,15 @@ function ensureHost(): ShadowRoot {
   if (hostEl && shadowRoot) return shadowRoot
   hostEl = document.createElement('div')
   hostEl.id = HOST_ID
+  // Two separate capture paths both key off [data-klavity-ui] to leave this host out of what they
+  // capture, and neither recognized it without this attribute (only `klavity-widget-host` was special-
+  // cased by id): widget.ts's `notKlavityChrome` filter (used by safeToPngFullPage/safeToPngViewport for
+  // both the Sim-review screenshot and the bug-report capture) — without it, the "Sim is analysing this
+  // page…" launcher pill (bottom-right, fixed) got rendered straight into the captured image, overlapping
+  // the host page's UI. And sharp-capture.ts's findTopFixedStickyHeaders (full-page scroll-stitch capture)
+  // — without it, the "Sims are running…" card / "Sims feedback" panel was treated as a real page modal
+  // backdrop and repeated down every stitched frame of a Full Page capture whenever it was open (KLAVITYKLA).
+  hostEl.setAttribute('data-klavity-ui', 'sims-live')
   hostEl.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;'
   shadowRoot = hostEl.attachShadow({ mode: 'open' })
   injectSimStyles(shadowRoot)
@@ -877,6 +886,7 @@ function ensureOverlay(): HTMLElement {
 
   overlayEl = document.createElement('div')
   overlayEl.id = OVERLAY_HOST_ID
+  overlayEl.setAttribute('data-klavity-ui', 'sims-live-overlay') // same reasoning as hostEl above — keep it out of page captures
   overlayEl.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483640;pointer-events:none;overflow:visible;'
   document.body.appendChild(overlayEl)
   return overlayEl

@@ -80,6 +80,18 @@ describe("Sims feedback run status", () => {
   })
 })
 
+// KLAVITYKLA: the sims-live host is a full-viewport position:fixed shadow host, same shape as the
+// composer's — without a data-klavity-ui marker, sharp-capture.ts's findTopFixedStickyHeaders treats it
+// like a real page modal backdrop (KD-3120) and leaves it visible in every full-page scroll-stitch
+// frame, so the "Sims feedback" panel / "Sims are running…" card repeated down Full Page captures.
+describe("sims-live host is marked for capture exclusion", () => {
+  it("carries data-klavity-ui so full-page captures always hide it", () => {
+    SimsLive.deploy("all", [SIM])
+    const host = document.querySelector("#klav-sims-live") as HTMLElement | null
+    expect(host?.getAttribute("data-klavity-ui")).toBe("sims-live")
+  })
+})
+
 describe("callers report the run phases", () => {
   const widget = readFileSync(join(__dirname, "widget.ts"), "utf8")
   const watch = readFileSync(join(__dirname, "sims-watch.ts"), "utf8")

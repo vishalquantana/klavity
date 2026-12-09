@@ -158,6 +158,10 @@
     '#aspModWiz .mw-f input,#aspModWiz .mw-f textarea,#aspModWiz .mw-f select{width:100%;font:14px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}',
     '#aspModWiz .mw-f input:focus,#aspModWiz .mw-f textarea:focus,#aspModWiz .mw-f select:focus{outline:none;border-color:var(--indigo);box-shadow:0 0 0 2px rgba(99,102,241,.25)}',
     '#aspModWiz .mw-f textarea{min-height:96px;resize:vertical}',
+    '#aspModWiz .mw-pwwrap{position:relative}',
+    '#aspModWiz .mw-pwwrap input{padding-right:40px}',
+    '#aspModWiz .mw-pweye{position:absolute;top:0;right:0;width:40px;height:100%;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;cursor:pointer;color:var(--paper-faint)}',
+    '#aspModWiz .mw-pweye:hover{color:var(--paper)}',
     '#aspModWiz .mw-hint{font-size:12px;color:var(--paper-faint);margin-top:5px}',
     '#aspModWiz .mw-opts{display:grid;gap:8px}',
     '#aspModWiz .mw-opt{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer;background:var(--ink-2)}',
@@ -227,8 +231,17 @@
     '#aspModWiz .mw-cancel{background:none;border:0;font:600 14px var(--body);color:var(--paper-dim);cursor:pointer;padding:10px 4px}#aspModWiz .mw-cancel:hover{color:var(--paper)}',
     '@media (max-width:520px){#aspModWiz .mw-cards{grid-template-columns:1fr}}',
     // Upload & Extract dialog
-    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow-y:auto;padding:22px 24px}',
-    '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}',
+    // KLAVITYKLA: was a single scrolling block (overflow-y:auto on .asp-ux itself) — with enough requirements/
+    // test cases the whole dialog hit max-height and scrolled as one, so the Back/Generate/Add button row at
+    // the bottom scrolled out of view along with everything else. Now only the body between the (fixed) title
+    // and the (fixed) action row scrolls, so the primary button is always visible without scrolling to find it.
+    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow:hidden;padding:22px 24px;display:flex;flex-direction:column}',
+    // #aspUxBody is a static wrapper (only its innerHTML is replaced per step) sitting between .asp-ux and
+    // .ux-head/.ux-body/.ux-acts — display:contents removes it from the box tree so those three are direct
+    // flex children of .asp-ux, instead of all being squashed into one unflexed, clipped child box.
+    '#aspUxBg #aspUxBody{display:contents}',
+    '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
@@ -262,7 +275,18 @@
     '#aspUxBg .ux-tic{color:var(--indigo)}#aspUxBg .ux-tn{font:600 20px var(--display)}#aspUxBg .ux-tk{font-size:11.5px;color:var(--paper-dim)}',
     '#aspUxBg .ux-tile.green .ux-tic{color:var(--green)}#aspUxBg .ux-tile.warn{background:rgba(217,131,36,.12)}#aspUxBg .ux-tile.warn .ux-tic{color:var(--amber)}',
     '#aspUxBg .ux-clar{font-size:13px;color:var(--paper-dim);margin-bottom:6px}#aspUxBg .ux-clar summary{cursor:pointer;color:var(--amber);font-weight:600}#aspUxBg .ux-clar ul{margin:6px 0 0 18px;display:grid;gap:4px}',
-    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin}',
+    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
+    // KLAVITYKLA: every scrollable panel in this file (Upload & Extract, the run wizard, the project tabs/
+    // table) was relying on scrollbar-width alone — Firefox-only, and with no track/thumb colors — so WebKit/
+    // Blink (Chrome, Edge) fell back to the bulky native arrowed scrollbar seen in the review screenshots.
+    // One shared thin/rounded treatment (same tokens the dashboard's own kb-hscroll/kdd-menu already use)
+    // for every such panel, vertical or horizontal.
+    '#aspUxBg .ux-body::-webkit-scrollbar,#aspUxBg .ux-list::-webkit-scrollbar,#aspModalBg .modal::-webkit-scrollbar,#aspModWiz .mw-body::-webkit-scrollbar,#aspModWiz .mw-left::-webkit-scrollbar,#aspModWiz .mw-ro.tall::-webkit-scrollbar,#aspModWiz .mw-rbody::-webkit-scrollbar,#aspModWiz .mw-alist::-webkit-scrollbar,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar{width:8px}',
+    '#aspRoot .asp-tabs::-webkit-scrollbar,#aspRoot .table-wrap::-webkit-scrollbar{height:8px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-track,#aspUxBg .ux-list::-webkit-scrollbar-track,#aspModalBg .modal::-webkit-scrollbar-track,#aspModWiz .mw-body::-webkit-scrollbar-track,#aspModWiz .mw-left::-webkit-scrollbar-track,#aspModWiz .mw-ro.tall::-webkit-scrollbar-track,#aspModWiz .mw-rbody::-webkit-scrollbar-track,#aspModWiz .mw-alist::-webkit-scrollbar-track,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-track,#aspRoot .asp-tabs::-webkit-scrollbar-track,#aspRoot .table-wrap::-webkit-scrollbar-track{background:var(--ink-3);border-radius:999px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-thumb,#aspUxBg .ux-list::-webkit-scrollbar-thumb,#aspModalBg .modal::-webkit-scrollbar-thumb,#aspModWiz .mw-body::-webkit-scrollbar-thumb,#aspModWiz .mw-left::-webkit-scrollbar-thumb,#aspModWiz .mw-ro.tall::-webkit-scrollbar-thumb,#aspModWiz .mw-rbody::-webkit-scrollbar-thumb,#aspModWiz .mw-alist::-webkit-scrollbar-thumb,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-thumb,#aspRoot .asp-tabs::-webkit-scrollbar-thumb,#aspRoot .table-wrap::-webkit-scrollbar-thumb{background:var(--paper-faint);border-radius:999px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-thumb:hover,#aspUxBg .ux-list::-webkit-scrollbar-thumb:hover,#aspModalBg .modal::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-body::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-left::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-ro.tall::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-rbody::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-alist::-webkit-scrollbar-thumb:hover,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-thumb:hover,#aspRoot .asp-tabs::-webkit-scrollbar-thumb:hover,#aspRoot .table-wrap::-webkit-scrollbar-thumb:hover{background:var(--paper-dim)}',
+    '#aspUxBg .ux-body,#aspModalBg .modal,#aspModWiz .mw-body,#aspModWiz .mw-left,#aspModWiz .mw-ro.tall,#aspModWiz .mw-rbody,#aspModWiz .mw-alist,#ntBg .mw-runpane .mw-rbody,#aspRoot .asp-tabs,#aspRoot .table-wrap{scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
     '#aspUxBg .ux-row{border-bottom:1px solid var(--line)}#aspUxBg .ux-row:last-child{border-bottom:0}',
     '#aspUxBg .ux-rhead{display:flex;align-items:center;gap:10px;padding:9px 12px;font-size:13px}',
     '#aspUxBg .ux-rhead input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo);flex-shrink:0}',
@@ -286,7 +310,7 @@
     '#aspUxBg .ux-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
     '#aspUxBg .ux-fails{margin:0 0 10px 18px;font-size:12.5px;color:var(--rose);display:grid;gap:4px}',
     '#aspUxBg .ux-err{color:var(--rose);font-size:13px;margin-top:10px}',
-    '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
+    '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px;flex-shrink:0}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
     // Figma look for every card of this popup: black primary buttons (cream in dark theme), compact
     // white secondary buttons, bold sans titles, black active step, neutral selected radios.
     '#aspUxBg .asp-ux{max-width:520px;border-radius:16px;padding:20px 22px}',
@@ -646,10 +670,14 @@
     box.classList.toggle('mw-wide', wiz.step >= 3)
     if (wiz.step === 4) { wizRender4(); return }
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
-    if (wiz.step === 3) {
-      $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
+    if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
       if ($('mwCredShape')) $('mwCredShape').onchange = function () { $('mwCredPwWrap').style.display = this.value === 'otp' ? 'none' : '' }
-    }
+      if ($('mwCredPwEye')) $('mwCredPwEye').onclick = function () {
+        var inp = $('mwCredPw'), show = inp.type === 'password'
+        inp.type = show ? 'text' : 'password'
+        this.setAttribute('aria-pressed', String(show)); this.setAttribute('aria-label', show ? 'Hide password' : 'Show password')
+        this.innerHTML = show ? WIZ_EYE_OFF : WIZ_EYE
+      } }
     box.querySelectorAll('.mw-card').forEach(function (b) { b.onclick = function () { wiz.mode = b.dataset.mode; wizRender() } })
     box.querySelectorAll('input[name=mwPath]').forEach(function (r) { r.onchange = function () { wiz.tcPick = r.value; box.querySelectorAll('.mw-path').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
     if ($('mwSrc')) $('mwSrc').onchange = function () { wiz.srcId = this.value; wiz.tcPick = null; wizRender() }
@@ -729,10 +757,10 @@
   function wizNewCredHtml(tc) {
     var c = tc.newCred || {}, shape = c.shape || 'password'
     return '<div id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '>' +
-      '<div class="mw-f"><label for="mwCredName">Reference name *</label><input id="mwCredName" maxlength="40" placeholder="e.g. admin" autocomplete="off" value="' + esc(c.name || '') + '"><div class="mw-hint">Test cases pick credentials by this name.</div></div>' +
+      '<div class="mw-f"><label for="mwCredName">Reference name *</label><input id="mwCredName" maxlength="80" placeholder="e.g. admin" autocomplete="off" value="' + esc(c.name || '') + '"><div class="mw-hint">Test cases pick credentials by this name.</div></div>' +
       '<div class="mw-f"><label for="mwCredEmail">Email ID / username *</label><input id="mwCredEmail" type="email" maxlength="200" autocomplete="off" value="' + esc(c.email || '') + '"></div>' +
       '<div class="mw-f"><label for="mwCredShape">Login type</label><select id="mwCredShape">' + [['password', 'Email + password'], ['otp', 'Email + one-time code'], ['token', 'API token']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === shape ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') + '</select></div>' +
-      '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
+      '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><div class="mw-pwwrap"><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><button type="button" class="mw-pweye" id="mwCredPwEye" aria-label="Show password" aria-pressed="false">' + WIZ_EYE + '</button></div><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
   }
   // No saved login to pick from: the New module wizard (before the module exists, or it was created without a login),
   // or a test case in a module without credentials.
@@ -770,7 +798,8 @@
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
     if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
-      if (!/^[a-z0-9_-]{1,40}$/.test(c.name || '')) return { msg: 'Reference name: lowercase letters, digits, _ or - (max 40).', id: 'mwCredName' }
+      // Free text — any charset. The server derives the a-z0-9_- {{cred:...}} lookup key from whatever's typed here.
+      if (!c.name) return { msg: 'Reference name is required.', id: 'mwCredName' }
       if (!c.email || c.email.indexOf('@') < 0) return { msg: 'Enter the email ID / username for the login.', id: 'mwCredEmail' }
       if (c.shape !== 'otp' && !c.password) return { msg: 'Password is required for this login type.', id: 'mwCredPw' }
     }
@@ -835,7 +864,7 @@
   async function wizPoll(gen) {
     var fails = 0
     while (wiz.gen === gen && wiz.step === 4 && wiz.run.status === 'running') {
-      await new Promise(function (r) { setTimeout(r, 2000) })
+      await new Promise(function (r) { setTimeout(r, wiz.run.cancelling ? 400 : 2000) })
       if (wiz.gen !== gen || wiz.step !== 4) return
       try {
         var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
@@ -907,9 +936,15 @@
     if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) patch.group_id = tc.group || null }
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
-  function wizCancelRun() {
+  async function wizCancelRun() {
+    // Ask first; the run keeps going unless the user confirms.
+    var ok = typeof window.klavConfirm === 'function'
+      ? await window.klavConfirm({ title: 'Cancel this run?', message: 'The run will stop now and cannot be resumed.', confirmText: 'Yes, cancel run', cancelText: 'Keep running' })
+      : window.confirm('Cancel this run?\n\nThe run will stop now and cannot be resumed.')
+    if (!ok || !wiz.run || wiz.run.status !== 'running') return
+    wiz.run.cancelling = true   // the poll loop checks every 400ms instead of 2s until the run ends
     var b = $('mwRunCancel'); if (b) { b.disabled = true; b.textContent = 'Cancelling…' }
-    api('POST', '/api/trails/author/' + encodeURIComponent(wiz.run.sid) + '/cancel').catch(function () { if (b) { b.disabled = false; b.textContent = 'Cancel run' } })
+    api('POST', '/api/trails/author/' + encodeURIComponent(wiz.run.sid) + '/cancel').catch(function () { wiz.run.cancelling = false; var b2 = $('mwRunCancel'); if (b2) { b2.disabled = false; b2.textContent = 'Cancel run' } })
   }
   function wizTick() {
     var el = $('mwElapsed'); if (!el || !wiz.run) return
@@ -979,6 +1014,8 @@
   var WIZ_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'
   var WIZ_X_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
   var WIZ_EXPAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>'
+  var WIZ_EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
+  var WIZ_EYE_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>'
   var WIZ_LOCK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
   // Groups the recorded actions under the user's steps and decides each step's status.
   function wizGroups() {
@@ -1128,7 +1165,7 @@
       '<div class="mw-lock"><span class="mw-lockic">' + WIZ_LOCK + '</span><span><b>Running in progress</b><span>Test case details are locked and cannot be edited.</span></span></div>' +
       ro('Test case name', tc.name) + ro('Start URL', tc.url) + '<div class="mw-hint" style="margin-top:-8px">Where the AutoSim opens the browser.</div>' + ro('Execution steps', tc.steps, true) +
       '<div class="mw-hint" style="margin-top:-8px">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div>' +
-      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
+      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
       ro('Group', (wiz.standalone ? groupName(tc.group) : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
@@ -1274,7 +1311,7 @@
       (rows.length ? '<div class="table-wrap"><table><thead><tr><th>Reference name</th><th>Email / username</th><th>Type</th><th>Password</th><th>Scope</th><th>Updated</th><th></th></tr></thead><tbody>' +
         rows.map(function (a) {
           var mine = a.autosimProjectId === apId
-          return '<tr><td><b>' + esc(a.name) + '</b></td><td>' + esc(a.loginEmail) + '</td><td>' + esc(a.authShape) + '</td>' +
+          return '<tr><td><b>' + esc(a.displayName) + '</b></td><td>' + esc(a.loginEmail) + '</td><td>' + esc(a.authShape) + '</td>' +
             '<td>' + (a.authShape === 'otp' ? '<span class="muted">n/a</span>' : '<span aria-label="hidden">••••••••</span>') + '</td>' +
             '<td>' + (mine ? '<span class="asp-pill green">This module</span>' : '<span class="asp-pill">Shared</span>') + '</td>' +
             '<td class="muted">' + esc(fmtDate(a.updatedAt)) + '</td><td><div class="actions">' +
@@ -1290,7 +1327,7 @@
       openForm({
         title: 'Add credentials', okLabel: 'Save credentials',
         fields: [
-          { key: 'name', label: 'Reference name', required: true, max: 40, placeholder: 'e.g. admin', pattern: /^[a-z0-9_-]{1,40}$/, patternMsg: 'Reference name: lowercase letters, digits, _ or - (max 40).', hint: 'Test cases pick credentials by this name.' },
+          { key: 'name', label: 'Reference name', required: true, max: 80, placeholder: 'e.g. admin', hint: 'Test cases pick credentials by this name.' },
           { key: 'login_email', label: 'Email ID / username', required: true, type: 'email', max: 200 },
           { key: 'auth_shape', label: 'Login type', type: 'select', value: 'password', options: [{ value: 'password', label: 'Email + password' }, { value: 'otp', label: 'Email + one-time code' }, { value: 'token', label: 'API token' }] },
           { key: 'password', label: 'Password / token', type: 'password', max: 2000, hint: 'Leave empty for one-time-code logins.' },
@@ -1306,19 +1343,15 @@
     $('aspTab').querySelectorAll('[data-cedit]').forEach(function (b) {
       b.onclick = function () {
         var a = acc(b.dataset.cedit)
-        openForm({
-          title: 'Edit "' + a.name + '"', fields: [{ key: 'login_email', label: 'Email ID / username', required: true, type: 'email', max: 200, value: a.loginEmail }],
-          submit: async function (v) { await api('PATCH', base + '/' + encodeURIComponent(a.id), v); toast('Credentials updated'); refreshTab('credentials') }
-        })
+        openForm({ title: 'Edit "' + a.displayName + '"', fields: [{ key: 'login_email', label: 'Email ID / username', required: true, type: 'email', max: 200, value: a.loginEmail }],
+          submit: async function (v) { await api('PATCH', base + '/' + encodeURIComponent(a.id), v); toast('Credentials updated'); refreshTab('credentials') } })
       }
     })
     $('aspTab').querySelectorAll('[data-cpw]').forEach(function (b) {
       b.onclick = function () {
         var a = acc(b.dataset.cpw)
-        openForm({
-          title: 'Update password for "' + a.name + '"', okLabel: 'Update password', fields: [{ key: 'password', label: 'New password / token', type: 'password', required: true, max: 2000 }],
-          submit: async function (v) { await api('PATCH', base + '/' + encodeURIComponent(a.id), { password: v.password }); toast('Password updated') }
-        })
+        openForm({ title: 'Update password for "' + a.displayName + '"', okLabel: 'Update password', fields: [{ key: 'password', label: 'New password / token', type: 'password', required: true, max: 2000 }],
+          submit: async function (v) { await api('PATCH', base + '/' + encodeURIComponent(a.id), { password: v.password }); toast('Password updated') } })
       }
     })
     $('aspTab').querySelectorAll('[data-cscope]').forEach(function (b) {
@@ -1331,7 +1364,7 @@
     $('aspTab').querySelectorAll('[data-cdel]').forEach(function (b) {
       b.onclick = function () {
         var a = acc(b.dataset.cdel)
-        confirmDanger('Delete "' + a.name + '"?', 'Test cases and AutoSims that log in with these credentials will stop working. Deletion is blocked while any of them still uses them.', 'Delete credentials',
+        confirmDanger('Delete "' + a.displayName + '"?', 'Test cases and AutoSims that log in with these credentials will stop working. Deletion is blocked while any of them still uses them.', 'Delete credentials',
           async function () { await api('DELETE', base + '/' + encodeURIComponent(a.id)); toast('Credentials deleted'); refreshTab('credentials') })
       }
     })
@@ -1376,7 +1409,7 @@
   }
 
   // ── Test cases ────────────────────────────────────────────────────────────────
-  function credLabel(a) { return a.name + ' (' + a.loginEmail + ')' + (a.autosimProjectId ? '' : ' · shared') }
+  function credLabel(a) { return a.displayName + ' (' + a.loginEmail + ')' + (a.autosimProjectId ? '' : ' · shared') }
   function credOf(tc) { return tc && tc.testAccountId ? cur.accounts.find(function (a) { return a.id === tc.testAccountId }) || null : null }
   function testCaseForm(tc) {
     var apBase = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
@@ -1746,8 +1779,7 @@
           (r.status === 'red' && r.reason ? '<div class="muted" style="font-size:12px;max-width:320px;white-space:normal" title="' + esc(r.reason) + '">' + esc(r.reason.length > 160 ? r.reason.slice(0, 160) + '…' : r.reason) + '</div>' : '') + '</td>' +
           '<td>' + steps + '</td><td>' + esc(fmtDur(r.durationMs)) + '</td><td class="muted">' + esc(mode) + '</td>' + triggerCell(r.trigger) +
           '<td><div class="actions"><button class="btn btn-ghost btn-sm" data-steps="' + esc(r.runId) + '" aria-expanded="' + !!openRuns[r.runId] + '">' + (openRuns[r.runId] ? 'Hide steps' : 'Steps') + '</button>' +
-<<<<<<< HEAD
-          '<a class="btn btn-ghost btn-sm" href="' + reportHref + '">Report</a>' +
+          // KD-3155: the "Report" link is hidden on the test case page (Steps + PDF cover a run here).
           // Replay = watch what the run did. A saved video plays INLINE under the row (toggle). While the video is still being encoded (it is saved after the run finishes) the row
           // says so and the table keeps refreshing; one that could not be saved says so. A run with only a session replay (no video) links to the report's replay section.
           (r.recordingStatus === 'ready' ? '<button class="btn btn-ghost btn-sm" data-replay-toggle="' + esc(r.runId) + '" aria-expanded="' + !!openVideos[r.runId] + '">' + (openVideos[r.runId] ? 'Hide replay' : 'Replay') + '</button>' : '') +
@@ -1756,24 +1788,8 @@
           ((r.hasReplay && r.recordingStatus !== 'ready' && r.recordingStatus !== 'processing') ? '<a class="btn btn-ghost btn-sm" data-replay-link="' + esc(r.runId) + '" href="' + reportHref + '#replaySection">Replay</a>' : '') +
           (r.durationMs != null ? '<a class="btn btn-ghost btn-sm" href="/api/trails/walks/' + esc(encodeURIComponent(r.runId)) + '/report.pdf?project=' + P + '" target="_blank" rel="noopener">PDF</a>' : '') +
           '</div></td></tr>' +
-          (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">Loading steps…</div></td></tr>' : '') +
+          (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">' + STEPS_SLOT + '</div></td></tr>' : '') +
           (r.recordingStatus === 'ready' && openVideos[r.runId] ? recordingRow(r, P) : '')
-      }).join('') + '</tbody></table></div>'
-    box.querySelectorAll('[data-steps]').forEach(function (b) {
-      b.onclick = function () { var id = b.getAttribute('data-steps'); openRuns[id] = !openRuns[id]; self() }
-    })
-    box.querySelectorAll('[data-replay-toggle]').forEach(function (b) {
-      b.onclick = function () { var id = b.getAttribute('data-replay-toggle'); openVideos[id] = !openVideos[id]; self() }
-    })
-    // a recording that cannot be decoded inline is never a dead frame: say so, the Download link stays
-    box.querySelectorAll('video[data-run-video]').forEach(function (v) {
-      v.addEventListener('error', function () { var m = v.parentNode.querySelector('[data-video-error]'); if (m) m.style.display = '' })
-    })
-=======
-          // KD-3155: the "Report" link is hidden on the test case page (Steps + PDF cover a run here).
-          (r.durationMs != null ? '<a class="btn btn-ghost btn-sm" href="/api/trails/walks/' + esc(encodeURIComponent(r.runId)) + '/report.pdf?project=' + P + '" target="_blank" rel="noopener">PDF</a>' : '') +
-          '</div></td></tr>' +
-          (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">' + STEPS_SLOT + '</div></td></tr>' : '')
       }).join('') + '</tbody></table></div>'
     // Live polling: rebuild the table only when its content changed (the step lists are compared separately in
     // drawRunSteps). Replacing identical markup every 3s made the whole results area flicker during a run.
@@ -1789,8 +1805,14 @@
       box.querySelectorAll('[data-steps]').forEach(function (b) {
         b.onclick = function () { var id = b.getAttribute('data-steps'); openRuns[id] = !openRuns[id]; self() }
       })
+      box.querySelectorAll('[data-replay-toggle]').forEach(function (b) {
+        b.onclick = function () { var id = b.getAttribute('data-replay-toggle'); openVideos[id] = !openVideos[id]; self() }
+      })
+      // a recording that cannot be decoded inline is never a dead frame: say so, the Download link stays
+      box.querySelectorAll('video[data-run-video]').forEach(function (v) {
+        v.addEventListener('error', function () { var m = v.parentNode.querySelector('[data-video-error]'); if (m) m.style.display = '' })
+      })
     }
->>>>>>> 88c6eb22fffb560aac57ae4fdf8a505b24541da0
     runs.forEach(function (r) { if (openRuns[r.runId]) drawRunSteps(tcBase, r) })
     // keep refreshing while a run is live OR a finished run's video is still being prepared
     if (runs.some(function (r) { return r.status === 'running' || r.status === 'paused' || r.recordingStatus === 'processing' })) {
@@ -2240,9 +2262,11 @@
   function uxNote(text) { return '<div class="ux-note">' + ui('info', 15) + '<span>' + text + '</span></div>' }
   function uxErr() { return ux.err ? '<div class="ux-err" role="alert">' + esc(ux.err) + '</div>' : '' }
   function uxFrame(title, inner, left, right) {
+    // KLAVITYKLA: only the body scrolls (see .ux-body/.asp-ux) — the title and the action row (with the
+    // primary button) stay outside it so they're never pushed out of view by a long requirements/test-case list.
     return '<div class="ux-head"><div><div class="ux-eyebrow">Upload &amp; Extract</div><h2 id="aspUxTitle">' + esc(title) + '</h2></div>' +
       '<button type="button" class="ux-x" data-ux="close" aria-label="Close"' + (ux.step === 'creating' ? ' disabled' : '') + '>' + ui('x', 18) + '</button></div>' +
-      inner + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
+      '<div class="ux-body">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
   }
 
   // One extracted test case: header (name + Needs Info/Ready pill) and, when opened, its edit form.
@@ -2257,10 +2281,24 @@
     // UNCHANGED and stays the key every data-ux-row, data-id, selection-state and field-id below is built
     // from. requirementRefs ("Verifies REQ-00x", in the expanded body further down) is untouched too —
     // this only changes the collapsed-row label.
-    var docWords = ((ux.file && ux.file.name) || '').replace(/\.[^./\\]+$/, '').trim().split(/\s+/).filter(Boolean)
-    var docTag = docWords.length === 1 ? docWords[0].slice(0, 4)
-      : docWords.length > 1 ? (docWords[0].slice(0, 1) + docWords[1].slice(0, 1)).toUpperCase() : ''
-    var num = (String(s.id).match(/\d+/) || [])[0]
+    // uxScenarios() tags every scenario with s._docId (the doc it was extracted from); ux.file (singular)
+    // never existed on the ux state (only the plural ux.files queue + ux.docs results), so this always
+    // read undefined and silently fell back to sid below — the tag never actually appeared. Look the
+    // scenario's OWN doc up in ux.docs instead, so multi-upload rows each get their real source's tag.
+    var srcDoc = (ux.docs || []).filter(function (d) { return d.docId === s._docId })[0]
+    // Filenames often lead with punctuation ("_Scope for…", "- Project Report") or carry punctuation/digit-only
+    // tokens ("__", "-", "2026") from how they were saved — split on whitespace first, then drop any token
+    // with no LETTER in it at all (so it never counts as "word 1"/"word 2"), and take each kept word's first
+    // LETTER rather than its literal first character (so "_Scope" contributes "S", not "_", and a word is
+    // never represented by a digit).
+    var docWords = ((srcDoc && srcDoc.fileName) || '').replace(/\.[^./\\]+$/, '').trim().split(/\s+/).filter(function (w) { return /[a-z]/i.test(w) })
+    var firstLetter = function (w) { return (w.match(/[a-z]/i) || [''])[0] }
+    var docTag = docWords.length === 1 ? docWords[0].replace(/^[^a-z]+/i, '').slice(0, 4)
+      : docWords.length > 1 ? (firstLetter(docWords[0]) + firstLetter(docWords[1])).toUpperCase() : ''
+    // Multi-upload ids get a "<doc index>." prefix (see uxExtract's `tag = (i + 1) + '.'`), e.g. "2.TS-001"
+    // — the FIRST digit run there is that doc-index, not the TS sequence number. Take the LAST digit run
+    // instead so both "TS-001" and "2.TS-001" end up with the real sequence number ("001"), not the prefix.
+    var num = (String(s.id).match(/\d+/g) || []).pop()
     var label = docTag && num ? (docTag + '_' + num.replace(/^0+(?=\d)/, '')) : sid
     return '<div class="ux-row' + (open ? ' open' : '') + '" data-ux-row="' + sid + '"><div class="ux-rhead">' +
       (pickable ? '<input type="checkbox" data-ux-sel="' + sid + '" aria-label="Select ' + sid + '"' + (ux.selected[s.id] ? ' checked' : '') + '>' : '') +

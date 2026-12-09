@@ -27,6 +27,41 @@ describe("isViewportCover (which fixed/sticky boxes stay visible in every stitch
   })
 })
 
+describe("findTopFixedStickyHeaders", () => {
+  const rect = (w: number, h: number) => ({ left: 0, top: 0, right: w, bottom: h, width: w, height: h, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+
+  it("always collects a Klavity-own full-viewport overlay (data-klavity-ui), even though it IS a viewport cover (KLAVITYKLA)", () => {
+    // Mirrors the widget's composer host: position:fixed;inset:0, marked data-klavity-ui like widget.ts's
+    // notKlavityChrome checks for the OTHER (DOM-render) capture path. Before this fix, isViewportCover's
+    // KD-3120 "leave modal backdrops alone" rule wrongly applied to our OWN composer too, so it stayed
+    // visible in every scroll-stitch frame instead of being hidden like the launcher.
+    const composer = document.createElement("div")
+    composer.setAttribute("data-klavity-ui", "composer")
+    composer.style.position = "fixed"
+    composer.getBoundingClientRect = () => rect(window.innerWidth, window.innerHeight)
+    document.body.appendChild(composer)
+    try {
+      const { elements } = findTopFixedStickyHeaders(document)
+      expect(elements).toContain(composer)
+    } finally {
+      composer.remove()
+    }
+  })
+
+  it("still leaves a real page's full-viewport modal backdrop alone (KD-3120 unchanged)", () => {
+    const backdrop = document.createElement("div")
+    backdrop.style.position = "fixed"
+    backdrop.getBoundingClientRect = () => rect(window.innerWidth, window.innerHeight)
+    document.body.appendChild(backdrop)
+    try {
+      const { elements } = findTopFixedStickyHeaders(document)
+      expect(elements).not.toContain(backdrop)
+    } finally {
+      backdrop.remove()
+    }
+  })
+})
+
 describe("planScrollStitch", () => {
   it("steps by viewport height and clamps the last frame flush to the bottom", () => {
     // 2000px page, 800px viewport → frames at 0, 800, and 1200 (=2000-800, the bottom-aligned last frame)

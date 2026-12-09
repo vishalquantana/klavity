@@ -185,6 +185,17 @@ export function findTopFixedStickyHeaders(rootDoc?: Document, hostId = "klavity-
     const all = Array.from(doc.querySelectorAll<HTMLElement>("body *"))
     for (const el of all) {
       if (!el || (hostId && el.id === hostId)) continue
+      // Klavity's own composer/report-tray/etc. are a SEPARATE full-viewport host (not `hostId`, which
+      // only covers the collapsed launcher) marked data-klavity-ui — see widget.ts's notKlavityChrome,
+      // which this mirrors for the OTHER capture path. isViewportCover below deliberately leaves a real
+      // page's modal backdrop / app shell visible in every frame (KD-3120), but our own composer is never
+      // real page content, so it must always be hidden here regardless of its size — otherwise opening
+      // the "New report" panel and then clicking Full Page captures the panel repeated once per scroll
+      // frame (KLAVITYKLA).
+      if (typeof el.getAttribute === "function" && el.getAttribute("data-klavity-ui") != null) {
+        elements.push(el)
+        continue
+      }
       let pos = ""
       try { pos = getComputedStyle(el).position } catch { continue }
       if (pos === "fixed" || pos === "sticky" || pos === "-webkit-sticky") {

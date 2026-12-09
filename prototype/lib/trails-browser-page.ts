@@ -718,6 +718,38 @@ function pageElementsBody(fullPage: boolean): any {
   return { title: clean(document.title, 120), elements: out }
 }
 
+// Chromium's full-page screenshot renders a document taller than one viewport in bands rather than a
+// single continuous shot. A `position: fixed` element (a modal, a cookie banner, a floating feedback
+// widget) is pinned to the viewport on EVERY band's render pass, so it shows up once per band in the
+// final stitched image instead of once — the "same floating widget repeated down the page" artifact.
+// Hiding fixed elements just for the capture (then restoring them right after) avoids that and matches
+// what a full-page review screenshot should show: the page's own content, not transient chrome.
+function hideFixedOverlaysBody(): string[] {
+  const ids: string[] = []
+  let n = 0
+  for (const el of Array.from(document.querySelectorAll("body *")) as HTMLElement[]) {
+    const cs = getComputedStyle(el)
+    if (cs.position !== "fixed" || cs.visibility === "hidden" || cs.display === "none") continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) continue
+    const id = "klavity-ovl-" + n++
+    el.setAttribute("data-klavity-ovl-id", id)
+    el.setAttribute("data-klavity-ovl-vis", el.style.visibility)
+    el.style.visibility = "hidden"
+    ids.push(id)
+  }
+  return ids
+}
+function restoreFixedOverlaysBody(ids: string[]): void {
+  for (const id of ids) {
+    const el = document.querySelector('[data-klavity-ovl-id="' + id + '"]') as HTMLElement | null
+    if (!el) continue
+    el.style.visibility = el.getAttribute("data-klavity-ovl-vis") || ""
+    el.removeAttribute("data-klavity-ovl-id")
+    el.removeAttribute("data-klavity-ovl-vis")
+  }
+}
+
 // Sim-preview readiness (KLAVITYKLA): resolve once the DOM has gone `stableMs` without a mutation
 // (an animated splash screen / streamed-in content has finished changing the page), or `maxMs` total
 // has elapsed — whichever comes first. A page with continuous background activity (a live ticker,
@@ -918,7 +950,12 @@ class PlaywrightPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await gotoPastRedirect(this.page, url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: !!opts?.fullPage })).toString("base64") }
+  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs })).toString("base64")
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: true })).toString("base64") }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.locator(selector).count() }
@@ -1125,7 +1162,12 @@ export class PuppeteerPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: !!opts?.fullPage })) as string }
+  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64" })) as string
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: true })) as string }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.evaluate((s: string) => document.querySelectorAll(s).length, selector) }
@@ -1402,7 +1444,7 @@ export interface SteelSession {
  * so a slow start is not reported as a dead Steel - while a genuinely unreachable endpoint still fails with the original error.
  */
 export function isTransientCdpConnectError(e: unknown): boolean {
-  return /ECONNRESET|ECONNREFUSED|Connection ended|socket hang up|Expected 101|Unexpected server response: (502|503|504)/i.test(String((e as any)?.message ?? e))
+  return /ECONNRESET|ECONNREFUSED|Connection ended|socket hang up|socket connection was closed|Expected 101|Unexpected server response: (502|503|504)/i.test(String((e as any)?.message ?? e))
 }
 export async function connectWithTransientRetry<T>(
   connect: () => Promise<T>,
@@ -1441,9 +1483,11 @@ export async function createSteelSession(cdpBase: string, key: string, extraMs =
   // the login. Finished / cancelled runs release at once, so this headroom only ever applies to a session kept for resume.
   const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000 + extraMs))
   const body = JSON.stringify({ ...(region ? { region } : {}), timeout: sessionTimeout })
-  const res = await fetch(`${apiUrl}/v1/sessions`, {
+  // A dropped connection on session create ("The socket connection was closed unexpectedly") killed whole runs with no retry.
+  // ponytail: a create whose response was lost may leave an orphan session; Steel reaps it at its own `timeout`.
+  const res = await connectWithTransientRetry(() => fetch(`${apiUrl}/v1/sessions`, {
     method: "POST", headers: { "Steel-Api-Key": key, "Content-Type": "application/json" }, body,
-  }).catch((e) => {
+  }), { tries: 3 }).catch((e) => {
     throw new BrowserLaunchError(`Steel API at ${new URL(apiUrl).host} is unreachable (${String((e as any)?.message ?? e)}). No browser was started and no local fallback was used. Check that Steel is running and STEEL_API_URL is correct.`, e)
   })
   if (!res.ok) {

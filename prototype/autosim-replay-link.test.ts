@@ -12,7 +12,7 @@ test("[REGRESSION replay-link] a run with only a session replay (no video) still
   expect(asp).toContain("(r.hasReplay && r.recordingStatus !== 'ready' && r.recordingStatus !== 'processing') ? '<a class=\"btn btn-ghost btn-sm\" data-replay-link=\"'")
   expect(asp).toContain("'#replaySection")
   expect(asp).toContain("var reportHref = '/autosims/walk/'")          // same project/from params as the Report link
-  expect(asp).toContain("'\">Report</a>'")                              // Report is unchanged
+  expect(asp).not.toContain("'\">Report</a>'")                          // KD-3155 (Dev): the run table has no Report link; Replay/Steps/PDF cover a run here
 })
 
 // Inline player (new Modules & Test Cases view): a run with a saved video plays it right under its row; a run whose video is still being encoded says so and keeps refreshing until

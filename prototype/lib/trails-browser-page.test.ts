@@ -161,6 +161,27 @@ describe.if(RUN_BROWSER)("PlaywrightPage adapter (default)", () => {
     })
   })
 
+  // Chromium's full-page screenshot renders a tall document in bands; a `position: fixed` element gets
+  // drawn into every band, so it repeats down the final image instead of appearing once. screenshotJpeg
+  // hides fixed elements just for a fullPage capture and restores them right after.
+  test("screenshotJpeg({fullPage:true}) hides position:fixed overlays for the capture, then restores them", async () => {
+    const page = await handle.newPage()
+    await page.goto(
+      "data:text/html," + encodeURIComponent(
+        '<body style="margin:0">' +
+        '<div id="floater" style="position:fixed;top:10px;right:10px;width:40px;height:40px;background:red">F</div>' +
+        '<div style="height:3000px">tall content</div></body>',
+      ),
+      20_000,
+    )
+    await page.assertVisible("#floater", 5_000)
+    const jpeg = await page.screenshotJpeg(80, 20_000, { fullPage: true })
+    expect(jpeg.length).toBeGreaterThan(100)
+    // restored after capture: still visible, and the hide/restore marker attribute left no trace
+    await page.assertVisible("#floater", 5_000)
+    expect(await page.count('[data-klavity-ovl-id]')).toBe(0)
+  })
+
   // KLAVITYKLA: premature Sim review on a still-loading page (an animated splash screen like
   // icici.bank.in's, or content streamed in after navigation). waitForDomStable must tell "still
   // transitioning" from "done" from "never settles" — not just guess with a flat delay.
@@ -651,7 +672,7 @@ describe("connectWithTransientRetry (Steel session-ready race)", () => {
     expect(n).toBe(4)
   })
   test("classifier", () => {
-    for (const m of ["read ECONNRESET", "connect ECONNREFUSED 127.0.0.1:3000", "WebSocket connection to 'ws://x' failed: Connection ended", "Expected 101 status code"]) expect(isTransientCdpConnectError(new Error(m))).toBe(true)
+    for (const m of ["read ECONNRESET", "connect ECONNREFUSED 127.0.0.1:3000", "WebSocket connection to 'ws://x' failed: Connection ended", "Expected 101 status code", "The socket connection was closed unexpectedly. For more information, pass `verbose: true`"]) expect(isTransientCdpConnectError(new Error(m))).toBe(true)
     for (const m of ["Unexpected server response: 401", "Invalid credentials", "timeout"]) expect(isTransientCdpConnectError(new Error(m))).toBe(false)
   })
 })
