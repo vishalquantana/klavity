@@ -22603,7 +22603,11 @@
     // Sim's observations in one action, rather than dismissing 60 flooded observations one by one.
     function renderTriageFilters() {
       const host = $("triageFilters"); if (!host) return
-      const all = _triageItems || []
+      const rawAll = _triageItems || []
+      // Header count + sentiment chip counts must recalc for the selected Sim (the Sim dropdown's own
+      // facet — simKeys/simCount below — stays computed off the full unfiltered set, same as sentCount
+      // ignoring its own current sentiment selection, so switching Sims doesn't hide the other options).
+      const all = _triageSim === "all" ? rawAll : rawAll.filter(t => tgSimKey(t) === _triageSim)
       // Sentiment chips: All · Critical (frustrated+confused) · then each bucket, each with a live count.
       const sentCount = (key) => all.filter(t => {
         if (key === "all") return true
@@ -22676,9 +22680,9 @@
       // Originating-Sim select for bulk-dismiss-by-Sim. Options = distinct Sims (+ Direct reports) present.
       const simKeys = []
       const seen = new Set()
-      for (const t of all) { const k = tgSimKey(t); if (!seen.has(k)) { seen.add(k); simKeys.push(k) } }
+      for (const t of rawAll) { const k = tgSimKey(t); if (!seen.has(k)) { seen.add(k); simKeys.push(k) } }
       if (!simKeys.includes(_triageSim)) _triageSim = "all"
-      const simCount = (k) => all.filter(t => tgSimKey(t) === k).length
+      const simCount = (k) => rawAll.filter(t => tgSimKey(t) === k).length
       const simLabel = (k) => k === "__direct__" ? "Direct reports" : k
       const simOpts = [`<option value="all">All Sims</option>`]
         .concat(simKeys.map(k => `<option value="${esc(k)}"${_triageSim === k ? " selected" : ""}>${esc(simLabel(k))}</option>`))
@@ -22687,7 +22691,7 @@
       // browser's unstyled native list. The hidden <select id="tgSimFilter"> stays the state holder.
       const simCheck = `<svg class="sr-sim-check" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`
       const simItem = (val, label, count) => `<button type="button" class="kdd-item sr-sim-item" role="menuitemradio" aria-checked="${_triageSim === val}" data-val="${esc(val)}">${simCheck}<span class="kdd-txt">${esc(label)}</span><span class="sr-sim-count">${count}</span></button>`
-      const simMenuHtml = simItem("all", "All Sims", all.length)
+      const simMenuHtml = simItem("all", "All Sims", rawAll.length)
         + (simKeys.length ? `<div class="sr-sim-sep" role="separator"></div>` : "")
         + simKeys.map(k => simItem(k, simLabel(k), simCount(k))).join("")
       const simCurLabel = _triageSim === "all" ? "All Sims" : simLabel(_triageSim)
