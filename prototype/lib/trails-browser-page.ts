@@ -1444,7 +1444,7 @@ export interface SteelSession {
  * so a slow start is not reported as a dead Steel - while a genuinely unreachable endpoint still fails with the original error.
  */
 export function isTransientCdpConnectError(e: unknown): boolean {
-  return /ECONNRESET|ECONNREFUSED|Connection ended|socket hang up|Expected 101|Unexpected server response: (502|503|504)/i.test(String((e as any)?.message ?? e))
+  return /ECONNRESET|ECONNREFUSED|Connection ended|socket hang up|socket connection was closed|Expected 101|Unexpected server response: (502|503|504)/i.test(String((e as any)?.message ?? e))
 }
 export async function connectWithTransientRetry<T>(
   connect: () => Promise<T>,
@@ -1483,9 +1483,11 @@ export async function createSteelSession(cdpBase: string, key: string, extraMs =
   // the login. Finished / cancelled runs release at once, so this headroom only ever applies to a session kept for resume.
   const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000 + extraMs))
   const body = JSON.stringify({ ...(region ? { region } : {}), timeout: sessionTimeout })
-  const res = await fetch(`${apiUrl}/v1/sessions`, {
+  // A dropped connection on session create ("The socket connection was closed unexpectedly") killed whole runs with no retry.
+  // ponytail: a create whose response was lost may leave an orphan session; Steel reaps it at its own `timeout`.
+  const res = await connectWithTransientRetry(() => fetch(`${apiUrl}/v1/sessions`, {
     method: "POST", headers: { "Steel-Api-Key": key, "Content-Type": "application/json" }, body,
-  }).catch((e) => {
+  }), { tries: 3 }).catch((e) => {
     throw new BrowserLaunchError(`Steel API at ${new URL(apiUrl).host} is unreachable (${String((e as any)?.message ?? e)}). No browser was started and no local fallback was used. Check that Steel is running and STEEL_API_URL is correct.`, e)
   })
   if (!res.ok) {

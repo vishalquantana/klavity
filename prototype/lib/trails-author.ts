@@ -5,10 +5,9 @@
 // refine UX). Secrets: the model only ever sees {{cred:...}} placeholders (credFields); values are
 // resolved at fill time and never logged (history/trajectory keep the placeholder).
 import { crystallize, isTransientNetworkError, retryTransient, type Trajectory, type TrajectoryStep } from "./trails-crystallize"
-import { deleteTrail, setTrailStatus } from "./trails"
+import { setTrailStatus, listTrailSteps, startWalkOwned, addRunStep, finishWalk } from "./trails"
 import { ToolError } from "./mcp/tool-error"
-import { walkTrail, walkTrailWithBrowserRetry, scaledWalkDeadlineMs } from "./trails-runner"
-import { shouldUseNodeWalkWorker, walkTrailViaNode } from "./walk-node-bridge"
+import { scaledWalkDeadlineMs } from "./trails-runner"
 import { hasCredRef, resolveCredRefs, type CredResolver } from "./trails-creds"
 import { getTestAccountByName } from "./test-accounts"
 import { sha256hex } from "./crypto"
@@ -22,11 +21,11 @@ import { uploadScreenshotMeta } from "./s3"
 import type { AuthorModel, AuthorAction, ObjectiveVerifier, ObjectiveVerificationResult } from "./trails-author-model"
 import { ModelCallError, openRouterObjectiveVerifier } from "./trails-author-model"
 import { isKrefSelector } from "./trails-snapshot"
-import { commitVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick } from "./trails-author-guards"
+import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick } from "./trails-author-guards"
 import type { StepAction, TrailViewport } from "./trails-types"
 import { makeFileResolver, type FileResolver, type AttachmentManifest } from "./trails-attachments"
 import { normalizeTrailViewport } from "./trails-viewport"
-import { configuredVisionResolver, type VisionResolver } from "./trails-vision"
+import type { VisionResolver } from "./trails-vision"
 import { notifyAutosimNeedsAuth } from "./autosim-auth-alert"
 import { isUsableCheckpoint, isUsableCheckpointUrl, isNewerUsableCheckpoint } from "./author-checkpoint"
 export { isUsableCheckpoint } from "./author-checkpoint"
@@ -281,6 +280,8 @@ export interface RedCauseWalkInput {
   steps?: Array<{ idx: number; verdict: string; healed?: boolean; failureKind?: string }>
   reasons?: string[]
   failureKind?: string
+  /** The failing step's OWN recorded error (run_steps evidence). Without it the cause was guessed from walk-wide noise. */
+  failingStepError?: string | null
   evidence?: {
     consoleLogs?: Array<{ level?: string; text?: string }>
     pageErrors?: Array<{ message?: string }>
@@ -296,6 +297,10 @@ const RED_STATE_RE = /already\s+(exist|register|taken|been|present|logged|signed
 const RED_TIMING_RE = /timeout|timed\s+out|timing|too\s+slow|navigation|net::|network|connection|econn|socket|transient|flake|deadline|took\s+too\s+long|not\s+settle|didn.?t\s+settle|exceeded|no\s+response/i
 // Locator signals: the element couldn't be found / acted on - the recorded selector drifted.
 const RED_SELECTOR_RE = /not\s+found|no\s+(such\s+)?element|couldn.?t\s+find|could\s+not\s+find|unable\s+to\s+(find|locate)|locator|selector|not\s+visible|detached|element\s+is\s+not|missing\s+element|0\s+elements?|no\s+matching|waiting\s+for\s+(selector|locator)|did\s+not\s+resolve/i
+
+// Failing-step error signals. A disabled control on replay = the form saw no change (authoring already applied it) or data differs.
+const STEP_DISABLED_RE = /not\s+enabled|is\s+disabled|element\s+is\s+disabled/i
+const STEP_LOCATOR_RE = /strict\s+mode\s+violation|resolved\s+to\s+\d+\s+elements|matched\s+\d+\s+elements|ambiguous|\b0\s+elements?|not\s+found/i
 
 const RED_INTERACTION_OPS = new Set(["click", "type", "select", "hover", "assert", "clearField", "keyPress", "upload", "waitForSelector"])
 
@@ -329,8 +334,16 @@ export function classifyRedCause(
 
   // Precedence: an explicit state-conflict signal is strongest, then a clear transient/timing signal,
   // then a locator signal (or a healed step / an interaction step whose selector is the obvious suspect).
+  // The step's own error is checked first: Playwright wraps EVERY actionability failure in "Timeout Nms exceeded", so the
+  // timing regex alone called a disabled button or an ambiguous selector a flake.
+  const stepErr = String(walk.failingStepError ?? "")
   let kind: RedCauseKind
-  if (RED_STATE_RE.test(text)) kind = "state-dependence"
+  // An assert whose target vanished AFTER a replayed mutation (Save/Create/Submit...) = the replay re-applied a one-time
+  // change the app now rejects (e.g. duplicate record), not a flake. Walk-wide network noise must not outrank this.
+  const goneAfterMutation = /checkpoint_(gone|failed)/.test(stepErr) && stepIdx != null &&
+    authorLog.some((a) => a.idx < stepIdx && a.op === "click" && !!replayMutationVerbOf({ resolvedSelector: a.selector }))
+  if (RED_STATE_RE.test(text) || STEP_DISABLED_RE.test(stepErr) || goneAfterMutation) kind = "state-dependence"
+  else if (STEP_LOCATOR_RE.test(stepErr)) kind = "selector-drift"
   else if (RED_TIMING_RE.test(text) || hasNetFail) kind = "timing-flake"
   else if (RED_SELECTOR_RE.test(text) || anyHealed || (authored != null && RED_INTERACTION_OPS.has(authored.op) && !!authored.selector)) kind = "selector-drift"
   else kind = "unknown"
@@ -338,7 +351,7 @@ export function classifyRedCause(
   const at = stepIdx != null ? `step ${stepIdx + 1}` : "the failing step" // 1-based, same as the runner's "Step N" reason
   const At = at.charAt(0).toUpperCase() + at.slice(1)
   const doing = authoredStep ? ` (${authoredStep})` : ""
-  const snippet = (walk.reasons?.find(Boolean) ?? evLines[0] ?? "").replace(/\s+/g, " ").trim().slice(0, 160)
+  const snippet = (stepErr.replace(/\s*Call log:[\s\S]*/, "") || walk.reasons?.find(Boolean) || evLines[0] || "").replace(/\s+/g, " ").trim().slice(0, 160)
   const because = snippet ? ` — "${snippet}"` : ""
 
   let explanation: string
@@ -414,7 +427,7 @@ export async function authorTrail(
     /** Extra origins the drive may navigate to besides the base URL's (tests; production uses AUTOSIM_TRUSTED_ORIGINS). */
     trustedOrigins?: string[]
     driveDeadlineMs?: number; textFirst?: boolean; verificationVision?: VisionResolver | false
-    browserFactory?: typeof acquireBrowser; verificationWalk?: typeof walkTrail
+    browserFactory?: typeof acquireBrowser
     /** This run's own session id: when it stops as resumable (stalled / needs_auth) its remote browser is kept open under it, still logged in. */
     keepAliveKey?: string
     /** Resume: the stopped run's session id whose kept browser to reconnect to (falls back to a new browser when it has expired). */
@@ -520,6 +533,9 @@ export async function authorTrail(
   })) : []
   const history: string[] = cp ? [...cp.history] : []
   const traj: TrajectoryStep[] = cp ? [...cp.traj] : []
+  // KD-3219: screenshot taken right after each recorded step ran, by traj index. The result run is built from these
+  // instead of replaying the trail (a replay re-submitted one-time actions like "create contact" -> duplicate prompt).
+  const trajShots: (string | undefined)[] = []
   // KD-3155: the test case's own numbered step each recorded action carries out. The objective asks the model to start
   // every rationale with "[Step N]"; the latest tag is stamped onto every action recorded since, so results can be
   // grouped by the user's steps instead of every low-level browser action.
@@ -1715,6 +1731,7 @@ export async function authorTrail(
           const bytes = Buffer.from(b64, "base64")
           const upload = opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")
           entry.screenshotKey = upload.key
+          if (entry.ok && traj.length) trajShots[traj.length - 1] ??= upload.key
         }
       } catch (err) {
         console.warn("[trails-author] step screenshot upload failed:", String(err))
@@ -1740,55 +1757,20 @@ export async function authorTrail(
     opts.onHeartbeat?.() // crystallize is ~3 DB round trips per step; beat so a slow DB is not mistaken for a hang
     const { trailId } = await crystallize(projectId, trajectory, () => opts.onHeartbeat?.())
     await retryTransient(() => setTrailStatus(projectId, trailId, "draft"))
-    // Verification Walk: zero-LLM rehearsal; draft status suppresses findings (Task 4), but pass
-    // the flag explicitly too - a Verification Walk never files regardless of trail status.
-    const vision = opts.verificationVision === false ? undefined : (opts.verificationVision ?? configuredVisionResolver())
-    try { opts.onVerifying?.() } catch {}
-    opts.onHeartbeat?.() // reset the stale clock right as the (up to 180s) replay starts
-    let v: Awaited<ReturnType<typeof walkTrail>>
-    try {
-      // A browser that dies mid-replay is retried once on a fresh browser (walkTrailWithBrowserRetry); a real step failure is not.
-      v = await withHeartbeat(() => walkTrailWithBrowserRetry(projectId, trailId, {
-        fixtureUrl: req.baseUrl, suppressFindings: true, credResolver, deadlineMs: VERIFY_WALK_DEADLINE_MS, scaleDeadlineWithSteps: true,
-        launchArgs, headless: opts.headless, replay: true,
-        // KD-2255: per-step screenshots, same as a manual Run, so the verification PDF shows each step.
-        stepShots: true,
-        // KD-2255: Cancel also stops the verification replay (it ran up to 3 min with "Cancelling…" stuck).
-        ...(opts.abortSignal ? { signal: opts.abortSignal } : {}),
-        // Replay any `upload` steps against the same fixtures the drive used.
-        ...(opts.fileResolver ? { fileResolver: opts.fileResolver } : {}),
-        ...(vision ? { vision } : {}),
-      }, opts.verificationWalk ?? (shouldUseNodeWalkWorker() ? walkTrailViaNode : walkTrail)),
-      // x2: the one-time browser-loss retry can use a second full walk budget; keep pulsing the heartbeat through it.
-      opts.onHeartbeat, VERIFY_HEARTBEAT_MS, scaledWalkDeadlineMs(VERIFY_WALK_DEADLINE_MS, traj.length) * 2 + VERIFY_HEARTBEAT_GRACE_MS)
-    } catch (verificationErr: any) {
-      try {
-        await deleteTrail(projectId, trailId)
-      } catch (cleanupErr: any) {
-        console.warn("[trails-author] verification failed and draft cleanup failed:", String(cleanupErr?.message || cleanupErr))
-        await setTrailStatus(projectId, trailId, "archived").catch(() => {})
-      }
-      const reason = String(verificationErr?.message || verificationErr)
-      return { status: "failed", trailId: null, verificationRunId: null, verificationVerdict: null, steps: log, stallReason: reason, llmCalls, costUsd, objectiveVerified }
+    // KD-3219: the result run is recorded from the authoring pass itself (steps + screenshots captured as they ran),
+    // NOT from a second replay: replaying re-ran Save/Create against the live app and hit "already exists".
+    // Every recorded step ran OK during authoring; the verdict is whether the objective was confirmed on the page.
+    const verdict = objectiveVerified ? "green" : "amber"
+    const { runId, ownerId } = await startWalkOwned(projectId, trailId, "manual")
+    for (const st of await listTrailSteps(projectId, trailId)) {
+      const shot = trajShots[st.idx]
+      await addRunStep(projectId, {
+        runId, trailId, stepId: st.id, idx: st.idx, tier: "none", verdict: "green", confidence: 1, healed: false,
+        evidence: { selector: (st.target as any)?.resolvedSelector ?? null, checkpoint: st.checkpoint?.description ?? null, recordedDuringAuthoring: true, ...(shot ? { screenshotKey: shot } : {}) },
+      })
     }
-    // Cancelled during the verification replay: keep the recorded draft (reviewable), report the cancel.
-    if (opts.abortSignal?.aborted) {
-      return { status: "failed", trailId, verificationRunId: v.runId, verificationVerdict: null, steps: log, stallReason: "cancelled by user", llmCalls, costUsd, objectiveVerified }
-    }
-    // I1: skip means "inconclusive / no steps ran" - map to amber, not red, so an empty
-    // Verification Walk never looks like a regression to the reviewer.
-    const mappedVerdict = v.verdict === "skip" ? "amber" : v.verdict
-    // KLAVITYKLA-116: a bare RED gives the reviewer no way to tell flake from real breakage. Step-align
-    // the failing walk step to the authoring log and attach a plain-language cause + remedy. Best-effort:
-    // a classifier throw must never turn a crystallized outcome into a failure.
-    let redCause: RedCauseDiagnosis | null = null
-    if (mappedVerdict === "red") {
-      // Walk step idx = position in traj (crystallize), NOT the author-log idx: the log has no entry for the
-      // initial navigate and has entries for failed/skipped attempts that never reached traj.
-      const trajLog = traj.map((s, i) => ({ idx: i, op: s.action, selector: (s.target as any)?.resolvedSelector ?? null, value: s.actionValue ?? null }))
-      try { redCause = classifyRedCause(v as RedCauseWalkInput, trajLog) } catch (e) { console.warn("[trails-author] red-cause classify failed:", String((e as any)?.message || e)) }
-    }
-    return { status: "crystallized", trailId, verificationRunId: v.runId, verificationVerdict: mappedVerdict, redCause, steps: log, stallReason: null, llmCalls, costUsd, objectiveVerified }
+    await finishWalk(projectId, runId, { status: verdict, llmCalls, summary: { recordedDuringAuthoring: true, ...(objectiveVerified ? {} : { reasons: ["The objective was not confirmed on the page while recording."] }) } }, ownerId)
+    return { status: "crystallized", trailId, verificationRunId: runId, verificationVerdict: verdict, redCause: null, steps: log, stallReason: null, llmCalls, costUsd, objectiveVerified }
   } catch (e: any) {
     // A dropped network connection is not a failed run: stall (checkpoint + partial draft + Resume) instead of throwing the
     // authored steps away. (dev v16: "The socket connection was closed unexpectedly" ended a fully authored run as failed.)
