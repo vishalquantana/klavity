@@ -3,6 +3,7 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+- [AI User Acceptance Testing: A Guide for Web Agencies](https://klavity.in/blog/ai-user-acceptance-testing) — AI user acceptance testing uses AI agents to run real client journeys before handoff, so the sign-off call isn't where bugs surface.
 - [Vibe Coded App State Management Bugs: How to Find Them](https://klavity.in/blog/vibe-coded-app-state-management-bugs) — Vibe coded app state management bugs come from duplicated sources of truth. Here are the seven most common patterns and how to reproduce each one.
 - [AI QA for Analytics Tracking: Catch Broken Events Early](https://klavity.in/blog/ai-qa-for-analytics-tracking) — AI QA for analytics tracking runs real user flows and verifies at the network layer that each event fired once, with the right payload.
 - [Vibe-Coded App API Integration Bugs: How to Find Them](https://klavity.in/blog/vibe-coded-app-api-integration-bugs) — Vibe-coded API bugs cluster in four gaps: unhandled errors, unvalidated responses, client-side keys, and missing loading states. Here is how to find them.

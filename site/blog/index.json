@@ -1244,5 +1244,12 @@
     "excerpt": "Vibe coded app state management bugs come from duplicated sources of truth. Here are the seven most common patterns and how to reproduce each one.",
     "category": "Guides",
     "date": "2026-12-09"
+  },
+  {
+    "slug": "ai-user-acceptance-testing",
+    "title": "AI User Acceptance Testing: A Guide for Web Agencies",
+    "excerpt": "AI user acceptance testing uses AI agents to run real client journeys before handoff, so the sign-off call isn't where bugs surface.",
+    "category": "Guides",
+    "date": "2026-12-10"
   }
 ]

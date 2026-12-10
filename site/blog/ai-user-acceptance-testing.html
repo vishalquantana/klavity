@@ -1,0 +1,189 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI User Acceptance Testing: A Guide for Web Agencies · Klavity</title>
+<meta name="description" content="AI user acceptance testing uses AI agents to run real client journeys before handoff, so the sign-off call isn't where bugs surface.">
+<link rel="canonical" href="https://klavity.in/blog/ai-user-acceptance-testing">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="AI User Acceptance Testing: A Guide for Web Agencies"><meta property="og:description" content="AI user acceptance testing uses AI agents to run real client journeys before handoff, so the sign-off call isn't where bugs surface.">
+<meta property="og:url" content="https://klavity.in/blog/ai-user-acceptance-testing"><meta property="og:image" content="https://klavity.in/blog/ai-user-acceptance-testing.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AI User Acceptance Testing: A Guide for Web Agencies"><meta name="twitter:description" content="AI user acceptance testing uses AI agents to run real client journeys before handoff, so the sign-off call isn't where bugs surface."><meta name="twitter:image" content="https://klavity.in/blog/ai-user-acceptance-testing.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"AI User Acceptance Testing: A Guide for Web Agencies","description":"AI user acceptance testing uses AI agents to run real client journeys before handoff, so the sign-off call isn't where bugs surface.","datePublished":"2026-12-10","dateModified":"2026-12-10","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ai-user-acceptance-testing.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ai-user-acceptance-testing","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"AI User Acceptance Testing: A Guide for Web Agencies","item":"https://klavity.in/blog/ai-user-acceptance-testing"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ai-user-acceptance-testing"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is AI user acceptance testing?","acceptedAnswer":{"@type":"Answer","text":"It is the use of AI agents to walk through complete user journeys and verify that the outcome matches the intent agreed with the client, instead of only checking that code executes without errors. Humans still review the findings and make the acceptance decision."}},{"@type":"Question","name":"Can AI replace user acceptance testing entirely?","acceptedAnswer":{"@type":"Answer","text":"No. AI can run the journeys, vary the conditions and capture reproducible evidence, but acceptance itself is a contractual and commercial judgement. Whether a known issue blocks a launch depends on the client's business, not on the codebase."}},{"@type":"Question","name":"How is AI UAT different from automated end-to-end tests?","acceptedAnswer":{"@type":"Answer","text":"End-to-end tests assert that specific known steps still pass. AI UAT starts from the client's intended outcome for a journey and reports anything that prevents or distorts it, including states nobody wrote a test for, such as a returning user with incomplete profile data."}},{"@type":"Question","name":"How often should acceptance testing run?","acceptedAnswer":{"@type":"Answer","text":"On every deploy to staging, plus a final pass before handoff. Acceptance issues found late are expensive because the code has already hardened around the wrong assumption, so treating UAT as a continuous signal rather than a one-off event is cheaper."}},{"@type":"Question","name":"What if I built the app with Cursor or Lovable and have no QA process?","acceptedAnswer":{"@type":"Answer","text":"Write the acceptance list as journeys before prompting for the next feature, then re-run the full list after every significant AI edit rather than only the part you changed. AI-generated changes often touch shared state and components, so an edit in one place can break another."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-10</div>
+    <h1>AI User Acceptance Testing: A Guide for Web Agencies</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">8 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI personas running user journeys in a browser, two steps passing and one failing, feeding a human sign-off card">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+
+  <circle cx="75" cy="130" r="15" fill="#6366f1" opacity="0.9"/>
+  <circle cx="75" cy="190" r="15" fill="#6366f1" opacity="0.6"/>
+  <circle cx="75" cy="250" r="15" fill="#6366f1" opacity="0.35"/>
+  <path d="M92 130 H150 M92 190 H150 M92 250 H150" stroke="#6366f1" stroke-width="1.5" opacity="0.3" fill="none"/>
+
+  <rect x="150" y="60" width="400" height="300" rx="12" fill="#272339" stroke="#6366f1" stroke-width="1.5" opacity="0.95"/>
+  <line x1="150" y1="92" x2="550" y2="92" stroke="#f5f0e8" stroke-width="1" opacity="0.15"/>
+  <circle cx="170" cy="76" r="4.5" fill="#f5f0e8" opacity="0.3"/>
+  <circle cx="186" cy="76" r="4.5" fill="#f5f0e8" opacity="0.3"/>
+  <circle cx="202" cy="76" r="4.5" fill="#f5f0e8" opacity="0.3"/>
+
+  <rect x="175" y="115" width="350" height="58" rx="10" fill="#1e1b2e" stroke="#4ade80" stroke-width="1.2" opacity="0.9"/>
+  <circle cx="205" cy="144" r="14" fill="none" stroke="#4ade80" stroke-width="1.8"/>
+  <path d="M198 144 l5 6 l10 -12" stroke="#4ade80" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <rect x="235" y="134" width="180" height="7" rx="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="235" y="149" width="110" height="6" rx="3" fill="#f5f0e8" opacity="0.18"/>
+
+  <path d="M205 176 L205 187 M201 182 L205 188 L209 182" stroke="#6366f1" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+
+  <rect x="175" y="190" width="350" height="58" rx="10" fill="#1e1b2e" stroke="#4ade80" stroke-width="1.2" opacity="0.9"/>
+  <circle cx="205" cy="219" r="14" fill="none" stroke="#4ade80" stroke-width="1.8"/>
+  <path d="M198 219 l5 6 l10 -12" stroke="#4ade80" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <rect x="235" y="209" width="160" height="7" rx="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="235" y="224" width="125" height="6" rx="3" fill="#f5f0e8" opacity="0.18"/>
+
+  <path d="M205 251 L205 262 M201 257 L205 263 L209 257" stroke="#6366f1" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+
+  <rect x="175" y="265" width="350" height="58" rx="10" fill="#2a1f2b" stroke="#f87171" stroke-width="1.6"/>
+  <circle cx="205" cy="294" r="14" fill="none" stroke="#f87171" stroke-width="1.8"/>
+  <path d="M199 288 l12 12 M211 288 l-12 12" stroke="#f87171" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <rect x="235" y="284" width="195" height="7" rx="3.5" fill="#f87171" opacity="0.55"/>
+  <rect x="235" y="299" width="140" height="6" rx="3" fill="#f5f0e8" opacity="0.18"/>
+
+  <path d="M550 215 H594 M587 209 L596 215 L587 221" stroke="#6366f1" stroke-width="2" fill="none" stroke-linecap="round"/>
+
+  <rect x="608" y="140" width="160" height="150" rx="12" fill="#272339" stroke="#6366f1" stroke-width="1.5" opacity="0.9"/>
+  <circle cx="688" cy="185" r="22" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+  <path d="M677 185 l8 9 l16 -19" stroke="#4ade80" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <rect x="633" y="228" width="110" height="7" rx="3.5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="633" y="245" width="80" height="6" rx="3" fill="#f5f0e8" opacity="0.18"/>
+  <rect x="633" y="261" width="95" height="6" rx="3" fill="#f5f0e8" opacity="0.18"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI user acceptance testing uses AI agents to complete whole user journeys and judge whether the outcome matches the client's intent, rather than only checking that code runs. It does not replace client sign-off, which stays a human business decision — it replaces the partial manual sweep done the night before handoff. The AI produces the evidence; the client produces the signature.</div>
+    <div class="prose"><p><strong>AI user acceptance testing</strong> uses AI agents to walk a product the way a real user or a paying client would &mdash; following whole journeys end to end and judging whether the outcome matches the intent, not just whether the code ran without throwing. It does not replace the client's sign-off, which is a business decision and stays human. What it replaces is the slow, partial manual sweep an agency does the night before handoff, so that more of the journeys a client will actually click get exercised <em>before</em> the client clicks them.</p>
+
+<h2>What is AI user acceptance testing?</h2>
+<p>User acceptance testing answers a different question from the rest of your test suite. Unit and integration tests ask "does this code do what the developer intended?" UAT asks "does this product do what the person paying for it intended?" A feature can pass every assertion in CI and still fail UAT, because it does the wrong thing correctly &mdash; the form submits, but it submits to the old endpoint; the discount applies, but to the wrong line item.</p>
+<p>AI user acceptance testing keeps that question and changes who asks it first. Instead of a project manager clicking through a staging link on a Thursday afternoon, AI agents are given the journeys that matter &mdash; sign up, book, check out, submit an enquiry, log in on a phone &mdash; and asked to complete them and report what broke or behaved unexpectedly. Humans then review the findings and make the acceptance call. The AI produces evidence; the client produces the signature.</p>
+<p>This sits downstream of the automated checks in your pipeline and upstream of the handoff call. If you want the wider picture of where each layer fits, start with our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<h2>How is AI user acceptance testing different from traditional UAT?</h2>
+<p>The difference is mostly about coverage and timing, not intelligence. Traditional UAT is a scheduled event with a fixed budget of human attention; AI-assisted UAT is a repeatable pass that runs as often as you deploy.</p>
+<table>
+  <thead>
+    <tr><th>Dimension</th><th>Traditional UAT</th><th>AI-assisted UAT</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Who runs it</td><td>Client stakeholders and a PM clicking through a staging link</td><td>AI agents run the journeys first; humans review findings and sign off</td></tr>
+    <tr><td>Coverage</td><td>Whatever fits in the session that was scheduled</td><td>Every defined journey, re-run on each build</td></tr>
+    <tr><td>Conditions tested</td><td>Usually one browser, one happy path, a good connection</td><td>Varied personas, viewports, entry points and account states</td></tr>
+    <tr><td>When it runs</td><td>Once, late, just before launch</td><td>On every deploy to staging, plus a final pass before handoff</td></tr>
+    <tr><td>Output</td><td>Verbal feedback and screenshots pasted into chat</td><td>Structured reports with steps, console and network capture</td></tr>
+    <tr><td>What it decides</td><td>Acceptance</td><td>Evidence for acceptance &mdash; the decision stays human</td></tr>
+  </tbody>
+</table>
+<p>Read the bottom row carefully, because it is the one teams get wrong. An AI agent can tell you that the checkout completed but the confirmation email never sent. It cannot tell you whether that is acceptable to ship on Friday. That judgement depends on the contract, the client's launch date and how much goodwill you have left &mdash; none of which lives in the codebase.</p>
+
+<h2>Why do clients find bugs that your UAT missed?</h2>
+<p>Almost always because the client did something you did not rehearse. Manual UAT drifts toward the path the person running it already knows works, and it runs under the tester's own conditions: their laptop, their browser, their already-logged-in session, their fast office connection.</p>
+<p>Real users arrive differently. They land on an inner page from a Google result rather than the homepage. They have an account that was created three months ago with half the profile fields empty. They abandon a form, come back, and refill it. They are on a mid-range Android phone on mobile data. Each of those is a state your rehearsed path never entered, and state is where defects hide.</p>
+<p>This is the practical argument for letting AI agents do the first pass: they do not get bored of trying the same journey as a new visitor, a returning customer and a user with stale data. That is also the boundary between UAT and <a href="/blog/ai-exploratory-testing">AI exploratory testing</a> &mdash; exploratory work hunts for the unknown, while UAT verifies a known, agreed list of outcomes.</p>
+
+<h2>How do you run AI user acceptance testing on a client site?</h2>
+<p>Keep the process boring and repeatable. Four steps are enough:</p>
+<ol>
+  <li><strong>Write the acceptance list as journeys, not pages.</strong> "All 14 pages load" is not acceptance. "A visitor can request a quote and the enquiry reaches the client's inbox" is. Order the list by what costs money when it breaks: revenue and lead-capture paths first, marketing pages last.</li>
+  <li><strong>Define personas and states.</strong> For each journey, name the conditions that matter &mdash; new versus returning, mobile versus desktop, empty data versus populated, logged out versus logged in. <a href="/sims">Klavity Sims</a> runs journeys as AI personas for exactly this reason: the same flow under different user realities.</li>
+  <li><strong>Run it on staging on every deploy, not once at the end.</strong> UAT found late is expensive because it arrives after the code has hardened around the wrong assumption. Running it continuously turns acceptance from an event into a signal.</li>
+  <li><strong>Make every finding reproducible before a human sees it.</strong> A finding needs the steps, the URL, the viewport, the console errors and the failing network calls attached. Without that, the developer's first reply is "works on mine" and you have spent the budget twice.</li>
+</ol>
+<p>Pair this with a fixed gate before you hand anything over &mdash; our <a href="/blog/pre-launch-qa-checklist-for-web-agencies">pre-launch QA checklist for web agencies</a> covers the items that are not journey-shaped, like redirects, analytics and form delivery.</p>
+
+<h2>What does UAT look like if you built the app with AI tools?</h2>
+<p>If you shipped with Cursor, Lovable, Bolt, v0 or Replit and you are not a developer by background, you likely have no UAT step at all &mdash; your first users <em>are</em> the acceptance test. That is the risk, and it is a structural one rather than a skill problem: AI coding tools produce working-looking screens very quickly, and the speed of generation outruns anyone's ability to verify by hand.</p>
+<p>Two things make the biggest difference here. First, write your acceptance list <em>before</em> you prompt for the next feature; it doubles as the spec and stops scope from drifting with each generation. Second, re-run the whole list after every significant AI edit, not just the part you asked the model to change. AI-generated changes tend to touch shared state, shared components and shared types, so a fix to the pricing page can quietly break the signup form. A UAT pass that only covers what you just edited will miss precisely that class of regression.</p>
+
+<h2>What should AI never decide in acceptance testing?</h2>
+<p>Three things stay with people, and being explicit about them is what keeps AI UAT credible with clients:</p>
+<ul>
+  <li><strong>Whether the product is acceptable.</strong> Sign-off is contractual. AI supplies findings; the client accepts or rejects.</li>
+  <li><strong>Whether a known issue is a blocker.</strong> Severity is technical, priority is commercial. A cosmetic misalignment on a hero image can outrank a broken edge case if the client is presenting to their board on Monday.</li>
+  <li><strong>Whether the intent itself is right.</strong> If the brief asked for the wrong thing, no amount of testing will surface that. Only a human who understands the client's business will.</li>
+</ul>
+<p>Treat the AI as the tester who never gets tired and never skips a step, not as the stakeholder.</p>
+
+<h2>How do you keep UAT evidence a client can act on?</h2>
+<p>The deliverable of acceptance testing is a decision, so the evidence has to be good enough to decide on. In practice that means every item in the report carries: the journey it belongs to, the exact steps, the environment and viewport, what was expected, what happened, and the captured console and network activity. When a client reports something themselves, the same standard applies &mdash; which is why giving them a right-click bug reporter like <a href="/snap">Klavity Snap</a> beats a reply-all email thread. Reports that arrive complete get fixed in one pass; reports that arrive as "the booking thing is broken" cost two rounds of questions before work starts.</p>
+<p>One habit worth adopting: keep the acceptance list in version control next to the project, and record each UAT run against it. Over a few projects it becomes the thing you reuse on every new build, and the thing you show a prospective client when they ask how you test.</p>
+
+<h2>Try Klavity free</h2>
+<p>Klavity runs AI persona journeys against your staging or production site, captures reproducible evidence, and gives your clients a one-click way to report what they find. Point it at your next client build and see what it catches before the handoff call does.</p>
+<p><a href="/onboarding"><strong>Scan your next client site free &rarr;</strong></a></p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Write the acceptance list as user journeys, ordered by what costs money when it breaks.</li><li>Let AI run the first pass under varied personas, devices and account states.</li><li>Re-run the full list on every staging deploy, not once before launch.</li><li>Keep sign-off and blocker calls human — AI supplies evidence, not acceptance.</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is AI user acceptance testing?</summary><p>It is the use of AI agents to walk through complete user journeys and verify that the outcome matches the intent agreed with the client, instead of only checking that code executes without errors. Humans still review the findings and make the acceptance decision.</p></details><details><summary>Can AI replace user acceptance testing entirely?</summary><p>No. AI can run the journeys, vary the conditions and capture reproducible evidence, but acceptance itself is a contractual and commercial judgement. Whether a known issue blocks a launch depends on the client's business, not on the codebase.</p></details><details><summary>How is AI UAT different from automated end-to-end tests?</summary><p>End-to-end tests assert that specific known steps still pass. AI UAT starts from the client's intended outcome for a journey and reports anything that prevents or distorts it, including states nobody wrote a test for, such as a returning user with incomplete profile data.</p></details><details><summary>How often should acceptance testing run?</summary><p>On every deploy to staging, plus a final pass before handoff. Acceptance issues found late are expensive because the code has already hardened around the wrong assumption, so treating UAT as a continuous signal rather than a one-off event is cheaper.</p></details><details><summary>What if I built the app with Cursor or Lovable and have no QA process?</summary><p>Write the acceptance list as journeys before prompting for the next feature, then re-run the full list after every significant AI edit rather than only the part you changed. AI-generated changes often touch shared state and components, so an edit in one place can break another.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
