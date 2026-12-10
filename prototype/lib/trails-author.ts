@@ -484,6 +484,8 @@ export async function authorTrail(
     uploadNames?: string[]
   },
 ): Promise<AuthorOutcome> {
+  // KD-3248: the result run is written after the drive, so remember when the drive began (its Duration column).
+  const authorStartedAt = Date.now()
   // Text-first is the DEFAULT (bench 2026-07-04: arm B ~50% cheaper, 6/6 green verdicts vs arm A
   // screenshot-every-step). Happy-path steps run text-only; a miss escalates by re-attaching the
   // screenshot (see `includeShot` below). Kill-switch: KLAV_AUTHOR_TEXT_FIRST=0 reverts to arm A.
@@ -1774,7 +1776,7 @@ export async function authorTrail(
     // NOT from a second replay: replaying re-ran Save/Create against the live app and hit "already exists".
     // Every recorded step ran OK during authoring; the verdict is whether the objective was confirmed on the page.
     const verdict = objectiveVerified ? "green" : "amber"
-    const { runId, ownerId } = await startWalkOwned(projectId, trailId, "manual")
+    const { runId, ownerId } = await startWalkOwned(projectId, trailId, "manual", null, authorStartedAt)
     for (const st of await listTrailSteps(projectId, trailId)) {
       const shot = trajShots[st.idx]
       const note = trajNotes[st.idx]

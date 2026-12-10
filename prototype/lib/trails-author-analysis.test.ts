@@ -86,3 +86,17 @@ test("suggest-improvements objective with immediate done crystallizes a runnable
   await assertImmediateAnalysisObjectiveCrystallizes("suggest-improvements for the signup flow")
 })
 
+
+test("KD-3248: the result run recorded during authoring lasts as long as the authoring did", async () => {
+  const projectId = `proj_analysis_${Math.random().toString(36).slice(2)}`
+  const out = await authorTrail(projectId, { name: "Timed", objective: "analyse the pricing page", baseUrl: "https://app.test/pricing" }, {
+    browserFactory: async () => fakeBrowser(),
+    model: async () => {
+      await Bun.sleep(150)
+      return { action: { op: "done", selector: null, value: null, url: null, checkpoint: null, rationale: "done" }, costUsd: 0 }
+    },
+    verifier: async () => ({ achieved: true, reason: "ok", costUsd: 0 }),
+  })
+  const r = await reconnectDb("file:" + file).execute({ sql: "SELECT finished_at - started_at AS ms FROM trail_runs WHERE id=?", args: [out.verificationRunId!] })
+  expect(Number(r.rows[0]!.ms)).toBeGreaterThanOrEqual(150)
+})
