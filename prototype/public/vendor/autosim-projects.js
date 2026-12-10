@@ -8,7 +8,7 @@
 (function () {
   var PAGE = 12
   var listState = { q: '', sort: 'updated', page: 1 }
-  var tcState = { q: '', group: 'all', status: 'all', page: 1 }
+  var tcState = { q: '', group: 'all', status: 'all', date: 'all', page: 1 }
   var role = null, cur = null, listData = []
   var PARAMS = ['asp', 'asp_tc', 'asp_tab']
 
@@ -106,6 +106,7 @@
     '#aspRoot .asp-ai{display:inline-flex;align-items:center;gap:3px;font:700 10px var(--body);letter-spacing:.04em;padding:2px 7px;border-radius:99px;color:#fff;background:linear-gradient(135deg,#8b5cf6,var(--indigo));white-space:nowrap;cursor:default}',
     '#aspRoot .asp-url{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '#aspRoot .asp-nowrap{white-space:nowrap}',
+    '#aspRoot .asp-tc-num{width:1%;white-space:nowrap;text-align:right}',
     '#aspRoot .asp-tc-acts{display:flex;gap:6px;justify-content:flex-end}',
     '#aspRoot .asp-ibtn{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--line);background:var(--ink-2);color:var(--paper-dim);cursor:pointer;transition:background .15s,color .15s,border-color .15s}',
     '#aspRoot .asp-ibtn:hover{color:var(--indigo);border-color:var(--indigo);background:rgba(99,102,241,.07)}',
@@ -1484,35 +1485,47 @@
     $('aspTab').innerHTML = '<div class="toolbar"><input type="search" id="aspTq" placeholder="Search test cases" aria-label="Search test cases" value="' + esc(tcState.q) + '">' +
       '<select id="aspTgroup" aria-label="Group"><option value="all">All groups</option><option value="none">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>' }).join('') + '</select>' +
       '<select id="aspTstatus" aria-label="Status"><option value="all">Any status</option><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select>' +
+      '<select id="aspTdate" aria-label="Created"><option value="all">Any time</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select>' +
       '<button class="btn btn-ghost" id="aspTcExtract" title="Create test cases from a requirements document (PDF, DOCX, TXT)">' + ui('upload', 15) + ' Upload &amp; Extract</button>' +
       '<button class="btn btn-indigo" id="aspTcAdd">+ New test case</button></div><div id="aspTcList"></div>'
     if (tcState.group !== 'all' && tcState.group !== 'none' && !cur.groups.some(function (g) { return g.id === tcState.group })) tcState.group = 'all'
-    $('aspTgroup').value = tcState.group; $('aspTstatus').value = tcState.status
+    $('aspTgroup').value = tcState.group; $('aspTstatus').value = tcState.status; $('aspTdate').value = tcState.date
     $('aspTq').oninput = function () { tcState.q = this.value; tcState.page = 1; drawTcRows() }
     $('aspTgroup').onchange = function () { tcState.group = this.value; tcState.page = 1; drawTcRows() }
     $('aspTstatus').onchange = function () { tcState.status = this.value; tcState.page = 1; drawTcRows() }
+    $('aspTdate').onchange = function () { tcState.date = this.value; tcState.page = 1; drawTcRows() }
     $('aspTcAdd').onclick = function () { openTestCaseWizard() }
     $('aspTcExtract').onclick = function () { uxOpen() }
     drawTcRows()
   }
+  // Creation-date filter cutoffs, in days back from now ('today' = since local midnight).
+  var TC_DATE_DAYS = { today: 0, '7d': 7, '30d': 30 }
+  function tcDateCutoff(key) {
+    var days = TC_DATE_DAYS[key]; if (days == null) return null
+    var d = new Date(); d.setHours(0, 0, 0, 0)
+    return days === 0 ? d.getTime() : d.getTime() - (days - 1) * 86400000
+  }
   function drawTcRows() {
     var q = tcState.q.trim().toLowerCase()
+    var dateCutoff = tcDateCutoff(tcState.date)
     var rows = cur.testCases.filter(function (t) {
       if (q && (t.name + ' ' + t.description).toLowerCase().indexOf(q) < 0) return false
       if (tcState.group === 'none' && t.groupId) return false
       if (tcState.group !== 'all' && tcState.group !== 'none' && t.groupId !== tcState.group) return false
-      return tcState.status === 'all' || t.status === tcState.status
+      if (tcState.status !== 'all' && t.status !== tcState.status) return false
+      return dateCutoff == null || t.createdAt >= dateCutoff
     })
     if (!cur.testCases.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases yet. Create one, then add AutoSims to it.</div>'; return }
     if (!rows.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases match these filters.</div>'; return }
     var pages = Math.max(1, Math.ceil(rows.length / 20)); tcState.page = Math.min(tcState.page, pages)
     var opts = function (sel) { return '<option value="">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === sel ? ' selected' : '') + '>' + esc(g.name) + '</option>' }).join('') }
-    $('aspTcList').innerHTML = '<div class="table-wrap"><table><thead><tr><th>Test case</th><th>Start URL</th><th>Group</th><th>Login</th><th>Status</th><th>AutoSims</th><th>Updated</th><th></th></tr></thead><tbody>' +
-      rows.slice((tcState.page - 1) * 20, tcState.page * 20).map(function (t) {
+    var pageStart = (tcState.page - 1) * 20
+    $('aspTcList').innerHTML = '<div class="table-wrap"><table><thead><tr><th class="asp-tc-num">#</th><th>Test case</th><th>Start URL</th><th>Group</th><th>Login</th><th>Status</th><th>AutoSims</th><th>Updated</th><th></th></tr></thead><tbody>' +
+      rows.slice(pageStart, tcState.page * 20).map(function (t, i) {
         var c = credOf(t)
         // Created from an uploaded requirements document (Upload & Extract) → AI badge.
         var ai = t.requirementId ? ' <span class="asp-ai" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : ''
-        return '<tr><td><div class="asp-tcname">' + navLink({ asp: cur.project.id, tc: t.id }, t.name) + ai + '</div></td>' +
+        return '<tr><td class="muted asp-tc-num">' + (pageStart + i + 1) + '</td><td><div class="asp-tcname">' + navLink({ asp: cur.project.id, tc: t.id }, t.name) + ai + '</div></td>' +
           '<td class="muted"><div class="asp-url"' + (t.startUrl ? ' title="' + esc(t.startUrl) + '"' : '') + '>' + (t.startUrl ? esc(t.startUrl.replace(/^https?:\/\//, '')) : '<span style="color:var(--amber)">Not set</span>') + '</div></td>' +
           '<td><select data-move="' + esc(t.id) + '" aria-label="Move ' + esc(t.name) + ' to group">' + opts(t.groupId) + '</select></td>' +
           '<td>' + (c ? '<span class="asp-pill green">' + esc(c.name) + '</span>' : '<span class="muted">None</span>') + '</td>' +
