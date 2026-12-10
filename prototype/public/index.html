@@ -573,7 +573,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 </style>
 <script>try{if(window.top!==window.self)document.documentElement.classList.add('embed')}catch(e){document.documentElement.classList.add('embed')}</script>
 <style>/* embed mode: shown inside the dashboard shell (own sidebar, top bar and project switcher) */
-html.embed #appLogo,html.embed #backDash,html.embed #studioProj{display:none}</style>
+/* the shell shows the page heading and owns the theme switch; !important beats the inline display:flex loadStudioProjects() sets */
+html.embed #appLogo,html.embed #backDash,html.embed #studioProj,html.embed #appTitle,html.embed #appTitle~.sub,html.embed #themeToggle,html.embed #connectExtBtn,html.embed #connectStatus{display:none !important}
+html.embed .head{display:none}
+</style>
+<script>/* follow the shell's light/dark switch live */ window.addEventListener('storage',function(e){if(e.key!=='klav-theme')return;if(e.newValue==='dark')document.documentElement.setAttribute('data-theme','dark');else document.documentElement.removeAttribute('data-theme')})</script>
 </head>
 <body>
 <div id="devbar" style="display:none">
