@@ -12,6 +12,7 @@
 import { acquireBrowser, BrowserLaunchError, type BrowserPage } from "./trails-browser-page"
 import { SteelPolicyError } from "./steel-provider"
 import { isSafeUrl } from "./url-guard"
+import { TRAIL_VIEWPORT_PRESETS } from "./trails-viewport"
 import {
   loadAutosimAuthConfig, establishAutosimSession,
   type DecryptedAutosimAuthConfig,
@@ -127,7 +128,14 @@ export async function screenshotUrl(
 
   const browser = await acquire({ headless: true })
   try {
-    const page = await browser.newPage()
+    // KD-3259-style bug (screenshot looks nothing like what a human sees on the real page): every other
+    // AutoSim/Trail driver (trails-author.ts, trails-runner.ts) opens its page with an explicit viewport;
+    // this preview path used to open one with NONE at all. With defaultViewport:null on the underlying
+    // Puppeteer connect, that left the shot at whatever arbitrary window size the browser/remote Steel
+    // session happened to boot with — never guaranteed to match a real desktop, so a responsive page's
+    // cards/sticky panels reflow or stretch differently than they do for an actual visitor. Pin it to the
+    // same "desktop" viewport every authored Trail run already uses, so a preview/re-run shot matches.
+    const page = await browser.newPage(TRAIL_VIEWPORT_PRESETS.desktop)
     // SSRF: guard EVERY navigation hop (initial + redirects) BEFORE navigating, so a public URL that
     // 302s to an internal/metadata host is aborted rather than fetched and rendered into the shot.
     await (page as any).guardNavigations?.(isUrlAllowed)
@@ -209,7 +217,10 @@ export async function authedScreenshotUrl(
 
   const browser = await acquire({ headless: true })
   try {
-    const page = await browser.newPage()
+    // Same fix as the plain screenshotUrl() above: pin an explicit desktop viewport instead of leaving
+    // it to whatever the browser/remote session defaults to, so the authed shot matches what a real
+    // logged-in visitor sees instead of an arbitrarily-sized, mis-reflowed capture.
+    const page = await browser.newPage(TRAIL_VIEWPORT_PRESETS.desktop)
     // SSRF: guard every navigation hop (initial + redirects, and the session-establish nav) BEFORE
     // navigating, so a redirect into an internal/metadata host is aborted, never fetched or rendered.
     await (page as any).guardNavigations?.(isUrlAllowed)
