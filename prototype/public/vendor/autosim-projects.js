@@ -2295,11 +2295,12 @@
     // scenario's OWN doc up in ux.docs instead, so multi-upload rows each get their real source's tag.
     var srcDoc = (ux.docs || []).filter(function (d) { return d.docId === s._docId })[0]
     // Filenames often lead with punctuation ("_Scope for…", "- Project Report") or carry punctuation/digit-only
-    // tokens ("__", "-", "2026") from how they were saved — split on whitespace first, then drop any token
-    // with no LETTER in it at all (so it never counts as "word 1"/"word 2"), and take each kept word's first
-    // LETTER rather than its literal first character (so "_Scope" contributes "S", not "_", and a word is
-    // never represented by a digit).
-    var docWords = ((srcDoc && srcDoc.fileName) || '').replace(/\.[^./\\]+$/, '').trim().split(/\s+/).filter(function (w) { return /[a-z]/i.test(w) })
+    // tokens ("__", "-", "2026") from how they were saved — split on whitespace, underscore AND hyphen (a
+    // name like "cenetr_document" or "QA-Test-Suite" is meant to read as separate words, same as if it had
+    // spaces), then drop any token with no LETTER in it at all (so it never counts as "word 1"/"word 2"),
+    // and take each kept word's first LETTER rather than its literal first character (so "_Scope" contributes
+    // "S", not "_", and a word is never represented by a digit).
+    var docWords = ((srcDoc && srcDoc.fileName) || '').replace(/\.[^./\\]+$/, '').trim().split(/[\s_-]+/).filter(function (w) { return /[a-z]/i.test(w) })
     var firstLetter = function (w) { return (w.match(/[a-z]/i) || [''])[0] }
     var docTag = docWords.length === 1 ? docWords[0].replace(/^[^a-z]+/i, '').slice(0, 4)
       : docWords.length > 1 ? (firstLetter(docWords[0]) + firstLetter(docWords[1])).toUpperCase() : ''

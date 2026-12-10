@@ -203,6 +203,14 @@ test("KD-3178: an unresolvable _docId (or no docs at all) falls back to the plai
   expect(idSpan(uxRowFn([{ docId: "d1", fileName: "Doc.docx" }])({ ...scenario, _docId: "other" }, true))).toBe("TS-004")
 })
 
+test("KD-3178: underscores and hyphens split words too, same as spaces (\"cenetr_document\" -> CD, not \"cene\")", () => {
+  const scenario = { id: "TS-001", title: "t", steps: "1. a", preconditions: "", startUrl: "", expectedResult: "ok", missing: [], requirementRefs: [] }
+  const uxRow = uxRowFn([{ docId: "d1", fileName: "cenetr_document.docx" }])
+  expect(idSpan(uxRow({ ...scenario, _docId: "d1" }, true))).toBe("CD_1")
+  const uxRowHyphen = uxRowFn([{ docId: "d1", fileName: "QA-Test-Suite.docx" }])
+  expect(idSpan(uxRowHyphen({ ...scenario, _docId: "d1" }, true))).toBe("QT_1")
+})
+
 // "Needs Info" only for what the user must still write in — not for start URL / login / PX4 codes,
 // which the details step already asks for.
 const missingFns = (edits: Record<string, any> = {}) => new Function("edits",
