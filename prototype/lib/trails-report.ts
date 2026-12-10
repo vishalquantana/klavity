@@ -356,6 +356,7 @@ body{font-family:'Hanken Grotesk',system-ui,sans-serif;color:#111;background:#ff
 h1,h2,h3{font-family:'Fraunces',Georgia,serif;letter-spacing:-.02em}
 code{font-family:monospace}
 .page-break{page-break-before:always}
+tr{page-break-inside:avoid;break-inside:avoid}
 </style>
 </head>
 <body>
