@@ -947,6 +947,9 @@
   function wizTick() {
     var el = $('mwElapsed'); if (!el || !wiz.run) return
     var end = wiz.run.endedAt || Date.now(), sec = Math.max(0, Math.floor((end - wiz.run.startedAt) / 1000))
+    // KD-3248: once the saved result is in, show its duration (rounded like fmtDur) so it matches the Duration column.
+    var saved = wiz.run.result && wiz.run.result.durationMs
+    if (saved != null) sec = Math.round(saved / 1000)
     el.textContent = fmtClock(sec * 1000)
     var T = wiz.run.stepT || {}
     document.querySelectorAll('#aspModWiz [data-mws]').forEach(function (e) { var t = T[e.getAttribute('data-mws')]; if (t && t.s != null && t.e == null) e.textContent = fmtClock(Date.now() - t.s) })

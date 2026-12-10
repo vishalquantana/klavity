@@ -261,6 +261,8 @@ export async function startWalkOwned(
   trailId: string,
   trigger: WalkTrigger = "manual",
   environmentName?: string | null,
+  /** When the work really began, for a run recorded after the fact. Default: now. The heartbeat is always now. */
+  startedAt?: number,
 ): Promise<{ runId: string; ownerId: string | null }> {
   const id = uid("walk_")
   const now = Date.now()
@@ -273,13 +275,13 @@ export async function startWalkOwned(
     ? {
         sql: `INSERT INTO trail_runs (id, trail_id, project_id, trigger, status, llm_calls, summary_json, trail_version, environment_name, started_at, finished_at, last_beat_at, owner_id)
               VALUES (?, ?, ?, ?, 'running', 0, NULL, ?, ?, ?, NULL, ?, ?)`,
-        args: [id, trailId, projectId, trigger, trailVersion, environmentName ?? null, now, now, ownerId],
+        args: [id, trailId, projectId, trigger, trailVersion, environmentName ?? null, startedAt ?? now, now, ownerId],
       }
     : {
         sql: `INSERT INTO trail_runs (id, trail_id, project_id, trigger, status, llm_calls, summary_json, trail_version, environment_name, started_at, finished_at, last_beat_at)
               VALUES (?, ?, ?, ?, 'running', 0, NULL, ?, ?, ?, NULL, ?)`,
         // R7: the row is born ALIVE - the first heartbeat is written by the same INSERT (atomic), so no sweep can see a live walk with no beat.
-        args: [id, trailId, projectId, trigger, trailVersion, environmentName ?? null, now, now],
+        args: [id, trailId, projectId, trigger, trailVersion, environmentName ?? null, startedAt ?? now, now],
       })
   return { runId: id, ownerId }
 }
