@@ -539,6 +539,11 @@
     body.sim-detail-open #simDetailCard { display: block !important; }
     body.sim-detail-open [data-view~="sims"]:not(#simDetailCard) { display: none !important; }
     #simDetailFrame { display: block; width: 100%; height: calc(100vh - 120px); min-height: 520px; border: 0; background: transparent; }
+    /* Sims Studio only: a gap keeps the frame's scrollbar arrows clear of the card's rounded corners */
+    /* same background as the Studio page (tokens.css --ink), so the gap doesn't read as a second colour */
+    #simDetailCard:has(#simDetailFrame[src^="/app"]) { padding: 18px 10px; background: #f5f3ee; }
+    [data-theme="dark"] #simDetailCard:has(#simDetailFrame[src^="/app"]) { background: #0c0a08; }
+    #simDetailFrame[src^="/app"] { height: calc(100vh - 156px); }
     /* view switching — show only blocks tagged for the active view */
     body[data-view="overview"] [data-view]:not([data-view~="overview"]),
     body[data-view="snap"] [data-view]:not([data-view~="snap"]),
@@ -18993,6 +18998,15 @@
           <h1 id="hello">Dashboard</h1>
           <p class="lead" id="lead">Gathering what your Sims have been finding…</p>
         </div>
+        <!-- Sims Studio only: extension check / connect, at heading level. It must live in the top page: the extension
+             does not inject into the Studio iframe. -->
+        <div id="studioExt" style="display:none;margin-left:auto;align-items:center;gap:10px">
+          <span id="studioExtMsg" role="status" style="font-size:12.5px;color:var(--rose)"></span>
+          <button class="btn btn-ghost" type="button" id="studioExtBtn" disabled>Checking extension…</button>
+          <!-- Studio tour: the tour highlights things inside the frame, so this clicks the Studio's own (hidden) tour button -->
+          <button class="btn btn-ghost" type="button" id="studioTourBtn" aria-label="Take the Studio tour" title="Take the tour"
+            onclick="try { document.getElementById('simDetailFrame').contentDocument.getElementById('tourBtn').click() } catch (e) { }"></button>
+        </div>
       </div>
 
       <!-- KLAVITYKLA-313: past_due grace-degrade banner. Shown on every view (data-view omitted) when the
@@ -23784,6 +23798,17 @@
             document.body.classList.toggle("view-triage", v === "triage")
             applyDocTitle(v)
             if (!hello || !lead) return
+            const studioExt = $("studioExt"); if (studioExt) studioExt.style.display = "none"
+            // The Sims Studio (/app) shown inside the shell is titled as itself, not as the Sims list.
+            if (v === "sims" && document.body.classList.contains("sim-detail-open") && /^\/app\/?$/.test(location.pathname)) {
+              const editing = new URLSearchParams(location.search).get("sim")
+              hello.textContent = editing ? "Sims Edit" : "Sims Studio"
+              lead.textContent = "Add a Sim, then watch one review this page and file what it finds."
+              document.title = (editing ? "Sims Edit" : "Sims Studio") + " · Klavity"
+              if (studioExt) { studioExt.style.display = "flex"; initStudioExt() }
+              const studioTour = $("studioTourBtn"); if (studioTour && !studioTour.firstChild) studioTour.innerHTML = kicon("footprints", { size: 16 })
+              return
+            }
             if (v && v !== "overview" && VIEW_TITLES[v]) {
               hello.textContent = VIEW_TITLES[v][0]
               lead.textContent = VIEW_TITLES[v][1]
@@ -23800,6 +23825,40 @@
               : "Create your first Sim to get started."
           }
           window.applyViewHeader = applyViewHeader
+          // Extension check / connect for the Studio heading (same flow as the stand-alone Studio's button in index.html).
+          async function initStudioExt() {
+            const btn = $("studioExtBtn"), msg = $("studioExtMsg")
+            if (!btn || btn.dataset.bound) return
+            btn.dataset.bound = "1"
+            // The extension's content script publishes its id on <html>; give it a moment to load.
+            const readId = () => document.documentElement.dataset.klavityExtId || null
+            let extId = readId()
+            if (!extId) extId = await new Promise(resolve => {
+              const obs = new MutationObserver(() => { if (readId()) { obs.disconnect(); resolve(readId()) } })
+              obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-klavity-ext-id"] })
+              setTimeout(() => { obs.disconnect(); resolve(readId()) }, 1000)
+            })
+            if (!extId) { btn.textContent = "Extension not installed"; btn.disabled = true; delete btn.dataset.bound; return }   // re-checked next time the Studio opens
+            const connected = () => { btn.textContent = "Extension connected"; btn.style.color = "var(--green)"; btn.disabled = false }
+            const send = m => new Promise((resolve, reject) => chrome.runtime.sendMessage(extId, m, r => { if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message)); else resolve(r) }))
+            let isConnected = false
+            try { const pong = await send({ type: "PING" }); if (pong && pong.klavToken) isConnected = true } catch (e) { /* not answering: offer connect */ }
+            if (isConnected) connected(); else { btn.textContent = "Connect Extension"; btn.disabled = false }
+            btn.onclick = async () => {
+              btn.disabled = true; btn.textContent = "Connecting…"
+              try {
+                const r = await fetch("/api/extension-token", { redirect: "manual" })
+                if (!r.ok) throw new Error("Not signed in")
+                const { token } = await r.json()
+                const resp = await send({ type: "CONNECT", token, backendUrl: location.origin })
+                if (!resp || !resp.ok) throw new Error("Extension rejected connection")
+                connected()
+              } catch (e) {
+                btn.disabled = false; btn.textContent = "Connect Extension"
+                if (msg) { msg.textContent = "Failed: " + e.message; setTimeout(() => { msg.textContent = "" }, 4000) }
+              }
+            }
+          }
           // Browser-tab title follows the page: "Tickets · Klavity", "Sim Reports · Klavity", … (it used to stay "Dashboard · Klavity"
           // everywhere — nothing ever updated document.title). A dedicated ticket page shows its own key + title instead
           // (setTicketDocTitle); this never overrides that while the ticket page is open, so the ~25s poll's render() can't clobber it.
@@ -37388,6 +37447,7 @@
                   var e = new URL(u.href); e.searchParams.set('embed', '1');
                   if (frame.getAttribute('src') !== e.pathname + e.search) frame.setAttribute('src', e.pathname + e.search);
                   document.body.classList.add('sim-detail-open');
+                  if (typeof window.applyViewHeader === 'function') window.applyViewHeader('sims');
                   window.scrollTo(0, 0);
                 }
                 window.klavOpenSimDetail = function (href) { if (!isDetailHref(href)) return false; open(href, true); return true; };   // called from inside the frame ("Open in Studio", "Edit")
@@ -37408,6 +37468,7 @@
                     var q = new URLSearchParams(l.search); q.delete('embed');
                     var shown = l.pathname + (q.toString() ? '?' + q.toString() : '') + '#sims';
                     if (shown !== location.pathname + location.search + location.hash) history.replaceState(null, '', shown);
+                    if (typeof window.applyViewHeader === 'function') window.applyViewHeader('sims');
                   } else { window.location.href = l.pathname + l.search + l.hash; }
                 });
                 // Clicking a Sim in the list opens its detail in place (modified clicks keep the normal new-tab behaviour).
