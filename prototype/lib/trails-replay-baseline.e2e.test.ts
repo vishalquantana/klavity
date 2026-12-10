@@ -123,44 +123,33 @@ test("[BASELINE] 5c control: a handler button that hides itself after the click 
   expect((await fx()).clicks).toBe(1)
 }, 120_000)
 
-// ── N-1 (P1, new in Phase 0, NOT in the first audit): one click step runs a still-visible button's onclick handler TWICE ────────────────────────────────
-// Cause (read in lib/trails-click.ts:230-244): after the real click, if the button is still visible the runner calls h.onclick(...) a second time ("panel
-// transition fallback"). Reproduction: any page whose button has a JS onclick property or an inline onclick="..." attribute and stays on screen after the click;
-// the fixture counts every handler invocation at /click. Business impact: a replay of a trail that presses such a button (Save, Complete, Pay, Send...) executes
-// the business action twice (two emails, two charges, two records) while the walk reports GREEN. It is invisible to the existing unit tests and to the F1-F3
-// guards (it is not a retry). Form-submit buttons without an onclick handler are not affected.
-// Three kinds of test, deliberately separate so no test contradicts another:
-//   [KNOWN N-1 characterisation]  asserts what the product does TODAY (exactly 2 executions). They PASS now and must be REWRITTEN to 1 when N-1 is fixed.
-//   [DESIRED N-1]                 asserts the correct behaviour (exactly 1 execution) with bun's test.failing: they pass only while the assertion FAILS, so the
-//                                 suite stays green today and the day N-1 is fixed they go red ("expected to fail but passed") and the .failing is removed.
-//                                 Each starts with the SAME preconditions as its characterisation twin (walk GREEN, handler reached the page at least once),
-//                                 so a broken harness cannot make a desired-behaviour test "pass by failing": the twin would fail first.
-//   [BASELINE control]            a button that hides itself is invoked once (the fallback does not fire) - must stay 1 before and after the fix.
-const testFailing = (RUN ? (bunTest as any).failing : (bunTest.skip as any)) as typeof bunTest
+// ── N-1 (P1, found in Phase 0, FIXED): one click step used to run a still-visible button's onclick handler TWICE ─────────────────────────────────────────
+// Cause (lib/trails-click.ts, "panel transition fallback"): after the real click, if the button was still visible the runner called h.onclick(...) a second
+// time, whether or not the real click had already run it. A replay that pressed Save/Pay/Send executed the business action twice while the walk was GREEN.
+// Fix: the runner records whether the page's own onclick RAN for the real click (capture-time probe) and invokes the fallback only when it did not.
+// History: these were [KNOWN N-1 characterisation] tests asserting 2 executions and [DESIRED N-1] test.failing twins asserting 1; the characterisation
+// twins were rewritten to 1 and the .failing twins were removed when the fix landed (nothing was deleted without an equivalent assertion).
 const N1_CASES = [
   { label: "late-rendered button (JS onclick property)", name: "n1late", steps: () => [nav("late?ms=1500"), click("late", "button", "Late action", "#late"), assert("late", "#out", "textEquals", "late-clicked")] },
   { label: "button destroyed and re-created every 120 ms", name: "n1rerender", steps: () => [nav("rerender?ms=2500"), click("rerender", "button", "Re-rendered action", "#rr"), assert("rerender", "#out", "textEquals", "rerender-clicked")] },
   { label: "legacy inline onclick=\"...\" attribute that leaves the button on screen", name: "n1inline", steps: () => [nav("inline"), click("inline", "button", "Inline action", "#inl"), assert("inline", "#out", "textEquals", "inline-clicked")] },
 ]
 for (const c of N1_CASES) {
-  test(`[KNOWN N-1 characterisation] 5 ${c.label}: ONE click step invokes the handler TWICE and the walk is GREEN (current behaviour)`, async () => {
+  test(`[REGRESSION N-1] 5 ${c.label}: ONE click step invokes the handler exactly ONCE and the walk is GREEN`, async () => {
     await reset()
     const p = await mk(c.name, c.steps())
     const r = await go(p)
-    expect(r.verdict).toBe("green")                                                // the walk reports success...
-    expect((await fx()).clicks).toBe(2)                                            // ...while the application ran the handler twice
-  }, 120_000)
-  testFailing(`[DESIRED N-1] 5 ${c.label}: ONE click step invokes the handler exactly ONCE (FAILS today on purpose; remove .failing when N-1 is fixed)`, async () => {
-    await reset()
-    const p = await mk(c.name + "_desired", c.steps())
-    const r = await go(p)
-    const s = await fx()
-    expect(r.verdict).toBe("green")                                                // same preconditions as the characterisation twin
-    expect(s.clicks).toBeGreaterThanOrEqual(1)
-    expect(s.clicks).toBe(1)                                                       // the desired behaviour (fails today: 2)
+    expect(r.verdict).toBe("green")                                                // success...
+    expect((await fx()).clicks).toBe(1)                                            // ...with the application's handler run exactly once (was 2 before the fix)
   }, 120_000)
 }
-
+test("[REGRESSION N-1] 5b a capture guard swallows the real click: the fallback still reaches the handler, exactly once (KLA-58 behaviour preserved)", async () => {
+  await reset()
+  const p = await mk("n1guarded", [nav("guarded"), click("guarded", "button", "Guarded action", "#grd"), assert("guarded", "#out", "textEquals", "guarded-clicked")])
+  const r = await go(p)
+  expect(r.verdict).toBe("green")
+  expect((await fx()).clicks).toBe(1)
+}, 120_000)
 
 // ── 6. wait conditions + timeouts ────────────────────────────────────────────────────────────────────────────────────────────────────────
 test("[KNOWN RB-10] 6a assertion on text that becomes true after 1.5 s: the assertion is single-shot after the element is visible (current behaviour recorded)", async () => {
@@ -239,26 +228,53 @@ test("[BASELINE] 8/9 a RED walk persists evidence: per-step run_steps rows with 
 }, 120_000)
 
 
-// ── N-3 (P2, environment-specific): the Node walk worker cannot upload step screenshots when object storage is configured ───────────────────────────
-// Cause: the worker is bundled with `bun`'s S3Client replaced by a stub that throws (lib/walk-node-bridge.ts); lib/s3.ts takes the S3 path whenever the four S3 env vars are set,
-// so every screenshot upload throws inside a best-effort try/catch and the walk records NO screenshotKey, silently. Reproduction: run a RED walk through the Node worker
-// with S3_ENDPOINT/S3_BUCKET/AWS_* set (DUMMY values here: the stub throws before any network call). Only meaningful when the worker is the walk path (Bun on Windows
-// or AUTOSIM_NODE_WALK=1); on Linux the in-process walk uses the real client, so the test is skipped there.
+// ── N-3 (P2, FIXED): the Node walk worker used to lose every step/failure screenshot when object storage was configured ──────────────────────────────
+// Cause: the worker is bundled with `bun`'s S3Client replaced by a stub that throws (lib/walk-node-bridge.ts); lib/s3.ts takes the S3 path whenever the four S3 env vars are
+// set, so every upload threw inside a best-effort try/catch and the walk recorded NO screenshotKey, silently. Fix: the worker no longer uploads; it sends the bytes to the
+// server over the worker protocol and the SERVER uploads them (the caller's shotUploader, else the real S3/local-disk one), and a failure is logged instead of silent.
+// Only meaningful when the worker is the walk path (Bun on Windows or AUTOSIM_NODE_WALK=1); on Linux the in-process walk uses the real client, so these are skipped there.
 const workerPath = await inProcessWalkBlocked()
 const testWorkerOnly = (workerPath ? test : ((name: string, ...rest: any[]) => (bunTest.skip as any)(`${name} (skipped: walk runs in-process here, not in the Node worker)`, ...rest))) as typeof bunTest
-testWorkerOnly("[KNOWN N-3] 8 a RED walk through the Node worker with S3 configured (dummy values) records NO failure screenshot, silently (current behaviour)", async () => {
-  await reset()
+const withDummyS3 = async <T,>(fn: () => Promise<T>): Promise<T> => {           // DUMMY values: the worker must not need them at all any more
   const keys = ["S3_ENDPOINT", "S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"] as const
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
   process.env.S3_ENDPOINT = "http://127.0.0.1:9"; process.env.S3_BUCKET = "dummy-bucket"; process.env.AWS_ACCESS_KEY_ID = "dummy"; process.env.AWS_SECRET_ACCESS_KEY = "dummy"
-  try {
+  try { return await fn() } finally { for (const k of keys) process.env[k] = saved[k] ?? "" }
+}
+const redStep = (r: any) => runSteps(r.runId).then((rows: any[]) => rows.find((x) => x.verdict === "red")!)
+testWorkerOnly("[REGRESSION N-3] 8a a RED walk through the Node worker with S3 configured saves the failure screenshot (uploaded by the SERVER, bytes are a real JPEG)", async () => {
+  await reset()
+  const got: Array<{ n: number; ct: string; head: number[] }> = []
+  const shotUploader = async (bytes: Uint8Array, ct: string) => { got.push({ n: bytes.length, ct, head: [bytes[0], bytes[1]] }); return { key: `fake/n3-${got.length}.jpg` } }
+  await withDummyS3(async () => {
     const p = await mk("n3", [nav("next"), assert("next", "#does-not-exist", "visible", null)])
-    const r = await go(p, { stepShots: true })
+    const r = await go(p, { stepShots: true, shotUploader })
     expect(r.verdict).toBe("red")
-    const bad = (await runSteps(r.runId)).find((x: any) => x.verdict === "red")!
-    expect(typeof bad.evidence.reason).toBe("string")                              // the failure itself is recorded...
-    expect(bad.evidence.screenshotKey).toBeUndefined()                             // ...but the screenshot is silently missing (desired: present)
-  } finally { for (const k of keys) process.env[k] = saved[k] ?? "" }
+    const bad = await redStep(r)
+    expect(typeof bad.evidence.reason).toBe("string")
+    expect(String(bad.evidence.screenshotKey)).toMatch(/^fake\/n3-\d+\.jpg$/)    // was undefined before the fix
+  })
+  expect(got.length).toBeGreaterThanOrEqual(1)
+  expect(got[0].ct).toBe("image/jpeg"); expect(got[0].n).toBeGreaterThan(500); expect(got[0].head).toEqual([0xff, 0xd8])   // the real screenshot bytes crossed the process boundary intact
+}, 120_000)
+testWorkerOnly("[REGRESSION N-3] 8b through the worker with the DEFAULT uploader (no injected one, S3 unconfigured) a RED walk still gets a screenshotKey", async () => {
+  await reset()
+  const p = await mk("n3default", [nav("next"), assert("next", "#does-not-exist", "visible", null)])
+  const r = await go(p, { stepShots: true })
+  expect(r.verdict).toBe("red")
+  expect(typeof (await redStep(r)).evidence.screenshotKey).toBe("string")
+}, 120_000)
+testWorkerOnly("[REGRESSION N-3] 8c when the server-side upload FAILS the walk still finishes RED with its reason, the missing screenshot is reported (not hung, not green)", async () => {
+  await reset()
+  const warns: string[] = []; const ow = console.warn; console.warn = (...a: any[]) => { warns.push(a.join(" ")) }
+  try {
+    const p = await mk("n3fail", [nav("next"), assert("next", "#does-not-exist", "visible", null)])
+    const r = await go(p, { stepShots: true, shotUploader: async () => { throw new Error("storage down") } })
+    expect(r.verdict).toBe("red")
+    const bad = await redStep(r)
+    expect(typeof bad.evidence.reason).toBe("string"); expect(bad.evidence.screenshotKey).toBeUndefined()
+    expect(warns.some((w) => /screenshot upload failed: storage down/.test(w))).toBe(true)   // reported, not silent
+  } finally { console.warn = ow }
 }, 120_000)
 
 // ── 11. failed execution + retry behaviour ───────────────────────────────────────────────────────────────────────────────────────────────

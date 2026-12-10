@@ -8,6 +8,7 @@
 //   delete project      → its groups + test cases are deleted; Trails and Test Accounts are UNLINKED
 // Nothing here ever deletes a Trail, a walk, or a credential.
 import { db } from "./db"
+import { RECORDING_PENDING_TTL_MS } from "./trails-recording"
 import { groupByUserStep, overallFromGroups, parseUserSteps, type UserStepResult } from "./user-step-groups"
 
 export type TestCaseStatus = "active" | "draft" | "archived"
@@ -284,6 +285,12 @@ export interface TestCaseRun {
    *  passed + healed ("fixed") + review + failed. notRun = steps - executed (skipped or not reached). */
   steps: number; executed: number; passed: number; failed: number; healed: number; review: number
   skipped: number; notRun: number; findings: number
+  /** A session replay (rrweb) was saved for this run. */
+  hasReplay: boolean
+  /** A run recording (video) was saved for this run. */
+  hasRecording: boolean
+  /** ready = video saved | processing = still being encoded/uploaded (run already finished) | failed = could not be saved | none = nothing was recorded. */
+  recordingStatus: "ready" | "processing" | "failed" | "none"
   /** Why the run failed (first summary reason, e.g. the browser never connected), or null. */
   reason: string | null
 }
@@ -303,13 +310,19 @@ export async function testCaseRuns(projectId: string, testCaseId: string, limit 
                  COALESCE(SUM(rs.verdict='amber' AND COALESCE(rs.healed,0)!=1),0) AS review,
                  COALESCE(SUM(rs.verdict='red'),0) AS failed,
                  COALESCE(SUM(rs.verdict='skip'),0) AS skipped,
-                 (SELECT COUNT(*) FROM findings f WHERE f.project_id=tr.project_id AND f.run_id=tr.id) AS findings
+                 (SELECT COUNT(*) FROM findings f WHERE f.project_id=tr.project_id AND f.run_id=tr.id) AS findings,
+                 EXISTS(SELECT 1 FROM walk_replays wr WHERE wr.project_id=tr.project_id AND wr.run_id=tr.id) AS has_replay,
+                 EXISTS(SELECT 1 FROM walk_artifacts wa WHERE wa.project_id=tr.project_id AND wa.run_id=tr.id AND wa.kind='recording') AS has_recording,
+                 -- "recording is on its way": a pending marker younger than the TTL (an older one means the process died mid-encode: read as failed)
+                 EXISTS(SELECT 1 FROM walk_artifacts wp WHERE wp.project_id=tr.project_id AND wp.run_id=tr.id AND wp.kind='recording_pending' AND wp.created_at>?) AS rec_pending,
+                 EXISTS(SELECT 1 FROM walk_artifacts wp WHERE wp.project_id=tr.project_id AND wp.run_id=tr.id AND wp.kind='recording_pending' AND wp.created_at<=?) AS rec_stale,
+                 EXISTS(SELECT 1 FROM walk_artifacts wf WHERE wf.project_id=tr.project_id AND wf.run_id=tr.id AND wf.kind='recording_failed') AS rec_failed
           FROM trail_runs tr
           JOIN trails t ON t.id=tr.trail_id AND t.project_id=tr.project_id
           LEFT JOIN run_steps rs ON rs.run_id=tr.id AND rs.project_id=tr.project_id
           WHERE tr.project_id=? AND t.test_case_id=?
           GROUP BY tr.id ORDER BY tr.started_at DESC LIMIT ?`,
-    args: [projectId, testCaseId, limit],
+    args: [Date.now() - RECORDING_PENDING_TTL_MS, Date.now() - RECORDING_PENDING_TTL_MS, projectId, testCaseId, limit],
   })
   const runs: TestCaseRun[] = r.rows.map((x: any) => ({
     runId: s(x.id), trailId: s(x.trail_id), trailName: s(x.trail_name), current: x.trail_status !== "archived",
@@ -323,6 +336,12 @@ export async function testCaseRuns(projectId: string, testCaseId: string, limit 
     healed: Number(x.healed), review: Number(x.review), skipped: Number(x.skipped),
     notRun: Math.max(0, Math.max(Number(x.trail_steps || 0), Number(x.step_rows || 0)) - Number(x.executed)),
     findings: Number(x.findings),
+    hasReplay: Number(x.has_replay) === 1, hasRecording: Number(x.has_recording) === 1,
+    // a saved recording always wins over any leftover marker
+    recordingStatus: Number(x.has_recording) === 1 ? "ready"
+      : Number(x.rec_pending) === 1 ? "processing"
+        : (Number(x.rec_failed) === 1 || Number(x.rec_stale) === 1) ? "failed"
+          : "none",
     reason: x.reason == null ? null : s(x.reason),
   }))
   await applyUserStepResults(projectId, runs)
@@ -449,7 +468,7 @@ interface ScriptBundle {
   name: string; intent: string; baseUrl: string; viewport: unknown
   steps: { action: string; actionValue?: string; target?: Record<string, unknown>; checkpoint?: { description: string }; timeoutMs?: number }[]
 }
-export class ScriptImportError extends Error {}
+export class ScriptImportError extends Error { }
 
 /**
  * Import a script exported by trailPlaywrightScript (on this or another Klavity server) as the test
@@ -469,7 +488,7 @@ export async function importTrailScript(projectId: string, tc: TestCase, script:
   const baseUrl = tc.startUrl || b.baseUrl
   if (!/^https?:\/\//.test(String(baseUrl))) throw new ScriptImportError("Set a start URL on this test case first.")
   let fromOrigin = "", toOrigin = ""
-  try { fromOrigin = new URL(b.baseUrl).origin; toOrigin = new URL(baseUrl).origin } catch {}
+  try { fromOrigin = new URL(b.baseUrl).origin; toOrigin = new URL(baseUrl).origin } catch { }
   const { crystallize } = await import("./trails-crystallize")
   const { setTrailStatus } = await import("./trails")
   const { trailId } = await crystallize(projectId, {

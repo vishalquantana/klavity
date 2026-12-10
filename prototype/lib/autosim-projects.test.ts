@@ -149,3 +149,61 @@ test("execution results: executed/total, with passed + fixed + needs review + fa
   expect(b).toMatchObject({ steps: 17, executed: 16, passed: 10, healed: 3, review: 0, failed: 3, skipped: 1, notRun: 1 })
   for (const r of [a, b]) expect(r.passed + r.healed + r.review + r.failed).toBe(r.executed)
 })
+
+// Session replay discoverability: the execution-results table needs to know which runs HAVE a replay (rrweb session) or a recording (video),
+// so it can offer "Replay" only where something exists. Project-scoped: a replay stored under another project never counts.
+test("[REGRESSION replay-link] testCaseRuns reports hasReplay / hasRecording per run, scoped to the project", async () => {
+  const { saveRecordingManifest } = await import("./trails-recording")
+  const ap = await asp.createAutosimProject(P, { name: "ReplayFlags" })
+  const tc = await asp.createTestCase(P, ap, { name: "Replay flags tc" })
+  const sess = await createAuthorSession(P, { name: "r", objective: "replay flags", baseUrl: "https://x.test", testCaseId: tc })
+  const trail = await createTrail(P, { name: "rf", baseUrl: "https://x.test" })
+  await updateAuthorSession(P, sess, { trailId: trail, status: "crystallized" })
+  const addRun = (id: string, at: number) => db.execute({ sql: "INSERT INTO trail_runs (id,trail_id,project_id,trigger,status,llm_calls,started_at,finished_at) VALUES (?,?,?,'manual','green',0,?,?)", args: [id, trail, P, at, at + 1000] })
+  await addRun("rf_replay", 3000); await addRun("rf_video", 2000); await addRun("rf_none", 1000); await addRun("rf_foreign", 500)
+  await db.execute({ sql: "INSERT INTO walk_replays (id,run_id,project_id,segments_gz,n_segments,n_events,created_at) VALUES ('wr_1','rf_replay',?,'x',1,10,1)", args: [P] })
+  await saveRecordingManifest({ projectId: P, runId: "rf_video", webmKey: "k.webm", gifKey: null, pngKey: null, contentType: "video/webm", durationMs: 1000, frameCount: 3, stepCount: 1, failedStep: null, format: "webm", createdAt: 1 } as any)
+  // same run id, but stored under ANOTHER project: must not leak into this project's flags
+  await db.execute({ sql: "INSERT INTO walk_replays (id,run_id,project_id,segments_gz,n_segments,n_events,created_at) VALUES ('wr_2','rf_foreign',?,'x',1,10,1)", args: [OTHER] })
+  const runs = await asp.testCaseRuns(P, tc)
+  const by = (id: string) => runs.find((r) => r.runId === id)!
+  expect([by("rf_replay").hasReplay, by("rf_replay").hasRecording]).toEqual([true, false])
+  expect([by("rf_video").hasReplay, by("rf_video").hasRecording]).toEqual([false, true])
+  expect([by("rf_none").hasReplay, by("rf_none").hasRecording]).toEqual([false, false])
+  expect([by("rf_foreign").hasReplay, by("rf_foreign").hasRecording]).toEqual([false, false])
+})
+
+// The video is encoded + uploaded AFTER the run is marked finished (it can take a minute or more), so the dashboard needs an honest state for the gap: "processing" while the
+// recording is on its way, "ready" once it is saved, "failed" when it could not be, and nothing for a run that never captured frames. A marker that never resolves (the process
+// died mid-encode) must not read as "processing" forever.
+test("[REGRESSION replay-processing] testCaseRuns reports recordingStatus: ready / processing / failed / none, a stale pending marker is not 'processing', scoped to the project", async () => {
+  const { saveRecordingManifest, markRecordingPending, settleRecording } = await import("./trails-recording")
+  const ap = await asp.createAutosimProject(P, { name: "ReplayProcessing" })
+  const tc = await asp.createTestCase(P, ap, { name: "Replay processing tc" })
+  const sess = await createAuthorSession(P, { name: "r", objective: "replay processing", baseUrl: "https://x.test", testCaseId: tc })
+  const trail = await createTrail(P, { name: "rp", baseUrl: "https://x.test" })
+  await updateAuthorSession(P, sess, { trailId: trail, status: "crystallized" })
+  const addRun = (id: string, at: number) => db.execute({ sql: "INSERT INTO trail_runs (id,trail_id,project_id,trigger,status,llm_calls,started_at,finished_at) VALUES (?,?,?,'manual','green',0,?,?)", args: [id, trail, P, at, at + 1000] })
+  for (const [i, id] of ["rp_ready", "rp_processing", "rp_failed", "rp_stale", "rp_none", "rp_foreign", "rp_settled_ok"].entries()) await addRun(id, 9000 - i * 100)
+  await saveRecordingManifest({ projectId: P, runId: "rp_ready", webmKey: "k.webm", gifKey: null, pngKey: null, contentType: "video/webm", durationMs: 1000, frameCount: 3, stepCount: 1, failedStep: null, format: "webm", createdAt: 1 } as any)
+  await markRecordingPending(P, "rp_ready")                                    // a leftover marker must never beat a saved recording
+  await markRecordingPending(P, "rp_processing")
+  await markRecordingPending(P, "rp_failed"); await settleRecording(P, "rp_failed", false)
+  await db.execute({ sql: "INSERT INTO walk_artifacts (id,project_id,trail_id,run_id,kind,artifact_gz,byte_size,created_at) VALUES ('wa_stale',?,NULL,'rp_stale','recording_pending','x',1,?)", args: [P, Date.now() - 20 * 60_000] })
+  await markRecordingPending(OTHER, "rp_foreign")                              // same run id under ANOTHER project must not leak
+  await markRecordingPending(P, "rp_settled_ok"); await settleRecording(P, "rp_settled_ok", true)   // success clears the marker without leaving a failure behind
+  const by = (id: string, runs: any[]) => runs.find((r) => r.runId === id)!
+  const runs = await asp.testCaseRuns(P, tc)
+  expect(by("rp_ready", runs).recordingStatus).toBe("ready")
+  expect(by("rp_ready", runs).hasRecording).toBe(true)
+  expect(by("rp_processing", runs).recordingStatus).toBe("processing")
+  expect(by("rp_failed", runs).recordingStatus).toBe("failed")
+  expect(by("rp_stale", runs).recordingStatus).toBe("failed")                  // gave up waiting: say so instead of spinning forever
+  expect(by("rp_none", runs).recordingStatus).toBe("none")
+  expect(by("rp_foreign", runs).recordingStatus).toBe("none")
+  expect(by("rp_settled_ok", runs).recordingStatus).toBe("none")
+  // resolving the pending run flips it
+  await saveRecordingManifest({ projectId: P, runId: "rp_processing", webmKey: "k2.webm", gifKey: null, pngKey: null, contentType: "video/webm", durationMs: 1000, frameCount: 3, stepCount: 1, failedStep: null, format: "webm", createdAt: 2 } as any)
+  await settleRecording(P, "rp_processing", true)
+  expect(by("rp_processing", await asp.testCaseRuns(P, tc)).recordingStatus).toBe("ready")
+})

@@ -39341,6 +39341,10 @@
 
             // ── Run Trail on-demand ───────────────────────────────────────────────────
             async function runTrail(trailId, btn, row) {
+              _pageRuns++
+              try { return await runTrailInner(trailId, btn, row) } finally { _pageRuns-- }
+            }
+            async function runTrailInner(trailId, btn, row) {
               var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
               var msg = row.querySelector(".run-msg")
               btn.disabled = true; btn.innerHTML = kicon("loader", { size: 12 }) + " running…"; if (msg) msg.textContent = ""
@@ -39927,6 +39931,20 @@
                 if (!r.ok) return null; return await r.json()
               } catch (e) { return null }
             }
+            // F-06: a page opened (or refreshed) while a walk is running used to show "running" forever, because only the tab that pressed Run polled. Whenever the list
+            // contains a running walk, re-read the dashboard every few seconds until none is left. Skipped while THIS page is driving a run itself (runTrail polls and
+            // re-renders on its own; a re-render now would wipe its Cancel button and step counter). A failed read just tries again.
+            var _pageRuns = 0, _runningRefreshTimer = null
+            function scheduleRunningWalksRefresh(walks) {
+              if (_runningRefreshTimer) { clearTimeout(_runningRefreshTimer); _runningRefreshTimer = null }
+              if (!(walks || []).some(function (w) { return String(w.status || "") === "running" })) return
+              _runningRefreshTimer = setTimeout(async function () {
+                _runningRefreshTimer = null
+                if (_pageRuns > 0) { scheduleRunningWalksRefresh(walks); return }
+                var d2 = await loadData()
+                if (d2) await render(d2); else scheduleRunningWalksRefresh(walks)
+              }, 3000)
+            }
             async function load() {
               // #660: SWR — paint the last-cached AutoSims dashboard instantly so first entry / reload doesn't
               // sit on the "Loading…" health headline, then revalidate from the network.
@@ -40033,7 +40051,7 @@
                   covBanner.style.display = "none"
                 }
               }
-              var walks = d.recentWalks || []; $("walksCount").textContent = String(walks.length)
+              var walks = d.recentWalks || []; $("walksCount").textContent = String(walks.length); scheduleRunningWalksRefresh(walks)
               var vAll = $("walksViewAll"); if (vAll) vAll.href = "/autosims/walks" + projQ()
               // AT2 needs-auth callout: show when any recent walk has needs_auth status (KLAVITYKLA-267)
               var nacEl = $("needsAuthCallout")
@@ -40737,13 +40755,14 @@
                 }
                 if (s.status === "crystallized") {
                   var vRunId = s.verificationRunId || ""
+                  var replayLink = vRunId ? ('<a class="walk-pdf-btn" data-recorded-replay="' + esc(vRunId) + '" href="' + esc("/autosims/walk/" + encodeURIComponent(vRunId) + projQ() + "#recordingSection") + '" target="_blank" rel="noopener" title="Watch the recording of this run (opens the report at the video)" style="margin-left:8px">' + kicon("play", { size: 10 }) + " Replay</a>") : "";
                   var pdfLink = vRunId ? ('<a class="walk-pdf-btn" href="' + esc("/api/trails/walks/" + encodeURIComponent(vRunId) + "/report.pdf" + projQ()) + '" target="_blank" rel="noopener" style="margin-left:8px">' + kicon("file-text", { size: 10 }) + " PDF</a>") : "";
                   var vv = String(s.verificationVerdict || "").toLowerCase()
                   var vGuidance = ""
                   if (vv === "red" || vv === "false") vGuidance = ' <span class="muted">— AutoSim couldn\'t replay deterministically; review the PDF before activating.</span>'
                   else if (vv === "amber") vGuidance = ' <span class="muted">— healed but unconfirmed; review the findings queue or activate to enable enforcement.</span>'
                   box.innerHTML = html + '<div class="nt-done">AutoSim created (draft). Verification walk: <b class="v-' + esc(s.verificationVerdict || "") + '">' + esc(String(s.verificationVerdict || "?").toUpperCase()) + "</b>" + vGuidance + "</div>"
-                    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-indigo" id="ntApprove" data-trail="' + esc(s.trailId) + '">Looks right - activate</button>' + pdfLink + "</div>"
+                    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-indigo" id="ntApprove" data-trail="' + esc(s.trailId) + '">Looks right - activate</button>' + replayLink + pdfLink + "</div>"
                   var ap = document.getElementById("ntApprove")
                   ap.addEventListener("click", async function () {
                     ap.disabled = true; ap.textContent = "Activating..."
@@ -40908,13 +40927,14 @@
                 stopAuthorLive()
                 if (s.status === "crystallized") {
                   var vRunId = s.verificationRunId || ""
+                  var replayLink = vRunId ? ('<a class="walk-pdf-btn" data-recorded-replay="' + esc(vRunId) + '" href="' + esc("/autosims/walk/" + encodeURIComponent(vRunId) + projQ() + "#recordingSection") + '" target="_blank" rel="noopener" title="Watch the recording of this run (opens the report at the video)" style="margin-left:4px">' + kicon("play", { size: 10 }) + " Replay</a>") : "";
                   var pdfLink = vRunId ? ('<a class="walk-pdf-btn" href="' + esc("/api/trails/walks/" + encodeURIComponent(vRunId) + "/report.pdf" + projQ()) + '" target="_blank" rel="noopener" style="margin-left:4px">' + kicon("file-text", { size: 10 }) + " PDF</a>") : "";
                   var vv = String(s.verificationVerdict || "").toLowerCase()
                   var vGuidance = ""
                   if (vv === "red" || vv === "false") vGuidance = " — AutoSim couldn't replay deterministically; review the PDF before activating."
                   else if (vv === "amber") vGuidance = " — healed but unconfirmed; check the findings queue after activating."
                   box.innerHTML = html + '<div class="nt-done">Walk recorded. Verification: <b class="v-' + esc(s.verificationVerdict || "") + '">' + esc(String(s.verificationVerdict || "?").toUpperCase()) + "</b>" + esc(vGuidance) + "</div>"
-                    + '<div class="wiz-approve-row"><button class="btn btn-indigo" id="wizApprove">Review Steps &amp; Activate</button>' + pdfLink + "</div>"
+                    + '<div class="wiz-approve-row"><button class="btn btn-indigo" id="wizApprove">Review Steps &amp; Activate</button>' + replayLink + pdfLink + "</div>"
                   var ap = document.getElementById("wizApprove")
                   // KLA-153: route through Draft Review so the user sees authored steps before activating.
                   ap.addEventListener("click", function () { closeWizard(); openDraftReview(s.trailId) })

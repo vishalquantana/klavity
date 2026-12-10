@@ -3,6 +3,7 @@
 // a slow page, and a cookie-gated "app" behind a login form. No network, no real data. Binds 127.0.0.1.
 //   GET  /            index with a link to every scenario page
 //   GET  /next        plain destination page (navigation + page-load check)
+//   GET  /guarded     capture guard swallows the trusted click; onclick must be reached ONLY via the runner fallback (N-1 control)
 //   GET  /late?ms=N   #late button appears N ms after load (wait conditions)
 //   GET  /rerender?ms=N  #rr button is DESTROYED and re-created every 120 ms for N ms (stale element); clicking the live one sets #out
 //   GET  /async-text?ms=N  #status says "Loading" and becomes "Done" after N ms (assertion timing)
@@ -38,6 +39,11 @@ const server = createServer(async (req, res) => {
   }
   if (u.pathname === "/inline") {    // legacy shape: an inline onclick="..." ATTRIBUTE; the button stays on screen after the click (N-1)
     return send(200, html(`<h1>Inline handler</h1><button id="inl" onclick="document.getElementById('out').textContent='inline-clicked';fetch('/click')">Inline action</button><div id="out" role="status">idle</div>`))
+  }
+  if (u.pathname === "/guarded") {   // a capture-phase guard SWALLOWS the real (trusted) click before the button's own onclick runs; the runner's fallback must still reach the handler exactly once
+    return send(200, html(`<h1>Guarded</h1><button id="grd">Guarded action</button><div id="out" role="status">idle</div>
+      <script>document.addEventListener("click",function(e){if(e.isTrusted&&e.target&&e.target.id==="grd"){e.stopImmediatePropagation();e.stopPropagation()}},true);
+      document.getElementById("grd").onclick=function(){document.getElementById("out").textContent="guarded-clicked";fetch("/click")}</script>`))
   }
   if (u.pathname === "/late") {
     const ms = num(u, "ms", 1500)
