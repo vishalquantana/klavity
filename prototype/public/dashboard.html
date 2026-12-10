@@ -141,7 +141,8 @@
       font-family: var(--display);
       font-weight: 600;
       font-size: 20px;
-      letter-spacing: -.02em
+      letter-spacing: -.02em;
+      cursor: pointer
     }
 
     /* #719: the brand mark is the REAL Klavity logo (favicon.svg dot-grid), not the letter "K".
@@ -37445,6 +37446,21 @@
                   setView(_go);
                 });
               }
+              // The Klavity brand mark (sidebar + mobile top bar) never had a click handler, so it didn't
+              // navigate anywhere — unlike every other page in the app, where it's a real link back to
+              // /dashboard. Here the shell never leaves the page, so "navigate to the dashboard" just means
+              // switching to the overview view, same as clicking the "Overview" nav button.
+              document.querySelectorAll('.brand').forEach(function (el) {
+                if (el.dataset.brandBound) return;
+                el.dataset.brandBound = '1';
+                el.setAttribute('role', 'button');
+                el.setAttribute('tabindex', '0');
+                if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', 'Klavity — go to dashboard');
+                el.addEventListener('click', function () { setView('overview'); });
+                el.addEventListener('keydown', function (e) {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setView('overview'); }
+                });
+              });
               window.setView = setView;
               // /sim/:id inside the shell: the real sidebar + top bar stay; only the content area swaps to the Sim profile.
               (function () {
