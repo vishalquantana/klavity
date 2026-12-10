@@ -36,7 +36,7 @@
   "content_scripts": [
     {
       "js": [
-        "assets/content.ts-loader-DDZotIfZ.js"
+        "assets/content.ts-loader-CBk_QgZU.js"
       ],
       "matches": [
         "http://localhost/*"
@@ -86,7 +86,7 @@
         "assets/large-upload-Dsj5gmc9.js",
         "assets/evidence-store-Dj_HnWn2.js",
         "assets/heic2any-DQxJzxPi.js",
-        "assets/content.ts-hW9mTodU.js"
+        "assets/content.ts-CAXg7syd.js"
       ],
       "use_dynamic_url": false
     },

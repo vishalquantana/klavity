@@ -1574,6 +1574,11 @@ export async function applySchema(c: Client) {
   }
   if (needCol("test_accounts", "autosim_project_id")) await c.execute("ALTER TABLE test_accounts ADD COLUMN autosim_project_id TEXT").catch((e: any) =>
     console.warn("test_accounts.autosim_project_id ALTER skipped:", e?.message || e))
+  // The user's own free-text "Reference name" (any charset). `name` stays the sanitized a-z0-9_- lookup
+  // key {{cred:<name>:field}} placeholders are resolved by — existing rows' name already satisfies that
+  // charset, so NULL here just falls back to name (see test-accounts.ts row2acc) with nothing to backfill.
+  if (needCol("test_accounts", "display_name")) await c.execute("ALTER TABLE test_accounts ADD COLUMN display_name TEXT").catch((e: any) =>
+    console.warn("test_accounts.display_name ALTER skipped:", e?.message || e))
   // Optional encrypted test security code (MFA) for password-type accounts. Nullable, no default/backfill: existing
   // rows stay NULL and keep resolving {{cred:<acct>:otp}} through the guarded env path.
   if (needCol("test_accounts", "otp_code_enc")) await c.execute("ALTER TABLE test_accounts ADD COLUMN otp_code_enc TEXT").catch((e: any) =>
@@ -1621,6 +1626,10 @@ export async function applySchema(c: Client) {
   // KLA-67: per-step action timeout override (ms). NULL = runner uses adaptive default (min 5s, max 15s).
   if (needCol("trail_steps", "timeout_ms")) await c.execute("ALTER TABLE trail_steps ADD COLUMN timeout_ms INTEGER")
     .catch((e: any) => console.warn("trail_steps.timeout_ms ALTER skipped:", e?.message || e))
+  // KD-3155: the test case's own numbered step (1-based) this recorded action carries out. NULL = recorded before
+  // this existed or without step tags; results then fall back to listing every action.
+  if (needCol("trail_steps", "user_step")) await c.execute("ALTER TABLE trail_steps ADD COLUMN user_step INTEGER")
+    .catch((e: any) => console.warn("trail_steps.user_step ALTER skipped:", e?.message || e))
   // KLA-93: per-trail named environments (staging/prod/etc.) stored as JSON array [{name,baseUrl}].
   if (needCol("trails", "environments_json")) await c.execute("ALTER TABLE trails ADD COLUMN environments_json TEXT")
     .catch((e: any) => console.warn("trails.environments_json ALTER skipped:", e?.message || e))
@@ -9321,6 +9330,8 @@ export async function listTicketsPaginated(
     priorities?: string[]    // e.g. ["urgent","high"]
     assignee?: string        // exact email match; empty string = unassigned; omit = all
     assignees?: string[]     // multi-assignee list; empty string or __unassigned__ = unassigned
+    reporter?: string        // exact reporter email match (contact_email/actor_email); empty string = anonymous; omit = all
+    reporters?: string[]     // multi-reporter list; empty string or __unreported__ = anonymous
     source?: "sim" | "human" | "manual" // sim = sim_id IS NOT NULL; human = sim_id IS NULL and not manual; manual = source='manual'
     sources?: string[]       // multi-source list
     label?: string           // exact label id; omit = all labels
@@ -9382,6 +9393,28 @@ export async function listTicketsPaginated(
     } else {
       conditions.push("f.assignee=?")
       args.push(opts.assignee)
+    }
+  }
+
+  // Reporter mirrors assignee's shape, but matches the same COALESCE(contact_email, actor_email) the row
+  // projection below uses for `reporterEmail` — so the filter and what the UI actually displays always agree.
+  const REPORTER_EXPR = "COALESCE(f.contact_email, f.actor_email)"
+  if (opts.reporters && opts.reporters.length) {
+    const hasAnon = opts.reporters.includes("") || opts.reporters.includes("__unreported__")
+    const named = opts.reporters.filter(r => r && r !== "__unreported__")
+    const rParts: string[] = []
+    if (hasAnon) rParts.push(`(${REPORTER_EXPR} IS NULL OR ${REPORTER_EXPR}='')`)
+    if (named.length) {
+      rParts.push(`${REPORTER_EXPR} IN (${named.map(() => "?").join(",")})`)
+      args.push(...named)
+    }
+    if (rParts.length) conditions.push(`(${rParts.join(" OR ")})`)
+  } else if (opts.reporter !== undefined) {
+    if (opts.reporter === "") {
+      conditions.push(`(${REPORTER_EXPR} IS NULL OR ${REPORTER_EXPR}='')`)
+    } else {
+      conditions.push(`${REPORTER_EXPR}=?`)
+      args.push(opts.reporter)
     }
   }
 

@@ -596,17 +596,20 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
     // TTL-gated revalidation; if the dashboard config moved, syncConfig() broadcasts the
     // fresh copy to open tabs a moment later (KLAVITYKLA-320).
     getConfig().then((config) => sendResponse({ ok: true, config }))
+      .catch(() => sendResponse({ ok: false, config: null }))
     void maybeRevalidateConfig()
     return true
   }
   if (msg.kind === 'KLAV_SYNC_CONFIG') {
     syncConfig().then((config) => sendResponse({ ok: true, config }))
+      .catch(() => sendResponse({ ok: false, config: null }))
     return true
   }
   // Popup calls this after the user grants host permission for monitored sites, so the
   // content script is registered for the newly-granted origins without waiting for a sync.
   if (msg.kind === 'KLAV_RECONCILE_SCRIPTS') {
     reconcileDynamicScripts().then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }))
     return true
   }
 
@@ -686,6 +689,8 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
       } catch (e) {
         sendResponse({ ok: false, status: 0, body: { reason: 'error', error: String((e as Error)?.message ?? e) } })
       }
+    }).catch((e) => {
+      sendResponse({ ok: false, status: 0, body: { reason: 'error', error: String((e as Error)?.message ?? e) } })
     })
     return true
   }
@@ -706,16 +711,21 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
       } catch (e) {
         sendResponse({ ok: false, status: 0, body: { error: String((e as Error)?.message ?? e) } })
       }
+    }).catch((e) => {
+      sendResponse({ ok: false, status: 0, body: { error: String((e as Error)?.message ?? e) } })
     })
     return true
   }
 
+  // No sendResponse on this one (fire-and-forget: opens a tab, nothing to report back) — don't
+  // return true, or the message port stays open promising a response that never comes, which Chrome
+  // logs as "A listener indicated an asynchronous response... but the message channel closed".
   if (msg.kind === 'OPEN_TRACKER_URL') {
     getSettings().then(settings => {
       const url = getTrackerUrl(settings)
       if (url) chrome.tabs.create({ url })
     })
-    return true
+    return
   }
 
   if (msg.kind === 'AUTO_FILE_ERROR') {
@@ -759,7 +769,8 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
       console.warn('[Klavity] auto-file error report failed to submit:', reason, '— queued to outbox for retry')
       void enqueueAutoFileOutbox({ message: msg.message, stack: msg.stack, pageUrl: msg.pageUrl, timestamp: msg.timestamp })
     })
-    return true
+    // No sendResponse here (fire-and-forget) — don't return true, see OPEN_TRACKER_URL above.
+    return
   }
 
   if (msg.kind === 'CAPTURE_TAB') {
@@ -784,7 +795,9 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
       console.warn('[Klavity] CAPTURE_TAB failed:', r1.error)
       reply('', r1.error)
     })
-    return true
+    // The real answer goes to the tab via CAPTURE_TAB_RESULT (reply() above), not sendResponse — don't
+    // return true, see OPEN_TRACKER_URL above.
+    return
   }
 
   // Large-file upload proxy (core/large-upload.ts): the content script slices a big attachment and sends each
@@ -815,6 +828,8 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
       } catch (e) {
         sendResponse({ status: 0, text: JSON.stringify({ error: String((e as Error)?.message || e) }) })
       }
+    }).catch((e) => {
+      sendResponse({ status: 0, text: JSON.stringify({ error: String((e as Error)?.message || e) }) })
     })
     return true
   }
@@ -843,7 +858,9 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
       const tabId = sender.tab?.id
       if (tabId) void safeSend(tabId, { kind: 'SUBMIT_ERROR', message: String(err?.message ?? err) })
     })
-    return true
+    // The real answer goes to the tab via SUBMIT_SUCCESS/SUBMIT_ERROR (safeSend above), not
+    // sendResponse — don't return true, see OPEN_TRACKER_URL above.
+    return
   }
 })
 

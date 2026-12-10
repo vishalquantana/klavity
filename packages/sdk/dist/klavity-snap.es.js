@@ -3463,7 +3463,7 @@ function mb(e, t, r = {}) {
     }
     return pe && (b.selector = pe.selector, b.selectorText = pe.text), b;
   };
-  let ye = e, Ie = 0, Ve = null, Se = null, zt = null, Xn = t.replayState === "attached", ar = null, jr = null, qe = "idle", Je = null, he = null, wt = null, At = !1, br = "", xt = 0, De = null, le = !1, Ce = "", Ue = null, st = null, Xe = null, Lt = null, Ke = !1;
+  let ye = e, Ie = 0, Ve = null, Se = null, $t = null, Xn = t.replayState === "attached", ar = null, jr = null, qe = "idle", Je = null, he = null, wt = null, At = !1, br = "", xt = 0, De = null, le = !1, Ce = "", Ue = null, st = null, Xe = null, Lt = null, Ke = !1;
   const bn = [];
   function kn(m) {
     if (typeof window > "u") return;
@@ -4428,9 +4428,9 @@ function mb(e, t, r = {}) {
     shadowRoot: a,
     // Host seeds shots it already tracks (evidence-session restore, region-initial): fireAdded=false so
     // onShotAdded does NOT re-fire (which would double-persist). Page metadata is carried through as-is.
-    addScreenshot: (m, b, w, R, E, C, A) => Wt(m, b, w, !1, !!R, E, C, A),
+    addScreenshot: (m, b, w, R, E, C, A) => jt(m, b, w, !1, !!R, E, C, A),
     // fireAdded=true: select the new shot as the active hero + fire onShotAdded (persist). See interface doc.
-    addCapturedShot: (m, b, w, R, E) => Wt(m, b, w, !0, !!R, E),
+    addCapturedShot: (m, b, w, R, E) => jt(m, b, w, !0, !!R, E),
     close: kr,
     // KLA-772: expose the full per-image overlay map so the host can persist it on minimize.
     getAnnotations: Ih,
@@ -4572,7 +4572,7 @@ function mb(e, t, r = {}) {
   function Ei() {
     const m = a.getElementById("klavity-sharphint");
     if (!m) return;
-    if (c.length > 0 && Ie >= 0 && Ie < c.length && !!h[Ie] && !g && !!t.onCaptureSharp && !jt) {
+    if (c.length > 0 && Ie >= 0 && Ie < c.length && !!h[Ie] && !g && !!t.onCaptureSharp && !Ht) {
       if (!m.dataset.built) {
         m.dataset.built = "1", m.innerHTML = "";
         const R = document.createElement("span");
@@ -4626,7 +4626,7 @@ function mb(e, t, r = {}) {
       c.length === 0 && lr(null);
     }
   }
-  function Wt(m, b, w, R = !0, E = !1, C, A, P) {
+  function jt(m, b, w, R = !0, E = !1, C, A, P) {
     var D;
     if (c.length >= k) {
       Gt(`You can attach up to ${k} images.`);
@@ -4706,7 +4706,7 @@ function mb(e, t, r = {}) {
   }
   const zl = /* @__PURE__ */ new Set();
   async function $h(m, b) {
-    if (!(jt || !t.onRetakeSharp)) {
+    if (!(Ht || !t.onRetakeSharp)) {
       pt(!0), b.classList.add("kl-loading"), s.style.display = "none";
       try {
         const { restore: w, geo: R } = Vr();
@@ -4745,7 +4745,7 @@ function mb(e, t, r = {}) {
         continue;
       }
       try {
-        Wt(await Xc(b));
+        jt(await Xc(b));
       } catch {
         Gt(`Couldn't add "${b.name}". Please try a different image.`);
       }
@@ -4945,7 +4945,7 @@ function mb(e, t, r = {}) {
     } else br ? (b.hidden = !1, b.textContent = br) : (b.hidden = !0, b.textContent = "");
   }
   async function Hh() {
-    if (jt || qe === "processing" || qe === "recording" || !t.onRecord || !t.onSplitRecording) return;
+    if (Ht || qe === "processing" || qe === "recording" || !t.onRecord || !t.onSplitRecording) return;
     if (!!!(Je && X.includes(Je)) && X.length >= Q) {
       Gt(`You can attach up to ${Q} recordings.`);
       return;
@@ -5047,7 +5047,7 @@ function mb(e, t, r = {}) {
             const F = D == null ? void 0 : D.find((q) => q.id === C.id);
             F && (F.thumb = O);
           }
-          $t();
+          Dt();
         }
         b(C.id) && Vh(C.id, O, m);
       }
@@ -5072,7 +5072,7 @@ function mb(e, t, r = {}) {
         j && (j.enhancing = W);
       }
     };
-    F(!0), $t();
+    F(!0), Dt();
     let q = null;
     try {
       q = await R(D, { images: b ? 1 : 0, ...b ? { shot: b } : {} });
@@ -5087,12 +5087,12 @@ function mb(e, t, r = {}) {
         const Y = W == null ? void 0 : W.find((j) => j.id === m);
         !Y || W === he && Y.edited || (Y.title = String(q.summary || "").trim() || Y.title, Y.actualResult = q.actualResult || "", Y.expectedResult = q.expectedResult || "", Y.stepsToReproduce = Array.isArray(q.stepsToReproduce) ? q.stepsToReproduce : [], q.suggestedSeverity && (Y.suggestedSeverity = q.suggestedSeverity), q.suggestedPriority && (Y.suggestedPriority = q.suggestedPriority), Y.description = Hc(Y));
       }
-    $t();
+    Dt();
   }
   function js() {
     if (!he || Ke) return;
     const m = a.getElementById("klavity-side");
-    De || (De = document.createElement("div"), De.className = "kl-mr", De.id = "klavity-mr", De.setAttribute("role", "dialog"), De.setAttribute("aria-label", "AI Analysis Complete"), (m || ce).appendChild(De)), m && (m.scrollTop = 0, m.classList.add("kl-mr-open")), $t();
+    De || (De = document.createElement("div"), De.className = "kl-mr", De.id = "klavity-mr", De.setAttribute("role", "dialog"), De.setAttribute("aria-label", "AI Analysis Complete"), (m || ce).appendChild(De)), m && (m.scrollTop = 0, m.classList.add("kl-mr-open")), Dt();
   }
   function Qn() {
     var m;
@@ -5134,7 +5134,7 @@ function mb(e, t, r = {}) {
   function Gh(m) {
     return eb(m.description, m.title);
   }
-  function $t() {
+  function Dt() {
     if (Ws(), !De || !he) return;
     if (Xe) {
       ef();
@@ -5162,17 +5162,17 @@ function mb(e, t, r = {}) {
       const A = C.target.checked;
       he.forEach((P) => {
         P.selected = A;
-      }), At = !0, $t();
+      }), At = !0, Dt();
     }), (E = m("#kl-mr-submit")) == null || E.addEventListener("click", () => {
       tf();
     }), De.querySelectorAll(".kl-mr-card").forEach((C) => {
       var P, O, D;
       const A = he.find((F) => F.id === C.dataset.id);
       A && ((P = C.querySelector(".kl-mr-cb")) == null || P.addEventListener("change", (F) => {
-        A.selected = F.target.checked, At = !0, $t();
+        A.selected = F.target.checked, At = !0, Dt();
       }), (O = C.querySelector(".kl-mr-edit")) == null || O.addEventListener("click", () => {
         var F;
-        Ue = A.id, st = { title: A.title, kind: A.kind === "feature" ? "feature" : "bug", priority: String(A.suggestedPriority || "").toUpperCase(), description: A.description, ts: Na(A.startSec, A.endSec) }, $t(), (F = De == null ? void 0 : De.querySelector("#kl-mr-ed-title")) == null || F.focus();
+        Ue = A.id, st = { title: A.title, kind: A.kind === "feature" ? "feature" : "bug", priority: String(A.suggestedPriority || "").toUpperCase(), description: A.description, ts: Na(A.startSec, A.endSec) }, Dt(), (F = De == null ? void 0 : De.querySelector("#kl-mr-ed-title")) == null || F.focus();
       }), (D = C.querySelector(".kl-mr-ts")) == null || D.addEventListener("click", () => Kh(typeof A.startSec == "number" ? A.startSec : 0)));
     }), Ue && st && Qh();
   }
@@ -5181,7 +5181,7 @@ function mb(e, t, r = {}) {
     const m = st, b = (q) => De.querySelector(q), w = b("#kl-mr-ed-save"), R = () => {
       w && (w.disabled = !(m.title.trim() && m.description.trim()));
     }, E = () => {
-      Ue = null, st = null, $t();
+      Ue = null, st = null, Dt();
     };
     (C = b("#kl-mr-ed-title")) == null || C.addEventListener("input", (q) => {
       m.title = q.target.value, R();
@@ -5198,7 +5198,7 @@ function mb(e, t, r = {}) {
         he = null, qe = "idle", Qn(), Jt();
         return;
       }
-      $t(), Jt();
+      Dt(), Jt();
     }), w == null || w.addEventListener("click", () => {
       const q = he.find((Y) => Y.id === Ue);
       if (!q || !m.title.trim() || !m.description.trim()) return;
@@ -5206,7 +5206,7 @@ function mb(e, t, r = {}) {
       const K = Oa.find((Y) => Y.priority === m.priority);
       K && (q.suggestedPriority = K.priority, q.suggestedSeverity = K.severity);
       const W = Qy(m.ts);
-      q.startSec = W.startSec, q.endSec = W.endSec, At = !0, Ue = null, st = null, $t();
+      q.startSec = W.startSec, q.endSec = W.endSec, At = !0, Ue = null, st = null, Dt();
     });
   }
   function ef() {
@@ -5229,7 +5229,7 @@ function mb(e, t, r = {}) {
       ...O.suggestedSeverity ? { suggestedSeverity: O.suggestedSeverity } : {},
       ...O.suggestedPriority ? { suggestedPriority: O.suggestedPriority } : {}
     }), C = m[0], A = m.slice(1);
-    le = !0, Ce = "", $t();
+    le = !0, Ce = "", Dt();
     try {
       Zn && await Fs;
       const O = await Promise.all(d.slice()), D = Je, F = {
@@ -5287,14 +5287,14 @@ function mb(e, t, r = {}) {
           }
         }
       if (Ke) return;
-      le = !1, Xe = { refs: W, failed: Y }, At = !1, $t();
+      le = !1, Xe = { refs: W, failed: Y }, At = !1, Dt();
     } catch (O) {
       try {
         console.error("[Klavity] multi-issue submit failed:", O);
       } catch {
       }
       if (Ke) return;
-      le = !1, Ce = n.debug ? `Couldn't create the tickets — ${(O == null ? void 0 : O.message) || "Unknown error"}` : "Couldn't create the tickets. Please check your connection and try again.", $t();
+      le = !1, Ce = n.debug ? `Couldn't create the tickets — ${(O == null ? void 0 : O.message) || "Unknown error"}` : "Couldn't create the tickets. Please check your connection and try again.", Dt();
     }
   }
   let Kr = null, Hs = null, Gr = null;
@@ -5658,7 +5658,7 @@ function mb(e, t, r = {}) {
       }
       return null;
     }, D = async () => {
-      if (jt) return;
+      if (Ht) return;
       const F = ++C;
       b && (b.disabled = !0), E && (E.hidden = !1), Gr == null || Gr(!0);
       try {
@@ -5785,9 +5785,9 @@ function mb(e, t, r = {}) {
     }
   });
   const Ql = () => Array.from(ce.querySelectorAll(".klavity-actions button:not(#klavity-voice)"));
-  let jt = !1;
+  let Ht = !1;
   const pt = (m) => {
-    jt = m, Ql().forEach((w) => {
+    Ht = m, Ql().forEach((w) => {
       w.disabled = m;
     }), te.disabled = m;
     const b = ce.querySelector("#klavity-voice");
@@ -5881,7 +5881,7 @@ function mb(e, t, r = {}) {
         }
         C = !1, We(!1), K(), Te(), ut(), F();
       };
-    }, Ht = () => {
+    }, Yt = () => {
       const V = new ci();
       return St(V), V;
     }, Qt = () => {
@@ -5889,7 +5889,7 @@ function mb(e, t, r = {}) {
         We(!1), K(), Te();
         return;
       }
-      ci.isSupported() ? (P = te.value, A = Ht(), re("info", "Reconnecting dictation…"), A.start()) : (C = !1, We(!1), K(), re("err", "Voice dictation is unavailable right now", 4e3));
+      ci.isSupported() ? (P = te.value, A = Yt(), re("info", "Reconnecting dictation…"), A.start()) : (C = !1, We(!1), K(), re("err", "Voice dictation is unavailable right now", 4e3));
     }, en = () => {
       if (!(rt === "server" && t.onDictate)) return null;
       const V = new as({ transcribe: (oe) => t.onDictate(oe) });
@@ -5923,10 +5923,10 @@ function mb(e, t, r = {}) {
           }
           ut();
         }
-      }, V.onStatus = (Ae, Ft) => {
-        Ae === "idle" ? Te() : re("info", Ft);
-      }, V.onError = (Ae, Ft) => {
-        Ft && re("err", Ft, 4e3);
+      }, V.onStatus = (Ae, Ut) => {
+        Ae === "idle" ? Te() : re("info", Ut);
+      }, V.onError = (Ae, Ut) => {
+        Ut && re("err", Ut, 4e3);
       }, V.onStop = () => {
         if (!O) {
           ue && (P = Ui(P, ue), ue = ""), P && (P = qc(P)), te.value = P;
@@ -5959,22 +5959,22 @@ function mb(e, t, r = {}) {
         }
         Qt();
       };
-    }, Dt = () => {
+    }, Ft = () => {
       if (rt === "server" && t.dictationStreamUrl && ls.isSupported()) {
         const V = new ls({ url: t.dictationStreamUrl });
         return mt(V), V;
       }
-      return en() ?? Ht();
+      return en() ?? Yt();
     };
-    A = Dt(), cr.addEventListener("click", () => {
-      C ? A.stop() : (j(), O = !1, P = te.value, A = Dt(), C = !0, We(!0), A.start(), q());
+    A = Ft(), cr.addEventListener("click", () => {
+      C ? A.stop() : (j(), O = !1, P = te.value, A = Ft(), C = !0, We(!0), A.start(), q());
     }), Kr = () => {
       C && A.stop();
     }, Hs = (V = 2500) => C ? new Promise((oe) => {
       let ue = !1;
       const Ae = () => {
-        ue || (ue = !0, clearTimeout(Ft), O = !0, C && (C = !1, We(!1), K(), Te()), oe());
-      }, Ft = setTimeout(Ae, V);
+        ue || (ue = !0, clearTimeout(Ut), O = !0, C && (C = !1, We(!1), K(), Te()), oe());
+      }, Ut = setTimeout(Ae, V);
       D.push(Ae);
       try {
         A.stop();
@@ -5992,7 +5992,7 @@ function mb(e, t, r = {}) {
   }
   vr.addEventListener("click", async () => {
     var re;
-    if (ti || jt || vr.disabled) return;
+    if (ti || Ht || vr.disabled) return;
     ti = !0, vr.disabled = !0;
     const m = te.value.trim(), b = ce.querySelector("#klavity-title"), w = b ? b.value.trim() : "", R = ye === "feature" ? "feature" : "bug";
     u && await Promise.race([u, Promise.resolve()]), Zn && await Fs;
@@ -6068,7 +6068,7 @@ function mb(e, t, r = {}) {
     const { geo: w } = Vr();
     try {
       const { dataUrl: E } = er(await t.onCaptureViewport());
-      Xr(E, w, { kind: "viewport" }), E && (b = E, l = !1, Wt(E, "rendered", void 0, !0, !1), m && lr(m));
+      Xr(E, w, { kind: "viewport" }), E && (b = E, l = !1, jt(E, "rendered", void 0, !0, !1), m && lr(m));
     } catch {
     } finally {
     }
@@ -6080,7 +6080,7 @@ function mb(e, t, r = {}) {
         else {
           l = !1;
           const { dataUrl: A, quality: P, suggestSharp: O } = er(C);
-          A && (Wt(A, P, void 0, !0, !!O), m && lr(m));
+          A && (jt(A, P, void 0, !0, !!O), m && lr(m));
         }
       } catch {
         l = !1, Me();
@@ -6095,7 +6095,7 @@ function mb(e, t, r = {}) {
     const { geo: b } = Vr();
     try {
       const { dataUrl: w, blank: R } = er(await t.onCaptureViewport());
-      R || Xr(w, b, { kind: "viewport" }), R && c.length === 0 ? $s() : w ? (l = !1, Wt(w, "rendered", void 0, !0, !1)) : (l = !1, Me());
+      R || Xr(w, b, { kind: "viewport" }), R && c.length === 0 ? $s() : w ? (l = !1, jt(w, "rendered", void 0, !0, !1)) : (l = !1, Me());
     } catch {
       l = !1, Me();
     } finally {
@@ -6104,7 +6104,7 @@ function mb(e, t, r = {}) {
   }
   const Qr = ce.querySelector("#klavity-full");
   Qr.addEventListener("click", async () => {
-    if (!jt && !(t.onCaptureSharp && (await eo()).ok)) {
+    if (!Ht && !(t.onCaptureSharp && (await eo()).ok)) {
       pt(!0), Qr.classList.add("kl-loading");
       try {
         if (t.onCaptureViewport) {
@@ -6114,7 +6114,7 @@ function mb(e, t, r = {}) {
         const { restore: m, geo: b } = Vr();
         try {
           const { dataUrl: w, quality: R, suggestSharp: E } = er(await t.onCaptureFull());
-          Xr(w, b, { kind: "full" }), Wt(w, R, void 0, !0, !!E), lr(Qr);
+          Xr(w, b, { kind: "full" }), jt(w, R, void 0, !0, !!E), lr(Qr);
         } finally {
           m == null || m();
         }
@@ -6126,7 +6126,7 @@ function mb(e, t, r = {}) {
   });
   async function eo(m) {
     const b = m != null && m.viewport && t.onCaptureSharpViewport ? t.onCaptureSharpViewport : t.onCaptureSharp;
-    if (jt || !b || !Pe) return { ok: !1, declined: !1 };
+    if (Ht || !b || !Pe) return { ok: !1, declined: !1 };
     const w = Pe.querySelector(".kl-sharp-label");
     pt(!0), Pe.classList.add("kl-loading"), s.style.display = "none";
     const R = w ?? Pe, E = R.textContent;
@@ -6142,7 +6142,7 @@ function mb(e, t, r = {}) {
       }
       if (D) {
         const { dataUrl: F, quality: q } = er(D);
-        Xr(F, O, { kind: m != null && m.viewport ? "viewport" : "full" }), F && (Wt(F, q ?? "real-pixel", void 0, !0, !1, { kind: m != null && m.viewport ? "viewport" : "full" }), lr(Pe), C = !0, M = !0);
+        Xr(F, O, { kind: m != null && m.viewport ? "viewport" : "full" }), F && (jt(F, q ?? "real-pixel", void 0, !0, !1, { kind: m != null && m.viewport ? "viewport" : "full" }), lr(Pe), C = !0, M = !0);
       }
     } catch (P) {
       if (ab(P)) {
@@ -6166,7 +6166,7 @@ function mb(e, t, r = {}) {
   });
   const rc = ce.querySelector("#klavity-file"), nc = ce.querySelector("#klavity-upload");
   nc.addEventListener("click", () => {
-    if (!jt) {
+    if (!Ht) {
       if (!x && c.length >= k) {
         Gt(`You can attach up to ${k} images.`);
         return;
@@ -6181,7 +6181,7 @@ function mb(e, t, r = {}) {
   });
   const ni = a.getElementById("klavity-record");
   ni && t.onRecord && ni.addEventListener("click", async () => {
-    if (jt) return;
+    if (Ht) return;
     if (X.length >= Q) {
       Gt(`You can attach up to ${Q} recordings.`);
       return;
@@ -6205,7 +6205,7 @@ function mb(e, t, r = {}) {
   }), t.initialMultiRecordingId ? Yh(t.initialMultiRecordingId) : ge && t.initialMultiIssues && jh(t.initialMultiIssues));
   const to = a.getElementById("klavity-region");
   to && t.onRegionCapture && (to.onclick = () => {
-    jt || (pt(!0), document.removeEventListener("keydown", Jr, { capture: !0 }), s.style.display = "none", gb(async (m) => {
+    Ht || (pt(!0), document.removeEventListener("keydown", Jr, { capture: !0 }), s.style.display = "none", gb(async (m) => {
       document.addEventListener("keydown", Jr, { capture: !0 });
       try {
         const { restore: b, geo: w } = Vr();
@@ -6217,7 +6217,7 @@ function mb(e, t, r = {}) {
         }
         if (R) {
           const { dataUrl: E, quality: C, suggestSharp: A } = er(R);
-          Xr(E, w, { kind: "region", rect: m }), E && (Wt(E, C, void 0, !0, !!A, { kind: "region", rect: m }), lr(to));
+          Xr(E, w, { kind: "region", rect: m }), E && (jt(E, C, void 0, !0, !!A, { kind: "region", rect: m }), lr(to));
         }
       } finally {
         s.style.display = "", pt(!1);
@@ -6240,11 +6240,11 @@ function mb(e, t, r = {}) {
     });
   };
   Sn && t.onPickElement && (Sn.onclick = async () => {
-    if (!jt) {
+    if (!Ht) {
       pt(!0), document.removeEventListener("keydown", Jr, { capture: !0 }), s.style.display = "none";
       try {
         const m = await t.onPickElement();
-        m && (pe = m, ic(), m.shot && Wt(m.shot, m.shotQuality, void 0, !0, !1, { kind: "element", selector: m.selector, rect: m.rect }));
+        m && (pe = m, ic(), m.shot && jt(m.shot, m.shotQuality, void 0, !0, !1, { kind: "element", selector: m.selector, rect: m.rect }));
       } catch {
       } finally {
         document.addEventListener("keydown", Jr, { capture: !0 }), s.style.display = "", pt(!1);
@@ -6281,7 +6281,7 @@ function mb(e, t, r = {}) {
     );
   }
   function ii() {
-    zt && (document.removeEventListener("keydown", zt, { capture: !0 }), zt = null);
+    $t && (document.removeEventListener("keydown", $t, { capture: !0 }), $t = null);
   }
   function ro() {
     const m = a.getElementById("klavity-hero-stage"), b = a.getElementById("klavity-hero-tools");
@@ -6459,19 +6459,19 @@ function mb(e, t, r = {}) {
       let j = "select", re = "#ef4444", ve = 26, Te = "black", We = null;
       const St = w.querySelector("#kl-hero-textopts");
       E._klvAnnotator = C;
-      const Ht = w.querySelector("#kl-hero-undo"), Qt = w.querySelector("#kl-hero-redo"), en = () => {
-        Ht && (Ht.disabled = !El(m)), Qt && (Qt.disabled = !Cl(m));
+      const Yt = w.querySelector("#kl-hero-undo"), Qt = w.querySelector("#kl-hero-redo"), en = () => {
+        Yt && (Yt.disabled = !El(m)), Qt && (Qt.disabled = !Cl(m));
       }, mt = () => {
         C.shapes.length ? se[m] = { w: E.width, h: E.height, shapes: C.shapes.map((I) => _a(I)) } : delete se[m], Hr(m), en();
-      }, Dt = (I) => {
+      }, Ft = (I) => {
         C.selected = I, St && (St.hidden = !(j === "text" || I && I.type === "text")), C.redraw();
       }, V = (I) => {
         const B = C.selected;
         return !B || !C.shapes.includes(B) ? !1 : (Mr(m), I(B), C.redraw(), mt(), !0);
       }, oe = { after: null }, ue = (I) => {
         var B;
-        j = I, w.querySelectorAll("[data-tool]").forEach((G) => G.classList.toggle("kl-on", G.dataset.tool === I)), I !== "select" && C.selected && Dt(null), St && (St.hidden = !(I === "text" || C.selected && C.selected.type === "text")), E.style.cursor = I === "select" ? "default" : "crosshair", (B = oe.after) == null || B.call(oe);
-      }, Ae = w.querySelector(".kl-hcolor-custom"), Ft = w.querySelector(".kl-hcolor-input"), pc = (I) => {
+        j = I, w.querySelectorAll("[data-tool]").forEach((G) => G.classList.toggle("kl-on", G.dataset.tool === I)), I !== "select" && C.selected && Ft(null), St && (St.hidden = !(I === "text" || C.selected && C.selected.type === "text")), E.style.cursor = I === "select" ? "default" : "crosshair", (B = oe.after) == null || B.call(oe);
+      }, Ae = w.querySelector(".kl-hcolor-custom"), Ut = w.querySelector(".kl-hcolor-input"), pc = (I) => {
         w.querySelectorAll("[data-color]").forEach((B) => B.classList.toggle("kl-on", B === I)), Ae && Ae.classList.toggle("kl-on", Ae === I);
       }, no = (I, B) => {
         re = I, pc(B);
@@ -6480,12 +6480,12 @@ function mb(e, t, r = {}) {
           H.color = I;
         });
       };
-      if (w.querySelectorAll("[data-tool]").forEach((I) => I.addEventListener("click", () => ue(I.dataset.tool))), w.querySelectorAll("[data-color]").forEach((I) => I.addEventListener("click", () => no(I.dataset.color, I))), Ae && Ft) {
-        Ae.addEventListener("click", () => Ft.click());
+      if (w.querySelectorAll("[data-tool]").forEach((I) => I.addEventListener("click", () => ue(I.dataset.tool))), w.querySelectorAll("[data-color]").forEach((I) => I.addEventListener("click", () => no(I.dataset.color, I))), Ae && Ut) {
+        Ae.addEventListener("click", () => Ut.click());
         const I = () => {
-          Ae.style.background = Ft.value, no(Ft.value, Ae);
+          Ae.style.background = Ut.value, no(Ut.value, Ae);
         };
-        Ft.addEventListener("input", I), Ft.addEventListener("change", I);
+        Ut.addEventListener("input", I), Ut.addEventListener("change", I);
       }
       const io = w.querySelector(".kl-hmask-cb");
       io && io.addEventListener("change", () => {
@@ -6511,7 +6511,7 @@ function mb(e, t, r = {}) {
         B && ["pen", "line", "rect", "circle", "arrow"].includes(B.type) ? V((G) => {
           G.sw = C.strokeScale;
         }) : C.redraw();
-      })), Ht == null || Ht.addEventListener("click", () => {
+      })), Yt == null || Yt.addEventListener("click", () => {
         xl(m);
       }), Qt == null || Qt.addEventListener("click", () => {
         Sl(m);
@@ -6662,7 +6662,7 @@ function mb(e, t, r = {}) {
         }), H.addEventListener("blur", () => {
           We = null;
           const Oe = H.value.trim();
-          Oe && Oe !== I.text && (Dt(I), V((Nt) => {
+          Oe && Oe !== I.text && (Ft(I), V((Nt) => {
             Nt.text = Oe;
           })), it(H);
         }, { once: !0 }), H.addEventListener("keydown", (Oe) => {
@@ -6692,10 +6692,10 @@ function mb(e, t, r = {}) {
           C.uiScale = 1 / Ai();
           const G = C.hitHandle(B.x, B.y), H = G ? C.selected : C.hitShape(B.x, B.y);
           if (!H) {
-            Dt(null), gt > 1 && Sc(I);
+            Ft(null), gt > 1 && Sc(I);
             return;
           }
-          H !== C.selected && Dt(H);
+          H !== C.selected && Ft(H);
           const ie = C.shapeBounds(H) || { x: B.x, y: B.y, w: 0, h: 0 };
           tt = { shape: H, orig: _a(H), bounds: ie, mode: G ? "resize" : "move", handle: G, grabX: B.x, grabY: B.y, snap: Jn(m), moved: !1 };
           const Be = H.color;
@@ -6848,7 +6848,7 @@ function mb(e, t, r = {}) {
         Or && (Or = !1, C.redraw());
       });
       const Ec = { v: "select", p: "pen", l: "line", r: "rect", o: "circle", a: "arrow", t: "text", c: "count", b: "pixelate", k: "crop" };
-      zt = (I) => {
+      $t = (I) => {
         if (!document.body.contains(s)) {
           ii();
           return;
@@ -6868,11 +6868,11 @@ function mb(e, t, r = {}) {
         if (C.selected && (I.key === "Delete" || I.key === "Backspace")) {
           I.preventDefault();
           const H = C.selected, ie = C.shapes.indexOf(H);
-          ie >= 0 && (Mr(m), C.shapes.splice(ie, 1), Dt(null), mt());
+          ie >= 0 && (Mr(m), C.shapes.splice(ie, 1), Ft(null), mt());
           return;
         }
         if (C.selected && I.key === "Escape") {
-          I.preventDefault(), Dt(null);
+          I.preventDefault(), Ft(null);
           return;
         }
         const G = I.key.toLowerCase();
@@ -6885,7 +6885,7 @@ function mb(e, t, r = {}) {
           return;
         }
         Ec[G] && (I.preventDefault(), ue(Ec[G]));
-      }, document.addEventListener("keydown", zt, { capture: !0 });
+      }, document.addEventListener("keydown", $t, { capture: !0 });
     }
   }
   function mf(m) {
@@ -6939,13 +6939,13 @@ function mb(e, t, r = {}) {
       const K = () => Math.max(1, P.clientWidth - 24) / R.width, W = () => Math.min(Math.max(1, P.clientWidth - 24) / R.width, Math.max(1, P.clientHeight - 24) / R.height), Y = R.height / R.width > Math.max(1, P.clientHeight) / Math.max(1, P.clientWidth);
       q(Y ? K() : W()), A.querySelector("#klavity-zoom-in").addEventListener("click", () => q(D * 1.25)), A.querySelector("#klavity-zoom-out").addEventListener("click", () => q(D / 1.25)), A.querySelector("#klavity-fit-width").addEventListener("click", () => q(K())), A.querySelector("#klavity-fit-page").addEventListener("click", () => q(W()));
       let j = "arrow", re = "#ef4444", ve = !1, Te = [], We = 0, St = 0;
-      function Ht(V) {
+      function Yt(V) {
         j = V, A.querySelectorAll("[data-tool]").forEach((oe) => {
           const ue = oe.dataset.tool === V;
           oe.style.background = ue ? "#585b70" : "#313244", oe.style.outline = ue ? "2px solid #89b4fa" : "none";
         });
       }
-      A.querySelectorAll("[data-tool]").forEach((V) => V.addEventListener("click", () => Ht(V.dataset.tool))), A.querySelectorAll("[data-color]").forEach((V) => V.addEventListener("click", () => {
+      A.querySelectorAll("[data-tool]").forEach((V) => V.addEventListener("click", () => Yt(V.dataset.tool))), A.querySelectorAll("[data-color]").forEach((V) => V.addEventListener("click", () => {
         re = V.dataset.color;
       }));
       {
@@ -6973,21 +6973,21 @@ function mb(e, t, r = {}) {
         }
         if (V.metaKey || V.ctrlKey || V.altKey) return;
         const ue = V.key.toLowerCase();
-        Qt[ue] ? (V.preventDefault(), Ht(Qt[ue])) : ue === "u" && (V.preventDefault(), E.undo());
+        Qt[ue] ? (V.preventDefault(), Yt(Qt[ue])) : ue === "u" && (V.preventDefault(), E.undo());
       }
       function mt() {
         document.removeEventListener("keydown", en, { capture: !0 }), it(C), sc();
       }
-      document.addEventListener("keydown", en, { capture: !0 }), Ht(j), A.querySelector("#klavity-save-ann").addEventListener("click", async () => {
+      document.addEventListener("keydown", en, { capture: !0 }), Yt(j), A.querySelector("#klavity-save-ann").addEventListener("click", async () => {
         Mr(m), E.shapes.length ? se[m] = { w: R.width, h: R.height, shapes: E.shapes.map((V) => ({ ...V })) } : delete se[m], Hr(m), mt(), Me();
       }), A.querySelector("#klavity-cancel-ann").addEventListener("click", () => mt());
-      function Dt(V) {
+      function Ft(V) {
         const oe = R.getBoundingClientRect();
         return { x: (V.clientX - oe.left) / oe.width * R.width, y: (V.clientY - oe.top) / oe.height * R.height };
       }
       R.addEventListener("pointerdown", (V) => {
         ve = !0;
-        const oe = Dt(V);
+        const oe = Ft(V);
         if ({ x: We, y: St } = oe, j === "pen" && (Te = [oe]), j === "text") {
           ve = !1;
           const ue = document.createElement("input");
@@ -7000,11 +7000,11 @@ function mb(e, t, r = {}) {
           });
         }
       }), R.addEventListener("pointermove", (V) => {
-        ve && j === "pen" && Te.push(Dt(V));
+        ve && j === "pen" && Te.push(Ft(V));
       }), R.addEventListener("pointerup", (V) => {
         if (!ve) return;
         ve = !1;
-        const oe = Dt(V);
+        const oe = Ft(V);
         j === "pen" && Te.length > 1 ? E.addShape({ type: "pen", color: re, points: Te }) : j === "rect" ? E.addShape({ type: "rect", color: re, x: Math.min(We, oe.x), y: Math.min(St, oe.y), w: Math.abs(oe.x - We), h: Math.abs(oe.y - St) }) : j === "circle" ? E.addShape({ type: "circle", color: re, x: (We + oe.x) / 2, y: (St + oe.y) / 2, rx: Math.abs(oe.x - We) / 2, ry: Math.abs(oe.y - St) / 2 }) : j === "arrow" && E.addShape({ type: "arrow", color: re, x1: We, y1: St, x2: oe.x, y2: oe.y });
       });
     }, w.src = b;
@@ -7159,7 +7159,7 @@ function mb(e, t, r = {}) {
               $s();
               return;
             }
-            Wt(A, P, void 0, !0, !!O), lr(Qr);
+            jt(A, P, void 0, !0, !!O), lr(Qr);
           }).catch(() => {
             l = !1, Me();
           });
@@ -7177,7 +7177,7 @@ function mb(e, t, r = {}) {
             $s();
             return;
           }
-          Wt(C, A, void 0, !0, !!P), lr(Qr);
+          jt(C, A, void 0, !0, !!P), lr(Qr);
         }).catch(() => {
           l = !1, Me();
         });
@@ -7790,7 +7790,7 @@ async function Vb(e = {}, t = Ka()) {
       if (!wt) {
         wt = !0;
         try {
-          zt.state !== "inactive" && zt.stop();
+          $t.state !== "inactive" && $t.stop();
         } catch {
         }
       }
@@ -7914,14 +7914,14 @@ async function Vb(e = {}, t = Ka()) {
       typeof document < "u" && document.addEventListener("visibilitychange", Ie);
     } catch {
     }
-    const Ve = Math.max(15e4, Math.floor(e.videoBitsPerSecond ?? Bb)), Se = Math.max(16e3, Math.floor(e.audioBitsPerSecond ?? qb)), zt = new t.MediaRecorder(ye, { mimeType: a, videoBitsPerSecond: Ve, audioBitsPerSecond: Se }), Xn = [];
+    const Ve = Math.max(15e4, Math.floor(e.videoBitsPerSecond ?? Bb)), Se = Math.max(16e3, Math.floor(e.audioBitsPerSecond ?? qb)), $t = new t.MediaRecorder(ye, { mimeType: a, videoBitsPerSecond: Ve, audioBitsPerSecond: Se }), Xn = [];
     let ar = 0, jr = 0, qe = 0, Je = 0, he = 0, wt = !1;
     const At = () => {
       if (u === "idle") return 0;
       const le = t.now() - jr - qe;
       return Math.max(0, le - (Je ? t.now() - Je : 0));
     };
-    zt.ondataavailable = (le) => {
+    $t.ondataavailable = (le) => {
       var Ce, Ue;
       if (le != null && le.data && le.data.size) {
         Xn.push(le.data), ar += le.data.size;
@@ -7940,7 +7940,7 @@ async function Vb(e = {}, t = Ka()) {
     const xt = new Promise((le) => {
       br = le;
     }), De = M;
-    return zt.onstop = async () => {
+    return $t.onstop = async () => {
       ae && t.caf(ae), $e && (t.clearInterval($e), $e = 0), he && (t.clearInterval(he), he = 0);
       try {
         typeof document < "u" && document.removeEventListener("visibilitychange", Ie);
@@ -7978,7 +7978,7 @@ async function Vb(e = {}, t = Ka()) {
         hadCamera: se,
         hadAudio: ht
       });
-    }, zt.start(1e3), jr = t.now(), p("recording"), he = t.setInterval(() => {
+    }, $t.start(1e3), jr = t.now(), p("recording"), he = t.setInterval(() => {
       var Ce;
       const le = At();
       try {
@@ -7990,7 +7990,7 @@ async function Vb(e = {}, t = Ka()) {
       pause() {
         if (u === "recording") {
           try {
-            zt.pause();
+            $t.pause();
           } catch {
           }
           Je = t.now(), p("paused");
@@ -7999,7 +7999,7 @@ async function Vb(e = {}, t = Ka()) {
       resume() {
         if (u === "paused") {
           try {
-            zt.resume();
+            $t.resume();
           } catch {
           }
           qe += t.now() - Je, Je = 0, p("recording");
@@ -11607,7 +11607,7 @@ Ze.Input;
 Ze.Rule;
 Ze.Root;
 Ze.Node;
-var av = Object.defineProperty, lv = (e, t, r) => t in e ? av(e, t, { enumerable: !0, configurable: !0, writable: !0, value: r }) : e[t] = r, Yt = (e, t, r) => lv(e, typeof t != "symbol" ? t + "" : t, r);
+var av = Object.defineProperty, lv = (e, t, r) => t in e ? av(e, t, { enumerable: !0, configurable: !0, writable: !0, value: r }) : e[t] = r, Vt = (e, t, r) => lv(e, typeof t != "symbol" ? t + "" : t, r);
 Date.now().toString();
 function cv(e) {
   return e && e.__esModule && Object.prototype.hasOwnProperty.call(e, "default") ? e.default : e;
@@ -13906,7 +13906,7 @@ Qe.Node;
 class pl {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any
   constructor(...t) {
-    Yt(this, "parentElement", null), Yt(this, "parentNode", null), Yt(this, "ownerDocument"), Yt(this, "firstChild", null), Yt(this, "lastChild", null), Yt(this, "previousSibling", null), Yt(this, "nextSibling", null), Yt(this, "ELEMENT_NODE", 1), Yt(this, "TEXT_NODE", 3), Yt(this, "nodeType"), Yt(this, "nodeName"), Yt(this, "RRNodeType");
+    Vt(this, "parentElement", null), Vt(this, "parentNode", null), Vt(this, "ownerDocument"), Vt(this, "firstChild", null), Vt(this, "lastChild", null), Vt(this, "previousSibling", null), Vt(this, "nextSibling", null), Vt(this, "ELEMENT_NODE", 1), Vt(this, "TEXT_NODE", 3), Vt(this, "nodeType"), Vt(this, "nodeName"), Vt(this, "RRNodeType");
   }
   get childNodes() {
     const t = [];
@@ -16756,11 +16756,11 @@ function b0(e, t = {}) {
   };
 }
 const uh = "klav-sims-live", dh = "klav-sims-overlay", Cd = "klav-sims-ext-css";
-let Ut = null, on = null, Vt = null, Dn = null;
+let zt = null, on = null, Bt = null, Dn = null;
 const Ur = /* @__PURE__ */ new Map(), Kt = /* @__PURE__ */ new Map();
-let Is = 0, or = !1, cn = null, qn = null, Si = !1, Sr = null, fl = 0, an = 0, Br = /* @__PURE__ */ new Set(), Mt = null, qr = null, Bt = null, fr = [];
+let Is = 0, or = !1, cn = null, qn = null, Si = !1, Sr = null, fl = 0, an = 0, Br = /* @__PURE__ */ new Set(), Mt = null, qr = null, qt = null, fr = [];
 const mr = /* @__PURE__ */ new Set();
-let Wn = !1, gr = "", ct = null, un = null, xr = null, $r = null, kt = null, dn = null, nr = null, rr = null, hr = null, qt = null, Fn = null;
+let Wn = !1, gr = "", ct = null, un = null, xr = null, $r = null, kt = null, dn = null, nr = null, rr = null, hr = null, Wt = null, Fn = null;
 const Os = /* @__PURE__ */ new Set();
 function k0(e) {
   return String(e || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -17144,13 +17144,13 @@ function jn(e) {
 const fh = { HIGH: "h", MED: "m", LOW: "l" }, Rd = { HIGH: 0, MED: 1, LOW: 2 };
 function A0(e) {
   if (!e) return !1;
-  if (e === Vt || e === Ut || e.id === dh || e.id === uh || e.id === "klavity-widget-host") return !0;
+  if (e === Bt || e === zt || e.id === dh || e.id === uh || e.id === "klavity-widget-host") return !0;
   const t = e.classList;
   return !!t && t.contains("klav-halo");
 }
 function L0(e) {
   const t = [];
-  for (const r of [Vt, Ut])
+  for (const r of [Bt, zt])
     r && (t.push({ el: r, vis: r.style.visibility }), r.style.visibility = "hidden");
   try {
     return e();
@@ -17325,18 +17325,18 @@ async function F0(e, t = {}) {
   return D0(e);
 }
 function U0() {
-  if (Ut && on) return on;
-  Ut = document.createElement("div"), Ut.id = uh, Ut.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;", on = Ut.attachShadow({ mode: "open" }), Mb(on);
+  if (zt && on) return on;
+  zt = document.createElement("div"), zt.id = uh, zt.setAttribute("data-klavity-ui", "sims-live"), zt.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;", on = zt.attachShadow({ mode: "open" }), Mb(on);
   const e = document.createElement("style");
-  return e.textContent = C0, on.appendChild(e), document.body.appendChild(Ut), on;
+  return e.textContent = C0, on.appendChild(e), document.body.appendChild(zt), on;
 }
 function bh() {
-  if (Vt) return Vt;
+  if (Bt) return Bt;
   if (!document.getElementById(Cd)) {
     const e = document.createElement("style");
     e.id = Cd, e.textContent = M0, document.head.appendChild(e);
   }
-  return Vt = document.createElement("div"), Vt.id = dh, Vt.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;z-index:2147483640;pointer-events:none;overflow:visible;", document.body.appendChild(Vt), Vt;
+  return Bt = document.createElement("div"), Bt.id = dh, Bt.setAttribute("data-klavity-ui", "sims-live-overlay"), Bt.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;z-index:2147483640;pointer-events:none;overflow:visible;", document.body.appendChild(Bt), Bt;
 }
 function kh(e, t) {
   return Eb({
@@ -17357,7 +17357,7 @@ function vh() {
 }
 function B0(e, t = {}) {
   if (!(typeof document > "u")) {
-    if (!Ut || !Ut.isConnected) {
+    if (!zt || !zt.isConnected) {
       wh(e.map((r) => r.id), e, t);
       return;
     }
@@ -17369,14 +17369,14 @@ function B0(e, t = {}) {
 }
 function ms() {
   var e;
-  it(Bt), Bt = null, mr.clear(), gr = "", (e = kt == null ? void 0 : kt.querySelector(".ksl-sims-btn")) == null || e.setAttribute("aria-expanded", "false");
+  it(qt), qt = null, mr.clear(), gr = "", (e = kt == null ? void 0 : kt.querySelector(".ksl-sims-btn")) == null || e.setAttribute("aria-expanded", "false");
 }
 function q0(e) {
-  if (Bt) {
+  if (qt) {
     ms();
     return;
   }
-  !kt || !qr || (Bt = document.createElement("div"), Bt.className = "ksl-simmenu", Bt.setAttribute("role", "dialog"), Bt.setAttribute("aria-label", "Run or stop Sims"), kt.appendChild(Bt), e.setAttribute("aria-expanded", "true"), fr = [], Dr(!0), qr.list().then((t) => {
+  !kt || !qr || (qt = document.createElement("div"), qt.className = "ksl-simmenu", qt.setAttribute("role", "dialog"), qt.setAttribute("aria-label", "Run or stop Sims"), kt.appendChild(qt), e.setAttribute("aria-expanded", "true"), fr = [], Dr(!0), qr.list().then((t) => {
     fr = t, Dr();
   }).catch((t) => {
     gr = (t == null ? void 0 : t.message) || "Couldn't load your Sims.", Dr();
@@ -17416,7 +17416,7 @@ function W0(e) {
 }
 function Dr(e = !1) {
   var x;
-  const t = Bt;
+  const t = qt;
   if (!t) return;
   const r = ((x = t.querySelector(".ksl-sm-list")) == null ? void 0 : x.scrollTop) ?? 0;
   t.textContent = "";
@@ -17505,7 +17505,7 @@ async function qa(e, t) {
       } catch {
       }
     }
-    Bt && Bt.isConnected && Dr();
+    qt && qt.isConnected && Dr();
   }), await Ta;
 }
 function j0(e) {
@@ -17526,7 +17526,7 @@ function wh(e, t = [], r = {}) {
     Ur.set(u.id, { simId: u.id, accent: p, initials: g, name: u.name, photoUrl: u.photoUrl });
   });
   const s = document.createElement("div");
-  s.className = "ksl-root", n.appendChild(s), qt = document.createElement("div"), qt.className = "ksl-sr", qt.id = "ksl-announcer", qt.setAttribute("aria-live", "polite"), qt.setAttribute("aria-atomic", "true"), s.appendChild(qt), ct = document.createElement("button"), ct.type = "button", ct.className = "ksl-launcher", ct.setAttribute("aria-label", "Open Sims feedback panel"), ct.addEventListener("click", () => V0());
+  s.className = "ksl-root", n.appendChild(s), Wt = document.createElement("div"), Wt.className = "ksl-sr", Wt.id = "ksl-announcer", Wt.setAttribute("aria-live", "polite"), Wt.setAttribute("aria-atomic", "true"), s.appendChild(Wt), ct = document.createElement("button"), ct.type = "button", ct.className = "ksl-launcher", ct.setAttribute("aria-label", "Open Sims feedback panel"), ct.addEventListener("click", () => V0());
   const a = document.createElement("span");
   a.className = "ksl-pill", un = document.createElement("span"), un.className = "ksl-pill-avatars", xr = document.createElement("span"), xr.className = "ksl-pill-txt", a.append(un, xr), $r = document.createElement("span"), $r.className = "ksl-pill-badge", $r.hidden = !0, ct.append(a, $r);
   const c = document.createElement("div");
@@ -17566,7 +17566,7 @@ function wh(e, t = [], r = {}) {
   } else
     h.innerHTML = ee("x", { size: 15 }), h.addEventListener("click", () => is()), d.append(o, h);
   dn = document.createElement("div"), dn.className = "ksl-count", nr = document.createElement("div"), nr.className = "ksl-status", nr.hidden = !0, nr.setAttribute("role", "status"), rr = document.createElement("div"), rr.className = "ksl-chips", l.append(d, dn, nr, rr), hr = document.createElement("div"), hr.className = "ksl-list", hr.setAttribute("role", "list"), kt.append(l, hr), s.appendChild(kt), document.addEventListener("keydown", (u) => {
-    if (u.key === "Escape" && Bt) {
+    if (u.key === "Escape" && qt) {
       ms();
       return;
     }
@@ -17594,7 +17594,7 @@ function bl() {
   }
 }
 function H0(e) {
-  e === "analysing" ? (an === 0 && (fl = Is), an++) : e === "completed" || e === "failed" ? (an = Math.max(0, an - 1), an > 0 && (e = "running")) : e === null && (an = 0), Sr = e, yl(e === "analysing" || e === "running"), qt && e && (qt.textContent = bl());
+  e === "analysing" ? (an === 0 && (fl = Is), an++) : e === "completed" || e === "failed" ? (an = Math.max(0, an - 1), an > 0 && (e = "running")) : e === null && (an = 0), Sr = e, yl(e === "analysing" || e === "running"), Wt && e && (Wt.textContent = bl());
 }
 function Y0() {
   if (!nr || (nr.hidden = !Sr, nr.className = "ksl-status" + (Sr ? ` is-${Sr}` : ""), nr.textContent = "", !Sr)) return;
@@ -17760,7 +17760,7 @@ async function Z0(e) {
   const t = Kt.get(e);
   if (!t) return;
   const r = await F0(t.obs, { scroll: !0 });
-  !r || !Vt || Q0(r, t.entry.accent);
+  !r || !Bt || Q0(r, t.entry.accent);
 }
 function Q0(e, t) {
   Wa();
@@ -17782,8 +17782,8 @@ function Q0(e, t) {
 }
 function e1(e, t) {
   const r = `f_${e.simId}_${++Is}`;
-  Kt.set(r, { id: r, entry: e, obs: t, rowEl: null }), or ? hn() : yn(), qt && (qt.textContent = "", requestAnimationFrame(() => {
-    qt && (qt.textContent = `${e.name}: ${t.text || ""}`);
+  Kt.set(r, { id: r, entry: e, obs: t, rowEl: null }), or ? hn() : yn(), Wt && (Wt.textContent = "", requestAnimationFrame(() => {
+    Wt && (Wt.textContent = `${e.name}: ${t.text || ""}`);
   }));
 }
 function t1(e) {
@@ -17799,7 +17799,7 @@ function Ad(e) {
   t && (Os.add(ml(t.entry.simId, t.obs)), t1(e));
 }
 function r1(e, t, r) {
-  if (!Ut) return;
+  if (!zt) return;
   const n = Ur.get(e);
   if (!n) {
     console.warn(`[KlavitySims] renderFeedback: simId "${e}" not registered`);
@@ -17815,7 +17815,7 @@ function r1(e, t, r) {
   }
 }
 function ja() {
-  Wa(), Kt.clear(), Is = 0, Ur.clear(), Os.clear(), gl.length = 0, or = !1, cn = null, qn = null, Si = !1, Sr = null, fl = 0, an = 0, Br = /* @__PURE__ */ new Set(), Mt = null, qr = null, Bt = null, fr = [], mr.clear(), Wn = !1, gr = "", Dn == null || Dn.abort(), Dn = null, ct = null, un = null, xr = null, $r = null, kt = null, dn = null, nr = null, rr = null, hr = null, qt = null, it(Vt), Vt = null, it(Ut), Ut = null, on = null, hh(!1);
+  Wa(), Kt.clear(), Is = 0, Ur.clear(), Os.clear(), gl.length = 0, or = !1, cn = null, qn = null, Si = !1, Sr = null, fl = 0, an = 0, Br = /* @__PURE__ */ new Set(), Mt = null, qr = null, qt = null, fr = [], mr.clear(), Wn = !1, gr = "", Dn == null || Dn.abort(), Dn = null, ct = null, un = null, xr = null, $r = null, kt = null, dn = null, nr = null, rr = null, hr = null, Wt = null, it(Bt), Bt = null, it(zt), zt = null, on = null, hh(!1);
 }
 const ss = {
   deploy: wh,

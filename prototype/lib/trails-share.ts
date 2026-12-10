@@ -260,8 +260,6 @@ export async function renderWalkPdf(
 
   const { gatherWalkReport, renderWalkReportHtml } = await import("./trails-report")
   const { withPdfSlot, CHROMIUM_PROD_ARGS } = await import("./trails-browser")
-  const { chromium } = await import("playwright")
-
   const rawData = await gatherWalkReport(projectId, runId, { withholdScreenshots: opts?.withholdScreenshots })
   if (!rawData) throw new Error("walk not found or access denied")
   const data = opts?.dataTransform ? opts.dataTransform(rawData) : rawData
@@ -270,11 +268,15 @@ export async function renderWalkPdf(
 
   return withPdfSlot(async () => {
     const deadline = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("PDF generation timed out (30s)")), 30_000),
+      setTimeout(() => reject(new Error("PDF generation timed out (60s)")), 60_000),
     )
 
     const renderPdf = async (): Promise<Uint8Array> => {
-      const browser = await chromium.launch({ headless: true, args: CHROMIUM_PROD_ARGS })
+      // Same browser seam as replays: Steel when AUTOSIM_CDP_URL is set, local Chromium only where the policy allows it.
+      // (A bare chromium.launch() failed on dev for every walk: the box has no usable local Chromium - walks run on Steel.)
+      const { acquireWalkBrowser } = await import("./trails-browser-page")
+      const bh = await acquireWalkBrowser({ headless: true, launchArgs: CHROMIUM_PROD_ARGS })
+      const browser = bh.browser
       try {
         const page = await browser.newPage()
         await page.setContent(html, { waitUntil: "domcontentloaded" })
@@ -294,7 +296,7 @@ export async function renderWalkPdf(
         await page.close()
         return pdfBytes
       } finally {
-        await browser.close()
+        await bh.close()
       }
     }
 

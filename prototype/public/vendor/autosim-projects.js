@@ -71,6 +71,20 @@
     '#aspRoot .kv dd{word-break:break-word}',
     '#aspRoot .asp-steps{margin:4px 0 4px 18px;display:grid;gap:6px;font-size:13px;color:var(--paper)}',
     '#aspRoot .asp-steps-row td{background:var(--ink-3)}',
+    // Live run: the step being executed is highlighted with a spinner; later steps are dimmed until reached.
+    '#aspRoot .asp-steps li{padding:3px 6px;border-radius:6px;transition:background .2s}',
+    '#aspRoot .asp-steps li.is-current{background:rgba(99,102,241,.14);font-weight:600}',
+    '#aspRoot .asp-steps li.is-pending{opacity:.55}',
+    '#aspRoot .asp-steps .asp-spin{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:asp-spin .7s linear infinite}',
+    '@media (prefers-reduced-motion:reduce){#aspRoot .asp-steps .asp-spin{animation:none}}',
+    // KD-3155: the test case's own steps, each with the browser actions that carried it out nested under it.
+    '#aspRoot .asp-usteps{gap:10px}',
+    '#aspRoot .asp-usteps>li{padding:6px 8px}',
+    '#aspRoot .asp-usteps>li.is-current{font-weight:400}',
+    '#aspRoot .asp-ustep-head{font-weight:600}',
+    '#aspRoot .asp-substeps{margin:6px 0 0 22px;display:grid;gap:4px;font-size:12px;color:var(--paper-faint);list-style:lower-alpha}',
+    '#aspRoot .asp-substeps li.is-current{background:rgba(99,102,241,.10);color:var(--paper)}',
+    '#aspRoot .asp-usteps>li.is-pending .asp-substeps li.is-pending{opacity:1}',
     '#aspRoot .steps{white-space:pre-wrap;background:var(--ink-3);border-radius:10px;padding:10px 12px;font-size:13.5px}',
     '#aspRoot .btn-danger,#aspModalBg .btn-danger{color:var(--rose)}',
     '#aspModalBg .modal{max-width:520px;width:100%;max-height:90vh;overflow-y:auto;padding:22px}',
@@ -144,6 +158,10 @@
     '#aspModWiz .mw-f input,#aspModWiz .mw-f textarea,#aspModWiz .mw-f select{width:100%;font:14px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}',
     '#aspModWiz .mw-f input:focus,#aspModWiz .mw-f textarea:focus,#aspModWiz .mw-f select:focus{outline:none;border-color:var(--indigo);box-shadow:0 0 0 2px rgba(99,102,241,.25)}',
     '#aspModWiz .mw-f textarea{min-height:96px;resize:vertical}',
+    '#aspModWiz .mw-pwwrap{position:relative}',
+    '#aspModWiz .mw-pwwrap input{padding-right:40px}',
+    '#aspModWiz .mw-pweye{position:absolute;top:0;right:0;width:40px;height:100%;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;cursor:pointer;color:var(--paper-faint)}',
+    '#aspModWiz .mw-pweye:hover{color:var(--paper)}',
     '#aspModWiz .mw-hint{font-size:12px;color:var(--paper-faint);margin-top:5px}',
     '#aspModWiz .mw-opts{display:grid;gap:8px}',
     '#aspModWiz .mw-opt{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer;background:var(--ink-2)}',
@@ -213,8 +231,17 @@
     '#aspModWiz .mw-cancel{background:none;border:0;font:600 14px var(--body);color:var(--paper-dim);cursor:pointer;padding:10px 4px}#aspModWiz .mw-cancel:hover{color:var(--paper)}',
     '@media (max-width:520px){#aspModWiz .mw-cards{grid-template-columns:1fr}}',
     // Upload & Extract dialog
-    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow-y:auto;padding:22px 24px}',
-    '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}',
+    // KLAVITYKLA: was a single scrolling block (overflow-y:auto on .asp-ux itself) — with enough requirements/
+    // test cases the whole dialog hit max-height and scrolled as one, so the Back/Generate/Add button row at
+    // the bottom scrolled out of view along with everything else. Now only the body between the (fixed) title
+    // and the (fixed) action row scrolls, so the primary button is always visible without scrolling to find it.
+    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow:hidden;padding:22px 24px;display:flex;flex-direction:column}',
+    // #aspUxBody is a static wrapper (only its innerHTML is replaced per step) sitting between .asp-ux and
+    // .ux-head/.ux-body/.ux-acts — display:contents removes it from the box tree so those three are direct
+    // flex children of .asp-ux, instead of all being squashed into one unflexed, clipped child box.
+    '#aspUxBg #aspUxBody{display:contents}',
+    '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
@@ -248,7 +275,18 @@
     '#aspUxBg .ux-tic{color:var(--indigo)}#aspUxBg .ux-tn{font:600 20px var(--display)}#aspUxBg .ux-tk{font-size:11.5px;color:var(--paper-dim)}',
     '#aspUxBg .ux-tile.green .ux-tic{color:var(--green)}#aspUxBg .ux-tile.warn{background:rgba(217,131,36,.12)}#aspUxBg .ux-tile.warn .ux-tic{color:var(--amber)}',
     '#aspUxBg .ux-clar{font-size:13px;color:var(--paper-dim);margin-bottom:6px}#aspUxBg .ux-clar summary{cursor:pointer;color:var(--amber);font-weight:600}#aspUxBg .ux-clar ul{margin:6px 0 0 18px;display:grid;gap:4px}',
-    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin}',
+    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
+    // KLAVITYKLA: every scrollable panel in this file (Upload & Extract, the run wizard, the project tabs/
+    // table) was relying on scrollbar-width alone — Firefox-only, and with no track/thumb colors — so WebKit/
+    // Blink (Chrome, Edge) fell back to the bulky native arrowed scrollbar seen in the review screenshots.
+    // One shared thin/rounded treatment (same tokens the dashboard's own kb-hscroll/kdd-menu already use)
+    // for every such panel, vertical or horizontal.
+    '#aspUxBg .ux-body::-webkit-scrollbar,#aspUxBg .ux-list::-webkit-scrollbar,#aspModalBg .modal::-webkit-scrollbar,#aspModWiz .mw-body::-webkit-scrollbar,#aspModWiz .mw-left::-webkit-scrollbar,#aspModWiz .mw-ro.tall::-webkit-scrollbar,#aspModWiz .mw-rbody::-webkit-scrollbar,#aspModWiz .mw-alist::-webkit-scrollbar,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar{width:8px}',
+    '#aspRoot .asp-tabs::-webkit-scrollbar,#aspRoot .table-wrap::-webkit-scrollbar{height:8px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-track,#aspUxBg .ux-list::-webkit-scrollbar-track,#aspModalBg .modal::-webkit-scrollbar-track,#aspModWiz .mw-body::-webkit-scrollbar-track,#aspModWiz .mw-left::-webkit-scrollbar-track,#aspModWiz .mw-ro.tall::-webkit-scrollbar-track,#aspModWiz .mw-rbody::-webkit-scrollbar-track,#aspModWiz .mw-alist::-webkit-scrollbar-track,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-track,#aspRoot .asp-tabs::-webkit-scrollbar-track,#aspRoot .table-wrap::-webkit-scrollbar-track{background:var(--ink-3);border-radius:999px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-thumb,#aspUxBg .ux-list::-webkit-scrollbar-thumb,#aspModalBg .modal::-webkit-scrollbar-thumb,#aspModWiz .mw-body::-webkit-scrollbar-thumb,#aspModWiz .mw-left::-webkit-scrollbar-thumb,#aspModWiz .mw-ro.tall::-webkit-scrollbar-thumb,#aspModWiz .mw-rbody::-webkit-scrollbar-thumb,#aspModWiz .mw-alist::-webkit-scrollbar-thumb,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-thumb,#aspRoot .asp-tabs::-webkit-scrollbar-thumb,#aspRoot .table-wrap::-webkit-scrollbar-thumb{background:var(--paper-faint);border-radius:999px}',
+    '#aspUxBg .ux-body::-webkit-scrollbar-thumb:hover,#aspUxBg .ux-list::-webkit-scrollbar-thumb:hover,#aspModalBg .modal::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-body::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-left::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-ro.tall::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-rbody::-webkit-scrollbar-thumb:hover,#aspModWiz .mw-alist::-webkit-scrollbar-thumb:hover,#ntBg .mw-runpane .mw-rbody::-webkit-scrollbar-thumb:hover,#aspRoot .asp-tabs::-webkit-scrollbar-thumb:hover,#aspRoot .table-wrap::-webkit-scrollbar-thumb:hover{background:var(--paper-dim)}',
+    '#aspUxBg .ux-body,#aspModalBg .modal,#aspModWiz .mw-body,#aspModWiz .mw-left,#aspModWiz .mw-ro.tall,#aspModWiz .mw-rbody,#aspModWiz .mw-alist,#ntBg .mw-runpane .mw-rbody,#aspRoot .asp-tabs,#aspRoot .table-wrap{scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
     '#aspUxBg .ux-row{border-bottom:1px solid var(--line)}#aspUxBg .ux-row:last-child{border-bottom:0}',
     '#aspUxBg .ux-rhead{display:flex;align-items:center;gap:10px;padding:9px 12px;font-size:13px}',
     '#aspUxBg .ux-rhead input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo);flex-shrink:0}',
@@ -272,7 +310,7 @@
     '#aspUxBg .ux-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
     '#aspUxBg .ux-fails{margin:0 0 10px 18px;font-size:12.5px;color:var(--rose);display:grid;gap:4px}',
     '#aspUxBg .ux-err{color:var(--rose);font-size:13px;margin-top:10px}',
-    '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
+    '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px;flex-shrink:0}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
     // Figma look for every card of this popup: black primary buttons (cream in dark theme), compact
     // white secondary buttons, bold sans titles, black active step, neutral selected radios.
     '#aspUxBg .asp-ux{max-width:520px;border-radius:16px;padding:20px 22px}',
@@ -363,7 +401,7 @@
     document.body.appendChild(bg)
     $('aspModalForm').addEventListener('submit', function (e) { e.preventDefault(); if (modalSubmit) modalSubmit() })
     $('aspModalCancel').addEventListener('click', function () { if (!modalBusy) closeModal() })
-    bg.addEventListener('click', function (e) { if (e.target === bg && !modalBusy) closeModal() })
+    // KD-3155: no close on a backdrop click (a stray click outside lost what was typed) - only Cancel / Esc.
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('show') && !modalBusy) closeModal() })
   }
   // KD-3106: show/hide the submit loading state — spinner + busy label, fields and Cancel disabled.
@@ -633,7 +671,13 @@
     if (wiz.step === 4) { wizRender4(); return }
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
     if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
-      if ($('mwCredShape')) $('mwCredShape').onchange = function () { $('mwCredPwWrap').style.display = this.value === 'otp' ? 'none' : '' } }
+      if ($('mwCredShape')) $('mwCredShape').onchange = function () { $('mwCredPwWrap').style.display = this.value === 'otp' ? 'none' : '' }
+      if ($('mwCredPwEye')) $('mwCredPwEye').onclick = function () {
+        var inp = $('mwCredPw'), show = inp.type === 'password'
+        inp.type = show ? 'text' : 'password'
+        this.setAttribute('aria-pressed', String(show)); this.setAttribute('aria-label', show ? 'Hide password' : 'Show password')
+        this.innerHTML = show ? WIZ_EYE_OFF : WIZ_EYE
+      } }
     box.querySelectorAll('.mw-card').forEach(function (b) { b.onclick = function () { wiz.mode = b.dataset.mode; wizRender() } })
     box.querySelectorAll('input[name=mwPath]').forEach(function (r) { r.onchange = function () { wiz.tcPick = r.value; box.querySelectorAll('.mw-path').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
     if ($('mwSrc')) $('mwSrc').onchange = function () { wiz.srcId = this.value; wiz.tcPick = null; wizRender() }
@@ -713,16 +757,26 @@
   function wizNewCredHtml(tc) {
     var c = tc.newCred || {}, shape = c.shape || 'password'
     return '<div id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '>' +
-      '<div class="mw-f"><label for="mwCredName">Reference name *</label><input id="mwCredName" maxlength="40" placeholder="e.g. admin" autocomplete="off" value="' + esc(c.name || '') + '"><div class="mw-hint">Test cases pick credentials by this name.</div></div>' +
+      '<div class="mw-f"><label for="mwCredName">Reference name *</label><input id="mwCredName" maxlength="80" placeholder="e.g. admin" autocomplete="off" value="' + esc(c.name || '') + '"><div class="mw-hint">Test cases pick credentials by this name.</div></div>' +
       '<div class="mw-f"><label for="mwCredEmail">Email ID / username *</label><input id="mwCredEmail" type="email" maxlength="200" autocomplete="off" value="' + esc(c.email || '') + '"></div>' +
       '<div class="mw-f"><label for="mwCredShape">Login type</label><select id="mwCredShape">' + [['password', 'Email + password'], ['otp', 'Email + one-time code'], ['token', 'API token']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === shape ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') + '</select></div>' +
-      '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
+      '<div class="mw-f" id="mwCredPwWrap"' + (shape === 'otp' ? ' style="display:none"' : '') + '><label for="mwCredPw">Password / token *</label><div class="mw-pwwrap"><input id="mwCredPw" type="password" maxlength="2000" autocomplete="new-password" value="' + esc(c.password || '') + '"><button type="button" class="mw-pweye" id="mwCredPwEye" aria-label="Show password" aria-pressed="false">' + WIZ_EYE + '</button></div><div class="mw-hint">Encrypted when saved and never shown again.</div></div></div>'
   }
-  // No saved login to pick from: the New module wizard (before the module exists), or a test case in a module without credentials.
-  function wizNeedsNewCred() { return wiz.standalone ? !wizAccs().length : !wiz.created }
+  // No saved login to pick from: the New module wizard (before the module exists, or it was created without a login),
+  // or a test case in a module without credentials.
+  function wizNeedsNewCred() { return wiz.standalone ? !wizAccs().length : !(wiz.created && wiz.created.accId) }
   // A test case in an existing module: save the typed login to that module first, then use it like any saved credential.
   async function wizSaveNewCred() {
     var tc = wiz.tc
+    // KD-3155: New module wizard, module already created WITHOUT a login (first run chose "without credentials"), and the
+    // user went back and chose "with credentials": save the login to that module and link it to the test case.
+    if (!wiz.standalone && wiz.created && !wiz.created.accId && tc.exec === 'creds' && tc.newCred) {
+      var nc = tc.newCred, nb = { name: nc.name, login_email: nc.email, auth_shape: nc.shape, autosim_project_id: wiz.created.apId }
+      if (nc.shape !== 'otp') nb.password = nc.password
+      wiz.created.accId = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', nb)).account.id
+      wiz.dirty = true   // wizSaveEdits links it (test_account_id = created.accId); tc.newCred stays: the run uses its name
+      return
+    }
     if (!wiz.standalone || tc.exec !== 'creds' || wizAccs().length || !tc.newCred) return
     var c = tc.newCred, body = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: cur.project.id }
     if (c.shape !== 'otp') body.password = c.password
@@ -744,7 +798,8 @@
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
     if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
-      if (!/^[a-z0-9_-]{1,40}$/.test(c.name || '')) return { msg: 'Reference name: lowercase letters, digits, _ or - (max 40).', id: 'mwCredName' }
+      // Free text — any charset. The server derives the a-z0-9_- {{cred:...}} lookup key from whatever's typed here.
+      if (!c.name) return { msg: 'Reference name is required.', id: 'mwCredName' }
       if (!c.email || c.email.indexOf('@') < 0) return { msg: 'Enter the email ID / username for the login.', id: 'mwCredEmail' }
       if (c.shape !== 'otp' && !c.password) return { msg: 'Password is required for this login type.', id: 'mwCredPw' }
     }
@@ -769,7 +824,9 @@
       var gen = wiz.gen = (wiz.gen || 0) + 1
       wiz.step = 4; wiz.run = { sid: null, status: 'starting', steps: [], startedAt: Date.now(), open: {}, error: '' }
       wizRender()
-      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) +(wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined })
+      var d = await api('POST', '/api/trails/author', { name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) +(wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined,
+        // KD-3155: "Execute without credentials" is the user's answer to "which test account?" - the server must not ask it.
+        without_credentials: tc.exec !== 'creds' })
       wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRender4()
       wizPoll(gen)
     } catch (err) {
@@ -805,13 +862,13 @@
   async function wizPoll(gen) {
     var fails = 0
     while (wiz.gen === gen && wiz.step === 4 && wiz.run.status === 'running') {
-      await new Promise(function (r) { setTimeout(r, 2000) })
+      await new Promise(function (r) { setTimeout(r, wiz.run.cancelling ? 400 : 2000) })
       if (wiz.gen !== gen || wiz.step !== 4) return
       try {
         var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
         if (wiz.gen !== gen) return
         wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
-        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
         wizRender4()
       } catch (err) { if (++fails >= 5) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
@@ -877,9 +934,15 @@
     if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) patch.group_id = tc.group || null }
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
-  function wizCancelRun() {
+  async function wizCancelRun() {
+    // Ask first; the run keeps going unless the user confirms.
+    var ok = typeof window.klavConfirm === 'function'
+      ? await window.klavConfirm({ title: 'Cancel this run?', message: 'The run will stop now and cannot be resumed.', confirmText: 'Yes, cancel run', cancelText: 'Keep running' })
+      : window.confirm('Cancel this run?\n\nThe run will stop now and cannot be resumed.')
+    if (!ok || !wiz.run || wiz.run.status !== 'running') return
+    wiz.run.cancelling = true   // the poll loop checks every 400ms instead of 2s until the run ends
     var b = $('mwRunCancel'); if (b) { b.disabled = true; b.textContent = 'Cancelling…' }
-    api('POST', '/api/trails/author/' + encodeURIComponent(wiz.run.sid) + '/cancel').catch(function () { if (b) { b.disabled = false; b.textContent = 'Cancel run' } })
+    api('POST', '/api/trails/author/' + encodeURIComponent(wiz.run.sid) + '/cancel').catch(function () { wiz.run.cancelling = false; var b2 = $('mwRunCancel'); if (b2) { b2.disabled = false; b2.textContent = 'Cancel run' } })
   }
   function wizTick() {
     var el = $('mwElapsed'); if (!el || !wiz.run) return
@@ -949,6 +1012,8 @@
   var WIZ_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'
   var WIZ_X_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
   var WIZ_EXPAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>'
+  var WIZ_EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
+  var WIZ_EYE_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>'
   var WIZ_LOCK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
   // Groups the recorded actions under the user's steps and decides each step's status.
   function wizGroups() {
@@ -1047,7 +1112,9 @@
     var msg = ''
     if (r.status === 'error') msg = '<div class="mw-rmsg bad">' + esc(r.error) + '</div>'
     else if (done && !good) msg = '<div class="mw-rmsg bad">Stopped: ' + esc(r.stall || r.status) + '. ' + (r.canResume ? 'Resume from checkpoint continues from where it stopped.' : 'The test case is saved - open it to refine the steps and record again.') + (r.resumeErr ? ' <b>Could not resume: ' + esc(r.resumeErr) + '</b>' : '') + '</div><div class="mw-rhint">Refine the objective above and hit Run test case again.</div>'
-    else if (good) msg = '<div class="mw-rmsg ok">AutoSim created (draft)' + (r.verdict ? ' \u00B7 verification: <b>' + esc(String(r.verdict).toUpperCase()) + '</b>' : '') + '.</div>'
+    else if (good) msg = '<div class="mw-rmsg ok">AutoSim created (draft)' + (r.verdict ? ' \u00B7 verification: <b>' + esc(String(r.verdict).toUpperCase()) + '</b>' : '') + '.</div>' +
+      // The recording steps above can all be Completed while the follow-up script replay (verification) fails: say why.
+      (String(r.verdict).toLowerCase() === 'red' && r.redCause ? '<div class="mw-rmsg bad">' + (r.redCause.authoredStep ? 'Replay failed at: ' + esc(r.redCause.authoredStep) + '. ' : '') + esc(r.redCause.explanation || '') + (r.redCause.remedy ? ' <b>' + esc(r.redCause.remedy) + '</b>' : '') + '</div>' : '')
     var pdfBtn = good && r.vRunId ? '<a class="btn btn-ghost mw-pdf" id="mwRunPdf" href="/api/trails/walks/' + encodeURIComponent(r.vRunId) + '/report.pdf?project=' + P + '" target="_blank" rel="noopener" title="Download the execution report as a PDF"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>PDF</a>' : ''
     var resumeBtn = done && !good && r.canResume ? '<button type="button" class="btn btn-indigo" id="mwRunResume"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>Resume from checkpoint</button>' : ''
     var draftBtn = done && !good && r.trailId ? '<button type="button" class="mw-saveclose" id="mwRunDraft">Review partial draft</button>' : ''
@@ -1070,7 +1137,7 @@
       st.tc.name = ctx.name || ''; st.tc.url = ctx.url || ''; st.tc.steps = ctx.objective || ''
       var r = st.run
       r.status = s.status || 'running'; r.steps = s.steps || []; r.limitMs = s.limitMs; r.stall = ctx.stall || s.stallReason || ''
-      r.verdict = s.verificationVerdict; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
+      r.verdict = s.verificationVerdict; r.redCause = s.redCause || null; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
       r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = Date.now()
       wiz = st
       box.classList.add('mw-runpane')
@@ -1095,7 +1162,7 @@
       '<div class="mw-lock"><span class="mw-lockic">' + WIZ_LOCK + '</span><span><b>Running in progress</b><span>Test case details are locked and cannot be edited.</span></span></div>' +
       ro('Test case name', tc.name) + ro('Start URL', tc.url) + '<div class="mw-hint" style="margin-top:-8px">Where the AutoSim opens the browser.</div>' + ro('Execution steps', tc.steps, true) +
       '<div class="mw-hint" style="margin-top:-8px">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div>' +
-      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
+      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
       ro('Group', (wiz.standalone ? groupName(tc.group) : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
@@ -1114,7 +1181,9 @@
       '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div></div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
       opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
-      opt('creds', 'Execute with credentials', 'For flows with a login form: the AutoSim types this email/username and password.', !wiz.standalone && wiz.created && !wiz.created.accId) + '</div></div>' +
+      // KD-3155: always selectable. After "Edit execution steps" on a module created without a login, the login form is
+      // shown again and saved to that module (wizSaveNewCred) - this used to stay disabled, a dead end.
+      opt('creds', 'Execute with credentials', 'For flows with a login form: the AutoSim types this email/username and password.') + '</div></div>' +
       (wizNeedsNewCred() ? wizNewCredHtml(tc) : '') +
       (wiz.standalone && wizAccs().length ? '<div class="mw-f" id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><label for="mwTcCred">Credentials (reference name)</label><select id="mwTcCred">' + wizAccs().map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === (tc.cred || wizAccs()[0].id) ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select></div>' : '') +
       (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wiz.standalone ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] })) : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']], tc.group) +
@@ -1130,7 +1199,7 @@
       bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'aspModWiz'
       bg.innerHTML = '<div class="modal mw" id="aspModWizBox" role="dialog" aria-modal="true" aria-labelledby="aspModWizTitle"></div>'
       document.body.appendChild(bg)
-      bg.addEventListener('click', function (e) { if (e.target === bg) wizClose() })
+      // KD-3155: no close on a backdrop click (it lost the wizard's input or hid a running test case) - only the close button / Close / Esc.
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('show')) wizClose() })
     }
     return bg
@@ -1237,7 +1306,7 @@
       (rows.length ? '<div class="table-wrap"><table><thead><tr><th>Reference name</th><th>Email / username</th><th>Type</th><th>Password</th><th>Scope</th><th>Updated</th><th></th></tr></thead><tbody>' +
         rows.map(function (a) {
           var mine = a.autosimProjectId === apId
-          return '<tr><td><b>' + esc(a.name) + '</b></td><td>' + esc(a.loginEmail) + '</td><td>' + esc(a.authShape) + '</td>' +
+          return '<tr><td><b>' + esc(a.displayName) + '</b></td><td>' + esc(a.loginEmail) + '</td><td>' + esc(a.authShape) + '</td>' +
             '<td>' + (a.authShape === 'otp' ? '<span class="muted">n/a</span>' : '<span aria-label="hidden">••••••••</span>') + '</td>' +
             '<td>' + (mine ? '<span class="asp-pill green">This module</span>' : '<span class="asp-pill">Shared</span>') + '</td>' +
             '<td class="muted">' + esc(fmtDate(a.updatedAt)) + '</td><td><div class="actions">' +
@@ -1253,7 +1322,7 @@
       openForm({
         title: 'Add credentials', okLabel: 'Save credentials',
         fields: [
-          { key: 'name', label: 'Reference name', required: true, max: 40, placeholder: 'e.g. admin', pattern: /^[a-z0-9_-]{1,40}$/, patternMsg: 'Reference name: lowercase letters, digits, _ or - (max 40).', hint: 'Test cases pick credentials by this name.' },
+          { key: 'name', label: 'Reference name', required: true, max: 80, placeholder: 'e.g. admin', hint: 'Test cases pick credentials by this name.' },
           { key: 'login_email', label: 'Email ID / username', required: true, type: 'email', max: 200 },
           { key: 'auth_shape', label: 'Login type', type: 'select', value: 'password', options: [{ value: 'password', label: 'Email + password' }, { value: 'otp', label: 'Email + one-time code' }, { value: 'token', label: 'API token' }] },
           { key: 'password', label: 'Password / token', type: 'password', max: 2000, hint: 'Leave empty for one-time-code logins.' },
@@ -1269,14 +1338,14 @@
     $('aspTab').querySelectorAll('[data-cedit]').forEach(function (b) {
       b.onclick = function () {
         var a = acc(b.dataset.cedit)
-        openForm({ title: 'Edit "' + a.name + '"', fields: [{ key: 'login_email', label: 'Email ID / username', required: true, type: 'email', max: 200, value: a.loginEmail }],
+        openForm({ title: 'Edit "' + a.displayName + '"', fields: [{ key: 'login_email', label: 'Email ID / username', required: true, type: 'email', max: 200, value: a.loginEmail }],
           submit: async function (v) { await api('PATCH', base + '/' + encodeURIComponent(a.id), v); toast('Credentials updated'); refreshTab('credentials') } })
       }
     })
     $('aspTab').querySelectorAll('[data-cpw]').forEach(function (b) {
       b.onclick = function () {
         var a = acc(b.dataset.cpw)
-        openForm({ title: 'Update password for "' + a.name + '"', okLabel: 'Update password', fields: [{ key: 'password', label: 'New password / token', type: 'password', required: true, max: 2000 }],
+        openForm({ title: 'Update password for "' + a.displayName + '"', okLabel: 'Update password', fields: [{ key: 'password', label: 'New password / token', type: 'password', required: true, max: 2000 }],
           submit: async function (v) { await api('PATCH', base + '/' + encodeURIComponent(a.id), { password: v.password }); toast('Password updated') } })
       }
     })
@@ -1290,7 +1359,7 @@
     $('aspTab').querySelectorAll('[data-cdel]').forEach(function (b) {
       b.onclick = function () {
         var a = acc(b.dataset.cdel)
-        confirmDanger('Delete "' + a.name + '"?', 'Test cases and AutoSims that log in with these credentials will stop working. Deletion is blocked while any of them still uses them.', 'Delete credentials',
+        confirmDanger('Delete "' + a.displayName + '"?', 'Test cases and AutoSims that log in with these credentials will stop working. Deletion is blocked while any of them still uses them.', 'Delete credentials',
           async function () { await api('DELETE', base + '/' + encodeURIComponent(a.id)); toast('Credentials deleted'); refreshTab('credentials') })
       }
     })
@@ -1333,7 +1402,7 @@
   }
 
   // ── Test cases ────────────────────────────────────────────────────────────────
-  function credLabel(a) { return a.name + ' (' + a.loginEmail + ')' + (a.autosimProjectId ? '' : ' · shared') }
+  function credLabel(a) { return a.displayName + ' (' + a.loginEmail + ')' + (a.autosimProjectId ? '' : ' · shared') }
   function credOf(tc) { return tc && tc.testAccountId ? cur.accounts.find(function (a) { return a.id === tc.testAccountId }) || null : null }
   function testCaseForm(tc) {
     var apBase = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
@@ -1453,6 +1522,7 @@
   function fmtWhen(ms) { try { return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch (e) { return '' } }
   var pollTimer = null
   var openRuns = {}   // runId → true while its step list is expanded (kept across live refreshes)
+  var stepsHtml = {}  // runId → last rendered step list, re-used on live refreshes so the panel never blanks to "Loading steps…"
   var STEP_RESULT = { green: ['Passed', 'green'], amber: ['Fixed', 'draft'], red: ['Failed', 'red'], skip: ['Skipped', ''] }
   function credRef(v) {   // {{cred:karthik:password}} → "karthik's password" (references only, never secrets)
     return String(v || '').replace(/\{\{cred:([^:}]+):([^}]+)\}\}/g, function (_, n, f) { return '[' + n + "'s " + f + ']' })
@@ -1481,12 +1551,45 @@
     var d
     try { d = await api('GET', tcBase + '/runs/' + encodeURIComponent(run.runId) + '/steps') } catch (e) { el.innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; return }
     var done = run.status !== 'running' && run.status !== 'paused'
-    el.innerHTML = d.steps.length ? '<ol class="asp-steps">' + d.steps.map(function (st) {
-      var r = st.verdict ? (STEP_RESULT[st.verdict] || [st.verdict, '']) : (done ? ['Not reached', ''] : ['Pending', ''])
-      if (st.verdict === 'green' && st.healed) r = ['Fixed', 'draft']
-      return '<li><span class="asp-pill ' + r[1] + '">' + esc(r[0]) + '</span> <span>' + esc(stepText(st)) + '</span>' +
+    // While the run is live, the first browser action without a verdict is the one being executed now.
+    // (curIdx, not cur: `cur` is this module's current-project state.)
+    var curIdx = -1
+    if (!done) for (var i = 0; i < d.steps.length; i++) { if (!d.steps[i].verdict) { curIdx = i; break } }
+    function pillFor(verdict, healed, current) {
+      if (current) return run.status === 'paused' ? '<span class="asp-pill draft">Waiting for input</span>'
+        : '<span class="asp-pill draft"><span class="asp-spin" aria-hidden="true"></span>Running</span>'
+      var r = verdict ? (STEP_RESULT[verdict] || [verdict, '']) : (done ? ['Not reached', ''] : ['Pending', ''])
+      if (verdict === 'green' && healed) r = ['Fixed', 'draft']
+      return '<span class="asp-pill ' + r[1] + '">' + esc(r[0]) + '</span>'
+    }
+    function liClass(verdict, current) { return current ? ' class="is-current" aria-current="step"' : (!done && !verdict ? ' class="is-pending"' : '') }
+    function actionLi(i) {
+      var st = d.steps[i], current = i === curIdx
+      return '<li' + liClass(st.verdict, current) + '>' + pillFor(st.verdict, st.healed, current) + ' <span>' + esc(stepText(st)) + '</span>' +
         (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') + '</li>'
-    }).join('') + '</ol>' : '<span class="muted">This AutoSim has no recorded steps.</span>'
+    }
+    if (!d.steps.length) return putSteps(run, '<span class="muted">This AutoSim has no recorded steps.</span>')
+    // KD-3155: recordings that know the test case's own steps list each of THOSE steps (as the user wrote them, judged by
+    // its last browser action) with the browser actions that carried it out nested under it. Older recordings: flat list.
+    var groups = d.userSteps && d.userSteps.length ? d.userSteps : null
+    if (!groups) return putSteps(run, '<ol class="asp-steps">' + d.steps.map(function (_, i) { return actionLi(i) }).join('') + '</ol>')
+    putSteps(run, '<ol class="asp-steps asp-usteps">' + groups.map(function (g) {
+      var idx = g.actionIdx || []
+      var current = idx.indexOf(curIdx) >= 0
+      var note = g.failedActions > 0 && g.verdict && g.verdict !== 'red'
+        ? ' <span class="muted" title="' + esc(g.failedActions + ' of this step\'s ' + g.actions + ' browser actions failed, but its final action passed, so the step reached its goal.') + '">(recovered)</span>'
+        : (!idx.length && g.verdict ? ' <span class="muted" title="Nothing to replay for this step: it was done together with another step, or needs no browser action (the browser is closed automatically when the run ends).">(no browser action needed)</span>' : '')
+      return '<li' + liClass(g.verdict, current) + '><div class="asp-ustep-head">' + pillFor(g.verdict, g.healed, current) +
+        ' <span>' + esc(g.text || ('Step ' + g.n)) + '</span>' + note + '</div>' +
+        (idx.length ? '<ol class="asp-substeps">' + idx.map(actionLi).join('') + '</ol>' : '') + '</li>'
+    }).join('') + '</ol>')
+  }
+  // Live refreshes re-render every few seconds: keep the last list so a redraw shows it instead of "Loading steps…",
+  // and only touch the DOM when something actually changed (no flicker, spinner animation not restarted).
+  function putSteps(run, html) {
+    stepsHtml[run.runId] = html
+    var el = $('aspSteps_' + run.runId); if (!el) return   // the row may have been redrawn while the request was in flight
+    if (el._aspHtml !== html) { el.innerHTML = html; el._aspHtml = html }
   }
 
   async function renderTestCase(apId, tcId) {
@@ -1623,15 +1726,16 @@
     var self = function () { return drawRuns(tc, tcBase) }
     var box = $('aspRuns'); if (!box) return
     var runs
-    try { runs = (await api('GET', tcBase + '/runs')).runs } catch (e) { box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return }
+    try { runs = (await api('GET', tcBase + '/runs')).runs } catch (e) { box._aspTable = null; box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return }
     if (!$('aspRuns') || box !== $('aspRuns')) return   // navigated away meanwhile
-    if (!runs.length) { box.innerHTML = '<div class="empty">No runs yet. Results of every run appear here.</div>'; return }
+    if (!runs.length) { box._aspTable = null; box.innerHTML = '<div class="empty">No runs yet. Results of every run appear here.</div>'; return }
     runs.forEach(function (r) { if ((r.status === 'running' || r.status === 'paused') && openRuns[r.runId] === undefined) openRuns[r.runId] = true })
     var done = runs.filter(function (r) { return r.status === 'green' || r.status === 'amber' || r.status === 'red' })
     var passed = done.filter(function (r) { return r.status !== 'red' }).length
     var last = runs[0]
     var P = encodeURIComponent(cur.projectId)
-    box.innerHTML =
+    var STEPS_SLOT = '\u0000steps\u0000'   // stands in for each open step list; filled from stepsHtml below
+    var tableHtml =
       '<div class="asp-card" style="margin-bottom:12px"><div class="stats" style="margin:0">' +
       stat(runs.length, 'Runs') + stat(passed, 'Passed') + stat(done.length - passed, 'Failed') +
       stat(done.length ? Math.round(passed * 100 / done.length) + '%' : '–', 'Pass rate') +
@@ -1644,18 +1748,31 @@
         var steps = r.steps ? runStepsSummary(r) : '<span class="muted">–</span>'
         var mode = r.aiCalls === 0 ? 'Script replay' : 'Replay + AI fixes (' + r.aiCalls + ')'
         return '<tr><td>' + esc(fmtWhen(r.startedAt)) + (r.current ? '' : '<div class="muted">previous recording</div>') + '</td>' +
-          '<td><span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' + (r.findings ? '<div class="muted">' + plural(r.findings, 'finding') + '</div>' : '') + '</td>' +
+          '<td><span class="asp-pill ' + res[1] + '">' + esc(res[0]) + '</span>' + (r.findings ? '<div class="muted">' + plural(r.findings, 'finding') + '</div>' : '') +
+            // Why it failed (e.g. the browser never connected, so every step is "Not reached").
+            (r.status === 'red' && r.reason ? '<div class="muted" style="font-size:12px;max-width:320px;white-space:normal" title="' + esc(r.reason) + '">' + esc(r.reason.length > 160 ? r.reason.slice(0, 160) + '…' : r.reason) + '</div>' : '') + '</td>' +
           '<td>' + steps + '</td><td>' + esc(fmtDur(r.durationMs)) + '</td><td class="muted">' + esc(mode) + '</td>' + triggerCell(r.trigger) +
           '<td><div class="actions"><button class="btn btn-ghost btn-sm" data-steps="' + esc(r.runId) + '" aria-expanded="' + !!openRuns[r.runId] + '">' + (openRuns[r.runId] ? 'Hide steps' : 'Steps') + '</button>' +
-          // from= lets the report page offer "Back to test case" (it only accepts a /dashboard path).
-          '<a class="btn btn-ghost btn-sm" href="/autosims/walk/' + esc(encodeURIComponent(r.runId)) + '?project=' + P + '&from=' + encodeURIComponent(urlFor({ asp: cur.project.id, tc: tc.id })) + '">Report</a>' +
+          // KD-3155: the "Report" link is hidden on the test case page (Steps + PDF cover a run here).
           (r.durationMs != null ? '<a class="btn btn-ghost btn-sm" href="/api/trails/walks/' + esc(encodeURIComponent(r.runId)) + '/report.pdf?project=' + P + '" target="_blank" rel="noopener">PDF</a>' : '') +
           '</div></td></tr>' +
-          (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">Loading steps…</div></td></tr>' : '')
+          (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">' + STEPS_SLOT + '</div></td></tr>' : '')
       }).join('') + '</tbody></table></div>'
-    box.querySelectorAll('[data-steps]').forEach(function (b) {
-      b.onclick = function () { var id = b.getAttribute('data-steps'); openRuns[id] = !openRuns[id]; self() }
-    })
+    // Live polling: rebuild the table only when its content changed (the step lists are compared separately in
+    // drawRunSteps). Replacing identical markup every 3s made the whole results area flicker during a run.
+    if (box._aspTable !== tableHtml) {
+      var i = 0, openIds = runs.filter(function (r) { return openRuns[r.runId] }).map(function (r) { return r.runId })
+      box.innerHTML = tableHtml.split(STEPS_SLOT).map(function (part, k) {
+        if (k === 0) return part
+        var id = openIds[i++]
+        return (stepsHtml[id] || 'Loading steps…') + part
+      }).join('')
+      box._aspTable = tableHtml
+      openIds.forEach(function (id) { var el = $('aspSteps_' + id); if (el && stepsHtml[id]) el._aspHtml = stepsHtml[id] })
+      box.querySelectorAll('[data-steps]').forEach(function (b) {
+        b.onclick = function () { var id = b.getAttribute('data-steps'); openRuns[id] = !openRuns[id]; self() }
+      })
+    }
     runs.forEach(function (r) { if (openRuns[r.runId]) drawRunSteps(tcBase, r) })
     if (runs.some(function (r) { return r.status === 'running' || r.status === 'paused' })) {
       pollTimer = setTimeout(function () { if ($('aspRuns') === box) drawRuns(tc, tcBase) }, 3000)
@@ -1727,7 +1844,7 @@
   var ux = null
   function uxOpen() {
     ensureUx()
-    ux = { step: 'upload', file: null, result: null, err: '', selected: {}, open: {}, edits: {}, shared: null, progress: 0 }
+    ux = { step: 'upload', files: [], docs: [], err: '', selected: {}, open: {}, edits: {}, shared: null, progress: 0 }
     $('aspUxBg').classList.add('show')
     uxDraw()
   }
@@ -1744,7 +1861,7 @@
     })
     body.addEventListener('change', function (e) {
       var t = e.target
-      if (t.id === 'uxFile') { uxPick(t.files && t.files[0]); return }
+      if (t.id === 'uxFile') { uxPick(t.files); t.value = ''; return }
       if (t.hasAttribute('data-ux-sel')) { ux.selected[t.getAttribute('data-ux-sel')] = t.checked; uxSyncSel(); return }
       if (t.id === 'uxAllReady') {
         uxScenarios().forEach(function (s) { ux.selected[s.id] = t.checked })
@@ -1766,8 +1883,17 @@
   }
   async function uxRequestClose() {
     if (!ux || ux.step === 'creating') return   // creation finishes on its own in a few seconds
+    // KD: Cancel/X during 'extracting' closed (and aborted the in-flight request) immediately, no
+    // confirmation — easy to hit by accident mid-analysis and lose the wait with no warning. Mirrors the
+    // 'review'/… confirm below (same confirmDanger, same "stop or keep going" shape), just worded for a
+    // request that's still running rather than a result that's already back.
+    if (ux.step === 'extracting') {
+      var mineEx = ux
+      return confirmDanger('Stop extracting requirements?', 'The document is still being analysed. Closing now cancels the extraction — you would need to upload and extract again.', 'Stop extracting',
+        function () { if (ux === mineEx) uxClose() }, 'Keep waiting')
+    }
     // Extracted but not created yet → those test cases would be lost, so confirm first.
-    if (ux.result && ['review', 'generated', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
+    if (ux.docs.length && ['review', 'generated', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
       var mine = ux
       return confirmDanger('Discard the extracted test cases?', 'None of the ' + plural(uxScenarios().length, 'extracted test case') + ' have been added yet. Closing now discards them, and you would need to upload the document again.', 'Discard',
         function () { if (ux === mine) uxClose() }, 'Keep editing')
@@ -1775,7 +1901,7 @@
     uxClose()
   }
   function uxClose() {
-    if (ux) { if (ux.ctrl) try { ux.ctrl.abort() } catch (e) { } clearInterval(ux.timer); if (ux.srcUrl) URL.revokeObjectURL(ux.srcUrl) }
+    if (ux) { if (ux.ctrl) try { ux.ctrl.abort() } catch (e) { } clearInterval(ux.timer); ux.docs.forEach(function (d) { if (d.srcUrl) URL.revokeObjectURL(d.srcUrl) }) }
     var touched = ux && ux.created && ux.created.length
     ux = null
     var bg = $('aspUxBg'); if (bg) bg.classList.remove('show')
@@ -1809,11 +1935,15 @@
   // What the document left out that the Start URL step already asks for (start URL, login/credentials,
   // PX4 security code/company) is NOT "needs info" — only what the user must still write in.
   var UX_COVERED = /(url|link|web ?address|website|credential|log ?in|sign ?in|user ?name|email|password|account|security code|otp|one[- ]time|company|environment)/i
+  // KD: status is frozen to what the model extracted — editing a test case (even filling in the exact
+  // missing value) does NOT flip "Needs Info" to "Ready" here, because there is no real check that the
+  // edit actually supplies valid data. We don't want one character in the steps/preconditions box
+  // silently clearing the whole missing list (which is what blindly trusting any edit used to do). The
+  // real check happens when the test case is actually run in AutoSim; this pill is only a heads-up to
+  // open and review it before adding, not a verdict on the edit's correctness.
   function uxMissing(s) {
     var m = (s.missing || []).filter(function (x) { return !UX_COVERED.test(x) && !/expected/i.test(x) })
-    var e = ux.edits[s.id]
-    if (e && ('steps' in e || 'pre' in e)) m = []   // the user rewrote the steps/preconditions: trust them
-    if (!uxVal(s, 'exp').trim()) m.push('expected result')
+    if (!(s.expectedResult || '').trim()) m.push('expected result')
     return m
   }
   function uxReady(s) { return !uxMissing(s).length }
@@ -1827,20 +1957,49 @@
   }
   // Button label for adding the selected test cases: 'Add 22 Test Cases' / 'Add 1 Test Case'.
   function uxAddLabel(n) { return 'Add ' + n + ' Test Case' + (n === 1 ? '' : 's') }
-  function uxScenarios() { return (ux.result && ux.result.scenarios) || [] }
+  // Flattens every extracted document's scenarios into one list, tagging each with the doc it came
+  // from (_docId) so uxCreate() can later group the selection back by document for the create calls.
+  function uxScenarios() {
+    return ux.docs.reduce(function (acc, d) {
+      (d.result.scenarios || []).forEach(function (s) { s._docId = d.docId })
+      return acc.concat(d.result.scenarios || [])
+    }, [])
+  }
+  // First non-empty Start URL found among the extracted documents (used to pre-fill the details step).
+  function uxStartUrl() {
+    for (var i = 0; i < ux.docs.length; i++) { if (ux.docs[i].result.startUrl) return ux.docs[i].result.startUrl }
+    return ''
+  }
+  // "a.docx", "a.docx and b.docx", "a.docx, b.docx, and c.docx", or "N uploaded documents" beyond that.
+  function uxFileNamesLabel() {
+    var names = ux.docs.map(function (d) { return d.fileName })
+    if (names.length <= 1) return names[0] || ''
+    if (names.length === 2) return names.join(' and ')
+    if (names.length === 3) return names.slice(0, -1).join(', ') + ', and ' + names[names.length - 1]
+    return names.length + ' uploaded documents'
+  }
   function uxSel() { return uxScenarios().filter(function (s) { return ux.selected[s.id] }) }
   function uxVal(s, f) {
     var e = ux.edits[s.id]
     if (e && f in e) return e[f]
     return ({ title: s.title, steps: s.steps, pre: s.preconditions || '', exp: s.expectedResult || '', url: s.startUrl || '' })[f] || ''
   }
-  function uxPick(f) {
+  // Accepts a FileList/array from the input's change event or a drop — one or many files at once —
+  // and queues every valid one (skipping dupes already queued). Invalid files are reported but don't
+  // block the valid ones from being added.
+  function uxPick(list) {
     ux.err = ''
-    if (!f) return uxDraw()
-    if (!UX_EXT.test(f.name)) ux.err = 'Upload a PDF, DOCX or TXT file.'
-    else if (f.size > UX_MAX) ux.err = 'The file is larger than 25 MB.'
-    else if (!f.size) ux.err = 'The file is empty.'
-    else ux.file = f
+    var files = list ? Array.prototype.slice.call(list) : []
+    if (!files.length) return uxDraw()
+    var bad = []
+    files.forEach(function (f) {
+      if (!UX_EXT.test(f.name)) bad.push(f.name + ': upload a PDF, DOCX, TXT or MD file')
+      else if (f.size > UX_MAX) bad.push(f.name + ': larger than 25 MB')
+      else if (!f.size) bad.push(f.name + ': empty file')
+      else if (ux.files.some(function (x) { return x.name === f.name && x.size === f.size })) bad.push(f.name + ': already added')
+      else ux.files.push(f)
+    })
+    if (bad.length) ux.err = bad.join('; ')
     uxDraw()
   }
   function uxReadShared() {
@@ -1855,34 +2014,52 @@
       setup: cur.project.setupSteps || PX4_SETUP,   // PX4 steps (not shown to the user)
     }
   }
+  // Extracts every queued file in turn (one /extract call per file — the server's extraction and the
+  // test-case-creation endpoint are both scoped to a single document). A file that fails doesn't stop
+  // the rest; its error is collected and shown once review is reached (or, if every file failed, the
+  // user stays on "Document Uploaded" to retry). Scenario/requirement ids get a "N." prefix per source
+  // file whenever more than one document is involved, so two documents' "TS-001" never collide once
+  // their scenarios are merged into one selection/edit list below.
   async function uxExtract() {
-    ux.step = 'extracting'; ux.err = ''; ux.progress = 4; uxDraw()
-    // The server answers in one go; ease the bar toward 90% meanwhile so the wait is visible.
+    ux.step = 'extracting'; ux.err = ''; ux.progress = 4; ux.docs = []; uxDraw()
+    // The server answers each file in one go; ease the bar toward 90% meanwhile so the wait is visible.
     ux.timer = setInterval(function () {
       if (!ux || ux.step !== 'extracting') return
       ux.progress = Math.min(90, ux.progress + (90 - ux.progress) * 0.05 + 0.3)
       var bar = $('uxBar'), pct = $('uxPct'); if (bar) bar.style.width = ux.progress + '%'; if (pct) pct.textContent = Math.round(ux.progress) + '%'
     }, 400)
-    var mine = ux, fd = new FormData()
-    fd.append('file', ux.file, ux.file.name)
+    var mine = ux, p = pid(), total = ux.files.length, failed = []
     ux.ctrl = new AbortController()
-    try {
-      var p = pid()
-      var r = await fetch('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
-        { method: 'POST', body: fd, credentials: 'include', signal: ux.ctrl.signal })
-      var d = await r.json().catch(function () { return {} })
-      if (ux !== mine) return
-      if (r.status === 401) { location.href = '/login'; return }
-      if (!r.ok) throw new Error(d.error || ('Extraction failed (' + r.status + ')'))
-      clearInterval(ux.timer); ux.progress = 100; uxDraw()
-      ux.result = d
-      ux.selected = {}
-      d.scenarios.forEach(function (s) { ux.selected[s.id] = true })   // all extracted test cases are created by default
-      setTimeout(function () { if (ux === mine) { ux.step = 'review'; uxDraw() } }, 350)
-    } catch (e) {
-      if (ux !== mine || e.name === 'AbortError') return
-      clearInterval(ux.timer); ux.step = 'uploaded'; ux.err = e.message; uxDraw()
+    for (var i = 0; i < total; i++) {
+      var f = ux.files[i]
+      try {
+        var fd = new FormData()
+        fd.append('file', f, f.name)
+        var r = await fetch('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
+          { method: 'POST', body: fd, credentials: 'include', signal: ux.ctrl.signal })
+        if (ux !== mine) return
+        if (r.status === 401) { location.href = '/login'; return }
+        var d = await r.json().catch(function () { return {} })
+        if (!r.ok) { failed.push(f.name + ': ' + (d.error || ('Extraction failed (' + r.status + ')'))); continue }
+        if (total > 1) {
+          var tag = (i + 1) + '.'
+          d.scenarios.forEach(function (s) { s.id = tag + s.id })
+          ;(d.requirements || []).forEach(function (q) { q.ref = tag + q.ref })
+        }
+        d.scenarios.forEach(function (s) { ux.selected[s.id] = true })   // all extracted test cases are created by default
+        ux.docs.push({ docId: d.docId, fileName: f.name, fileSize: f.size, srcFile: f, srcUrl: null, result: d })
+      } catch (e) {
+        if (ux !== mine || e.name === 'AbortError') return
+        failed.push(f.name + ': ' + e.message)
+      }
     }
+    if (ux !== mine) return
+    clearInterval(ux.timer)
+    if (!ux.docs.length) { ux.step = 'uploaded'; ux.err = failed.join('; '); return uxDraw() }
+    ux.progress = 100
+    ux.err = failed.length ? plural(failed.length, 'file') + ' failed to extract: ' + failed.join('; ') : ''
+    uxDraw()
+    setTimeout(function () { if (ux === mine) { ux.step = 'review'; uxDraw() } }, 350)
   }
   async function uxCreate() {
     uxReadShared()
@@ -1905,22 +2082,36 @@
       try { await api('PATCH', reqBase(), { setup_steps: setup }); cur.project.setupSteps = setup } catch (e) { /* steps still prepended below */ }
     }
     var mine = ux, byDb = {}; sel.forEach(function (sc) { byDb[sc.dbId] = sc })
-    try {
-      // One call: the server creates each test case and links it to its scenario + requirement.
-      var out = await api('POST', reqBase() + '/requirement-docs/' + encodeURIComponent(ux.result.docId) + '/test-cases', {
-        items: sel.map(function (sc) {
-          return { scenario_id: sc.dbId, name: uxVal(sc, 'title').trim().slice(0, 120), start_url: uxVal(sc, 'url').trim() || sh.url,
-            steps: withSetupSteps(setup, uxVal(sc, 'steps')).slice(0, 4000), preconditions: uxVal(sc, 'pre').trim().slice(0, 1000), expected_result: uxVal(sc, 'exp').trim().slice(0, 1000) }
-        }),
-        test_account_id: sh.exec === 'creds' ? sh.cred : null, group_id: sh.group || null, status: sh.status,
-      })
-      if (ux !== mine) return
-      ux.created = out.created.map(function (c) { return Object.assign({ testCaseId: c.testCaseId }, byDb[c.scenarioId]) })
-      ux.failed = out.failed.map(function (f) { return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error } })
-    } catch (e) {
-      if (ux !== mine) return
-      ux.failed = sel.map(function (sc) { return { s: sc, msg: e.message } })
+    // The creation endpoint is scoped to one requirement doc per call — group the selected scenarios
+    // by the document they were extracted from and make one call per document (a single-document
+    // upload still makes exactly one call, same as before).
+    var byDoc = {}, docOrder = []
+    sel.forEach(function (sc) {
+      if (!byDoc[sc._docId]) { byDoc[sc._docId] = []; docOrder.push(sc._docId) }
+      byDoc[sc._docId].push(sc)
+    })
+    var created = [], failed = []
+    for (var di = 0; di < docOrder.length; di++) {
+      var docId = docOrder[di], items = byDoc[docId]
+      try {
+        // One call per document: the server creates each test case and links it to its scenario + requirement.
+        var out = await api('POST', reqBase() + '/requirement-docs/' + encodeURIComponent(docId) + '/test-cases', {
+          items: items.map(function (sc) {
+            return { scenario_id: sc.dbId, name: uxVal(sc, 'title').trim().slice(0, 120), start_url: uxVal(sc, 'url').trim() || sh.url,
+              steps: withSetupSteps(setup, uxVal(sc, 'steps')).slice(0, 4000), preconditions: uxVal(sc, 'pre').trim().slice(0, 1000), expected_result: uxVal(sc, 'exp').trim().slice(0, 1000) }
+          }),
+          test_account_id: sh.exec === 'creds' ? sh.cred : null, group_id: sh.group || null, status: sh.status,
+        })
+        if (ux !== mine) return
+        created = created.concat(out.created.map(function (c) { return Object.assign({ testCaseId: c.testCaseId }, byDb[c.scenarioId]) }))
+        failed = failed.concat(out.failed.map(function (f) { return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error } }))
+      } catch (e) {
+        if (ux !== mine) return
+        failed = failed.concat(items.map(function (sc) { return { s: sc, msg: e.message } }))
+      }
     }
+    if (ux !== mine) return
+    ux.created = created; ux.failed = failed
     if (ux.failed.length) { ux.step = 'done'; return uxDraw() }
     var n = ux.created.length
     uxClose()   // → Test Cases tab, refreshed with the new test cases
@@ -1929,24 +2120,20 @@
   function uxAction(a, el) {
     if (a === 'close' || a === 'cancel') return uxRequestClose()
     if (a === 'browse') return $('uxFile').click()
-    // KD: "Choose a different file" only cleared the prior selection and redrew the dropzone — the
-    // OS file picker itself never opened, so despite the button's label the user had to click a
-    // second time (on the now-visible dropzone) to actually browse. Redraw first (swaps the file
-    // card for the hidden #uxFile input + dropzone), then click the fresh input synchronously, still
-    // inside this click handler's call stack, so the browser treats it as user-initiated and opens
-    // the picker in the same gesture.
-    if (a === 'remove') { ux.file = null; uxDraw(); return $('uxFile').click() }
+    if (a === 'removefile') { ux.files.splice(Number(el.getAttribute('data-idx')), 1); return uxDraw() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
     if (a === 'source') {
-      if (!ux.srcUrl) ux.srcUrl = URL.createObjectURL(ux.file)
+      var doc = ux.docs[Number(el.getAttribute('data-idx'))]
+      if (!doc) return
+      if (!doc.srcUrl) doc.srcUrl = URL.createObjectURL(doc.srcFile)
       // KD: window.open(blobUrl) navigated a new tab straight to the blob: URL — for a type the
       // browser can't render inline (.docx, .txt, .md) that falls back to a download, and the
       // suggested filename comes from the blob URL's own random id, not File.name, so it saved as
       // e.g. "36847a6a-....docx" instead of the original name. A temporary <a download> keeps the
       // original File.name as the save name no matter which of the accepted types it is.
       var link = document.createElement('a')
-      link.href = ux.srcUrl; link.download = ux.file.name; link.rel = 'noopener'
+      link.href = doc.srcUrl; link.download = doc.fileName; link.rel = 'noopener'
       document.body.appendChild(link); link.click(); link.remove()
       return
     }
@@ -2001,11 +2188,15 @@
     return '<button type="button" class="btn ' + (primary ? 'btn-indigo' : 'btn-ghost') + '" data-ux="' + act + '"' + (opts.disabled ? ' disabled' : '') + '>' +
       (opts.back ? ui('back', 14) + ' ' : '') + esc(label) + '</button>'
   }
-  function uxFileCard(done, source) {
-    var f = ux.file
-    return '<div class="ux-file"><span class="ux-fic">' + ui('doc', 18) + '</span><div class="ux-fmeta"><b>' + esc(f.name) + '</b><span>' + esc(uxSize(f.size)) + '</span></div>' +
-      (source ? '<button type="button" class="ux-link" data-ux="source">View source ' + ui('ext', 12) + '</button>' : '') +
-      (done ? '<span class="ux-fok" aria-label="Uploaded">' + ui('check', 12) + '</span>' : '') + '</div>'
+  // `file` is a { name, size } shape — either a real File (queued/uploaded) or a doc's { fileName,
+  // fileSize } normalized at the call site. opts: remove (queued, pre-extract) / source (extracted,
+  // view the original) / done (uploaded checkmark) — each needs its own data-idx for its action.
+  function uxFileCard(file, opts) {
+    opts = opts || {}
+    return '<div class="ux-file"><span class="ux-fic">' + ui('doc', 18) + '</span><div class="ux-fmeta"><b>' + esc(file.name) + '</b><span>' + esc(uxSize(file.size)) + '</span></div>' +
+      (opts.source ? '<button type="button" class="ux-link" data-ux="source" data-idx="' + opts.idx + '">View source ' + ui('ext', 12) + '</button>' : '') +
+      (opts.remove ? '<button type="button" class="ux-link" data-ux="removefile" data-idx="' + opts.idx + '" aria-label="Remove ' + esc(file.name) + '">' + ui('x', 14) + '</button>' : '') +
+      (opts.done ? '<span class="ux-fok" aria-label="Uploaded">' + ui('check', 12) + '</span>' : '') + '</div>'
   }
   function uxTile(icon, n, label, cls) {
     return '<div class="ux-tile ' + (cls || '') + '"><span class="ux-tic">' + ui(icon, 17) + '</span><div class="ux-tn">' + esc(n) + '</div><div class="ux-tk">' + esc(label) + '</div></div>'
@@ -2013,9 +2204,11 @@
   function uxNote(text) { return '<div class="ux-note">' + ui('info', 15) + '<span>' + text + '</span></div>' }
   function uxErr() { return ux.err ? '<div class="ux-err" role="alert">' + esc(ux.err) + '</div>' : '' }
   function uxFrame(title, inner, left, right) {
+    // KLAVITYKLA: only the body scrolls (see .ux-body/.asp-ux) — the title and the action row (with the
+    // primary button) stay outside it so they're never pushed out of view by a long requirements/test-case list.
     return '<div class="ux-head"><div><div class="ux-eyebrow">Upload &amp; Extract</div><h2 id="aspUxTitle">' + esc(title) + '</h2></div>' +
       '<button type="button" class="ux-x" data-ux="close" aria-label="Close"' + (ux.step === 'creating' ? ' disabled' : '') + '>' + ui('x', 18) + '</button></div>' +
-      inner + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
+      '<div class="ux-body">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
   }
 
   // One extracted test case: header (name + Needs Info/Ready pill) and, when opened, its edit form.
@@ -2030,10 +2223,24 @@
     // UNCHANGED and stays the key every data-ux-row, data-id, selection-state and field-id below is built
     // from. requirementRefs ("Verifies REQ-00x", in the expanded body further down) is untouched too —
     // this only changes the collapsed-row label.
-    var docWords = ((ux.file && ux.file.name) || '').replace(/\.[^./\\]+$/, '').trim().split(/\s+/).filter(Boolean)
-    var docTag = docWords.length === 1 ? docWords[0].slice(0, 4)
-      : docWords.length > 1 ? (docWords[0].slice(0, 1) + docWords[1].slice(0, 1)).toUpperCase() : ''
-    var num = (String(s.id).match(/\d+/) || [])[0]
+    // uxScenarios() tags every scenario with s._docId (the doc it was extracted from); ux.file (singular)
+    // never existed on the ux state (only the plural ux.files queue + ux.docs results), so this always
+    // read undefined and silently fell back to sid below — the tag never actually appeared. Look the
+    // scenario's OWN doc up in ux.docs instead, so multi-upload rows each get their real source's tag.
+    var srcDoc = (ux.docs || []).filter(function (d) { return d.docId === s._docId })[0]
+    // Filenames often lead with punctuation ("_Scope for…", "- Project Report") or carry punctuation/digit-only
+    // tokens ("__", "-", "2026") from how they were saved — split on whitespace first, then drop any token
+    // with no LETTER in it at all (so it never counts as "word 1"/"word 2"), and take each kept word's first
+    // LETTER rather than its literal first character (so "_Scope" contributes "S", not "_", and a word is
+    // never represented by a digit).
+    var docWords = ((srcDoc && srcDoc.fileName) || '').replace(/\.[^./\\]+$/, '').trim().split(/\s+/).filter(function (w) { return /[a-z]/i.test(w) })
+    var firstLetter = function (w) { return (w.match(/[a-z]/i) || [''])[0] }
+    var docTag = docWords.length === 1 ? docWords[0].replace(/^[^a-z]+/i, '').slice(0, 4)
+      : docWords.length > 1 ? (firstLetter(docWords[0]) + firstLetter(docWords[1])).toUpperCase() : ''
+    // Multi-upload ids get a "<doc index>." prefix (see uxExtract's `tag = (i + 1) + '.'`), e.g. "2.TS-001"
+    // — the FIRST digit run there is that doc-index, not the TS sequence number. Take the LAST digit run
+    // instead so both "TS-001" and "2.TS-001" end up with the real sequence number ("001"), not the prefix.
+    var num = (String(s.id).match(/\d+/g) || []).pop()
     var label = docTag && num ? (docTag + '_' + num.replace(/^0+(?=\d)/, '')) : sid
     return '<div class="ux-row' + (open ? ' open' : '') + '" data-ux-row="' + sid + '"><div class="ux-rhead">' +
       (pickable ? '<input type="checkbox" data-ux-sel="' + sid + '" aria-label="Select ' + sid + '"' + (ux.selected[s.id] ? ' checked' : '') + '>' : '') +
@@ -2053,57 +2260,64 @@
   }
   function uxDraw() {
     if (!ux) return
-    var box = $('aspUxBody'), sc = uxScenarios(), r = ux.result
+    var box = $('aspUxBody'), sc = uxScenarios()
     var ready = sc.filter(uxReady), sel = uxSel()
     var h
     switch (ux.step) {
       case 'upload':
         h = uxFrame('Upload Requirements', uxStepper(1) +
-          '<p class="ux-lead">Upload the functional requirement document to generate test scenarios.</p>' +
-          (ux.file ? uxFileCard(false) + '<button type="button" class="ux-link ux-remove" data-ux="remove">Choose a different file</button>'
+          '<p class="ux-lead">Upload the functional requirement document(s) to generate test scenarios.</p>' +
+          (ux.files.length ? ux.files.map(function (f, i) { return uxFileCard(f, { remove: true, idx: i }) }).join('') +
+            '<button type="button" class="ux-link" data-ux="browse">+ Add more files</button>'
             : '<div class="ux-drop" id="uxDrop" data-ux="browse" role="button" tabindex="0">' + ui('cloud', 30) +
-              '<div><b>Drag &amp; drop a file here</b>, or <span class="ux-linktxt">browse</span></div><div class="ux-hint">PDF, DOCX, TXT · Max 25 MB</div></div>') +
-          '<input type="file" id="uxFile" accept=".pdf,.docx,.txt,.md" hidden>',
-          '', uxBtn('cancel', 'Cancel') + uxBtn('upload', 'Upload', true, { disabled: !ux.file }))
+              '<div><b>Drag &amp; drop files here</b>, or <span class="ux-linktxt">browse</span></div><div class="ux-hint">PDF, DOCX, TXT, MD · Max 25 MB each</div></div>') +
+          '<input type="file" id="uxFile" accept=".pdf,.docx,.txt,.md" multiple hidden>',
+          '', uxBtn('cancel', 'Cancel') + uxBtn('upload', 'Upload', true, { disabled: !ux.files.length }))
         break
       case 'uploaded':
-        h = uxFrame('Document Uploaded', uxStepper(2) + uxFileCard(true) +
-          uxNote('We\'ll extract requirements, features, and expected results from your document.'),
+        h = uxFrame('Document Uploaded', uxStepper(2) +
+          ux.files.map(function (f) { return uxFileCard(f, { done: true }) }).join('') +
+          uxNote('We\'ll extract requirements, features, and expected results from your document' + (ux.files.length > 1 ? 's' : '') + '.'),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('extract', ux.err ? 'Try again' : 'Extract Requirements', true))
         break
       case 'extracting':
         h = uxFrame('Extracting Requirements', uxStepper(3) +
           '<div class="ux-center"><div class="ux-hero">' + ui('doc', 34) + '<span class="ux-spark">' + ui('spark', 14) + '</span></div>' +
-          '<p>Analyzing document and extracting details…</p>' +
+          '<p>Analyzing document' + (ux.files.length > 1 ? 's' : '') + ' and extracting details…</p>' +
           '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div></div>',
           '', uxBtn('cancel', 'Cancel'))
         break
       case 'review':
-        var reqs = r.requirements || []
+        // KD-3175: the Requirements/Features/Workflows/Need Clarification summary tiles were asked to be
+        // removed from this review step — they duplicated what the Requirements list right below already
+        // shows per-item. uxTile()/.ux-tiles stay in place (the later Test Scenarios + Added/Not-added
+        // steps still use them, unchanged).
+        // One section per extracted document (its file card + requirements), so a multi-upload review
+        // still shows which requirements came from which file; a single-doc upload looks just like before.
         h = uxFrame('Review Extracted Requirements', uxStepper(4) +
-          // KD-3175: the Requirements/Features/Workflows/Need Clarification summary tiles were asked to be
-          // removed from this review step — they duplicated what the Requirements list right below already
-          // shows per-item. uxTile()/.ux-tiles stay in place (the later Test Scenarios + Added/Not-added
-          // steps still use them, unchanged).
-          uxFileCard(false, true) +
-          ((r.documentIssues || []).length ? '<div class="ux-miss" style="margin-bottom:8px">' + ui('alert', 13) + ' Document issues: ' + esc(r.documentIssues.join(' · ')) + '</div>' : '') +
-          (reqs.length ? '<div class="ux-fl">Requirements</div><div class="ux-list">' + reqs.map(function (q) {
-            var key = 'q:' + q.ref, open = !!ux.open[key]
-            // KD-3176: data-ux="toggle" used to live ONLY on the small chevron button — the click delegation
-            // (body.addEventListener('click', ...) above) resolves a click via closest('[data-ux]'), so
-            // clicking the id/title/pill text (plain spans with no data-ux) did nothing; only a precise click
-            // on the ~15px chevron icon opened the row. Putting the SAME data-ux/data-id on the header div
-            // too makes the whole row clickable (closest() still resolves to one action either way — no
-            // double-toggle) while leaving the chevron button exactly as it was for keyboard users (Tab +
-            // Enter/Space still works on it natively).
-            return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead" data-ux="toggle" data-id="' + esc(key) + '"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
-              (q.ambiguous ? '<span class="ux-pill warn">Unclear</span>' : '<span class="ux-pill ok">' + (q.type === 'business_rule' ? 'Rule' : 'Functional') + '</span>') +
-              '<button type="button" class="ux-chev" data-ux="toggle" data-id="' + esc(key) + '" aria-expanded="' + open + '" aria-label="Show requirement">' + ui('chevron', 15) + '</button></div>' +
-              (open ? '<div class="ux-rbody">' + (q.description ? '<div>' + esc(q.description) + '</div>' : '') +
-                (q.quote ? '<div class="ux-steps">“' + esc(q.quote) + '”' + (q.section ? ' — ' + esc(q.section) : '') + '</div>' : (q.section ? '<div class="muted">Section: ' + esc(q.section) + '</div>' : '')) +
-                (q.expectedResult ? '<div><b>Expected:</b> ' + esc(q.expectedResult) + '</div>' : '') +
-                (q.ambiguous ? '<div class="ux-miss">' + ui('alert', 13) + ' ' + esc(q.clarification) + '</div>' : '') + '</div>' : '') + '</div>'
-          }).join('') + '</div>' : ''),
+          ux.docs.map(function (d, di) {
+            var dr = d.result, reqs = dr.requirements || []
+            return (ux.docs.length > 1 ? '<div class="ux-fl"' + (di ? ' style="margin-top:16px"' : '') + '>' + esc(d.fileName) + '</div>' : '') +
+              uxFileCard({ name: d.fileName, size: d.fileSize }, { source: true, idx: di }) +
+              ((dr.documentIssues || []).length ? '<div class="ux-miss" style="margin-bottom:8px">' + ui('alert', 13) + ' Document issues: ' + esc(dr.documentIssues.join(' · ')) + '</div>' : '') +
+              (reqs.length ? '<div class="ux-fl">Requirements</div><div class="ux-list">' + reqs.map(function (q) {
+                var key = 'q:' + d.docId + ':' + q.ref, open = !!ux.open[key]
+                // KD-3176: data-ux="toggle" used to live ONLY on the small chevron button — the click delegation
+                // (body.addEventListener('click', ...) above) resolves a click via closest('[data-ux]'), so
+                // clicking the id/title/pill text (plain spans with no data-ux) did nothing; only a precise click
+                // on the ~15px chevron icon opened the row. Putting the SAME data-ux/data-id on the header div
+                // too makes the whole row clickable (closest() still resolves to one action either way — no
+                // double-toggle) while leaving the chevron button exactly as it was for keyboard users (Tab +
+                // Enter/Space still works on it natively).
+                return '<div class="ux-row' + (open ? ' open' : '') + '"><div class="ux-rhead" data-ux="toggle" data-id="' + esc(key) + '"><span class="ux-id">' + esc(q.ref) + '</span><span class="ux-rt">' + esc(q.title) + '</span>' +
+                  (q.ambiguous ? '<span class="ux-pill warn">Unclear</span>' : '<span class="ux-pill ok">' + (q.type === 'business_rule' ? 'Rule' : 'Functional') + '</span>') +
+                  '<button type="button" class="ux-chev" data-ux="toggle" data-id="' + esc(key) + '" aria-expanded="' + open + '" aria-label="Show requirement">' + ui('chevron', 15) + '</button></div>' +
+                  (open ? '<div class="ux-rbody">' + (q.description ? '<div>' + esc(q.description) + '</div>' : '') +
+                    (q.quote ? '<div class="ux-steps">“' + esc(q.quote) + '”' + (q.section ? ' — ' + esc(q.section) : '') + '</div>' : (q.section ? '<div class="muted">Section: ' + esc(q.section) + '</div>' : '')) +
+                    (q.expectedResult ? '<div><b>Expected:</b> ' + esc(q.expectedResult) + '</div>' : '') +
+                    (q.ambiguous ? '<div class="ux-miss">' + ui('alert', 13) + ' ' + esc(q.clarification) + '</div>' : '') + '</div>' : '') + '</div>'
+              }).join('') + '</div>' : '')
+          }).join(''),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('generate', 'Generate Test Scenarios', true))
         break
       case 'generated':
@@ -2116,23 +2330,23 @@
       case 'scenarios':
         var allSel = sc.length > 0 && sel.length === sc.length
         h = uxFrame('Review Test Cases',
-          '<p class="ux-lead">Every test case extracted from <b>' + esc(ux.file.name) + '</b> is selected and will be added to Test Cases. Open one to edit its steps; untick any you don&#39;t want. Start URL and login are set on the next step.</p>' +
+          '<p class="ux-lead">Every test case extracted from <b>' + esc(uxFileNamesLabel()) + '</b> is selected and will be added to Test Cases. Open one to edit its steps; untick any you don&#39;t want. Start URL and login are set on the next step.</p>' +
           (sc.length ? '<div class="ux-list">' + sc.map(function (s) { return uxRow(s, true) }).join('') + '</div>' +
           '<label class="ux-allready"><input type="checkbox" id="uxAllReady"' + (allSel ? ' checked' : '') + '> <span id="uxAllCount">' + esc(uxAllLabel()) + '</span></label>'
             : '<div class="empty">No test cases were found in this document.</div>'),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('run', sel.length ? uxAddLabel(sel.length) : 'Select test cases', true, { disabled: !sel.length }))
         break
       case 'details':
-        var sh = ux.shared || { url: r.startUrl || '', exec: '', cred: '', group: '', status: 'active' }
+        var sh = ux.shared || { url: uxStartUrl() || '', exec: '', cred: '', group: '', status: 'active' }
         var accs = cur.accounts || [], needLogin = sel.filter(function (s) { return s.needsLogin }).length
         if (!sh.exec) sh.exec = needLogin && accs.length ? 'creds' : 'none'
         if (!sh.cred && accs[0]) sh.cred = accs[0].id
         if (sh.setup == null) sh.setup = cur.project.setupSteps || PX4_SETUP
         ux.shared = sh
         h = uxFrame('Complete Test Case Details',
-          '<p class="ux-lead">' + plural(sel.length, 'test case') + ' will be added to Test Cases from <b>' + esc(ux.file.name) + '</b>, each linked to its requirement. Nothing runs now; run them from Test Cases whenever you want.</p>' +
+          '<p class="ux-lead">' + plural(sel.length, 'test case') + ' will be added to Test Cases from <b>' + esc(uxFileNamesLabel()) + '</b>, each linked to its requirement. Nothing runs now; run them from Test Cases whenever you want.</p>' +
           '<div class="ux-form">' +
-          '<label class="ux-fl" for="uxUrl">Start URL' + (r.startUrl ? ' <span class="ux-tag">from document</span>' : ' <span class="ux-tag warn">needed</span>') + '</label>' +
+          '<label class="ux-fl" for="uxUrl">Start URL' + (uxStartUrl() ? ' <span class="ux-tag">from document</span>' : ' <span class="ux-tag warn">needed</span>') + '</label>' +
           '<input id="uxUrl" type="url" maxlength="500" placeholder="https://app.example.com/login" value="' + esc(sh.url) + '">' +
           '<div class="muted">Used by every test case that has no start URL of its own.</div>' +
           // Required. PX4 → the PX4 setup steps are added (behind the scenes) in front of every test case;
@@ -2178,7 +2392,7 @@
         drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('uxFile').click() } })
         ;['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over') }) })
         drop.addEventListener('dragleave', function () { drop.classList.remove('over') })
-        drop.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('over'); uxPick(e.dataTransfer.files && e.dataTransfer.files[0]) })
+        drop.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('over'); uxPick(e.dataTransfer.files) })
       }
     }
   }

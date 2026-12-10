@@ -1,6 +1,6 @@
 // AutoSim "PX4 Valid Login": a slow-rendering SPA page must be re-captured until it has content, not stall after one try.
 import { describe, test, expect } from "bun:test"
-import { recaptureUntilContent } from "./trails-author"
+import { recaptureUntilContent, looksUnrendered } from "./trails-author"
 
 describe("recaptureUntilContent", () => {
   test("keeps re-capturing a blank page until content appears", async () => {
@@ -14,6 +14,15 @@ describe("recaptureUntilContent", () => {
     const out = await recaptureUntilContent('button "Login" [ref=e1]', async () => { calls++; return "" }, 8, 1)
     expect(out).toContain("Login")
     expect(calls).toBe(0)
+  })
+  test("treats a page holding only an overlay widget as not rendered yet (Charantra Start Onboarding)", async () => {
+    let calls = 0
+    const widgetOnly = 'button "Feedback" [ref=e1]\nbutton "Help" [ref=e2]'
+    const page = 'heading "Company & Founder Details"\ntextbox "Company name" [ref=e3]\ntextbox "Founder" [ref=e4]\nbutton "Next" [ref=e5]'
+    const out = await recaptureUntilContent(widgetOnly, async () => (++calls < 3 ? widgetOnly : page), 8, 1, looksUnrendered)
+    expect(out).toContain("Company & Founder Details")
+    expect(calls).toBe(3)
+    expect(looksUnrendered(page)).toBe(false)
   })
   test("gives up after the bounded retries and returns the blank snapshot", async () => {
     let calls = 0

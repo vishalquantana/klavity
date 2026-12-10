@@ -62,6 +62,43 @@ describe("shared route pre-flight (used by POST /api/trails/author and POST /api
     try { expect((await runRoutePreflight({ objective: LOGIN }, deps([]))).ok).toBe(true) } finally { delete process.env.AUTOSIM_PREFLIGHT }
   })
 
+  // Same text as wizTagHint(n) in public/vendor/autosim-projects.js (the Test Cases run view appends it to every objective).
+  const TAG_HINT = (n: number) => '\n\n(Progress tagging: the numbered steps above are steps 1 to ' + n + '. Begin the "rationale" of every action with "[Step N] " where N is the number, as written above, of the step whose goal that action carries out (for example every action needed to sign in, including the sign-in button, belongs to the sign-in step). Finish step N before starting step N+1 and never skip ahead.)'
+
+  test("the Test Cases progress-tagging hint's 'sign in' example does not demand a test account", async () => {
+    const obj = "1. visit amazon website\n2. search for a dress for a woman\n3. open detail of any dress under 500" + TAG_HINT(3)
+    const r = await runRoutePreflight({ objective: obj }, deps([]))
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.objective).toBe(obj)   // the agent still receives the hint
+  })
+
+  test("a real login step still asks for a test account when the hint is appended", async () => {
+    const r = await runRoutePreflight({ objective: "1. Log in\n2. Open Reports" + TAG_HINT(2) }, deps(["qa"]))
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.payload.questions.map((q) => q.key)).toEqual(["credentials"])
+      expect(r.payload.plan.join(" ")).not.toContain("Progress tagging")
+    }
+  })
+
+  test("'Execute without credentials' chosen: a login objective is not blocked by the account question", async () => {
+    const obj = "1. Log in to the application with the attached credentials.\n2. Click Projects on the dashboard nav bar." + TAG_HINT(2)
+    const blocked = await runRoutePreflight({ objective: obj }, deps(["qa"]))
+    expect(blocked.ok).toBe(false)                                   // default unchanged (API callers keep the question)
+    const r = await runRoutePreflight({ objective: obj, withoutCredentials: true }, deps(["qa"]))
+    expect(r.ok).toBe(true)
+    if (r.ok) { expect(r.testAccount).toBeUndefined(); expect(r.objective).toBe(obj) }   // no account is invented
+  })
+
+  test("'Execute without credentials' also skips the sign-in code question, but not the 'which record' question", async () => {
+    const otp = await runRoutePreflight({ objective: "Sign in, enter the verification code, and open Reports." }, deps([]))
+    expect(otp.ok).toBe(false)
+    expect((await runRoutePreflight({ objective: "Sign in, enter the verification code, and open Reports.", withoutCredentials: true }, deps([]))).ok).toBe(true)
+    const target = await runRoutePreflight({ objective: LOGIN, withoutCredentials: true }, deps(["qa"]))
+    expect(target.ok).toBe(false)
+    if (!target.ok) expect(target.payload.questions.map((q) => q.key)).toEqual(["target"])
+  })
+
   test("sanitizeClarifications: caps keys/length, drops odd keys and non-objects", () => {
     expect(sanitizeClarifications("x")).toBeNull()
     expect(sanitizeClarifications([1])).toBeNull()

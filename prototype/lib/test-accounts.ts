@@ -8,8 +8,21 @@ import { testOtpActiveForTestAccounts } from "./test-otp-gate"
 
 export type AuthShape = "password" | "otp" | "token"
 
+// `name` is the internal lookup key baked verbatim into {{cred:<name>:field}} placeholders (resolved by
+// lib/trails-creds.ts's CRED_RE and lib/trails-codegen.ts's codegen — both hardcode the same a-z0-9_-
+// charset, so this key can never contain anything else or those regexes silently stop matching it).
+// displayName is the user's own text ("Reference name"), shown everywhere a human reads it — accepts
+// literally anything (spaces, case, punctuation, unicode). sanitizeCredName derives one from the other;
+// the two only ever diverge when the raw input needed cleaning up to become a valid key.
+const CRED_NAME_RE = /^[a-z0-9_-]{1,40}$/
+export function sanitizeCredName(raw: string): string {
+  const s = String(raw ?? "").toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9_-]/g, "").slice(0, 40)
+  return s || "cred"   // raw input with nothing keyable in it (e.g. only emoji/punctuation) still needs *a* key
+}
+export { CRED_NAME_RE }
+
 export interface TestAccount {
-  id: string; projectId: string; name: string; loginEmail: string
+  id: string; projectId: string; name: string; displayName: string; loginEmail: string
   authShape: AuthShape
   /** KD-2255: AutoSim project this credential belongs to; null = shared by every AutoSim project. */
   autosimProjectId: string | null
@@ -28,6 +41,7 @@ function validOtpCode(code: string): string {
 
 const row2acc = (r: any): TestAccount => ({
   id: String(r.id), projectId: String(r.project_id), name: String(r.name),
+  displayName: r.display_name != null && String(r.display_name) !== "" ? String(r.display_name) : String(r.name),
   loginEmail: String(r.login_email),
   authShape: (r.auth_shape === "otp" ? "otp" : r.auth_shape === "token" ? "token" : "password") as AuthShape,
   autosimProjectId: r.autosim_project_id ? String(r.autosim_project_id) : null,
@@ -38,6 +52,8 @@ const row2acc = (r: any): TestAccount => ({
 
 export interface CreateTestAccountInput {
   name: string
+  /** The raw, unsanitized text the user typed. Defaults to `name` when omitted (existing callers unchanged). */
+  displayName?: string
   loginEmail: string
   /** Required when authShape is "password" or "token". Ignored for "otp". */
   password?: string
@@ -69,16 +85,16 @@ export async function createTestAccount(
   // OTP accounts store an empty string in password_enc (no secret to encrypt).
   const enc = (authShape === "password" || authShape === "token") ? await encryptSecret(input.password!) : ""
   await db!.execute({
-    sql: `INSERT INTO test_accounts (id,project_id,name,login_email,password_enc,auth_shape,created_by,created_at,updated_at,autosim_project_id,otp_code_enc)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-    args: [id, projectId, input.name, input.loginEmail, enc, authShape, input.createdBy ?? null, now, now, input.autosimProjectId ?? null, otpEnc],
+    sql: `INSERT INTO test_accounts (id,project_id,name,display_name,login_email,password_enc,auth_shape,created_by,created_at,updated_at,autosim_project_id,otp_code_enc)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    args: [id, projectId, input.name, input.displayName ?? input.name, input.loginEmail, enc, authShape, input.createdBy ?? null, now, now, input.autosimProjectId ?? null, otpEnc],
   })
   return id
 }
 
 export async function listTestAccounts(projectId: string): Promise<TestAccount[]> {
   const r = await db!.execute({
-    sql: `SELECT id,project_id,name,login_email,auth_shape,autosim_project_id,otp_code_enc,created_by,created_at,updated_at
+    sql: `SELECT id,project_id,name,display_name,login_email,auth_shape,autosim_project_id,otp_code_enc,created_by,created_at,updated_at
           FROM test_accounts WHERE project_id=? ORDER BY created_at`,
     args: [projectId],
   })
@@ -87,7 +103,7 @@ export async function listTestAccounts(projectId: string): Promise<TestAccount[]
 
 export async function getTestAccountByName(projectId: string, name: string): Promise<TestAccount | null> {
   const r = await db!.execute({
-    sql: `SELECT id,project_id,name,login_email,auth_shape,autosim_project_id,otp_code_enc,created_by,created_at,updated_at
+    sql: `SELECT id,project_id,name,display_name,login_email,auth_shape,autosim_project_id,otp_code_enc,created_by,created_at,updated_at
           FROM test_accounts WHERE project_id=? AND name=?`,
     args: [projectId, name],
   })
@@ -131,7 +147,7 @@ export async function getTestAccountSecret(
 
 export async function getTestAccountById(projectId: string, id: string): Promise<TestAccount | null> {
   const r = await db!.execute({
-    sql: `SELECT id,project_id,name,login_email,auth_shape,autosim_project_id,otp_code_enc,created_by,created_at,updated_at
+    sql: `SELECT id,project_id,name,display_name,login_email,auth_shape,autosim_project_id,otp_code_enc,created_by,created_at,updated_at
           FROM test_accounts WHERE project_id=? AND id=?`,
     args: [projectId, id],
   })

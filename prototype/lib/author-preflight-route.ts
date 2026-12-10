@@ -8,7 +8,14 @@ export interface RoutePreflightInput {
   hasAttachments?: boolean
   /** raw `clarifications` from the request body (untrusted) */
   clarifications?: unknown
+  /**
+   * KD-3155: the user explicitly chose "Execute without credentials" (Test Cases wizard). Their choice is the answer to
+   * "which test account?" - do not block the run with the credential / sign-in-code questions. AutoSim still never
+   * invents a login: if the app asks for one, the run pauses at the sign-in page (needs_auth) instead of guessing.
+   */
+  withoutCredentials?: boolean
 }
+const LOGIN_QUESTION_KEYS = new Set(["credentials", "otp"])
 export interface RoutePreflightDeps {
   /** names of the project's saved test accounts (the only credential references that may be chosen) */
   listAccountNames: () => Promise<string[]>
@@ -29,6 +36,14 @@ export function sanitizeClarifications(raw: unknown): Record<string, string> | n
   return Object.keys(out).length ? out : null
 }
 
+// The Test Cases run view (public/vendor/autosim-projects.js wizTagHint) appends a "(Progress tagging: ...)" paragraph that
+// mentions "sign in" as an example. It is UI instructions for the agent, not the user's objective: analysing it made every
+// test-case run demand a saved test account. Pre-flight reads only the user's text; the agent still gets the full objective.
+const PROGRESS_TAG_HINT_RE = /\s*\(Progress tagging:[\s\S]*$/
+export function userAuthoredObjective(objective: string): string {
+  return objective.replace(PROGRESS_TAG_HINT_RE, "")
+}
+
 export async function runRoutePreflight(input: RoutePreflightInput, deps: RoutePreflightDeps): Promise<RoutePreflightResult> {
   if (process.env.AUTOSIM_PREFLIGHT === "0") return { ok: true, objective: input.objective, testAccount: input.testAccount ?? undefined }
   const clarRaw = sanitizeClarifications(input.clarifications)
@@ -39,9 +54,11 @@ export async function runRoutePreflight(input: RoutePreflightInput, deps: RouteP
   // A "credentials" answer may only name an EXISTING saved test account - never free text, never a typed secret.
   let testAccount = input.testAccount || undefined
   if (!testAccount && clar?.credentials && accounts.includes(clar.credentials)) testAccount = clar.credentials
-  const pre = analyzeObjective(input.objective, { testAccountName: testAccount, hasAttachments: input.hasAttachments, clarifications: clar })
-  if (!pre.ready) {
-    const questions = pre.missing.map((q) =>
+  const userText = userAuthoredObjective(input.objective)
+  const pre = analyzeObjective(userText, { testAccountName: testAccount, hasAttachments: input.hasAttachments, clarifications: clar })
+  const missing = input.withoutCredentials && !testAccount ? pre.missing.filter((q) => !LOGIN_QUESTION_KEYS.has(q.key)) : pre.missing
+  if (missing.length) {
+    const questions = missing.map((q) =>
       q.key === "credentials"
         ? { ...q, type: "select" as const, options: accounts.map((n) => ({ value: n, label: n })),
             ...(accounts.length ? {} : { why: q.why + " No saved test accounts exist for this project yet - add one under Credentials first." }) }
@@ -53,6 +70,6 @@ export async function runRoutePreflight(input: RoutePreflightInput, deps: RouteP
   }
   // Fold only the answers that are not account selections (those became testAccount above).
   const { credentials: _c, ...rest } = clar ?? {}
-  const folded = applyClarifications(input.objective, Object.keys(rest).length ? rest : null, analyzeObjective(input.objective, { testAccountName: input.testAccount }).missing)
+  const folded = applyClarifications(input.objective, Object.keys(rest).length ? rest : null, analyzeObjective(userText, { testAccountName: input.testAccount }).missing)
   return { ok: true, objective: folded, testAccount }
 }

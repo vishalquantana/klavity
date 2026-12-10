@@ -66,7 +66,6 @@ async function run(tag: string, ops: Op[], fp: ReturnType<typeof fakePage>, extr
   const out = await authorTrail(projectId, { name: tag, objective: "Do the thing once.", baseUrl: BASE, ...req }, {
     model: script(ops), browserFactory: async () => fp.handle, shotUploader: async () => ({ key: "k" }), sleepMs: () => Promise.resolve(),
     verifier: async () => ({ achieved: true, reason: "ok", costUsd: 0 }), verificationVision: false as const, headless: true,
-    verificationWalk: async () => ({ runId: "walk_x", verdict: "green", llmCalls: 0, steps: [], healedCount: 0, reasons: [] }) as any,
     ...extra,
   })
   return { out, projectId }
@@ -205,7 +204,6 @@ test("(D3) with a test account, a typed code is stored as that account's otp pla
   const out = await authorTrail(projectId, { name: "d3", objective: "Sign in.", baseUrl: BASE, testAccountName: "default_user" }, {
     model: script(loginOps), browserFactory: async () => fp.handle, shotUploader: async () => ({ key: "k" }), sleepMs: () => Promise.resolve(),
     verifier: async () => ({ achieved: true, reason: "ok", costUsd: 0 }), verificationVision: false as const, headless: true,
-    verificationWalk: async () => ({ runId: "walk_x", verdict: "green", llmCalls: 0, steps: [], healedCount: 0, reasons: [] }) as any,
   })
   expect(out.steps[1].value).toBe("{{cred:default_user:password}}")    // the typed password equals the account's password
   expect(out.steps[2].value).toBe("{{cred:default_user:otp}}")
@@ -220,7 +218,6 @@ test("(D4) a password that is NOT the test account's password is never stored, n
   const out = await authorTrail(projectId, { name: "d4", objective: "Sign in.", baseUrl: BASE, testAccountName: "default_user" }, {
     model: script([{ op: "type", selector: "#password", value: "a-different-password" }]), browserFactory: async () => fp.handle, shotUploader: async () => ({ key: "k" }),
     sleepMs: () => Promise.resolve(), verifier: async () => ({ achieved: true, reason: "ok", costUsd: 0 }), verificationVision: false as const, headless: true,
-    verificationWalk: async () => ({ runId: "walk_x", verdict: "green", llmCalls: 0, steps: [], healedCount: 0, reasons: [] }) as any,
   })
   expect(out.steps[0].value).toBe("{{redacted:password}}")
   expect(JSON.stringify(out.steps)).not.toContain("a-different-password")

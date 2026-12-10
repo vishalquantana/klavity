@@ -11,18 +11,25 @@ import { recordAiCall } from "./db"
 
 export const EXTRACT_MAX_BYTES = 25 * 1024 * 1024
 // KD: was 120_000 — a real multi-MB .docx (DOCX = zip; its uncompressed word/document.xml text easily
-// runs well past that) got silently truncated mid-paragraph before ever reaching the model, which this
-// model's context window (1,048,576 tokens — see MODEL below) has no trouble with. Raised well past
-// what any realistic uploaded document needs.
+// runs well past that) got silently truncated mid-paragraph before ever reaching the model. 400,000
+// chars is ~100K tokens, comfortably inside every model this file has used (all 200K+ context).
 const MAX_TEXT_CHARS = 400_000
 const MAX_SCENARIOS = 60
 const MAX_REQUIREMENTS = 100
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 // google/gemini-2.5-flash was retired on OpenRouter ("no provider serves this model anymore") — every
-// extraction call 404'd upstream, surfacing only as the generic "Couldn't analyse the document right
-// now" error. Switched to the lite model already used as the current default elsewhere in the codebase
-// (CLARITY_MODEL in server.ts, LITE_MODEL in lib/trails-author-model.ts) — confirmed live and multimodal.
-const MODEL = process.env.KLAV_REQ_EXTRACT_MODEL || "google/gemini-3.1-flash-lite"
+// extraction call 404'd upstream. First switched to google/gemini-3.1-flash-lite (a cheap default used
+// elsewhere in the codebase), but the "lite" tier under-delivers on this specific exhaustive-extraction
+// task: scenario counts on the same real documents dropped from ~14-15 to ~4-5/6, even after tightening
+// the prompt to explicitly demand full coverage (see SYSTEM below) — it's a model capability gap, not a
+// prompt-wording one. Verified live against the project's actual OpenRouter key before switching (don't
+// guess at model IDs/availability — see docs/… or ask before changing this again): google/gemini-3.8-flash
+// and openai/gpt-5-mini both work, but both default to spending part of their token budget on invisible
+// "reasoning" tokens before the real answer, cutting into the visible output a long document's JSON needs.
+// anthropic/claude-haiku-4.5 answered directly (finish_reason "stop", no reasoning overhead) and is
+// already proven live in production elsewhere in this codebase (MODEL_CHOICES in lib/models.ts, used for
+// Sim reactions) — not a "lite"/mini-tier model, same bracket as the original gemini-2.5-flash.
+const MODEL = process.env.KLAV_REQ_EXTRACT_MODEL || "anthropic/claude-haiku-4.5"
 
 export class ExtractError extends Error {
   constructor(msg: string, public status = 400) { super(msg); this.name = "ExtractError" }
@@ -173,6 +180,7 @@ Return ONLY a JSON object with this shape:
   ]
 }
 Rules: every scenario must link to at least one requirement. Cover the main positive flows first, then important negative/validation cases.
+When several requirements are minor variations of the same interaction on the same screen (e.g. several filter fields, several similar buttons, several list columns), do NOT write one scenario per requirement — write ONE scenario that exercises them together (its steps touch each field/button in turn) and list all of their refs in "requirementRefs". Only give requirements separate scenarios when they test meaningfully different behavior, flows, or screens.
 Do not invent URLs, credentials, data values or expected results; list what is missing in "missing" instead. At most ${MAX_REQUIREMENTS} requirements and ${MAX_SCENARIOS} scenarios.`
 
 /** Finds the first balanced {...} object in free-form text (tolerates any prose/code-fence around it,
@@ -260,6 +268,22 @@ export function normalizeExtract(raw: any, filename: string): ExtractResult {
   const clarifications = [...general, ...requirements.filter(r => r.ambiguous).map(r => `${r.ref}: ${r.clarification}`)]
   const features = strList(raw?.features, 120, 100)
   const workflows = strList(raw?.workflows, 160, 100)
+
+  // Make a thin extraction VISIBLE instead of silently handing back a short list. The model is asked to
+  // write at least one scenario per requirement (see SYSTEM), but a weaker/lite-tier model can still
+  // under-deliver on that instruction for a long document — this surfaces exactly which requirements it
+  // found but never turned into a scenario, so the gap shows up in the review UI (documentIssues) rather
+  // than just looking like "the document only had a few requirements".
+  const coveredRefs = new Set(scenarios.flatMap(s => s.requirementRefs))
+  const uncovered = requirements.filter(r => !coveredRefs.has(r.ref))
+  const documentIssues = strList(raw?.documentIssues, 300, 20)
+  if (uncovered.length) {
+    documentIssues.push(
+      `${uncovered.length} requirement${uncovered.length === 1 ? "" : "s"} found but no test scenario was generated for ` +
+      (uncovered.length === 1 ? "it" : "them") + ": " + uncovered.map(r => `${r.ref} (${r.title})`).join(", "),
+    )
+  }
+
   return {
     documentTitle: str(raw?.documentTitle, 200) || filename,
     startUrl: httpUrl(raw?.startUrl),
@@ -270,7 +294,7 @@ export function normalizeExtract(raw: any, filename: string): ExtractResult {
       clarifications: clarifications.length,
     },
     features, workflows,
-    documentIssues: strList(raw?.documentIssues, 300, 20),
+    documentIssues,
     clarifications,
     requirements,
     scenarios,
@@ -281,6 +305,12 @@ export async function extractRequirements(opts: {
   bytes: Uint8Array; filename: string; contentType?: string
   projectId: string; actorEmail: string
   fetchImpl?: typeof fetch
+  // KD: the UI's Cancel/X only ever aborted the BROWSER's own fetch — this request kept running
+  // server-side to completion regardless (OpenRouter call, S3 upload, DB save), still billing the AI
+  // call and still saving a result the user explicitly said to stop. Passing the original request's
+  // AbortSignal through here and into the OpenRouter call means a client cancel now actually cancels
+  // the work, not just the UI's wait for it.
+  signal?: AbortSignal
 }): Promise<ExtractResult> {
   const { bytes, filename } = opts
   if (!bytes.length) throw new ExtractError("The file is empty.")
@@ -319,6 +349,7 @@ export async function extractRequirements(opts: {
         // with a wide margin under this model's own completion-token ceiling (65,536).
         max_tokens: 32000,
       }),
+      signal: opts.signal,
     })
     if (!resp.ok) {
       ok = false
@@ -355,8 +386,12 @@ export async function extractRequirements(opts: {
   } catch (e) {
     if (e instanceof ExtractError) throw e
     ok = false   // network failure etc.
-    console.warn(`[requirements-extract] ${String((e as any)?.message || e).slice(0, 300)}`)
-    throw new ExtractError("Couldn't analyse the document right now. Please try again.", 502)
+    // KD: the caller (the /extract route) already stops on an aborted signal without reading this
+    // message — the client disconnected, so nothing is listening. Skip the scary-looking warn log for
+    // what's actually just the user clicking Cancel.
+    const aborted = (e as any)?.name === "AbortError" || !!opts.signal?.aborted
+    if (!aborted) console.warn(`[requirements-extract] ${String((e as any)?.message || e).slice(0, 300)}`)
+    throw new ExtractError(aborted ? "Extraction cancelled." : "Couldn't analyse the document right now. Please try again.", aborted ? 499 : 502)
   } finally {
     recordAiCall({
       type: "requirements-extract", feature: "requirements-extract", model: MODEL,

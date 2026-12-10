@@ -66,7 +66,6 @@ async function author(model: AuthorModel, objective: string) {
   const out = await authorTrail("proj_mutsafe", { name: "Complete A-1", objective, baseUrl: "http://localhost:4400/" }, {
     model, verifier: async () => ({ achieved: true, reason: "", costUsd: 0 }),
     browserFactory: async () => handle, shotUploader: async () => ({ key: "t" }), sleepMs: () => Promise.resolve(), verificationVision: false as const, headless: true,
-    verificationWalk: (async () => ({ runId: "walk_stub", verdict: "green", llmCalls: 0, steps: [], healedCount: 0, reasons: [] })) as any,
   })
   const saved = out.trailId ? await listTrailSteps("proj_mutsafe", out.trailId) : []
   return { out, st, clickLog, saved }
@@ -114,7 +113,6 @@ test("F1 (control): the stagnation auto-advance still submits a plain, non-commi
   await authorTrail("proj_mutsafe", { name: "Login", objective: "submit the login form", baseUrl: "https://example.com/login" }, {
     model, verifier: async () => ({ achieved: true, reason: "", costUsd: 0 }), browserFactory: async () => handle, shotUploader: async () => ({ key: "t" }),
     sleepMs: () => Promise.resolve(), verificationVision: false as const, headless: true,
-    verificationWalk: (async () => ({ runId: "walk_stub", verdict: "green", llmCalls: 0, steps: [], healedCount: 0, reasons: [] })) as any,
   })
   expect(clicks).toContain('button[type="submit"]')
 })

@@ -151,6 +151,46 @@ test("listTicketsPaginated: multi-select assignees, sources, and priorities", as
   expect(rSources.tickets.map(t => t.id).sort()).toEqual([t1, t3].sort())
 })
 
+// [feature] "Reported by" filter: reporterEmail is COALESCE(contact_email, actor_email) (see the row
+// projection below), so the filter must match on the same expression or it would disagree with what the
+// UI actually displays as "Reporter".
+test("listTicketsPaginated: filters by reporter (actor_email), including the Anonymous bucket", async () => {
+  const proj = `proj_tkl_reporter_${Date.now()}`
+  const a = await insertFeedback({ projectId: proj, actorEmail: "alice@example.com", observation: "Alice's bug" })
+  const b = await insertFeedback({ projectId: proj, actorEmail: "bob@example.com", observation: "Bob's bug" })
+  const c = await insertFeedback({ projectId: proj, observation: "Anonymous bug" }) // no actorEmail at all
+  await Promise.all([a, b, c].map(id => updateFeedbackMeta(proj, id, { status: "open" })))
+
+  const rAlice = await listTicketsPaginated(proj, { reporter: "alice@example.com" })
+  expect(rAlice.tickets.map(t => t.id)).toEqual([a])
+  expect(rAlice.tickets[0].reporterEmail).toBe("alice@example.com")
+
+  const rAnon = await listTicketsPaginated(proj, { reporter: "" })
+  expect(rAnon.tickets.map(t => t.id)).toEqual([c])
+
+  const rMulti = await listTicketsPaginated(proj, { reporters: ["alice@example.com", "__unreported__"] })
+  expect(rMulti.tickets.map(t => t.id).sort()).toEqual([a, c].sort())
+
+  const rBob = await listTicketsPaginated(proj, { reporters: ["bob@example.com"] })
+  expect(rBob.tickets.map(t => t.id)).toEqual([b])
+})
+
+// QPQ-31: a contact (someone who typed their email into the composer without an account) takes priority
+// over actor_email in the reporterEmail projection — the filter must match that same precedence.
+test("listTicketsPaginated: reporter filter honours contact_email over actor_email (QPQ-31 precedence)", async () => {
+  const proj = `proj_tkl_reporter_contact_${Date.now()}`
+  const id = await insertFeedback({ projectId: proj, actorEmail: "signedin@example.com", observation: "Contact wins" })
+  await updateFeedbackMeta(proj, id, { status: "open" })
+  await db!.execute({ sql: "UPDATE feedback SET contact_email=? WHERE id=?", args: ["contact@example.com", id] })
+
+  const byContact = await listTicketsPaginated(proj, { reporter: "contact@example.com" })
+  expect(byContact.tickets.map(t => t.id)).toEqual([id])
+  expect(byContact.tickets[0].reporterEmail).toBe("contact@example.com")
+
+  const byActor = await listTicketsPaginated(proj, { reporter: "signedin@example.com" })
+  expect(byActor.tickets.map(t => t.id)).toEqual([])
+})
+
 // KD-236: an unset priority is the canonical default "medium" (what the ticket detail page shows), so the Medium
 // filter must include it — and only Medium.
 test("listTicketsPaginated: the Medium filter includes tickets with no stored priority", async () => {

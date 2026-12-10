@@ -305,6 +305,7 @@ const CACHE_CONFIDENCE = 1.0
 // treated as drift → ElementGone → red "selector-drift" (KLA-790). Give the cached selector a short
 // chance to attach first; if it never does we fall through to the same heal/gone path as before.
 const RESOLVE_ATTACH_MS = 2_500
+const SLOW_RENDER_WAIT_MS = 10_000 // second look for an element the 2.5s wait missed, after the page's network settles
 // KLA-68: fixed backoff between per-step retries (ms). Short enough not to blow the walk deadline
 // while giving a transiently-slow page time to settle before the next attempt.
 export const STEP_RETRY_BACKOFF_MS = 500
@@ -1568,7 +1569,21 @@ async function runOneStep(
     // KLA-790 (review C3): clamp the Tier-0 attach-wait to the remaining walk deadline so it can't overshoot
     // a tight budget (deadline is Infinity when unbudgeted → full RESOLVE_ATTACH_MS).
     const attachBudget = Math.min(RESOLVE_ATTACH_MS, deadline - Date.now())
-    resolved = await resolveTarget(page, cachedSelector, fp, stepPageUrl, attachBudget)
+    try {
+      resolved = await resolveTarget(page, cachedSelector, fp, stepPageUrl, attachBudget)
+    } catch (e0) {
+      // A slow page (dev: Add Lead form opening while the CRM table still loads) is not a missing element. Authoring never
+      // sees this - each model call gives the page seconds to render - so let the page settle and look once more before
+      // declaring the element gone. A genuinely removed element costs at most this one extra wait.
+      if (!(e0 instanceof ElementGone) || deadline - Date.now() < 3_000) throw e0
+      await page.waitForLoadState("networkidle", { timeout: Math.min(8_000, deadline - Date.now() - 1_000) }).catch(() => {})
+      const until = Math.min(Date.now() + SLOW_RENDER_WAIT_MS, deadline - 1_000)
+      for (;;) {
+        try { resolved = await resolveTarget(page, cachedSelector, fp, stepPageUrl, Math.min(1_000, until - Date.now())); break }
+        catch (e1) { if (!(e1 instanceof ElementGone) || Date.now() + 500 >= until) throw e1 }
+        await page.waitForTimeout(500)
+      }
+    }
   } catch (e) {
     if (e instanceof AmbiguousSelector) {
       // The crystallized selector matched N>1 elements — this is a data-quality problem,
