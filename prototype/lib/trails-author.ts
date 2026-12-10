@@ -484,6 +484,8 @@ export async function authorTrail(
     uploadNames?: string[]
   },
 ): Promise<AuthorOutcome> {
+  // KD-3248: the result run is written after the drive, so remember when the drive began (its Duration column).
+  const authorStartedAt = Date.now()
   // Text-first is the DEFAULT (bench 2026-07-04: arm B ~50% cheaper, 6/6 green verdicts vs arm A
   // screenshot-every-step). Happy-path steps run text-only; a miss escalates by re-attaching the
   // screenshot (see `includeShot` below). Kill-switch: KLAV_AUTHOR_TEXT_FIRST=0 reverts to arm A.
@@ -536,6 +538,8 @@ export async function authorTrail(
   // KD-3219: screenshot taken right after each recorded step ran, by traj index. The result run is built from these
   // instead of replaying the trail (a replay re-submitted one-time actions like "create contact" -> duplicate prompt).
   const trajShots: (string | undefined)[] = []
+  // Model rationale per traj index, so the result run's steps (and the PDF report) say what each step did.
+  const trajNotes: (string | undefined)[] = []
   // KD-3155: the test case's own numbered step each recorded action carries out. The objective asks the model to start
   // every rationale with "[Step N]"; the latest tag is stamped onto every action recorded since, so results can be
   // grouped by the user's steps instead of every low-level browser action.
@@ -880,6 +884,15 @@ export async function authorTrail(
       // with a navigate action pointing at the baseUrl (gives the runner a concrete starting point).
       const initSnap = await snapshotPatiently(page, "snapshot capture")
       traj.push({ action: "navigate", actionValue: req.baseUrl, url: page.url(), domHash: sha256hex(initSnap) })
+      trajNotes[0] = `Open ${req.baseUrl}`
+      // The loop below only screenshots steps it runs, so the opening page gets its own (best effort).
+      try {
+        const b64 = await page.screenshotJpeg(45, 10_000)
+        if (b64) {
+          const bytes = Buffer.from(b64, "base64")
+          trajShots[0] = (opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")).key
+        }
+      } catch { /* a missing first screenshot must not fail authoring */ }
       observeUrl(page.url())
     }
     let stepLimit = AUTHOR_MAX_STEPS
@@ -1725,6 +1738,7 @@ export async function authorTrail(
       }
       // Let the page a click / navigation opened finish loading first, so the step's picture shows the result, not a blank or half-loaded page.
       if (a.op === "click" || a.op === "navigate") { try { await page.settleNetwork(POST_ACTION_SETTLE_MS) } catch { /* best effort */ } }
+      if (entry.ok && traj.length) trajNotes[traj.length - 1] ??= entry.rationale
       try {
         const b64 = await page.screenshotJpeg(45, 10_000)
         if (b64 && b64.length > 0) {
@@ -1762,12 +1776,13 @@ export async function authorTrail(
     // NOT from a second replay: replaying re-ran Save/Create against the live app and hit "already exists".
     // Every recorded step ran OK during authoring; the verdict is whether the objective was confirmed on the page.
     const verdict = objectiveVerified ? "green" : "amber"
-    const { runId, ownerId } = await startWalkOwned(projectId, trailId, "manual")
+    const { runId, ownerId } = await startWalkOwned(projectId, trailId, "manual", null, authorStartedAt)
     for (const st of await listTrailSteps(projectId, trailId)) {
       const shot = trajShots[st.idx]
+      const note = trajNotes[st.idx]
       await addRunStep(projectId, {
         runId, trailId, stepId: st.id, idx: st.idx, tier: "none", verdict: "green", confidence: 1, healed: false,
-        evidence: { selector: (st.target as any)?.resolvedSelector ?? null, checkpoint: st.checkpoint?.description ?? null, recordedDuringAuthoring: true, ...(shot ? { screenshotKey: shot } : {}) },
+        evidence: { action: st.action, selector: (st.target as any)?.resolvedSelector ?? null, checkpoint: st.checkpoint?.description ?? null, recordedDuringAuthoring: true, ...(note ? { rationale: scrubLiterals(note, typedSecrets) } : {}), ...(shot ? { screenshotKey: shot } : {}) },
       })
     }
     await finishWalk(projectId, runId, { status: verdict, llmCalls, summary: { recordedDuringAuthoring: true, ...(objectiveVerified ? {} : { reasons: ["The objective was not confirmed on the page while recording."] }) } }, ownerId)

@@ -179,3 +179,58 @@ test("persistRecording is a no-op when there are no artifacts", async () => {
   expect(f.uploads).toHaveLength(0)
   expect(f.saved).toHaveLength(0)
 })
+
+// ── real-time timeline ────────────────────────────────────────────────────────────
+// The screencast only delivers a frame when the page repaints, so frames are SPARSE in time. The encoder used to play them at a fixed 4 fps (ignoring tMs): a 12 s run with
+// 3 frames became a ~1 s clip. The video must last as long as the run: each frame is held until the next one arrives.
+test("[REGRESSION replay-video] the webm timeline is real time: a frame is held until the next one, so a sparse capture plays as long as the run (not a fast-forward)", async () => {
+  const seen: Uint8Array[] = []
+  const run: FfmpegRunner = async (args, stdin) => { if (args.includes("libvpx-vp9")) seen.push(stdin); return { code: 0, stdout: new Uint8Array([1]), stderr: "" } }
+  const A = new Uint8Array([1, 1, 1]), B = new Uint8Array([2, 2, 2]), C = new Uint8Array([3, 3, 3])
+  // 3 frames over 12 s: A at 0, B at 5 s, C at 12 s. At 4 fps (250 ms ticks): 0..12000 ms = 49 ticks, plus a 1 s hold on the last frame = 4 more.
+  await assembleRecording([{ bytes: A, tMs: 0 }, { bytes: B, tMs: 5000 }, { bytes: C, tMs: 12000 }], 12000, run)
+  expect(seen).toHaveLength(1)
+  const frameIds = Array.from(seen[0]).filter((_, i) => i % 3 === 0)             // each frame is 3 identical bytes
+  expect(frameIds.length).toBe(53)                                              // was 3 (a 0.75 s clip)
+  expect(frameIds.slice(0, 20).every((v) => v === 1)).toBe(true)                // A holds from 0 until B arrives at 5000 ms (ticks 0..19)
+  expect(frameIds.slice(20, 48).every((v) => v === 2)).toBe(true)               // B holds until C at 12000 ms (ticks 20..47)
+  expect(frameIds.slice(48).every((v) => v === 3)).toBe(true)                   // C holds to the end, plus the 1 s tail
+})
+
+test("[REGRESSION replay-video] a very long run is bounded: the timeline never exceeds the tick cap (lower fps instead of an unbounded encode)", async () => {
+  let n = 0
+  const run: FfmpegRunner = async (args, stdin) => { if (args.includes("libvpx-vp9")) n = stdin.byteLength; return { code: 0, stdout: new Uint8Array([1]), stderr: "" } }
+  await assembleRecording([{ bytes: new Uint8Array([9]), tMs: 0 }, { bytes: new Uint8Array([9]), tMs: 3_600_000 }], 3_600_000, run)   // a 1 hour run, 1-byte frames
+  expect(n).toBeGreaterThan(0)
+  expect(n).toBeLessThanOrEqual(1300)                                           // <= ~1200 ticks + tail, not 14,400
+})
+
+// ── seekable container ────────────────────────────────────────────────────────────
+// A webm written to a PIPE has no Duration and no seek index (ffmpeg cannot rewind a pipe). The report page then runs its "unknown duration" repair, which seeks past the
+// end of a stream with few keyframes, and Chrome fails with PIPELINE_ERROR_DECODE ("This recording couldn't play here"). The video must be written to a seekable output.
+test("[REGRESSION replay-video] only the webm is encoded to a SEEKABLE output (duration + seek index), and with regular keyframes", async () => {
+  const calls: Array<{ args: string[]; opts: any }> = []
+  const run: FfmpegRunner = async (args, _stdin, opts) => { calls.push({ args, opts }); return { code: 0, stdout: new Uint8Array([1]), stderr: "" } }
+  await assembleRecording([{ bytes: new Uint8Array([1]), tMs: 0 }, { bytes: new Uint8Array([2]), tMs: 4000 }], 4000, run)
+  const webm = calls.find((c) => c.args.includes("libvpx-vp9"))!
+  expect(webm.opts?.seekableOutput).toBe(true)
+  const g = webm.args[webm.args.indexOf("-g") + 1]
+  expect(Number(g)).toBeGreaterThan(0)                                          // a keyframe at least every few seconds, so any seek is cheap
+  expect(Number(g)).toBeLessThanOrEqual(16)
+  for (const c of calls.filter((c) => c !== webm)) expect(c.opts?.seekableOutput).toBeFalsy()   // gif / png stay on the pipe
+})
+
+// ── Chrome-safe colour ───────────────────────────────────────────────────────────
+// Screencast frames are JPEGs, i.e. FULL-range YUV. VP9 written as full-range ("pc") with no colour tags is a stream Chrome's decoder rejects mid-playback
+// (PIPELINE_ERROR_DECODE at a large keyframe, ~8 s into a real run) even though ffmpeg decodes it fine. The encode must convert to limited ("tv") range and tag it BT.709.
+test("[REGRESSION replay-video] the webm is converted to limited (tv) range and tagged bt709 so Chrome can decode it", async () => {
+  let args: string[] = []
+  const run: FfmpegRunner = async (a) => { if (a.includes("libvpx-vp9")) args = a; return { code: 0, stdout: new Uint8Array([1]), stderr: "" } }
+  await assembleRecording([{ bytes: new Uint8Array([1]), tMs: 0 }, { bytes: new Uint8Array([2]), tMs: 4000 }], 4000, run)
+  const vf = args[args.indexOf("-vf") + 1]
+  expect(vf).toMatch(/out_range=tv/)                                           // pixel data is actually converted, not just relabelled
+  expect(args[args.indexOf("-color_range") + 1]).toBe("tv")
+  expect(args[args.indexOf("-colorspace") + 1]).toBe("bt709")
+  expect(args[args.indexOf("-color_primaries") + 1]).toBe("bt709")
+  expect(args[args.indexOf("-color_trc") + 1]).toBe("bt709")
+})

@@ -544,6 +544,13 @@
     #simDetailCard:has(#simDetailFrame[src^="/app"]) { padding: 18px 10px; background: #f5f3ee; }
     [data-theme="dark"] #simDetailCard:has(#simDetailFrame[src^="/app"]) { background: #0c0a08; }
     #simDetailFrame[src^="/app"] { height: calc(100vh - 156px); }
+    /* Sim detail page only: a gap keeps the frame's scrollbar arrows clear of the card's rounded corners */
+    /* same background as the Sim detail page (sim-profile.html --ink), so the gap doesn't read as a second colour */
+    #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { padding: 18px 10px; background: #f5f3ee; }
+    [data-theme="dark"] #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { background: #0c0a08; }
+    #simDetailFrame[src^="/sim/"] { height: calc(100vh - 184px); }
+    #simDetailCard #simBackBtn { display: none; }
+    #simDetailCard:has(#simDetailFrame[src^="/sim/"]) #simBackBtn { display: inline-flex; margin: 0 0 8px 14px; }
     /* view switching — show only blocks tagged for the active view */
     body[data-view="overview"] [data-view]:not([data-view~="overview"]),
     body[data-view="snap"] [data-view]:not([data-view~="snap"]),
@@ -2266,11 +2273,6 @@
       max-width: 600px
     }
 
-    #ntBg .modal.mw-wide {
-      max-width: 1120px;
-      width: 96vw
-    }
-
     #ntBg #ntProgress:not(:empty)~.mw-prev {
       display: none
     }
@@ -3065,8 +3067,19 @@
     }
 
     #wizBg .modal {
-      max-width: 560px;
       padding: 26px 28px
+    }
+
+    /* New AutoSim popups: same size as the Klavity widget's report popup (packages/core/src/modal.ts .klavity-modal) */
+    #wizBg, #ntBg { padding: 16px }
+    #wizBg .modal, #ntBg .modal.mw-wide { width: calc(100vw - 72px); max-width: none; height: calc(100vh - 32px); max-height: calc(100vh - 32px) }
+    #wizBg .modal { display: flex; flex-direction: column }
+    #wizBg #wizNav { margin-top: auto }
+    #ntBg .modal.mw-wide .mw-split { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr) }
+    #ntBg .modal.mw-wide .mw-left, #ntBg .modal.mw-wide .mw-right { min-height: 0; max-height: none; overflow-y: auto }
+    @media (max-width: 760px) {
+      #wizBg .modal, #ntBg .modal.mw-wide { width: 96vw; height: auto; max-height: 96vh }
+      #ntBg .modal.mw-wide .mw-split { height: auto; grid-template-rows: none }
     }
 
     .wiz-head {
@@ -19756,6 +19769,8 @@
 
         <!-- Sim detail: /sim/:id loaded (?embed=1) inside the shell so the sidebar + top bar stay -->
         <div class="card full" id="simDetailCard" data-view="sims">
+          <!-- back to the Sims list (the profile page's own "< Sims" bar is hidden inside the shell); same look as "All Tickets" -->
+          <button class="tkt-back-link" id="simBackBtn" type="button" aria-label="Back to all Sims" onclick="setView('sims')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg> All Sims</button>
           <iframe id="simDetailFrame" title="Sim detail"></iframe>
           <script>try { if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { var _sdf = document.getElementById('simDetailFrame'), _sdq = new URLSearchParams(location.search); _sdq.set('embed', '1'); _sdf.setAttribute('src', location.pathname + '?' + _sdq.toString()); } } catch (e) { }</script>
         </div>
@@ -39402,6 +39417,10 @@
 
             // ── Run Trail on-demand ───────────────────────────────────────────────────
             async function runTrail(trailId, btn, row) {
+              _pageRuns++
+              try { return await runTrailInner(trailId, btn, row) } finally { _pageRuns-- }
+            }
+            async function runTrailInner(trailId, btn, row) {
               var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
               var msg = row.querySelector(".run-msg")
               btn.disabled = true; btn.innerHTML = kicon("loader", { size: 12 }) + " running…"; if (msg) msg.textContent = ""
@@ -39988,6 +40007,20 @@
                 if (!r.ok) return null; return await r.json()
               } catch (e) { return null }
             }
+            // F-06: a page opened (or refreshed) while a walk is running used to show "running" forever, because only the tab that pressed Run polled. Whenever the list
+            // contains a running walk, re-read the dashboard every few seconds until none is left. Skipped while THIS page is driving a run itself (runTrail polls and
+            // re-renders on its own; a re-render now would wipe its Cancel button and step counter). A failed read just tries again.
+            var _pageRuns = 0, _runningRefreshTimer = null
+            function scheduleRunningWalksRefresh(walks) {
+              if (_runningRefreshTimer) { clearTimeout(_runningRefreshTimer); _runningRefreshTimer = null }
+              if (!(walks || []).some(function (w) { return String(w.status || "") === "running" })) return
+              _runningRefreshTimer = setTimeout(async function () {
+                _runningRefreshTimer = null
+                if (_pageRuns > 0) { scheduleRunningWalksRefresh(walks); return }
+                var d2 = await loadData()
+                if (d2) await render(d2); else scheduleRunningWalksRefresh(walks)
+              }, 3000)
+            }
             async function load() {
               // #660: SWR — paint the last-cached AutoSims dashboard instantly so first entry / reload doesn't
               // sit on the "Loading…" health headline, then revalidate from the network.
@@ -40094,7 +40127,7 @@
                   covBanner.style.display = "none"
                 }
               }
-              var walks = d.recentWalks || []; $("walksCount").textContent = String(walks.length)
+              var walks = d.recentWalks || []; $("walksCount").textContent = String(walks.length); scheduleRunningWalksRefresh(walks)
               var vAll = $("walksViewAll"); if (vAll) vAll.href = "/autosims/walks" + projQ()
               // AT2 needs-auth callout: show when any recent walk has needs_auth status (KLAVITYKLA-267)
               var nacEl = $("needsAuthCallout")
@@ -40798,13 +40831,14 @@
                 }
                 if (s.status === "crystallized") {
                   var vRunId = s.verificationRunId || ""
+                  var replayLink = vRunId ? ('<a class="walk-pdf-btn" data-recorded-replay="' + esc(vRunId) + '" href="' + esc("/autosims/walk/" + encodeURIComponent(vRunId) + projQ() + "#recordingSection") + '" target="_blank" rel="noopener" title="Watch the recording of this run (opens the report at the video)" style="margin-left:8px">' + kicon("play", { size: 10 }) + " Replay</a>") : "";
                   var pdfLink = vRunId ? ('<a class="walk-pdf-btn" href="' + esc("/api/trails/walks/" + encodeURIComponent(vRunId) + "/report.pdf" + projQ()) + '" target="_blank" rel="noopener" style="margin-left:8px">' + kicon("file-text", { size: 10 }) + " PDF</a>") : "";
                   var vv = String(s.verificationVerdict || "").toLowerCase()
                   var vGuidance = ""
                   if (vv === "red" || vv === "false") vGuidance = ' <span class="muted">— AutoSim couldn\'t replay deterministically; review the PDF before activating.</span>'
                   else if (vv === "amber") vGuidance = ' <span class="muted">— healed but unconfirmed; review the findings queue or activate to enable enforcement.</span>'
                   box.innerHTML = html + '<div class="nt-done">AutoSim created (draft). Verification walk: <b class="v-' + esc(s.verificationVerdict || "") + '">' + esc(String(s.verificationVerdict || "?").toUpperCase()) + "</b>" + vGuidance + "</div>"
-                    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-indigo" id="ntApprove" data-trail="' + esc(s.trailId) + '">Looks right - activate</button>' + pdfLink + "</div>"
+                    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-indigo" id="ntApprove" data-trail="' + esc(s.trailId) + '">Looks right - activate</button>' + replayLink + pdfLink + "</div>"
                   var ap = document.getElementById("ntApprove")
                   ap.addEventListener("click", async function () {
                     ap.disabled = true; ap.textContent = "Activating..."
@@ -40969,13 +41003,14 @@
                 stopAuthorLive()
                 if (s.status === "crystallized") {
                   var vRunId = s.verificationRunId || ""
+                  var replayLink = vRunId ? ('<a class="walk-pdf-btn" data-recorded-replay="' + esc(vRunId) + '" href="' + esc("/autosims/walk/" + encodeURIComponent(vRunId) + projQ() + "#recordingSection") + '" target="_blank" rel="noopener" title="Watch the recording of this run (opens the report at the video)" style="margin-left:4px">' + kicon("play", { size: 10 }) + " Replay</a>") : "";
                   var pdfLink = vRunId ? ('<a class="walk-pdf-btn" href="' + esc("/api/trails/walks/" + encodeURIComponent(vRunId) + "/report.pdf" + projQ()) + '" target="_blank" rel="noopener" style="margin-left:4px">' + kicon("file-text", { size: 10 }) + " PDF</a>") : "";
                   var vv = String(s.verificationVerdict || "").toLowerCase()
                   var vGuidance = ""
                   if (vv === "red" || vv === "false") vGuidance = " — AutoSim couldn't replay deterministically; review the PDF before activating."
                   else if (vv === "amber") vGuidance = " — healed but unconfirmed; check the findings queue after activating."
                   box.innerHTML = html + '<div class="nt-done">Walk recorded. Verification: <b class="v-' + esc(s.verificationVerdict || "") + '">' + esc(String(s.verificationVerdict || "?").toUpperCase()) + "</b>" + esc(vGuidance) + "</div>"
-                    + '<div class="wiz-approve-row"><button class="btn btn-indigo" id="wizApprove">Review Steps &amp; Activate</button>' + pdfLink + "</div>"
+                    + '<div class="wiz-approve-row"><button class="btn btn-indigo" id="wizApprove">Review Steps &amp; Activate</button>' + replayLink + pdfLink + "</div>"
                   var ap = document.getElementById("wizApprove")
                   // KLA-153: route through Draft Review so the user sees authored steps before activating.
                   ap.addEventListener("click", function () { closeWizard(); openDraftReview(s.trailId) })

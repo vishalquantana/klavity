@@ -179,6 +179,13 @@ export function getCurrentWalkAbortSignal(): AbortSignal | null {
  * Abort the walk identified by runId across all active slots.
  * Returns true when the signal was fired, false when not found.
  */
+/** B-02: abort every in-flight walk in this process (server shutdown). Each walk stops at its next step boundary; a Node walk worker receives "abort". Returns how many were signalled. */
+export function abortAllWalks(): number {
+  let n = 0
+  for (const ctx of _activeCtxs) { try { ctx.ac.abort(); n++ } catch { /* already aborted */ } }
+  return n
+}
+
 export function cancelCurrentWalk(runId: string): boolean {
   for (const ctx of _activeCtxs) {
     if (ctx.runId === runId) { ctx.ac.abort(); return true }

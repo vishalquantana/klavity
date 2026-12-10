@@ -31,7 +31,7 @@ Legend: **N** negative scenario, **R** regression scenario, **MP** multi-project
 | 2 | browser init + session management | baseline "[KNOWN RB-04] 2/7" (a cookie from walk A is not visible to walk B); `steel-provider` 36, `walk-node-bridge` 12 | passes; Steel session lifecycle (RB-12/13) **not covered** (needs a mock Steel, Phase 5a) |
 | 3 | navigation + page loading | baseline "3 slow page", "3 never answers", "[KNOWN N-2]" | passes; N-2 recorded |
 | 4 | element identification + interaction | existing `trails-runner.e2e` (cache, heal, ambiguous, removed), `select-widget`, `target-check`, `click` | **passes** |
-| 5 | dynamic + stale elements | baseline "5a late element", "5c control", `[KNOWN N-1 characterisation]` ×3 + `[DESIRED N-1]` ×3 | elements found and clicked, no stale crash; **N-1: handler runs twice** |
+| 5 | dynamic + stale elements | baseline "5a late element", "5c control", `[REGRESSION N-1]` ×3 + `5b` guarded control | elements found and clicked, no stale crash; **N-1 fixed: handler runs exactly once** |
 | 6 | wait conditions + timeouts | baseline "6a [KNOWN RB-10]", "6b late click fails fast"; existing css-transition tests | passes; RB-10 recorded |
 | 7 | login-dependent / non-login journeys | baseline "7a", "7b", "[KNOWN RB-04]"; existing `auth-wait` 5 | passes; RB-04 recorded |
 | 8 | screenshot + execution log collection | baseline "8/9"; `[KNOWN N-3]`; `walk-evidence` 29 | passes with local-disk storage; **N-3: silent loss under the Node worker with S3 configured** |
@@ -49,7 +49,7 @@ Legend: **N** negative scenario, **R** regression scenario, **MP** multi-project
 - *[KNOWN B-02]* **Server restart with the page open**: the page survives the outage and keeps `step n/2 + Cancel`; after the restart UI and backend never disagree harmfully. On **Windows** the row stays `running` (reaper-bound); on **Linux** the orphaned worker finishes the walk (green) by itself.
 - *[KNOWN F-07]* **Cancel after a restart** (no in-memory handle): nothing is cancelled, the row stays `running`, the button stays on `cancelling…` for ≥12 s.
 
-**N-1 test structure (final source).** Per case (late JS `onclick`, re-rendered button, legacy inline `onclick="…"`): `[KNOWN N-1 characterisation]` asserts verdict GREEN **and exactly 2 handler executions** (passes today); a separate `[DESIRED N-1]` (`test.failing`) asserts verdict GREEN, at least 1 execution (same preconditions) and **exactly 1** (fails today on purpose). `[BASELINE] 5c control` (a button that hides itself) asserts exactly 1 before and after any fix. No test asserts a number that another test contradicts. *Reproduction:* `bun test ./lib/trails-replay-baseline.e2e.test.ts -t "N-1"`. *Impact:* a replay presses a still-visible button with an `onclick` handler and the business action runs twice while the walk is GREEN; not seen by any pre-existing unit test or by F1-F3.
+**N-1 test structure (UPDATED after the fix: the `[KNOWN]` and `[DESIRED]` forms below were replaced by `[REGRESSION N-1]` tests asserting exactly 1 execution, plus `5b` where a capture guard swallows the real click and the fallback must still reach the handler once; before the fix the three cases received 2).** Original structure, kept for history. Per case (late JS `onclick`, re-rendered button, legacy inline `onclick="…"`): `[KNOWN N-1 characterisation]` asserts verdict GREEN **and exactly 2 handler executions** (passes today); a separate `[DESIRED N-1]` (`test.failing`) asserts verdict GREEN, at least 1 execution (same preconditions) and **exactly 1** (fails today on purpose). `[BASELINE] 5c control` (a button that hides itself) asserts exactly 1 before and after any fix. No test asserts a number that another test contradicts. *Reproduction:* `bun test ./lib/trails-replay-baseline.e2e.test.ts -t "N-1"`. *Impact:* a replay presses a still-visible button with an `onclick` handler and the business action runs twice while the walk is GREEN; not seen by any pre-existing unit test or by F1-F3.
 
 **Results — Windows (Bun 1.3.14, Node worker, local Chromium, local-disk storage); final tree**
 | File | pass | fail | skip |
@@ -114,9 +114,9 @@ To finish: re-run `scratchpad/p0/soak.sh` (3 more runs ≈ 35 min) on a machine 
 **Flip map: which `[KNOWN]`/`[DESIRED]` test changes when a finding is fixed**
 | Test | Fixed by | New assertion |
 |---|---|---|
-| `[KNOWN N-1 characterisation]` ×3 + `[DESIRED N-1]` ×3 | Phase 3 | characterisation rewritten to 1 execution (or deleted), `.failing` removed from the desired tests |
+| `[KNOWN N-1 characterisation]` ×3 + `[DESIRED N-1]` ×3 | DONE (stability pass 1) | rewritten to `[REGRESSION N-1]` (1 execution); the `.failing` twins removed because they asserted the same thing |
 | `[KNOWN N-2]` | decision | RED at `timeoutMs`, or documented as ignored |
-| `[KNOWN N-3]` | Phase 5a | screenshotKey present through the worker with S3 configured |
+| `[KNOWN N-3]` | DONE (stability pass 1) | replaced by `[REGRESSION N-3] 8a/8b/8c` (key present via server upload; default uploader; failing storage reported, walk not hung); worker-only, skipped on Linux in-process |
 | `[KNOWN D-1]` (vision low confidence) | decision | AMBER with a non-login fixture step, or keep RED and rename |
 | `[KNOWN RB-04]` | Phase 4 | one fast `needs_auth` outcome |
 | `[KNOWN RB-10]` | Phase 7 | assertion passes once the text becomes true |
@@ -243,3 +243,12 @@ All currently passing baselines recorded in the audit, one file at a time, `--ti
 
 ## 6. Test data and safety
 Fixture-only mutations; temp SQLite files; ports 18771/18772 and per-test random ports; generated credentials stored only in the fixture/seed; never touch `:4317`, PID 28836, the shared `local.db`, Docker/Steel (use mocks for Steel failure cases; a real-Steel nightly smoke is a separate, user-approved job).
+
+
+## Stability pass 2 test changes (uncommitted)
+| Test | Change |
+|---|---|
+| `server.trails-dashboard-ui.e2e` `[KNOWN F-06]` | rewritten to `[REGRESSION F-06]`: the refreshed page must reach the final status by itself (was: assert it stays stale) |
+| `server.trails-dashboard-ui.e2e` `[KNOWN F-07 + B-04]` | rewritten to `[REGRESSION F-07 + B-04]`: Cancel after a restart ends the row as cancelled and releases the button (was: assert nothing happens) |
+| `lib/trails-worker-orphan.e2e.test.ts` | NEW `[REGRESSION B-02]`: closing the worker's pipe aborts the walk (red cancelled) and the worker exits |
+| `server.trails-replay.route` `[KNOWN B-02]` | unchanged and still green (hard-kill recovery window is not changed) |

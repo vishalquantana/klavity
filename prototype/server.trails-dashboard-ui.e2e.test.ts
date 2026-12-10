@@ -129,7 +129,7 @@ test("[BASELINE] 12 run from the dashboard: the UI shows running + a Cancel butt
   } finally { await d.close() }
 }, 240_000)
 
-test("[KNOWN F-06] 14 page refresh DURING a run: the backend keeps running; the refreshed page shows the walk as running with a Live button, a ready Run button, and NEVER updates by itself (needs another manual reload)", async () => {
+test("[REGRESSION F-06] 14 page refresh DURING a run: the backend keeps running; the refreshed page shows the walk as running with a Live button and then UPDATES BY ITSELF to the final status (no manual reload)", async () => {
   const trailId = await mkTrail("ui-refresh", "slow?ms=9000")
   const d = new Driver()
   try {
@@ -143,17 +143,14 @@ test("[KNOWN F-06] 14 page refresh DURING a run: the backend keeps running; the 
     expect(afterReload.be).toBe("running")
     expect(afterReload.ui.walks[0].pill).toBe("running")                  // the list is truthful after a refresh
     expect(afterReload.ui.walks[0].live).toBe(true)
-    expect(afterReload.ui.runBtnDisabled).toBe(false)                     // KNOWN: the Run button looks idle although a walk is running
-    // wait until the backend finished, then give the page 15 s to notice on its own
+    // wait until the backend finished, then give the page 15 s to notice on its OWN (before the fix it stayed "running" until a manual reload)
     for (let i = 0; i < 80; i++) { if (TERMINAL.has((await backend(runId))!.status)) break; await Bun.sleep(500) }
     expect((await backend(runId))!.status).toBe("green")
-    await Bun.sleep(15_000)
-    const stale = await sample(d, trailId, t0)
-    console.log(`[ui-refresh] 15 s after the backend finished: ui=${uiState(stale.ui)} backend=${stale.be}`)
-    expect(stale.ui.walks[0].pill).toBe("running")                        // KNOWN F-06: no polling after a refresh -> stale 'running'
-    await d.send("reload")
-    const fresh = await sample(d, trailId, t0)
-    expect(fresh.ui.walks[0].pill).toBe("green")                          // a manual reload converges to the truth
+    let seen: any = null
+    for (let i = 0; i < 30; i++) { await Bun.sleep(500); seen = await sample(d, trailId, t0); if (seen.ui.walks[0].pill === "green") break }
+    console.log(`[ui-refresh] after the backend finished (no reload): ui=${uiState(seen.ui)} backend=${seen.be}`)
+    expect(seen.ui.walks[0].pill).toBe("green")                           // F-06 fixed: converged without a reload
+    expect(seen.ui.walks[0].live).toBe(false)                              // the stale Live button is gone
   } finally { await d.close() }
 }, 240_000)
 
@@ -212,7 +209,7 @@ test("[KNOWN B-02] 14 server restart while the dashboard is open and a walk runs
   } finally { await d.close() }
 }, 300_000)
 
-test("[KNOWN F-07 + B-04] 12 Cancel pressed after a server restart (the server has no in-memory handle for the walk): nothing is cancelled, the row stays running and the button stays on 'cancelling…'", async () => {
+test("[REGRESSION F-07 + B-04] 12 Cancel pressed after a server restart (the server has no in-memory handle for the walk): the walk is ended as cancelled, the row is terminal, the button is released", async () => {
   const trailId = await mkTrail("ui-cancel-orphan", "slow?ms=9000")
   const d = new Driver()
   try {
@@ -220,17 +217,21 @@ test("[KNOWN F-07 + B-04] 12 Cancel pressed after a server restart (the server h
     await d.send("click", { sel: runSel(trailId) })
     await Bun.sleep(2500)
     const runId = (await latestRun(trailId))!
-    // Platform difference (KNOWN B-02): on Windows the walk worker dies with the server; on Linux it is orphaned and FINISHES the walk by itself. To test F-07 alone, remove
-    // exactly the worker THIS test's server spawned (matched by parent pid = this server + walk-worker.mjs; never anything else) so the row stays running on both platforms.
+    // Platform difference (B-02): on Windows the walk worker dies with the server; on Linux it used to be orphaned and finish the walk by itself (fixed: it now aborts when its pipe closes).
+    // To test the cancel path alone on both platforms, remove exactly the worker THIS test's server spawned (matched by parent pid = this server + walk-worker.mjs; never anything else)
+    // so the row is still 'running' with nobody executing it.
     const workers = server?.pid ? pidsWhere({ parentPid: server.pid, cmdlineHas: "walk-worker.mjs" }) : []
     await stopServer(); workers.forEach(killTree); await startServer()
+    expect((await backend(runId))?.status).toBe("running")                  // precondition (same as before the fix): a running row that nothing executes
     await d.send("click", { sel: ".cancel-btn" })
-    await Bun.sleep(12_000)
-    const s = await sample(d, trailId, Date.now())
-    console.log(`[ui-cancel-orphan] 12 s after Cancel: ui=${uiState(s.ui)} backend=${s.be}`)
-    expect(s.be).toBe("running")                                           // KNOWN: the cancel request changed nothing (server answered ok:false queued)
-    expect(s.ui.cancelText ?? "").toMatch(/cancelling/i)                   // KNOWN F-07: the button claims it is cancelling and stays that way
-    expect(s.ui.cancelDisabled).toBe(true)
-    void runId
+    let s: any = null
+    for (let i = 0; i < 30; i++) { await Bun.sleep(500); s = await sample(d, trailId, Date.now()); if (TERMINAL.has(s.be) && !s.ui.cancelPresent) break }
+    console.log(`[ui-cancel-orphan] after Cancel: ui=${uiState(s.ui)} backend=${s.be}`)
+    expect(s.be).toBe("red")                                                // was: still "running" for minutes (the server answered ok:false queued and did nothing)
+    const be: any = await backend(runId)
+    expect(String(be.summary?.error ?? "")).toMatch(/cancel/i)               // the stored reason says it was cancelled
+    expect(s.ui.cancelPresent).toBe(false)                                  // was: stuck on "cancelling..." forever
+    expect(s.ui.runBtnDisabled).toBe(false)                                 // controls are usable again
+    expect(s.ui.walks[0].pill).not.toBe("running")                          // the list agrees with the backend
   } finally { await d.close() }
 }, 240_000)

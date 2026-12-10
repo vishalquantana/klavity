@@ -45,7 +45,7 @@ import type { NetworkMock } from "./trails-browser-page"
 import { notifyWalkRed } from "./walk-red-alert"
 import { maybeAutoFileWalkFindings } from "./trails-findings-gate"
 import { endLiveWatchRun, publishLiveWatchFrame, startLiveWatchRun } from "./trails-live-watch"
-import { RunRecorder, shouldRecordWalk, captureAndPersistRecording } from "./trails-recording"
+import { RunRecorder, shouldRecordWalk, captureAndPersistRecording, markRecordingPending } from "./trails-recording"
 import { WalkEvidenceCollector, type EvidenceOffsets, type WalkEvidenceSummary } from "./trails-walk-evidence"
 
 export interface PriorAttempt { reasons: string[]; stepOutcomes: Record<string, number>; executedStepIdx: number[]; uncertainStepIdx: number[] }
@@ -227,6 +227,11 @@ export interface WalkOptions {
    * capture/encode/upload failure logs a warning and never changes the walk verdict.
    */
   record?: boolean
+  /**
+   * Where the assembled recording bytes (webm / gif / png) are uploaded. Default = the real S3/local-disk uploader. The Node walk worker has
+   * no S3 client, so it injects one that hands the bytes to the SERVER (lib/walk-worker.ts); tests inject a fake. A failure is logged, never fatal.
+   */
+  recordingUploader?: (bytes: Uint8Array, contentType: string, ext: string) => Promise<{ key: string }>
 }
 
 /**
@@ -635,7 +640,8 @@ async function captureFindingShotKey(page: Page, opts: WalkOptions): Promise<str
     const uploader = opts.shotUploader ?? defaultShotUploader
     const { key } = await uploader(shot.bytes, shot.contentType)
     return key || undefined
-  } catch {
+  } catch (e: any) {
+    console.warn(`[trails-runner] failure screenshot not saved: ${String(e?.message || e).slice(0, 200)}`)
     return undefined
   }
 }
@@ -679,8 +685,9 @@ export function createStepShotUploadQueue(
           if (result?.key) {
             await patchEvidence(projectId, job.runStepId, { screenshotKey: result.key })
           }
-        } catch {
-          // Best-effort: upload/patch failure must never affect the walk.
+        } catch (e: any) {
+          // Best-effort: upload/patch failure must never affect the walk, but it is NOT silent (N-3: a lost screenshot used to leave no trace).
+          console.warn(`[trails-runner] step screenshot not saved: ${String(e?.message || e).slice(0, 200)}`)
         } finally {
           active--
           pump()
@@ -889,6 +896,8 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
   // KLAVITYKLA-490: run-recording accumulator. DEFAULT-ON for AutoSim walks (opt-out KLAV_AUTOSIM_RECORD=0);
   // fed from the SAME screencast stream that live-watch uses (started below when either is active).
   const recorder: RunRecorder | null = (opts.record ?? shouldRecordWalk()) ? new RunRecorder() : null
+  // Leave a "recording is on its way" marker (cleared / turned into "failed" by captureAndPersistRecording) — only when frames were captured, so a run with nothing to record shows nothing.
+  const markRecordingComing = async () => { if (recorder && recorder.frameCount > 0) await markRecordingPending(projectId, runId) }
   const contextOptions = playwrightContextOptionsForTrailViewport(trail.viewport)
   const closeLiveWatch = (message = "ended") => {
     if (!opts.liveWatch || liveWatchEnded) return
@@ -1225,6 +1234,7 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
     const walkFailureKind = walkVerdict === "red"
       ? (sawInfraDrop ? "crash" : deadlineHit || cancelledBySignal ? failureKindForThrownError(deadlineHit ? "deadline_exceeded" : "cancelled") : redFailureKind ?? failureKindForExpectationFailure())
       : null
+    await markRecordingComing()   // BEFORE the run is marked finished (the video is encoded + uploaded afterwards, in the finally below)
     await finishWalk(projectId, runId, {
       status: walkVerdict,
       llmCalls,
@@ -1262,6 +1272,7 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
     const infra = isInfraTransportError(e) || browser?.isConnected?.() === false
     const redReasons: string[] = [infra ? INFRA_DROP_REASON : `walk failed: ${String(e)}`]
     const evSummaryCatch = evCol.hasEvidence() ? evCol.summary() : null
+    await markRecordingComing()
     await finishWalk(projectId, runId, {
       status: "red",
       llmCalls,
@@ -1308,6 +1319,7 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
       await captureAndPersistRecording(
         { projectId, runId, stepCount: steps.length, failedStep: failedIdx == null ? null : failedIdx + 1 },
         recorder,
+        opts.recordingUploader,
       ).catch((e) => console.warn("[trails-recording] persist skipped (non-fatal):", String(e)))
     }
     // KLAVITYKLA-126: stop tracing + flush/persist HAR + trace BEFORE closing the browser (the context

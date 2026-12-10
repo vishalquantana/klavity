@@ -208,9 +208,9 @@ Not run: any walk against Steel, ffmpeg recording, server-route runtime tests fo
 Source: `docs/autosims-remediation-roadmap.md` (Phase 0), `docs/autosims-regression-test-plan.md` (Phase 0). Nothing in the product was changed.
 
 **New product findings (not in the first audit)**
-- **N-1 (P1, RUNTIME-VERIFIED):** one click step invokes a still-visible button's JS/inline `onclick` handler **twice** (`lib/trails-click.ts:230-244`, post-click re-invocation). Business impact: the business action of a replayed Save/Complete/Pay/Send button can run twice while the walk is GREEN. Not detected by F1-F3 or any pre-existing test. A button that hides itself after the click is invoked once.
+- **N-1 (P1, RUNTIME-VERIFIED, FIXED in the stability pass, see the roadmap section "Stability pass 1"; the text below describes the original defect):** one click step invoked a still-visible button's JS/inline `onclick` handler **twice** (`lib/trails-click.ts:230-244`, post-click re-invocation). Business impact: the business action of a replayed Save/Complete/Pay/Send button can run twice while the walk is GREEN. Not detected by F1-F3 or any pre-existing test. A button that hides itself after the click is invoked once.
 - **N-2 (P3):** `navigate` ignores its step `timeoutMs`.
-- **N-3 (P2, environment-specific):** the Node walk worker cannot upload step screenshots when S3 is configured (stub client throws, silently).
+- **N-3 (P2, environment-specific, FIXED in the stability pass):** the Node walk worker could not upload step screenshots when S3 is configured (stub client threw, silently). The server now uploads on the worker's behalf and a failed upload is logged; remaining limits: recordings/HAR/trace are still unavailable in the worker (RB-14).
 - **D-1 (P3):** a Dev test (`trails-runner-vision.e2e`, low-confidence heal) is stale after the sign-in wait was added; identical on pristine Dev.
 
 **Audit claims updated by runtime evidence**
@@ -231,3 +231,6 @@ Source: `docs/autosims-remediation-roadmap.md` (Phase 0), `docs/autosims-regress
 | `trails-author.textfirst` 5/1, `loop-recovery` 73/8 | now 6/0 and 81/0 (stale assertion; default timeout) |
 
 **Revised conclusion on Replay Mode.** Replay is **not stable**. The baseline passes 95 tests (17 skipped on Windows only; 112 pass on Linux) and 0 fail, but 13 of those passing tests are deliberate characterisations of defects (`[KNOWN ...]`; the cancel test is labelled "BASELINE or KNOWN B-04"), and 3 are expected-fail tests of the desired behaviour (`[DESIRED N-1]`, `test.failing`). Working today: the core flow, login and non-login journeys, dynamic and re-rendered elements, evidence and finding persistence, crash/disconnect recovery, mutation-safety invariants, status sync while the page stays open. Not working or unsafe: N-1 (double handler execution), B-01 (concurrent run queueing), B-02 (worker lifetime), F-06/F-07/B-04 (refresh, cancel), RB-04/RB-10, N-3.
+
+
+**Stability pass 2 status (uncommitted).** B-02 (worker aborts when the server pipe closes; server aborts walks on SIGTERM/SIGINT), F-06 (dashboard polls while a walk is running) and F-07 (Cancel ends an unowned running walk) are fixed with before/after tests; the hard-kill recovery window (stale reaper, up to ~120 s) and the missing `cancelled` status (B-04) remain; N-2 awaits a decision. Details: `docs/autosims-remediation-roadmap.md`, "Stability pass 2".
