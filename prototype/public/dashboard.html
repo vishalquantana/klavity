@@ -539,6 +539,13 @@
     body.sim-detail-open #simDetailCard { display: block !important; }
     body.sim-detail-open [data-view~="sims"]:not(#simDetailCard) { display: none !important; }
     #simDetailFrame { display: block; width: 100%; height: calc(100vh - 120px); min-height: 520px; border: 0; background: transparent; }
+    /* Sim detail page only: a gap keeps the frame's scrollbar arrows clear of the card's rounded corners */
+    /* same background as the Sim detail page (sim-profile.html --ink), so the gap doesn't read as a second colour */
+    #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { padding: 18px 10px; background: #f5f3ee; }
+    [data-theme="dark"] #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { background: #0c0a08; }
+    #simDetailFrame[src^="/sim/"] { height: calc(100vh - 184px); }
+    #simDetailCard #simBackBtn { display: none; }
+    #simDetailCard:has(#simDetailFrame[src^="/sim/"]) #simBackBtn { display: inline-flex; margin: 0 0 8px 14px; }
     /* view switching — show only blocks tagged for the active view */
     body[data-view="overview"] [data-view]:not([data-view~="overview"]),
     body[data-view="snap"] [data-view]:not([data-view~="snap"]),
@@ -19748,6 +19755,8 @@
 
         <!-- Sim detail: /sim/:id loaded (?embed=1) inside the shell so the sidebar + top bar stay -->
         <div class="card full" id="simDetailCard" data-view="sims">
+          <!-- back to the Sims list (the profile page's own "< Sims" bar is hidden inside the shell); same look as "All Tickets" -->
+          <button class="tkt-back-link" id="simBackBtn" type="button" aria-label="Back to all Sims" onclick="setView('sims')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg> All Sims</button>
           <iframe id="simDetailFrame" title="Sim detail"></iframe>
           <script>try { if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { var _sdf = document.getElementById('simDetailFrame'), _sdq = new URLSearchParams(location.search); _sdq.set('embed', '1'); _sdf.setAttribute('src', location.pathname + '?' + _sdq.toString()); } } catch (e) { }</script>
         </div>
