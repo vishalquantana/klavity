@@ -150,7 +150,8 @@
     '#aspModWiz .mw-steps{display:block;font:12px var(--mono);color:var(--paper-dim)}',
     '#aspModWiz .mw-body .mw-path{display:flex;align-items:flex-start;gap:14px;margin:0;font-weight:400}#aspModWiz .mw-body .mw-path b{display:block;font:700 15px var(--body);margin-bottom:3px}#aspModWiz .mw-body .mw-dot{display:block;width:20px;height:20px;margin-top:1px}#aspModWiz .mw-body .mw-path>span:last-child{min-width:0;flex:1}',
     '#aspModWiz .mw-body{max-height:calc(100vh - 340px);min-height:160px;overflow-y:auto}',
-    '#aspModWiz .mw.mw-wide{max-width:1120px;border-radius:22px}',
+    // Same size as the Klavity widget's report popup (packages/core/src/modal.ts .klavity-modal)
+    '#aspModWiz{padding:16px}#aspModWiz .mw.mw-wide{width:calc(100vw - 72px);max-width:none;height:calc(100vh - 32px);max-height:calc(100vh - 32px);border-radius:22px}',
     '#aspModWiz .mw-split{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:0;min-height:560px}',
     '#aspModWiz .mw-left{padding:24px;display:flex;flex-direction:column;gap:14px;max-height:86vh;overflow-y:auto}',
     '#aspModWiz .mw-h3{font:700 22px var(--display);margin:0}',
@@ -173,9 +174,15 @@
     '#aspModWiz .mw-saveclose{background:var(--ink-3);border:0;border-radius:10px;padding:10px 16px;font:600 14px var(--body);color:var(--indigo);cursor:pointer}',
     '#aspModWiz .mw-right{padding:18px;min-width:0}#aspModWiz .mw-runpane,#aspModWiz .mw-rbody{min-width:0}#aspModWiz .mw-rbody{overflow-x:hidden}',
     '#aspModWiz .mw-prev{height:100%;min-height:420px;border:1.5px dashed rgba(99,102,241,.35);border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:8px;background:rgba(99,102,241,.04)}',
+    '#aspModWiz .mw.mw-wide .mw-split{height:100%;min-height:0;grid-template-rows:minmax(0,1fr)}#aspModWiz .mw.mw-wide .mw-left,#aspModWiz .mw.mw-wide .mw-right{min-height:0;max-height:none;overflow-y:auto}',
+    // wider left (form) panel in the big popup; narrow screens keep the single column below
+    '@media (min-width:821px){#aspModWiz .mw.mw-wide .mw-split{grid-template-columns:minmax(400px,34%) minmax(0,1fr)}}',
+    // specific enough to beat the narrow-screen rule that hides .mw-right
+    '#aspModWiz .mw.mw-wide.mw-running .mw-left{display:none}#aspModWiz .mw.mw-wide.mw-running .mw-split{grid-template-columns:minmax(0,1fr)}#aspModWiz .mw.mw-wide.mw-running .mw-right{display:block}',
     '#aspModWiz .mw-prev h3{font:700 20px var(--display);margin:10px 0 0}#aspModWiz .mw-prev p{max-width:360px;color:var(--paper-dim);font-size:14px;margin:0}',
     '#aspModWiz .mw-hintpill{margin-top:14px;padding:10px 18px;border-radius:99px;background:rgba(99,102,241,.12);color:var(--indigo);font:600 14px var(--body)}',
     '@media (max-width:820px){#aspModWiz .mw-split{grid-template-columns:1fr}#aspModWiz .mw-right{display:none}}',
+    '@media (max-width:760px){#aspModWiz .mw.mw-wide{width:96vw;height:auto;max-height:96vh;overflow-y:auto}#aspModWiz .mw.mw-wide .mw-split{height:auto;grid-template-rows:none}}',
     '#aspModWiz .mw-lock{background:rgba(99,102,241,.1);border-radius:12px;padding:10px 14px;display:grid;gap:2px;font-size:12.5px;color:var(--paper-dim)}#aspModWiz .mw-lock b{color:var(--indigo);font-size:13px}',
     '#aspModWiz .mw-ro{background:var(--ink-3);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--paper-dim);white-space:pre-wrap;word-break:break-word}#aspModWiz .mw-ro.tall{max-height:120px;overflow:auto}',
     '#aspModWiz .mw-left button:disabled{opacity:.55;cursor:not-allowed}',
@@ -210,7 +217,7 @@
     '#aspModWiz .mw-srow{padding:16px 18px}#aspModWiz .mw-sic{width:30px;height:30px}#aspModWiz .mw-sic svg{width:15px;height:15px}#aspModWiz .mw-stext b{font-size:16px}#aspModWiz .mw-stext span{font-size:13.5px}',
     '#aspModWiz .mw-badge{padding:5px 16px;font-size:13px}#aspModWiz .mw-stime{font:13.5px var(--mono);color:var(--paper-dim);min-width:62px;text-align:right}#aspModWiz .mw-chev{display:inline-flex;color:var(--paper-dim)}',
     '#aspModWiz .mw-step .mw-sbody{padding:0 18px 18px;display:block}',
-    '#aspModWiz .mw-sgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start;background:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px}',
+    '#aspModWiz .mw-sgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px;align-items:start;background:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px}',
     '#aspModWiz .mw-alist{list-style:none;margin:0;padding:0 4px 0 0;display:grid;gap:4px;align-content:start;max-height:260px;overflow-y:auto;min-width:0}#aspModWiz .mw-alist li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;color:var(--paper);font-size:14px}',
     '#aspModWiz .mw-alist li.run{background:rgba(99,102,241,.12);color:var(--paper)}#aspModWiz .mw-at{flex:1;min-width:0;overflow-wrap:anywhere}#aspModWiz .mw-at em{color:var(--rose);font-style:normal}',
     '#aspModWiz .mw-ai{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--green);color:#fff}#aspModWiz .mw-ai svg{width:11px;height:11px}#aspModWiz .mw-alist li.bad .mw-ai{background:var(--rose)}',
@@ -668,6 +675,7 @@
     }
     box.innerHTML = h
     box.classList.toggle('mw-wide', wiz.step >= 3)
+    box.classList.toggle('mw-running', wiz.step === 4)   // run view: form panel hidden, run screen takes the whole popup
     if (wiz.step === 4) { wizRender4(); return }
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
     if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })

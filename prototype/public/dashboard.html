@@ -2261,11 +2261,6 @@
       max-width: 600px
     }
 
-    #ntBg .modal.mw-wide {
-      max-width: 1120px;
-      width: 96vw
-    }
-
     #ntBg #ntProgress:not(:empty)~.mw-prev {
       display: none
     }
@@ -3060,8 +3055,19 @@
     }
 
     #wizBg .modal {
-      max-width: 560px;
       padding: 26px 28px
+    }
+
+    /* New AutoSim popups: same size as the Klavity widget's report popup (packages/core/src/modal.ts .klavity-modal) */
+    #wizBg, #ntBg { padding: 16px }
+    #wizBg .modal, #ntBg .modal.mw-wide { width: calc(100vw - 72px); max-width: none; height: calc(100vh - 32px); max-height: calc(100vh - 32px) }
+    #wizBg .modal { display: flex; flex-direction: column }
+    #wizBg #wizNav { margin-top: auto }
+    #ntBg .modal.mw-wide .mw-split { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr) }
+    #ntBg .modal.mw-wide .mw-left, #ntBg .modal.mw-wide .mw-right { min-height: 0; max-height: none; overflow-y: auto }
+    @media (max-width: 760px) {
+      #wizBg .modal, #ntBg .modal.mw-wide { width: 96vw; height: auto; max-height: 96vh }
+      #ntBg .modal.mw-wide .mw-split { height: auto; grid-template-rows: none }
     }
 
     .wiz-head {
