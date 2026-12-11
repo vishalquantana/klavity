@@ -89,6 +89,32 @@ test("test case credential choice round-trips and is reported by testCasesUsingA
   expect((await asp.getTestCase(P, tc))!.testAccountId).toBeNull()
 })
 
+test("test case category: defaults to functional, round-trips through update, and an unrecognized stored value falls back to functional", async () => {
+  const ap = await asp.createAutosimProject(P, { name: "Categorization" })
+  const noCategory = await asp.createTestCase(P, ap, { name: "No category given" })
+  expect((await asp.getTestCase(P, noCategory))!.category).toBe("functional")
+
+  const api = await asp.createTestCase(P, ap, { name: "Login endpoint", category: "api" })
+  expect((await asp.getTestCase(P, api))!.category).toBe("api")
+  await asp.updateTestCase(P, ap, api, { category: "regression" })
+  expect((await asp.getTestCase(P, api))!.category).toBe("regression")
+
+  // A row carrying a value outside TEST_CASE_CATEGORIES (legacy data, bad migration, etc.) reads back
+  // as "functional" instead of surfacing garbage to the UI.
+  await db.execute({ sql: "UPDATE autosim_test_cases SET category=? WHERE id=?", args: ["bogus", api] })
+  expect((await asp.getTestCase(P, api))!.category).toBe("functional")
+})
+
+test("inferTestCaseCategory: keyword guess for AI-generated test cases, most-specific signal wins", () => {
+  const f = asp.inferTestCaseCategory
+  expect(f("Valid login", "1. Open the login page\n2. Enter credentials\n3. Click sign in", "", "Dashboard loads")).toBe("functional")
+  expect(f("Smoke test: app loads", "1. Open the homepage", "", "Page renders")).toBe("smoke")
+  expect(f("Regression: checkout still works after the pricing change", "1. Add item to cart\n2. Checkout", "", "Order placed")).toBe("regression")
+  expect(f("Create user via API", "1. POST /api/users with a JSON payload\n2. Check the response body", "", "Response status code is 201")).toBe("api")
+  // no signal at all → safe default, never throws
+  expect(f("", "", "", "")).toBe("functional")
+})
+
 test("one AutoSim per test case: successful re-record archives the old one, stalled drafts never replace it, history spans both", async () => {
   const ap = await asp.createAutosimProject(P, { name: "Rerecord" })
   const tc = await asp.createTestCase(P, ap, { name: "Login" })

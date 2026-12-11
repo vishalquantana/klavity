@@ -117,6 +117,19 @@ test("DOC_STEPS: the resumable screens, in the order the wizard moves through th
   expect(store.DOC_STEPS).toEqual(["review", "generated", "scenarios", "details"])
 })
 
+test("generated test cases are auto-categorized from their own text (no extra AI call)", async () => {
+  const ap = await asp.createAutosimProject(P, { name: "Auto-categorize " + Math.random() })
+  const saved = await store.saveExtraction(P, ap, { filename: "spec.pdf", contentType: "application/pdf", sizeBytes: 10, sourceKey: null, result: extraction(), createdBy: "qa@x.test" })
+  const out = await store.createTestCasesFromScenarios(P, ap, saved.docId, [
+    { scenarioId: saved.scenarioIds["TS-001"], name: "Create user via API", steps: "1. POST /api/users with a JSON request body\n2. Check the response body", preconditions: "", expectedResult: "Response status code is 201", startUrl: "https://app.test/login" },
+    { scenarioId: saved.scenarioIds["TS-002"], name: "Smoke test: app loads", steps: "1. Open the homepage", preconditions: "", expectedResult: "Page renders", startUrl: "https://app.test/login" },
+  ], { testAccountId: null, groupId: null, status: "active" }, "qa@x.test")
+  expect(out.failed).toEqual([])
+  const [apiTc, smokeTc] = await Promise.all(out.created.map(c => asp.getTestCase(P, c.testCaseId)))
+  expect(apiTc!.category).toBe("api")
+  expect(smokeTc!.category).toBe("smoke")
+})
+
 test("DEV-04: buildObjective hands steps + preconditions + expected result + requirement to the AutoSim", () => {
   const o = runs.buildObjective({ description: "1. Open\n2. Sign in", preconditions: "Account exists", expectedResult: "Dashboard shown" }, { ref: "REQ-001", title: "Login" })
   expect(o).toContain("1. Open\n2. Sign in")

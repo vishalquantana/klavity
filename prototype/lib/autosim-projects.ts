@@ -14,6 +14,24 @@ import { groupByUserStep, overallFromGroups, parseUserSteps, type UserStepResult
 export type TestCaseStatus = "active" | "draft" | "archived"
 export const TEST_CASE_STATUSES: TestCaseStatus[] = ["active", "draft", "archived"]
 
+// Categorization labels (distinct from TestCaseGroup, which is a user-named folder): a fixed QA taxonomy
+// so every test case is organized the same way across modules, with no setup required.
+export type TestCaseCategory = "functional" | "smoke" | "regression" | "api"
+export const TEST_CASE_CATEGORIES: TestCaseCategory[] = ["functional", "smoke", "regression", "api"]
+export const TEST_CASE_CATEGORY_LABELS: Record<TestCaseCategory, string> = {
+  functional: "Functional", smoke: "Smoke", regression: "Regression", api: "API Testing",
+}
+
+/** Best-guess category for a test case from its own text — no extra AI call. Checked most-specific
+ *  signal (api) down to the catch-all default (functional), so a test case always lands somewhere useful. */
+export function inferTestCaseCategory(name: string, steps: string, preconditions = "", expectedResult = ""): TestCaseCategory {
+  const t = `${name} ${steps} ${preconditions} ${expectedResult}`.toLowerCase()
+  if (/\bapi\b|\bendpoints?\b|\brest(ful)?\b|\bgraphql\b|\bcurl\b|\brequest body\b|\bresponse body\b|\bstatus code\b/.test(t)) return "api"
+  if (/\bsmoke\b|\bsanity check\b/.test(t)) return "smoke"
+  if (/\bregression\b/.test(t)) return "regression"
+  return "functional"
+}
+
 export interface AutosimProject {
   id: string; name: string; description: string
   createdBy: string | null; createdAt: number; updatedAt: number
@@ -35,6 +53,7 @@ export interface TestCase {
   expectedResult: string
   /** F-01: requirement (autosim_requirements.id) this test case verifies, if it came from a requirements document. */
   requirementId: string | null
+  category: TestCaseCategory
 }
 export interface LinkedTrail { id: string; name: string; status: string; baseUrl: string; testCaseId: string | null; updatedAt: number }
 
@@ -66,6 +85,7 @@ const rowToTestCase = (r: any): TestCase => ({
   startUrl: r.start_url ? s(r.start_url) : null,
   preconditions: s(r.preconditions), expectedResult: s(r.expected_result),
   requirementId: r.requirement_id ? s(r.requirement_id) : null,
+  category: (TEST_CASE_CATEGORIES.includes(r.category) ? r.category : "functional") as TestCaseCategory,
 })
 const rowToTrail = (r: any): LinkedTrail => ({
   id: s(r.id), name: s(r.name), status: s(r.status), baseUrl: s(r.base_url),
@@ -170,22 +190,23 @@ export async function getTestCase(projectId: string, id: string): Promise<TestCa
   return r.rows.length ? rowToTestCase(r.rows[0]) : null
 }
 
-export async function createTestCase(projectId: string, apId: string, input: { name: string; description?: string; groupId?: string | null; status?: TestCaseStatus; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; requirementId?: string | null; createdBy?: string }): Promise<string> {
+export async function createTestCase(projectId: string, apId: string, input: { name: string; description?: string; groupId?: string | null; status?: TestCaseStatus; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; requirementId?: string | null; category?: TestCaseCategory; createdBy?: string }): Promise<string> {
   const id = "atc_" + crypto.randomUUID(); const t = now()
   await db!.execute({
-    sql: `INSERT INTO autosim_test_cases (id,project_id,autosim_project_id,group_id,name,description,status,test_account_id,start_url,preconditions,expected_result,requirement_id,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    args: [id, projectId, apId, input.groupId ?? null, input.name, input.description ?? "", input.status ?? "active", input.testAccountId ?? null, input.startUrl ?? null, input.preconditions ?? "", input.expectedResult ?? "", input.requirementId ?? null, input.createdBy ?? null, t, t],
+    sql: `INSERT INTO autosim_test_cases (id,project_id,autosim_project_id,group_id,name,description,status,test_account_id,start_url,preconditions,expected_result,requirement_id,category,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    args: [id, projectId, apId, input.groupId ?? null, input.name, input.description ?? "", input.status ?? "active", input.testAccountId ?? null, input.startUrl ?? null, input.preconditions ?? "", input.expectedResult ?? "", input.requirementId ?? null, input.category ?? "functional", input.createdBy ?? null, t, t],
   })
   await touchProject(projectId, apId)
   return id
 }
 
 /** groupId: undefined = leave as-is, null = ungroup. Moving groups never touches linked Trails. */
-export async function updateTestCase(projectId: string, apId: string, id: string, patch: { name?: string; description?: string; status?: TestCaseStatus; groupId?: string | null; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string }): Promise<boolean> {
+export async function updateTestCase(projectId: string, apId: string, id: string, patch: { name?: string; description?: string; status?: TestCaseStatus; groupId?: string | null; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; category?: TestCaseCategory }): Promise<boolean> {
   const sets = ["updated_at=?"]; const args: any[] = [now()]
   if (patch.name !== undefined) { sets.push("name=?"); args.push(patch.name) }
   if (patch.description !== undefined) { sets.push("description=?"); args.push(patch.description) }
   if (patch.status !== undefined) { sets.push("status=?"); args.push(patch.status) }
+  if (patch.category !== undefined) { sets.push("category=?"); args.push(patch.category) }
   if (patch.groupId !== undefined) { sets.push("group_id=?"); args.push(patch.groupId) }
   if (patch.testAccountId !== undefined) { sets.push("test_account_id=?"); args.push(patch.testAccountId) }
   if (patch.startUrl !== undefined) { sets.push("start_url=?"); args.push(patch.startUrl) }
