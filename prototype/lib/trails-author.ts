@@ -4,6 +4,7 @@
 // findings)  outcome. On "stall"/caps/errors: stalled outcome with the exact reason (stop-show-
 // refine UX). Secrets: the model only ever sees {{cred:...}} placeholders (credFields); values are
 // resolved at fill time and never logged (history/trajectory keep the placeholder).
+import { appErrorGuard } from "./trails-app-error"
 import { crystallize, isTransientNetworkError, retryTransient, type Trajectory, type TrajectoryStep } from "./trails-crystallize"
 import { setTrailStatus, listTrailSteps, startWalkOwned, addRunStep, finishWalk } from "./trails"
 import { ToolError } from "./mcp/tool-error"
@@ -553,6 +554,8 @@ export async function authorTrail(
   // C2-1: auto-submit a stalled form ONLY when the run typed a password within the last few steps
   // (evidence it's a LOGIN flow, and recency-bounded so a later unrelated form after login can't trip it).
   let lastPasswordTypeStep = -999
+  // KD-3263: never send the application the same data again after it answered a submit with an error.
+  const appErrors = appErrorGuard()
   // A checkbox clicked twice in a row is UN-selected by the 2nd click (seen on PX4 Pending Actions: "click 1st
   // check box" was recorded twice). Remember the last checkbox click so an immediate repeat is skipped, not re-toggled.
   const clickedToggleKeys = new Set<string>() // checkboxes (selector|url) this run already clicked
@@ -1459,6 +1462,20 @@ export async function authorTrail(
           // Demo-stability: selecting a checkbox / radio is NOT a business commit - it must not arm the unconfirmed-commit read-back
           // or delay the repeated-action stall guard (see the post-action block below).
           let selectionOnly = false
+          const submits = (a.op === "keyPress" && (a.value ?? "Enter") === "Enter") || (a.op === "click" && !isTextEntryField(fp) && !["checkbox", "radio"].includes((fp as any)?.inputType))
+          const submitKey = `${persistSelector ?? a.selector}|${pagePath(page.url())}`
+          const readErrors = async (): Promise<string[]> => page.errorTexts ? await bounded(page.errorTexts(), 3_000, "error messages").catch(() => []) : []
+          let errorsBefore: string[] = []
+          if (submits) {
+            const appError = appErrors.rejected(submitKey)
+            if (appError) {
+              entry.selector = persistSelector
+              entry.ok = false; entry.error = `The application showed an error: ${appError}`
+              pushLog(entry); await saveStep(log)
+              return await stall(`the application showed an error: "${appError}". Stopped without retrying with the same data - correct the test data or the application, then run again`, page.url())
+            }
+            errorsBefore = await readErrors()
+          }
           if (a.op === "click") {
             selectionOnly = (fp as any)?.inputType === "checkbox" || (fp as any)?.inputType === "radio"
               // Clicking into a text field only focuses it - nothing is submitted. Counting it as a commit armed the "unconfirmed
@@ -1540,6 +1557,7 @@ export async function authorTrail(
             // again) is a redundant step the objective forbids ("don't enter email and password multiple times") and it
             // made the saved trail fragile on replay. Compare only; the value is never logged.
             const curVal = page.fieldValue ? await bounded(page.fieldValue(a.selector!), 3_000, "field value").catch(() => null) : null
+            appErrors.input(persistSelector ?? a.selector!, resolved)
             if (curVal && curVal === resolved) skipRepeatNote = "skipped: that field already contains exactly this value, so it was not typed again. Continue with the next step."
             else await bounded(page.fill(a.selector!, resolved, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "type")
             // C2-1: AFTER a successful password fill, latch login-flow evidence (recency-bounded). Uses the
@@ -1554,7 +1572,10 @@ export async function authorTrail(
               const secretKind = classifySecretField({ ...(fp as any), selector: persistSelector ?? a.selector })
               if (secretKind) { typedSecrets.add(raw); persistValue = await persistedSecretValue(secretKind, raw); entry.value = persistValue }
             }
-          } else if (a.op === "select") await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
+          } else if (a.op === "select") {
+            appErrors.input(persistSelector ?? a.selector!, a.value ?? "")
+            await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
+          }
           else if (a.op === "assert") {
             // A checkpoint that carries the expected TEXT is verified on the real page now AND recorded as textContains, so replay
             // checks the actual business outcome (e.g. the record's status reads "Completed"), not merely that some element is visible.
@@ -1586,6 +1607,10 @@ export async function authorTrail(
               prevActionWasCommit = true
               lastCommitStep = log.length // KLA-786 (round-9): recency anchor for the stall→verify hook
             }
+          }
+          if (submits && !skipRepeatNote && page.errorTexts) {
+            try { await page.settleNetwork(POST_ACTION_SETTLE_MS) } catch { /* best effort */ }
+            appErrors.submitted(submitKey, errorsBefore, await readErrors())
           }
           if (!skipRepeatNote) traj.push({
             action: OP2ACTION[a.op], actionValue: a.op === "type" ? (persistValue ?? a.value ?? undefined) : a.op === "select" || a.op === "keyPress" || a.op === "upload" ? a.value ?? undefined : undefined,
