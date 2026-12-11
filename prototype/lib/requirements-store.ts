@@ -14,11 +14,16 @@ const pj = <T>(v: any, d: T): T => { try { return v ? JSON.parse(String(v)) : d 
 export type ValidationStatus = "passed" | "failed" | "blocked" | "error" | "cancelled" | "queued" | "running"
 export type RequirementStatus = "passed" | "failed" | "blocked" | "partial" | "not_run" | "no_tests"
 
+/** Resumable "Upload & Extract" wizard screens, in order — see updateDocStep(). */
+export const DOC_STEPS = ["review", "generated", "scenarios", "details"] as const
+export type DocStep = typeof DOC_STEPS[number]
 export interface RequirementDoc {
   id: string; autosimProjectId: string; filename: string; contentType: string | null; sizeBytes: number
   hasSource: boolean; title: string; startUrl: string | null
   features: string[]; workflows: string[]; issues: string[]; clarifications: string[]
   createdBy: string | null; createdAt: number
+  /** The wizard screen the user last reached reviewing this document, for resuming a closed draft. */
+  lastStep: DocStep | null
 }
 export interface Requirement {
   id: string; docId: string; ref: string; title: string; description: string; type: string
@@ -41,6 +46,7 @@ const rowToDoc = (r: any): RequirementDoc => ({
   sizeBytes: Number(r.size_bytes || 0), hasSource: !!r.source_key, title: s(r.title), startUrl: r.start_url ? s(r.start_url) : null,
   features: pj(r.features_json, []), workflows: pj(r.workflows_json, []), issues: pj(r.issues_json, []), clarifications: pj(r.clarifications_json, []),
   createdBy: r.created_by ? s(r.created_by) : null, createdAt: Number(r.created_at),
+  lastStep: DOC_STEPS.includes(r.last_step) ? r.last_step : null,
 })
 const rowToReq = (r: any): Requirement => ({
   id: s(r.id), docId: s(r.doc_id), ref: s(r.ref), title: s(r.title), description: s(r.description), type: s(r.type),
@@ -99,6 +105,13 @@ export async function docSourceKey(projectId: string, apId: string, docId: strin
   const r = await db!.execute({ sql: `SELECT source_key, filename, content_type FROM autosim_requirement_docs WHERE project_id=? AND autosim_project_id=? AND id=?`, args: [projectId, apId, docId] })
   const x: any = r.rows[0]
   return x && x.source_key ? { key: s(x.source_key), filename: s(x.filename), contentType: x.content_type ? s(x.content_type) : null } : null
+}
+
+/** Records which wizard screen the user last reached reviewing this document (see DOC_STEPS), so
+ *  closing and resuming it as a Draft reopens on that SAME screen. */
+export async function updateDocStep(projectId: string, apId: string, docId: string, step: DocStep): Promise<boolean> {
+  const r = await db!.execute({ sql: `UPDATE autosim_requirement_docs SET last_step=? WHERE project_id=? AND autosim_project_id=? AND id=?`, args: [step, projectId, apId, docId] })
+  return r.rowsAffected > 0
 }
 
 export async function deleteDoc(projectId: string, apId: string, docId: string): Promise<boolean> {

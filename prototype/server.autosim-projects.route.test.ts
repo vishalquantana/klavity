@@ -302,6 +302,25 @@ test("requirements endpoints: docs, create linked test cases, F-01 test case fie
   expect((await call("me", "GET", `/api/autosim-projects/${apId}`)).body.testCases.find((t: any) => t.id === tcId).requirementId).toBeNull()
 })
 
+// KD: closing "Upload & Extract" mid-review used to look like it discarded everything. It already didn't
+// (extraction persists requirements/scenarios immediately) — this just tracks which screen the user
+// reached, so resuming a draft reopens on the same one instead of always restarting from one fixed step.
+test("requirement docs: last_step is tracked for resuming a draft on the same screen it was left on", async () => {
+  const apId = (await call("me", "POST", "/api/autosim-projects", { name: "Drafts " + ts })).body.project.id
+  const NOW2 = Date.now(), doc = "areqdoc_step" + ts
+  await raw.execute({ sql: "INSERT INTO autosim_requirement_docs (id,project_id,autosim_project_id,filename,size_bytes,title,issues_json,created_at) VALUES (?,?,?,?,?,?,?,?)", args: [doc, P, apId, "spec.pdf", 10, "Spec", "[]", NOW2] })
+
+  const base = `/api/autosim-projects/${apId}/requirement-docs/${doc}`
+  expect((await call("me", "GET", `/api/autosim-projects/${apId}/requirement-docs`)).body.docs[0].lastStep).toBeNull()
+
+  expect((await call("me", "PATCH", base, { last_step: "bogus" })).status).toBe(400)
+  const patched = await call("me", "PATCH", base, { last_step: "scenarios" })
+  expect(patched.status).toBe(200); expect(patched.body.doc.lastStep).toBe("scenarios")
+  expect((await call("me", "GET", base)).body.doc.lastStep).toBe("scenarios")
+
+  expect((await call("me", "PATCH", `/api/autosim-projects/${apId}/requirement-docs/areqdoc_missing`, { last_step: "review" })).status).toBe(404)
+})
+
 test("AutoSim project common setup steps: saved via PATCH, returned with the project, length-capped", async () => {
   const apId = (await call("me", "POST", "/api/autosim-projects", { name: "Setup " + ts })).body.project.id
   const steps = '1. Log in\n2. Security code: 147852\n3. Choose "PX4 Softwaress" company'

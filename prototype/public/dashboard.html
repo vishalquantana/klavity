@@ -15608,6 +15608,13 @@
       padding-top: 2px
     }
 
+    /* Validation rule titles ("Duplicate Issue Prevention", "Screenshot Evidence Integrity"...) are much
+       longer than the Core section's short labels (goals/mood/voice) the 74px column was sized for —
+       wrapping them that narrow put one word per line. Give this block's labels more room. */
+    .sm-validations .sm-core-lb {
+      width: 104px
+    }
+
     .sm-watch {
       display: flex;
       flex-wrap: wrap;
@@ -37904,8 +37911,8 @@
               // QA Sims only: the mandatory screenshot-inspection rules, read-only, shown in the preview before the user confirms.
               const valRules = (s.personaKind === "qa" && s.validations && Array.isArray(s.validations.rules)) ? s.validations.rules : [];
               const validationsHtml = valRules.length
-                ? `<div class="sm-core sm-validations" data-testid="sim-validations"><div class="sm-core-row"><span class="sm-core-lb" style="min-width:auto"><b>SIM Validations</b> &middot; always checked &middot; screenshot only</span></div>`
-                  + valRules.map(r => `<div class="sm-core-row"><span class="sm-core-lb">${esc(r.title)}</span><span class="sm-core-v">${esc((r.checks || []).slice(0, 3).join("; "))}&hellip;</span></div>`).join("") + `</div>`
+                ? `<div class="sm-core sm-validations" data-testid="sim-validations"><div class="sm-core-row"><span class="sm-core-lb" style="width:auto;flex:1"><b>SIM Validations</b> &middot; always checked &middot; screenshot only</span></div>`
+                  + valRules.map(r => `<div class="sm-core-row"><span class="sm-core-lb">${esc(r.title)}</span><span class="sm-core-vl">${esc((r.checks || []).slice(0, 3).join("; "))}&hellip;</span></div>`).join("") + `</div>`
                 : "";
               const goals = Array.isArray(core.goals) ? core.goals.filter(Boolean).slice(0, 3).join(" · ") : "";
               const watch = (Array.isArray(core.watchFor) ? core.watchFor : []).filter(Boolean).slice(0, 4);
