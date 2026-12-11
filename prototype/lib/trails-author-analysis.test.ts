@@ -100,3 +100,24 @@ test("KD-3248: the result run recorded during authoring lasts as long as the aut
   const r = await reconnectDb("file:" + file).execute({ sql: "SELECT finished_at - started_at AS ms FROM trail_runs WHERE id=?", args: [out.verificationRunId!] })
   expect(Number(r.rows[0]!.ms)).toBeGreaterThanOrEqual(150)
 })
+
+test("KD-3263: a rejected login is not submitted again; the run stops and quotes the application's error", async () => {
+  const projectId = `proj_analysis_${Math.random().toString(36).slice(2)}`
+  let clicks = 0
+  const browser = fakeBrowser()
+  const page = await browser.newPage()
+  Object.assign(page, {
+    count: async () => 1,
+    fingerprint: async () => ({ accessibleName: "Login", domPath: "button" }),
+    stableSelector: async () => "#login",
+    click: async () => { clicks++ },
+    errorTexts: async () => (clicks ? ["Invalid email or password"] : []),
+  })
+  const out = await authorTrail(projectId, { name: "Login", objective: "Log in to the application", baseUrl: "https://app.test/login" }, {
+    browserFactory: async () => ({ ...browser, newPage: async () => page }),
+    model: async () => ({ action: { op: "click", selector: "#login", value: null, url: null, checkpoint: null, rationale: "sign in" }, costUsd: 0 }),
+  })
+  expect(clicks).toBe(1)
+  expect(out.status).toBe("stalled")
+  expect(out.stallReason).toContain('the application showed an error: "Invalid email or password"')
+})

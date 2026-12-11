@@ -7,6 +7,7 @@
 // to Playwright getByRole/getByText/networkidle), but its REMOTE/Steel connect now bridges through
 // puppeteer-core: Playwright's connectOverCDP HANGS against Steel, so puppeteer connects first and
 // hands Playwright the resolved devtools endpoint. See acquirePlaywrightBrowser + createSteelSession.
+import { visibleErrorTextsInPage } from "./trails-app-error"
 import type { Fingerprint, NetworkMock as TrailNetworkMock, TrailViewport } from "./trails-types"
 import { KREF_SNAPSHOT_CAP } from "./trails-snapshot"
 import { clickWithTransitionFallback, selectOptionAnyWidget, gotoPastRedirect } from "./trails-click"
@@ -846,6 +847,8 @@ export interface BrowserPage {
   fill(selector: string, value: string, timeoutMs: number, sensitive?: boolean): Promise<void>
   /** Current value of an input/textarea (null if it has none / can't be read). Used to avoid re-typing what a field already holds. */
   fieldValue?(selector: string): Promise<string | null>
+  /** KD-3263: visible error messages on the page. */
+  errorTexts?(): Promise<string[]>
   /** Whether a checkbox/radio is currently checked (null if it isn't one / can't be read). Lets a repeated click be skipped only when it WOULD un-select. */
   isChecked?(selector: string): Promise<boolean | null>
   selectOption(selector: string, value: string, timeoutMs: number): Promise<void>
@@ -956,6 +959,7 @@ class PlaywrightPage implements BrowserPage {
     try { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: true })).toString("base64") }
     finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
   }
+  async errorTexts() { return await this.page.evaluate(visibleErrorTextsInPage) }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.locator(selector).count() }
@@ -1168,6 +1172,7 @@ export class PuppeteerPage implements BrowserPage {
     try { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: true })) as string }
     finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
   }
+  async errorTexts() { return await this.page.evaluate(visibleErrorTextsInPage) }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.evaluate((s: string) => document.querySelectorAll(s).length, selector) }
