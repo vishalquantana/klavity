@@ -1151,7 +1151,9 @@
     var draftBtn = done && !good && r.trailId ? '<button type="button" class="mw-saveclose" id="mwRunDraft">Review partial draft</button>' : ''
     var actBtn = good && r.trailId ? (r.activated ? '<span class="mw-activated">Activated</span>' : '<button type="button" class="btn btn-indigo" id="mwRunActivate">Looks right - activate</button>') : ''
     var editBtn = done && !good && wiz.created ? '<button type="button" class="btn btn-ghost" id="mwRunEdit">Edit execution steps</button>' : ''
-    var foot = done ? '<div class="mw-rfoot">' + editBtn + resumeBtn + actBtn + draftBtn + pdfBtn + '<button type="button" class="mw-saveclose" id="mwRunClose">Close</button></div>' : ''
+    // KD-3264: Replay sits in the footer of a passed run, next to PDF, and opens the report at its recording.
+    var replayBtn = good && r.vRunId ? '<a class="btn btn-ghost mw-pdf" data-recorded-replay="' + esc(r.vRunId) + '" href="/autosims/walk/' + encodeURIComponent(r.vRunId) + '?project=' + P + (wiz.created ? '&from=' + encodeURIComponent(urlFor({ asp: wiz.created.apId, tc: wiz.created.tcId })) : '') + '#recordingSection" target="_blank" rel="noopener" title="Watch the recording of this run (opens the report at the video)">Replay</a>' : ''
+    var foot = done ? '<div class="mw-rfoot">' + editBtn + resumeBtn + actBtn + draftBtn + replayBtn + pdfBtn + '<button type="button" class="mw-saveclose" id="mwRunClose">Close</button></div>' : ''
     // Execution report / Execution results are shown on the test case detail page, not in this popup.
     return head + '<div class="mw-rbody">' + bar + '<h4>Execution log</h4>' + rows + msg + '</div>' + foot
   }
