@@ -1224,6 +1224,9 @@ export async function applySchema(c: Client) {
     "test_accounts", "autosim_test_cases",
     // F-01: autosim_projects gains setup_steps (common steps run before every test case, e.g. PX4 login).
     "autosim_projects",
+    // KD: autosim_requirement_docs gains last_step via needCol below — preload it so an established DB
+    // issues zero ALTERs on reboot (zero-ALTER boot invariant).
+    "autosim_requirement_docs",
   ]
   const _cols = await loadTableColumns(c, ALTERED_TABLES)
   const needCol = (table: string, col: string) => !(_cols.get(table)?.has(col) ?? false)
@@ -1982,6 +1985,12 @@ export async function applySchema(c: Client) {
     created_at INTEGER NOT NULL,
     PRIMARY KEY (project_id, idempotency_key)
   )`).catch((e: any) => console.warn("api_idempotency CREATE skipped:", e?.message || e))
+  // KD: "Upload & Extract" closed mid-review lost all progress with no way back, even though the
+  // document's requirements/scenarios were already saved. Tracks which wizard screen the user last
+  // reached on this document ('review'|'generated'|'scenarios'|'details'), so reopening it as a Draft
+  // (lib/requirements-store.ts updateDocStep) resumes on the SAME screen instead of always one fixed step.
+  if (needCol("autosim_requirement_docs", "last_step")) await c.execute("ALTER TABLE autosim_requirement_docs ADD COLUMN last_step TEXT")
+    .catch((e: any) => console.warn("autosim_requirement_docs.last_step ALTER skipped:", e?.message || e))
   // Automated test-case categorization (Functional/Smoke/Regression/API Testing). Nullable + no backfill:
   // rowToTestCase() in lib/autosim-projects.ts already reads a missing/unrecognized value as "functional".
   if (needCol("autosim_test_cases", "category")) await c.execute("ALTER TABLE autosim_test_cases ADD COLUMN category TEXT").catch((e: any) =>

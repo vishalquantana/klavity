@@ -71,14 +71,17 @@ test("multi-file upload: the picker accepts several files, and extraction + crea
   expect(js).toContain("byDoc[sc._docId].push(sc)")
 })
 
-test("no backdrop close; closing before the test cases are added asks before discarding them", () => {
+test("no backdrop close; closing after extraction parks it as a draft instead of discarding it", () => {
   expect(js).not.toMatch(/aspUxBg[^\n]*addEventListener\('click'/)
-  expect(js).toContain("confirmDanger('Discard the extracted test cases?'")
+  // Extraction already saved the document's requirements/scenarios to the DB — closing here doesn't
+  // lose them, it just leaves the document resumable under the Drafts tab (see autosim-testcase-drafts.test.ts).
+  expect(js).not.toContain("confirmDanger('Discard the extracted test cases?'")
+  expect(js).toContain("toast('Saved as a draft — continue it anytime from Drafts.')")
   expect(js).not.toContain("Saved under Requirements")
 })
 
 test("no Requirements tab: extracted test cases all land in the Test Cases tab", () => {
-  expect(js).toContain("['test-cases', 'Test Cases']]")
+  expect(js).toContain("['test-cases', 'Test Cases']")
   expect(js).not.toContain("['requirements', 'Requirements']")
   expect(js).not.toContain("function drawRequirements(")
   expect(js).not.toContain("function drawReqDoc(")
