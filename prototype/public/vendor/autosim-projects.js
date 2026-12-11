@@ -36,6 +36,12 @@
     '#aspRoot .lead{color:var(--paper-dim);font-size:14px;margin-top:4px;max-width:70ch;white-space:pre-wrap}',
     '#aspRoot .actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
     '#aspRoot .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}',
+    '#aspRoot .asp-drafts{display:flex;flex-direction:column;gap:8px;margin-top:12px}',
+    '#aspRoot .asp-draft{display:flex;align-items:center;gap:12px;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;padding:12px 16px}',
+    '#aspRoot .asp-draft-info{flex:1;min-width:0}',
+    '#aspRoot .asp-draft-name{font:600 14px var(--body);color:var(--paper);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .asp-draft-sub{font-size:12px;color:var(--paper-dim);margin-top:4px;display:flex;align-items:center;gap:6px}',
+    '#aspRoot .asp-draft-acts{display:flex;gap:8px;flex-shrink:0}',
     '#aspRoot input,#aspRoot select,#aspModalBg input,#aspModalBg select,#aspModalBg textarea{font:14px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:8px;padding:7px 10px}',
     '#aspRoot .toolbar input[type=search]{flex:1;min-width:180px}',
     // Exact-date search: the native <input type=date> (typeable AND calendar-pickable) wrapped with a
@@ -1285,16 +1291,21 @@
     var accs = []
     try { accs = (await api('GET', '/api/projects/' + encodeURIComponent(d.projectId) + '/test-accounts')).accounts || [] } catch (e) { }
     d.accounts = accs.filter(function (a) { return !a.autosimProjectId || a.autosimProjectId === apId })
+    // Requirements documents whose scenarios aren't all test cases yet show up under the Drafts tab.
+    try { d.reqDocs = (await api('GET', '/api/autosim-projects/' + encodeURIComponent(apId) + '/requirement-docs')).docs || [] } catch (e) { d.reqDocs = [] }
     cur = d
     return d
   }
+  // A document is a resumable draft while it still has extracted test cases nobody has added yet.
+  function draftDocs() { return (cur.reqDocs || []).filter(function (d) { return d.scenarioCount > 0 && d.testCaseCount < d.scenarioCount }) }
   function groupName(gid) { var g = cur.groups.find(function (x) { return x.id === gid }); return g ? g.name : '' }
 
   async function renderProject(apId, tab) {
     await loadProject(apId)
     var p = cur.project
     crumbs([navLink({ asp: 'list' }, 'Modules'), '<span>' + esc(p.name) + '</span>'], { to: { asp: 'list' }, label: 'Back to Modules' })
-    var TABS = [['overview', 'Overview'], ['credentials', 'Credentials'], ['groups', 'Test Case Groups'], ['test-cases', 'Test Cases']]
+    var nDrafts = draftDocs().length
+    var TABS = [['overview', 'Overview'], ['credentials', 'Credentials'], ['groups', 'Test Case Groups'], ['test-cases', 'Test Cases'], ['drafts', 'Drafts' + (nDrafts ? ' (' + nDrafts + ')' : '')]]
     if (tab === 'requirements') tab = 'test-cases'   // the Requirements tab was removed: extracted test cases live under Test Cases
     if (!TABS.some(function (t) { return t[0] === tab })) tab = 'overview'
     $('aspMain').innerHTML =
@@ -1317,6 +1328,7 @@
     if (tab === 'credentials') return drawCreds()
     if (tab === 'groups') return drawGroups()
     if (tab === 'test-cases') return drawTestCases()
+    if (tab === 'drafts') return drawDrafts()
     var p = cur.project
     $('aspTab').innerHTML = '<div class="asp-card"><div class="stats" style="margin-bottom:16px">' +
       stat(p.groupCount, 'Test case groups') + stat(p.testCaseCount, 'Test cases') + stat(p.trailCount, 'AutoSims') + stat(cur.accounts.length, 'Credentials') + '</div>' +
@@ -1492,6 +1504,69 @@
   async function moveTestCase(tc, groupId) {
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/test-cases/' + encodeURIComponent(tc.id), { group_id: groupId || null })
     toast(groupId ? 'Moved to ' + groupName(groupId) : 'Moved to Ungrouped')
+  }
+
+  // ── Drafts ────────────────────────────────────────────────────────────────────
+  // A document uploaded via "Upload & Extract" saves its requirements + scenarios the moment extraction
+  // finishes — closing the wizard before all of them become test cases never actually loses that work.
+  // This tab lists every such document and lets the user jump back in exactly where they left off.
+  function drawDrafts() {
+    var drafts = draftDocs()
+    $('aspTab').innerHTML = drafts.length
+      ? '<p class="note">Documents you uploaded and extracted, not yet fully turned into test cases. Nothing here is lost — pick any of them up right where you left off.</p>' +
+      '<div class="asp-drafts">' + drafts.map(function (d) {
+        var pending = d.scenarioCount - d.testCaseCount
+        return '<div class="asp-draft"><div class="asp-draft-info"><div class="asp-draft-name">' + esc(d.title || d.filename) + '</div>' +
+          '<div class="asp-draft-sub"><span class="asp-pill draft">Draft</span> ' + d.testCaseCount + ' of ' + d.scenarioCount + ' test case' + (d.scenarioCount === 1 ? '' : 's') + ' added · ' + pending + ' left to add</div></div>' +
+          '<div class="asp-draft-acts"><button type="button" class="btn btn-ghost btn-sm" data-draftdel="' + esc(d.id) + '">Discard</button>' +
+          '<button type="button" class="btn btn-indigo btn-sm" data-draftgo="' + esc(d.id) + '">Continue</button></div></div>'
+      }).join('') + '</div>'
+      : '<div class="empty">No drafts. Closing "Upload &amp; Extract" before every extracted test case has been added will leave the document here, resumable anytime.</div>'
+    $('aspTab').querySelectorAll('[data-draftgo]').forEach(function (b) { b.onclick = function () { uxResumeDraft(b.getAttribute('data-draftgo')) } })
+    $('aspTab').querySelectorAll('[data-draftdel]').forEach(function (b) { b.onclick = function () { discardDraft(b.getAttribute('data-draftdel')) } })
+  }
+  function discardDraft(docId) {
+    var d = (cur.reqDocs || []).find(function (x) { return x.id === docId }); if (!d) return
+    confirmDanger('Discard this draft?', 'The ' + plural(d.scenarioCount - d.testCaseCount, 'test case') + ' not yet added from "' + esc(d.title || d.filename) + '" will be permanently removed. This cannot be undone.', 'Discard draft',
+      async function () { await api('DELETE', reqBase() + '/requirement-docs/' + encodeURIComponent(docId)); toast('Draft discarded'); await renderProject(cur.project.id, 'drafts') })
+  }
+  // Reopens the wizard on whichever screen this document's review last reached (falling back to Review
+  // Extracted Requirements, the first screen after extraction, for documents from before this existed) —
+  // no re-upload, no re-extraction, nothing re-typed. Only scenarios not yet turned into test cases are
+  // offered again.
+  async function uxResumeDraft(docId) {
+    var detail = await api('GET', reqBase() + '/requirement-docs/' + encodeURIComponent(docId))
+    var doc = detail.doc, pending = (detail.scenarios || []).filter(function (s) { return !s.testCaseId })
+    if (!pending.length) { toast('All test cases from this document have already been added.'); return renderProject(cur.project.id, 'drafts') }
+    // requirementIds (DB ids) → their human-readable refs (REQ-001…), for the "Verifies …" line.
+    var reqRefById = {}; (detail.requirements || []).forEach(function (q) { reqRefById[q.id] = q.ref })
+    ensureUx()
+    ux = {
+      step: doc.lastStep || 'review', files: [], docs: [{
+        docId: doc.id, fileName: doc.filename, fileSize: doc.sizeBytes, srcFile: null, srcUrl: null,
+        result: {
+          docId: doc.id, documentTitle: doc.title, startUrl: doc.startUrl, documentIssues: doc.issues,
+          requirements: detail.requirements || [],
+          scenarios: pending.map(function (s) {
+            return {
+              id: s.ref, dbId: s.id, title: s.title, requirementRefs: (s.requirementIds || []).map(function (rid) { return reqRefById[rid] || rid }),
+              preconditions: s.preconditions, steps: s.steps, expectedResult: s.expectedResult, startUrl: s.startUrl, needsLogin: s.needsLogin, missing: s.missing, status: s.status,
+            }
+          }),
+        },
+      }], err: '', selected: {}, open: {}, edits: {}, shared: null, progress: 100, resumed: true,
+    }
+    pending.forEach(function (s) { ux.selected[s.ref] = true })
+    $('aspUxBg').classList.add('show')
+    uxDraw()
+  }
+  // Persists which screen this document's review last reached, so a draft closed here and reopened via
+  // uxResumeDraft() picks the SAME screen back up instead of always restarting from one fixed step.
+  function uxSaveStep(step) {
+    if (['review', 'generated', 'scenarios', 'details'].indexOf(step) < 0) return
+    ux.docs.forEach(function (d) {
+      api('PATCH', reqBase() + '/requirement-docs/' + encodeURIComponent(d.docId), { last_step: step }).catch(function () { })
+    })
   }
   function drawTestCases() {
     $('aspTab').innerHTML = '<div class="toolbar"><input type="search" id="aspTq" placeholder="Search test cases" aria-label="Search test cases" value="' + esc(tcState.q) + '">' +
@@ -2003,11 +2078,13 @@
       return confirmDanger('Stop extracting requirements?', 'The document is still being analysed. Closing now cancels the extraction — you would need to upload and extract again.', 'Stop extracting',
         function () { if (ux === mineEx) uxClose() }, 'Keep waiting')
     }
-    // Extracted but not created yet → those test cases would be lost, so confirm first.
+    // Extraction already saved this document's requirements + scenarios to the DB — closing here loses
+    // nothing, it just parks the document under Drafts, resumable via uxResumeDraft() on this same screen.
     if (ux.docs.length && ['review', 'generated', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
-      var mine = ux
-      return confirmDanger('Discard the extracted test cases?', 'None of the ' + plural(uxScenarios().length, 'extracted test case') + ' have been added yet. Closing now discards them, and you would need to upload the document again.', 'Discard',
-        function () { if (ux === mine) uxClose() }, 'Keep editing')
+      uxClose()
+      toast('Saved as a draft — continue it anytime from Drafts.')
+      if (cur) renderProject(cur.project.id, currentTab())
+      return
     }
     uxClose()
   }
@@ -2170,7 +2247,7 @@
     ux.progress = 100
     ux.err = failed.length ? plural(failed.length, 'file') + ' failed to extract: ' + failed.join('; ') : ''
     uxDraw()
-    setTimeout(function () { if (ux === mine) { ux.step = 'review'; uxDraw() } }, 350)
+    setTimeout(function () { if (ux === mine) { ux.step = 'review'; uxSaveStep('review'); uxDraw() } }, 350)
   }
   async function uxCreate() {
     uxReadShared()
@@ -2252,15 +2329,18 @@
     }
     if (a === 'toggle') { var id = el.getAttribute('data-id'); ux.open[id] = !ux.open[id]; return uxDraw() }
     if (a === 'runone') return uxRunOne(el.getAttribute('data-id'))
-    if (a === 'run') { ux.step = 'details'; ux.err = ''; return uxDraw() }
+    if (a === 'run') { ux.step = 'details'; ux.err = ''; uxSaveStep('details'); return uxDraw() }
     if (a === 'create') return uxCreate()
     if (a === 'finish') return uxClose()
     var NEXT = { generate: 'generated', scenarios: 'scenarios' }
-    if (NEXT[a]) { ux.step = NEXT[a]; ux.err = ''; return uxDraw() }
+    if (NEXT[a]) { ux.step = NEXT[a]; ux.err = ''; uxSaveStep(NEXT[a]); return uxDraw() }
     if (a === 'back') {
       if (ux.step === 'details') uxReadShared()
+      // A resumed draft has no upload/review history behind it (no files queued) — Back from its first
+      // screen (Review Extracted Requirements) just leaves it parked instead of walking into that.
+      if (ux.resumed && ux.step === 'review') return uxRequestClose()
       ux.step = { uploaded: 'upload', review: 'uploaded', generated: 'review', scenarios: 'generated', details: 'scenarios' }[ux.step] || 'upload'
-      ux.err = ''; return uxDraw()
+      ux.err = ''; uxSaveStep(ux.step); return uxDraw()
     }
   }
 

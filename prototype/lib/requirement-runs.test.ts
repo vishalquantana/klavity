@@ -99,6 +99,24 @@ test("DEV-02: extraction is stored with REQ ids, source refs and scenario→requ
   expect(await store.docDetail("proj_other", ap, saved.docId)).toBeNull()
 })
 
+// KD: a document's extraction (requirements + scenarios) is saved immediately — closing "Upload & Extract"
+// before finishing never actually loses it. updateDocStep records which wizard screen was last reached,
+// so reopening the document as a draft can resume on that same screen.
+test("updateDocStep: records and persists which wizard screen a document's review last reached", async () => {
+  const { ap, saved } = await setup()
+  expect((await store.getDoc(P, ap, saved.docId))!.lastStep).toBeNull()
+  expect(await store.updateDocStep(P, ap, saved.docId, "scenarios")).toBe(true)
+  expect((await store.getDoc(P, ap, saved.docId))!.lastStep).toBe("scenarios")
+  expect(await store.updateDocStep(P, ap, saved.docId, "details")).toBe(true)
+  expect((await store.getDoc(P, ap, saved.docId))!.lastStep).toBe("details")
+  // Tenant/project scoped, like every other write here.
+  expect(await store.updateDocStep("proj_other", ap, saved.docId, "review")).toBe(false)
+})
+
+test("DOC_STEPS: the resumable screens, in the order the wizard moves through them", () => {
+  expect(store.DOC_STEPS).toEqual(["review", "generated", "scenarios", "details"])
+})
+
 test("DEV-04: buildObjective hands steps + preconditions + expected result + requirement to the AutoSim", () => {
   const o = runs.buildObjective({ description: "1. Open\n2. Sign in", preconditions: "Account exists", expectedResult: "Dashboard shown" }, { ref: "REQ-001", title: "Login" })
   expect(o).toContain("1. Open\n2. Sign in")

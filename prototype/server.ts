@@ -11435,6 +11435,13 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           return json({ ...detail, runs: runs.filter(r => r.docId === docId), activeRun: await reqRuns.activeRun(pid, ap.id) })
         }
         if (seg.length === 3 && req.method === "DELETE") { await reqStore.deleteDoc(pid, ap.id, docId); return json({ ok: true }) }
+        // PATCH { last_step } — the wizard screen this document's review last reached, for resuming it
+        // as a Draft on the same screen instead of always one fixed step.
+        if (seg.length === 3 && req.method === "PATCH") {
+          if (!reqStore.DOC_STEPS.includes(body.last_step)) return json({ error: `last_step must be one of ${reqStore.DOC_STEPS.join(", ")}` }, 400)
+          await reqStore.updateDocStep(pid, ap.id, docId, body.last_step)
+          return json({ doc: await reqStore.getDoc(pid, ap.id, docId) })
+        }
         // GET …/source — the original uploaded document (DEV-01 source reference).
         if (seg.length === 4 && seg[3] === "source" && req.method === "GET") {
           const src = await reqStore.docSourceKey(pid, ap.id, docId)

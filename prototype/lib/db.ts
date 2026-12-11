@@ -1982,6 +1982,12 @@ export async function applySchema(c: Client) {
     created_at INTEGER NOT NULL,
     PRIMARY KEY (project_id, idempotency_key)
   )`).catch((e: any) => console.warn("api_idempotency CREATE skipped:", e?.message || e))
+  // KD: "Upload & Extract" closed mid-review lost all progress with no way back, even though the
+  // document's requirements/scenarios were already saved. Tracks which wizard screen the user last
+  // reached on this document ('review'|'generated'|'scenarios'|'details'), so reopening it as a Draft
+  // (lib/requirements-store.ts updateDocStep) resumes on the SAME screen instead of always one fixed step.
+  if (needCol("autosim_requirement_docs", "last_step")) await c.execute("ALTER TABLE autosim_requirement_docs ADD COLUMN last_step TEXT")
+    .catch((e: any) => console.warn("autosim_requirement_docs.last_step ALTER skipped:", e?.message || e))
 }
 
 // ── KLA-550: /api/v1/runs helpers (idempotency ledger + per-run git metadata) ──
