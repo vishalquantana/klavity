@@ -8,7 +8,7 @@
 (function () {
   var PAGE = 12
   var listState = { q: '', sort: 'updated', page: 1 }
-  var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1 }
+  var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1 }
   // Categorization labels (distinct from Test Case Groups, which are user-named folders): a fixed QA
   // taxonomy so every test case is organized the same way, with no setup required.
   var CATEGORY = { functional: 'Functional', smoke: 'Smoke', regression: 'Regression', api: 'API Testing' }
@@ -1508,33 +1508,22 @@
       '<select id="aspTgroup" aria-label="Group"><option value="all">All groups</option><option value="none">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>' }).join('') + '</select>' +
       '<select id="aspTstatus" aria-label="Status"><option value="all">Any status</option><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select>' +
       '<select id="aspTcategory" aria-label="Category"><option value="all">All categories</option>' + Object.keys(CATEGORY).map(function (k) { return '<option value="' + k + '">' + CATEGORY[k] + '</option>' }).join('') + '</select>' +
-      '<select id="aspTdate" aria-label="Created"><option value="all">Any time</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select>' +
       '<div class="asp-datesearch"><button type="button" class="asp-datesearch-ic" id="aspTdateSearchBtn" aria-label="Search by date" title="Search by date">' + ui('search', 14) + '</button>' +
       '<input type="date" id="aspTdatePick" aria-label="Pick or type a date" title="Type a date (day / month / year) or click the calendar to pick one" max="' + esc(todayStr()) + '"></div>' +
       '<button class="btn btn-ghost" id="aspTcExtract" title="Create test cases from a requirements document (PDF, DOCX, TXT)">' + ui('upload', 15) + ' Upload &amp; Extract</button>' +
       '<button class="btn btn-indigo" id="aspTcAdd">+ New test case</button></div><div id="aspTcList"></div>'
     if (tcState.group !== 'all' && tcState.group !== 'none' && !cur.groups.some(function (g) { return g.id === tcState.group })) tcState.group = 'all'
-    $('aspTgroup').value = tcState.group; $('aspTstatus').value = tcState.status; $('aspTcategory').value = tcState.category; $('aspTdate').value = tcState.date; $('aspTdatePick').value = tcState.customDate
+    $('aspTgroup').value = tcState.group; $('aspTstatus').value = tcState.status; $('aspTcategory').value = tcState.category; $('aspTdatePick').value = tcState.customDate
     $('aspTq').oninput = function () { tcState.q = this.value; tcState.page = 1; drawTcRows() }
     $('aspTgroup').onchange = function () { tcState.group = this.value; tcState.page = 1; drawTcRows() }
     $('aspTstatus').onchange = function () { tcState.status = this.value; tcState.page = 1; drawTcRows() }
     $('aspTcategory').onchange = function () { tcState.category = this.value; tcState.page = 1; drawTcRows() }
-    // The preset dropdown (Today/Last 7/30 days) and the exact-date picker are mutually exclusive —
-    // picking one clears the other, so it's always obvious which single filter is in effect.
-    var applyCustomDate = function () { tcState.customDate = $('aspTdatePick').value; tcState.date = 'all'; $('aspTdate').value = 'all'; tcState.page = 1; drawTcRows() }
-    $('aspTdate').onchange = function () { tcState.date = this.value; tcState.customDate = ''; $('aspTdatePick').value = ''; tcState.page = 1; drawTcRows() }
+    var applyCustomDate = function () { tcState.customDate = $('aspTdatePick').value; tcState.page = 1; drawTcRows() }
     $('aspTdatePick').onchange = applyCustomDate
     $('aspTdateSearchBtn').onclick = applyCustomDate
     $('aspTcAdd').onclick = function () { openTestCaseWizard() }
     $('aspTcExtract').onclick = function () { uxOpen() }
     drawTcRows()
-  }
-  // Creation-date filter cutoffs, in days back from now ('today' = since local midnight).
-  var TC_DATE_DAYS = { today: 0, '7d': 7, '30d': 30 }
-  function tcDateCutoff(key) {
-    var days = TC_DATE_DAYS[key]; if (days == null) return null
-    var d = new Date(); d.setHours(0, 0, 0, 0)
-    return days === 0 ? d.getTime() : d.getTime() - (days - 1) * 86400000
   }
   function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
   // The exact-date picker (<input type="date">, value "YYYY-MM-DD") → [start, end) of that local calendar day.
@@ -1547,7 +1536,6 @@
   }
   function drawTcRows() {
     var q = tcState.q.trim().toLowerCase()
-    var dateCutoff = tcDateCutoff(tcState.date)
     var customRange = tcCustomDateRange(tcState.customDate)
     var rows = cur.testCases.filter(function (t) {
       if (q && (t.name + ' ' + t.description).toLowerCase().indexOf(q) < 0) return false
@@ -1555,8 +1543,7 @@
       if (tcState.group !== 'all' && tcState.group !== 'none' && t.groupId !== tcState.group) return false
       if (tcState.status !== 'all' && t.status !== tcState.status) return false
       if (tcState.category !== 'all' && (t.category || 'functional') !== tcState.category) return false
-      if (customRange) return t.createdAt >= customRange[0] && t.createdAt < customRange[1]
-      return dateCutoff == null || t.createdAt >= dateCutoff
+      return !customRange || (t.createdAt >= customRange[0] && t.createdAt < customRange[1])
     })
     if (!cur.testCases.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases yet. Create one, then add AutoSims to it.</div>'; return }
     if (!rows.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases match these filters.</div>'; return }
@@ -2468,6 +2455,11 @@
       case 'details':
         var sh = ux.shared || { url: uxStartUrl() || '', exec: '', cred: '', group: '', status: 'active' }
         var accs = cur.accounts || [], needLogin = sel.filter(function (s) { return s.needsLogin }).length
+        // KD: hidden per request — "{n} need a login" read as a confusing dangling fragment once
+        // uppercased by .ux-tag (e.g. "25 NEED A LOGIN"). Logic kept (commented), not deleted, in case
+        // it's reinstated with clearer copy later.
+        // var needLoginTag = needLogin ? ' <span class="ux-tag">' + needLogin + ' need a login</span>' : ''
+        var needLoginTag = ''
         if (!sh.exec) sh.exec = needLogin && accs.length ? 'creds' : 'none'
         if (!sh.cred && accs[0]) sh.cred = accs[0].id
         if (sh.setup == null) sh.setup = cur.project.setupSteps || PX4_SETUP
@@ -2484,7 +2476,7 @@
           '<div class="ux-radios ux-app" role="radiogroup" aria-labelledby="uxAppLbl" aria-required="true">' +
           '<label class="ux-radio"><input type="radio" name="uxApp" value="px4"' + (sh.app === 'px4' ? ' checked' : '') + '><span><b>PX4 application</b></span></label>' +
           '<label class="ux-radio"><input type="radio" name="uxApp" value="other"' + (sh.app === 'other' ? ' checked' : '') + '><span><b>Other application</b></span></label></div>' +
-          '<div class="ux-fl">How should these test cases run?' + (needLogin ? ' <span class="ux-tag">' + needLogin + ' need a login</span>' : '') + '</div>' +
+          '<div class="ux-fl">How should these test cases run?' + needLoginTag + '</div>' +
           '<div class="ux-radios"><label class="ux-radio"><input type="radio" name="uxExec" value="none"' + (sh.exec !== 'creds' ? ' checked' : '') + '><span><b>Without credentials</b><span class="muted">Public pages only. No login step.</span></span></label>' +
           '<label class="ux-radio"><input type="radio" name="uxExec" value="creds"' + (sh.exec === 'creds' ? ' checked' : '') + (accs.length ? '' : ' disabled') + '><span><b>With credentials</b><span class="muted">' + (accs.length ? 'The AutoSim logs in with the credentials below.' : 'Add credentials in the Credentials tab first.') + '</span></span></label></div>' +
           (sh.exec === 'creds' && accs.length ? '<select id="uxCred" aria-label="Credentials">' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === sh.cred ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select>' : '') +
