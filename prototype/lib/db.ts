@@ -1982,6 +1982,10 @@ export async function applySchema(c: Client) {
     created_at INTEGER NOT NULL,
     PRIMARY KEY (project_id, idempotency_key)
   )`).catch((e: any) => console.warn("api_idempotency CREATE skipped:", e?.message || e))
+  // Automated test-case categorization (Functional/Smoke/Regression/API Testing). Nullable + no backfill:
+  // rowToTestCase() in lib/autosim-projects.ts already reads a missing/unrecognized value as "functional".
+  if (needCol("autosim_test_cases", "category")) await c.execute("ALTER TABLE autosim_test_cases ADD COLUMN category TEXT").catch((e: any) =>
+    console.warn("autosim_test_cases.category ALTER skipped:", e?.message || e))
 }
 
 // ── KLA-550: /api/v1/runs helpers (idempotency ledger + per-run git metadata) ──

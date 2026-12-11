@@ -11536,6 +11536,10 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           if (!asp.TEST_CASE_STATUSES.includes(body.status)) return json({ error: `status must be one of ${asp.TEST_CASE_STATUSES.join(", ")}` }, 400)
           v.status = body.status
         }
+        if ("category" in body) {
+          if (!asp.TEST_CASE_CATEGORIES.includes(body.category)) return json({ error: `category must be one of ${asp.TEST_CASE_CATEGORIES.join(", ")}` }, 400)
+          v.category = body.category
+        }
         // group_id must be a group of THIS AutoSim project; null/"" = ungrouped.
         if ("group_id" in body) {
           if (body.group_id && !(await asp.getGroup(pid, ap.id, String(body.group_id)))) return json({ error: "Unknown group for this project." }, 400)

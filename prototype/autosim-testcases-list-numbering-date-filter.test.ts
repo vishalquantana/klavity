@@ -26,7 +26,7 @@ test("filter bar: a date filter sits next to Any status, with Any time/Today/Las
 
 test("filter bar: the date select is initialized and wired to tcState, like group/status", () => {
   expect(js).toContain("$('aspTdate').value = tcState.date")
-  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', date: 'all', customDate: '', page: 1 }")
+  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1 }")
 })
 
 // ── Calendar date picker: a search-styled, typeable+pickable exact-date field ─────────────────────
