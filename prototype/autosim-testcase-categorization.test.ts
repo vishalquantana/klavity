@@ -24,7 +24,7 @@ test("filter bar: a Category filter sits next to Any status, with the fixed QA t
 test("filter bar: the category select is initialized and wired to tcState, like group/status", () => {
   expect(js).toContain("$('aspTcategory').value = tcState.category")
   expect(js).toContain("$('aspTcategory').onchange = function () { tcState.category = this.value; tcState.page = 1; drawTcRows() }")
-  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', page: 1 }")
+  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1 }")
 })
 
 test("CATEGORY carries the ticket's exact labels: Functional, Smoke, Regression, API Testing", () => {
@@ -40,7 +40,7 @@ test("test case table: a Category column heads the table and every row shows a c
 
 test("the category filter is actually applied to the row list, defaulting an uncategorized row to functional", () => {
   const rows = helper("drawTcRows")
-  expect(rows).toContain("return tcState.category === 'all' || (t.category || 'functional') === tcState.category")
+  expect(rows).toContain("if (tcState.category !== 'all' && (t.category || 'functional') !== tcState.category) return false")
 })
 
 // ── categoryLabel(): safe for unknown/missing values ──────────────────────────────────────────────

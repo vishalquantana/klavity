@@ -8,7 +8,7 @@
 (function () {
   var PAGE = 12
   var listState = { q: '', sort: 'updated', page: 1 }
-  var tcState = { q: '', group: 'all', status: 'all', category: 'all', page: 1 }
+  var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1 }
   // Categorization labels (distinct from Test Case Groups, which are user-named folders): a fixed QA
   // taxonomy so every test case is organized the same way, with no setup required.
   var CATEGORY = { functional: 'Functional', smoke: 'Smoke', regression: 'Regression', api: 'API Testing' }
@@ -42,6 +42,18 @@
     '#aspRoot .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}',
     '#aspRoot input,#aspRoot select,#aspModalBg input,#aspModalBg select,#aspModalBg textarea{font:14px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:8px;padding:7px 10px}',
     '#aspRoot .toolbar input[type=search]{flex:1;min-width:180px}',
+    // Exact-date search: the native <input type=date> (typeable AND calendar-pickable) wrapped with a
+    // search icon so the whole thing reads as one polished search field, not a bare default-styled input.
+    '#aspRoot .asp-datesearch{display:flex;align-items:center;background:var(--ink-2);border:1px solid var(--line);border-radius:8px;padding-right:6px;transition:border-color .15s,box-shadow .15s}',
+    '#aspRoot .asp-datesearch:hover{border-color:var(--paper-faint)}',
+    '#aspRoot .asp-datesearch:focus-within{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.16)}',
+    '#aspRoot .asp-datesearch-ic{display:inline-flex;align-items:center;justify-content:center;width:30px;height:32px;border:0;background:none;color:var(--paper-faint);cursor:pointer;border-radius:6px;flex-shrink:0}',
+    '#aspRoot .asp-datesearch-ic:hover{color:var(--indigo);background:rgba(99,102,241,.1)}',
+    '#aspRoot .asp-datesearch-ic:focus-visible{outline:2px solid var(--indigo);outline-offset:-2px}',
+    '#aspRoot .asp-datesearch input[type=date]{border:0;background:none;border-radius:0;padding:7px 6px 7px 0;color-scheme:dark light}',
+    '#aspRoot .asp-datesearch input[type=date]:focus{outline:none}',
+    '#aspRoot .asp-datesearch input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.6;transition:opacity .15s;border-radius:4px}',
+    '#aspRoot .asp-datesearch input[type=date]::-webkit-calendar-picker-indicator:hover{opacity:1}',
     '#aspRoot .asp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}',
     '#aspRoot .asp-card{background:var(--ink-2);border:1px solid var(--line);border-radius:18px;padding:18px}',
     '#aspRoot .asp-card h3{font-size:16px;margin-bottom:4px;word-break:break-word}',
@@ -110,6 +122,7 @@
     '#aspRoot .asp-ai{display:inline-flex;align-items:center;gap:3px;font:700 10px var(--body);letter-spacing:.04em;padding:2px 7px;border-radius:99px;color:#fff;background:linear-gradient(135deg,#8b5cf6,var(--indigo));white-space:nowrap;cursor:default}',
     '#aspRoot .asp-url{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '#aspRoot .asp-nowrap{white-space:nowrap}',
+    '#aspRoot .asp-tc-num{width:1%;white-space:nowrap;text-align:right}',
     '#aspRoot .asp-tc-acts{display:flex;gap:6px;justify-content:flex-end}',
     '#aspRoot .asp-ibtn{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--line);background:var(--ink-2);color:var(--paper-dim);cursor:pointer;transition:background .15s,color .15s,border-color .15s}',
     '#aspRoot .asp-ibtn:hover{color:var(--indigo);border-color:var(--indigo);background:rgba(99,102,241,.07)}',
@@ -1495,42 +1508,73 @@
       '<select id="aspTgroup" aria-label="Group"><option value="all">All groups</option><option value="none">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>' }).join('') + '</select>' +
       '<select id="aspTstatus" aria-label="Status"><option value="all">Any status</option><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select>' +
       '<select id="aspTcategory" aria-label="Category"><option value="all">All categories</option>' + Object.keys(CATEGORY).map(function (k) { return '<option value="' + k + '">' + CATEGORY[k] + '</option>' }).join('') + '</select>' +
+      '<select id="aspTdate" aria-label="Created"><option value="all">Any time</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select>' +
+      '<div class="asp-datesearch"><button type="button" class="asp-datesearch-ic" id="aspTdateSearchBtn" aria-label="Search by date" title="Search by date">' + ui('search', 14) + '</button>' +
+      '<input type="date" id="aspTdatePick" aria-label="Pick or type a date" title="Type a date (day / month / year) or click the calendar to pick one" max="' + esc(todayStr()) + '"></div>' +
       '<button class="btn btn-ghost" id="aspTcExtract" title="Create test cases from a requirements document (PDF, DOCX, TXT)">' + ui('upload', 15) + ' Upload &amp; Extract</button>' +
       '<button class="btn btn-indigo" id="aspTcAdd">+ New test case</button></div><div id="aspTcList"></div>'
     if (tcState.group !== 'all' && tcState.group !== 'none' && !cur.groups.some(function (g) { return g.id === tcState.group })) tcState.group = 'all'
-    $('aspTgroup').value = tcState.group; $('aspTstatus').value = tcState.status; $('aspTcategory').value = tcState.category
+    $('aspTgroup').value = tcState.group; $('aspTstatus').value = tcState.status; $('aspTcategory').value = tcState.category; $('aspTdate').value = tcState.date; $('aspTdatePick').value = tcState.customDate
     $('aspTq').oninput = function () { tcState.q = this.value; tcState.page = 1; drawTcRows() }
     $('aspTgroup').onchange = function () { tcState.group = this.value; tcState.page = 1; drawTcRows() }
     $('aspTstatus').onchange = function () { tcState.status = this.value; tcState.page = 1; drawTcRows() }
     $('aspTcategory').onchange = function () { tcState.category = this.value; tcState.page = 1; drawTcRows() }
+    // The preset dropdown (Today/Last 7/30 days) and the exact-date picker are mutually exclusive —
+    // picking one clears the other, so it's always obvious which single filter is in effect.
+    var applyCustomDate = function () { tcState.customDate = $('aspTdatePick').value; tcState.date = 'all'; $('aspTdate').value = 'all'; tcState.page = 1; drawTcRows() }
+    $('aspTdate').onchange = function () { tcState.date = this.value; tcState.customDate = ''; $('aspTdatePick').value = ''; tcState.page = 1; drawTcRows() }
+    $('aspTdatePick').onchange = applyCustomDate
+    $('aspTdateSearchBtn').onclick = applyCustomDate
     $('aspTcAdd').onclick = function () { openTestCaseWizard() }
     $('aspTcExtract').onclick = function () { uxOpen() }
     drawTcRows()
   }
+  // Creation-date filter cutoffs, in days back from now ('today' = since local midnight).
+  var TC_DATE_DAYS = { today: 0, '7d': 7, '30d': 30 }
+  function tcDateCutoff(key) {
+    var days = TC_DATE_DAYS[key]; if (days == null) return null
+    var d = new Date(); d.setHours(0, 0, 0, 0)
+    return days === 0 ? d.getTime() : d.getTime() - (days - 1) * 86400000
+  }
+  function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
+  // The exact-date picker (<input type="date">, value "YYYY-MM-DD") → [start, end) of that local calendar day.
+  function tcCustomDateRange(dateStr) {
+    if (!dateStr) return null
+    var d = new Date(dateStr + 'T00:00:00')
+    if (isNaN(d.getTime())) return null
+    var start = d.getTime()
+    return [start, start + 86400000]
+  }
   function drawTcRows() {
     var q = tcState.q.trim().toLowerCase()
+    var dateCutoff = tcDateCutoff(tcState.date)
+    var customRange = tcCustomDateRange(tcState.customDate)
     var rows = cur.testCases.filter(function (t) {
       if (q && (t.name + ' ' + t.description).toLowerCase().indexOf(q) < 0) return false
       if (tcState.group === 'none' && t.groupId) return false
       if (tcState.group !== 'all' && tcState.group !== 'none' && t.groupId !== tcState.group) return false
       if (tcState.status !== 'all' && t.status !== tcState.status) return false
-      return tcState.category === 'all' || (t.category || 'functional') === tcState.category
+      if (tcState.category !== 'all' && (t.category || 'functional') !== tcState.category) return false
+      if (customRange) return t.createdAt >= customRange[0] && t.createdAt < customRange[1]
+      return dateCutoff == null || t.createdAt >= dateCutoff
     })
     if (!cur.testCases.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases yet. Create one, then add AutoSims to it.</div>'; return }
     if (!rows.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases match these filters.</div>'; return }
     var pages = Math.max(1, Math.ceil(rows.length / 20)); tcState.page = Math.min(tcState.page, pages)
     var opts = function (sel) { return '<option value="">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === sel ? ' selected' : '') + '>' + esc(g.name) + '</option>' }).join('') }
-    $('aspTcList').innerHTML = '<div class="table-wrap"><table><thead><tr><th>Test case</th><th>Start URL</th><th>Group</th><th>Category</th><th>Login</th><th>Status</th><th>AutoSims</th><th>Updated</th><th></th></tr></thead><tbody>' +
-      rows.slice((tcState.page - 1) * 20, tcState.page * 20).map(function (t) {
+    var pageStart = (tcState.page - 1) * 20
+    $('aspTcList').innerHTML = '<div class="table-wrap"><table><thead><tr><th class="asp-tc-num">#</th><th>Test case</th><th>Start URL</th><th>Group</th><th>Category</th><th>Login</th><th>Status</th><th>AutoSims</th><th>Created</th><th>Updated</th><th></th></tr></thead><tbody>' +
+      rows.slice(pageStart, tcState.page * 20).map(function (t, i) {
         var c = credOf(t)
         // Created from an uploaded requirements document (Upload & Extract) → AI badge.
         var ai = t.requirementId ? ' <span class="asp-ai" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : ''
-        return '<tr><td><div class="asp-tcname">' + navLink({ asp: cur.project.id, tc: t.id }, t.name) + ai + '</div></td>' +
+        return '<tr><td class="muted asp-tc-num">' + (pageStart + i + 1) + '</td><td><div class="asp-tcname">' + navLink({ asp: cur.project.id, tc: t.id }, t.name) + ai + '</div></td>' +
           '<td class="muted"><div class="asp-url"' + (t.startUrl ? ' title="' + esc(t.startUrl) + '"' : '') + '>' + (t.startUrl ? esc(t.startUrl.replace(/^https?:\/\//, '')) : '<span style="color:var(--amber)">Not set</span>') + '</div></td>' +
           '<td><select data-move="' + esc(t.id) + '" aria-label="Move ' + esc(t.name) + ' to group">' + opts(t.groupId) + '</select></td>' +
           '<td><span class="asp-pill">' + esc(categoryLabel(t.category)) + '</span></td>' +
           '<td>' + (c ? '<span class="asp-pill green">' + esc(c.name) + '</span>' : '<span class="muted">None</span>') + '</td>' +
-          '<td><span class="asp-pill ' + esc(t.status) + '">' + esc(t.status) + '</span></td><td>' + t.trailCount + '</td><td class="muted asp-nowrap">' + esc(fmtDate(t.updatedAt)) + '</td>' +
+          '<td><span class="asp-pill ' + esc(t.status) + '">' + esc(t.status) + '</span></td><td>' + t.trailCount + '</td>' +
+          '<td class="muted asp-nowrap">' + esc(fmtDate(t.createdAt)) + '</td><td class="muted asp-nowrap">' + esc(fmtDate(t.updatedAt)) + '</td>' +
           '<td><div class="asp-tc-acts">' +
           '<button type="button" class="asp-ibtn" data-tedit="' + esc(t.id) + '" title="Edit" aria-label="Edit ' + esc(t.name) + '">' + ui('pencil', 15) + '</button>' +
           '<button type="button" class="asp-ibtn danger" data-tdel="' + esc(t.id) + '" title="Delete" aria-label="Delete ' + esc(t.name) + '">' + ui('trash', 15) + '</button>' +
@@ -2253,6 +2297,7 @@
     pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
     ext: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+    search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
   }
   function ui(name, size) {
     return '<svg width="' + (size || 16) + '" height="' + (size || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + UX_ICONS[name] + '</svg>'
