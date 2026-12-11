@@ -7,13 +7,14 @@ import { screenshotUrl, authedScreenshotUrl, projectHasHeadlessAuth, defaultPrev
 // navigation guard on the redirect target (as a real browser + guardNavigations route would), and
 // throws a blocked-navigation error when the guard rejects a hop — so no screenshot is taken.
 function fakeAcquire(opts: { b64?: string; gotoThrows?: boolean; emptyShot?: boolean; redirectTo?: string } = {}) {
-  const calls: any = { acquired: 0, goto: [] as string[], shots: 0, closed: 0, waited: 0, guarded: 0 }
+  const calls: any = { acquired: 0, goto: [] as string[], shots: 0, closed: 0, waited: 0, guarded: 0, viewports: [] as any[] }
   const acquire = async (_o?: any) => {
     calls.acquired++
     let guard: ((u: string) => boolean | Promise<boolean>) | null = null
     return {
       kind: "local",
-      async newPage() {
+      async newPage(viewport?: any) {
+        calls.viewports.push(viewport)
         return {
           url() { return "" },
           async guardNavigations(isAllowed: (u: string) => boolean | Promise<boolean>) { guard = isAllowed; calls.guarded++ },
@@ -70,6 +71,22 @@ test("screenshotUrl closes the browser even when navigation throws", async () =>
 })
 
 // ── QA #1: SSRF-via-redirect — a redirect to an internal/metadata host must be blocked ────────────
+
+// The Sim-deploy screenshot used to open its headless page with NO viewport at all (unlike every other
+// AutoSim/Trail driver, which always pins one) — left at whatever arbitrary size the browser/remote
+// session defaulted to, so a responsive page (cards, sticky panels) could reflow/stretch differently
+// than it does for a real visitor, and the capture Sims react to wouldn't match the real page at all.
+test("screenshotUrl opens its page with an explicit desktop viewport, not whatever the browser defaults to", async () => {
+  const { acquire, calls } = fakeAcquire({ b64: "SGVsbG8".repeat(30) })
+  await screenshotUrl("https://example.com", { settleMs: 0 }, { acquire })
+  expect(calls.viewports).toEqual([{ preset: "desktop", width: 1280, height: 720, isMobile: false, deviceScaleFactor: 1 }])
+})
+
+test("authedScreenshotUrl opens its page with an explicit desktop viewport too", async () => {
+  const { acquire, calls } = fakeAcquire({ b64: "SGVsbG8".repeat(30) })
+  await authedScreenshotUrl("https://example.com", "proj_1", { settleMs: 0 }, { acquire, loadAuthConfig: async () => null })
+  expect(calls.viewports).toEqual([{ preset: "desktop", width: 1280, height: 720, isMobile: false, deviceScaleFactor: 1 }])
+})
 
 test("screenshotUrl installs the navigation guard before navigating", async () => {
   const { acquire, calls } = fakeAcquire({ b64: "SGVsbG8".repeat(30) })
