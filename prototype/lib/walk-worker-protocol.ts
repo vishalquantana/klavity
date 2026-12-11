@@ -2,6 +2,10 @@
 // Kept free of side effects so the bridge can import it.
 export const WALK_RESULT_MARK = "__KLAV_WALK_RESULT__"
 export const WALK_ERROR_MARK = "__KLAV_WALK_ERROR__"
+// N-3: the Node worker has no S3 client (Bun's is not available there) and must never hold the storage credentials' client, so step/finding screenshots are UPLOADED BY
+// THE SERVER: the worker writes one request line to stdout, the bridge uploads it with the server's own uploader and answers on the worker's stdin.
+export const WALK_UPLOAD_MARK = "__KLAV_WALK_UPLOAD__"            // worker -> server: WALK_UPLOAD_MARK + JSON {id, contentType, b64}
+export const WALK_UPLOAD_RESULT_MARK = "__KLAV_UPLOAD_RESULT__"   // server -> worker: WALK_UPLOAD_RESULT_MARK + JSON {id, key?} | {id, error}
 
 /**
  * CHROMIUM_PROD_ARGS targets a small Linux box (--single-process, --no-zygote); on Windows those flags make Chromium

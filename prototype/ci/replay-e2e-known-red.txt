@@ -1,0 +1,2 @@
+# Replay e2e files that are red on the Dev baseline for a reason that is NOT a Phase 0 test-infrastructure problem.
+# One path per line (relative to prototype/), optional "# reason". The list may only SHRINK. Phase 0 starts it empty; entries are added only with an audit ID.

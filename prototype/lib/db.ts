@@ -19,12 +19,39 @@ const authToken = process.env.TURSO_AUTH_TOKEN
 // SQL + duration (surfaces in prod journalctl). Wall-clock captures network RTT to remote Turso, which is
 // the cost that actually dominates hot paths. Args are deliberately NOT logged (avoid PII/emails/tokens).
 const SLOW_QUERY_MS = Number(process.env.KLAV_SLOW_QUERY_MS) || 200
-function instrumentClient(c: Client): Client {
+
+// KD-2878: a dropped connection to remote Turso ("The socket connection was closed unexpectedly", ECONNRESET,
+// "fetch failed"…) is almost always a one-off network blip. It used to fail the whole request — on a page load
+// that surfaced as Bun's raw error page. Retry ONCE, but only for READ statements: a write whose socket dropped
+// may already have been applied, so repeating it could duplicate it.
+const TRANSIENT_DB_ERROR = /socket connection was closed|ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|fetch failed|network (?:error|connection was lost)|connection (?:reset|closed)|other side closed|UND_ERR_SOCKET/i
+export function isTransientDbError(e: unknown): boolean {
+  const err = e as any
+  const parts = [err?.message, err?.code, err?.cause?.message, err?.cause?.code].filter(Boolean).map(String)
+  return parts.some((p) => TRANSIENT_DB_ERROR.test(p))
+}
+export function isReadOnlySql(sql: unknown): boolean {
+  const s = String(sql || "").replace(/^\s*(?:--[^\n]*\n|\/\*[\s\S]*?\*\/|\s)*/, "").toUpperCase()
+  if (s.startsWith("SELECT") || s.startsWith("PRAGMA") || s.startsWith("EXPLAIN")) return true
+  // WITH … SELECT (a CTE that ends in a read); a CTE feeding INSERT/UPDATE/DELETE is a write.
+  return s.startsWith("WITH") && !/\b(INSERT|UPDATE|DELETE|REPLACE)\b/.test(s)
+}
+const DB_RETRY_DELAY_MS = 150
+
+export function instrumentClient(c: Client): Client {
   const orig = c.execute.bind(c)
   ;(c as any).execute = async (stmt: any, ...rest: any[]) => {
     const t0 = performance.now()
     try {
-      return await orig(stmt, ...rest)
+      try {
+        return await orig(stmt, ...rest)
+      } catch (e) {
+        const sql = typeof stmt === "string" ? stmt : stmt?.sql
+        if (!isTransientDbError(e) || !isReadOnlySql(sql)) throw e
+        console.warn(`[db-retry] ${String((e as any)?.message || e).slice(0, 120)} — retrying read once`)
+        await new Promise((r) => setTimeout(r, DB_RETRY_DELAY_MS))
+        return await orig(stmt, ...rest)
+      }
     } finally {
       const ms = performance.now() - t0
       if (ms >= SLOW_QUERY_MS) {
@@ -763,6 +790,52 @@ export async function applySchema(c: Client) {
        created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS atc_group_ap_idx ON autosim_test_case_groups (project_id, autosim_project_id)`,
     `CREATE INDEX IF NOT EXISTS atc_case_ap_idx ON autosim_test_cases (project_id, autosim_project_id)`,
+    // ── F-01 Requirements-driven validation: an uploaded requirements document → its requirements
+    //    (REQ-001…) → generated test scenarios (TS-001…, each linked to requirement(s) and, once created,
+    //    to a test case) → requirement runs (a queue of test cases executed one after another) whose
+    //    items hold the validation result (actual vs expected) + evidence. Tenant-scoped by project_id. ──
+    `CREATE TABLE IF NOT EXISTS autosim_requirement_docs (
+       id TEXT PRIMARY KEY, project_id TEXT NOT NULL, autosim_project_id TEXT NOT NULL,
+       filename TEXT NOT NULL, content_type TEXT, size_bytes INTEGER NOT NULL DEFAULT 0,
+       source_key TEXT,                      -- stored original document (object storage), NULL if not kept
+       title TEXT NOT NULL DEFAULT '', start_url TEXT,
+       features_json TEXT, workflows_json TEXT, issues_json TEXT, clarifications_json TEXT,
+       created_by TEXT, created_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS areqdoc_ap_idx ON autosim_requirement_docs (project_id, autosim_project_id)`,
+    `CREATE TABLE IF NOT EXISTS autosim_requirements (
+       id TEXT PRIMARY KEY, project_id TEXT NOT NULL, doc_id TEXT NOT NULL, autosim_project_id TEXT NOT NULL,
+       ref TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0,
+       title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT 'functional',
+       feature TEXT NOT NULL DEFAULT '', section TEXT NOT NULL DEFAULT '', quote TEXT NOT NULL DEFAULT '',
+       preconditions TEXT NOT NULL DEFAULT '', expected_result TEXT NOT NULL DEFAULT '',
+       ambiguous INTEGER NOT NULL DEFAULT 0, clarification TEXT NOT NULL DEFAULT '',
+       created_at INTEGER NOT NULL, UNIQUE(doc_id, ref))`,
+    `CREATE INDEX IF NOT EXISTS areq_doc_idx ON autosim_requirements (project_id, doc_id)`,
+    `CREATE TABLE IF NOT EXISTS autosim_req_scenarios (
+       id TEXT PRIMARY KEY, project_id TEXT NOT NULL, doc_id TEXT NOT NULL,
+       ref TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL,
+       requirement_ids_json TEXT NOT NULL DEFAULT '[]',
+       preconditions TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL DEFAULT '', expected_result TEXT NOT NULL DEFAULT '',
+       start_url TEXT, needs_login INTEGER NOT NULL DEFAULT 0, missing_json TEXT NOT NULL DEFAULT '[]',
+       status TEXT NOT NULL DEFAULT 'ready',
+       test_case_id TEXT,                    -- set once the user creates a test case from it
+       created_at INTEGER NOT NULL, UNIQUE(doc_id, ref))`,
+    `CREATE INDEX IF NOT EXISTS areqsc_doc_idx ON autosim_req_scenarios (project_id, doc_id)`,
+    `CREATE TABLE IF NOT EXISTS autosim_requirement_runs (
+       id TEXT PRIMARY KEY, project_id TEXT NOT NULL, autosim_project_id TEXT NOT NULL, doc_id TEXT,
+       status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | cancelling | done | cancelled
+       created_by TEXT, created_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS areqrun_ap_idx ON autosim_requirement_runs (project_id, autosim_project_id)`,
+    `CREATE TABLE IF NOT EXISTS autosim_requirement_run_items (
+       id TEXT PRIMARY KEY, run_id TEXT NOT NULL, project_id TEXT NOT NULL, position INTEGER NOT NULL,
+       test_case_id TEXT NOT NULL,
+       status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | passed | failed | blocked | error | cancelled
+       mode TEXT,                              -- record (no AutoSim yet) | replay
+       author_session_id TEXT, trail_id TEXT, walk_run_id TEXT,
+       expected_result TEXT NOT NULL DEFAULT '', observed TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+       evidence_json TEXT, started_at INTEGER, finished_at INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS areqitem_run_idx ON autosim_requirement_run_items (run_id, position)`,
+    `CREATE INDEX IF NOT EXISTS areqitem_tc_idx ON autosim_requirement_run_items (project_id, test_case_id)`,
     // ── AutoSim auth setup (AT3): short-lived write-only setup token + encrypted login config. ──
     `CREATE TABLE IF NOT EXISTS autosim_auth_setup_tokens (
        id TEXT PRIMARY KEY,
@@ -1149,6 +1222,11 @@ export async function applySchema(c: Client) {
     "feedback_occurrences",
     // KD-2255: test_accounts gains autosim_project_id; autosim_test_cases gains test_account_id/start_url.
     "test_accounts", "autosim_test_cases",
+    // F-01: autosim_projects gains setup_steps (common steps run before every test case, e.g. PX4 login).
+    "autosim_projects",
+    // KD: autosim_requirement_docs gains last_step via needCol below — preload it so an established DB
+    // issues zero ALTERs on reboot (zero-ALTER boot invariant).
+    "autosim_requirement_docs",
   ]
   const _cols = await loadTableColumns(c, ALTERED_TABLES)
   const needCol = (table: string, col: string) => !(_cols.get(table)?.has(col) ?? false)
@@ -1489,8 +1567,25 @@ export async function applySchema(c: Client) {
     console.warn("autosim_test_cases.test_account_id ALTER skipped:", e?.message || e))
   if (needCol("autosim_test_cases", "start_url")) await c.execute("ALTER TABLE autosim_test_cases ADD COLUMN start_url TEXT").catch((e: any) =>
     console.warn("autosim_test_cases.start_url ALTER skipped:", e?.message || e))
+  // F-01: common setup steps per AutoSim project (login / security code / pick company …) prepended to test cases.
+  if (needCol("autosim_projects", "setup_steps")) await c.execute("ALTER TABLE autosim_projects ADD COLUMN setup_steps TEXT").catch((e: any) =>
+    console.warn("autosim_projects.setup_steps ALTER skipped:", e?.message || e))
+  // F-01: test cases carry their own preconditions + expected result and the requirement they verify.
+  for (const col of ["preconditions", "expected_result", "requirement_id"]) {
+    if (needCol("autosim_test_cases", col)) await c.execute(`ALTER TABLE autosim_test_cases ADD COLUMN ${col} TEXT`).catch((e: any) =>
+      console.warn(`autosim_test_cases.${col} ALTER skipped:`, e?.message || e))
+  }
   if (needCol("test_accounts", "autosim_project_id")) await c.execute("ALTER TABLE test_accounts ADD COLUMN autosim_project_id TEXT").catch((e: any) =>
     console.warn("test_accounts.autosim_project_id ALTER skipped:", e?.message || e))
+  // The user's own free-text "Reference name" (any charset). `name` stays the sanitized a-z0-9_- lookup
+  // key {{cred:<name>:field}} placeholders are resolved by — existing rows' name already satisfies that
+  // charset, so NULL here just falls back to name (see test-accounts.ts row2acc) with nothing to backfill.
+  if (needCol("test_accounts", "display_name")) await c.execute("ALTER TABLE test_accounts ADD COLUMN display_name TEXT").catch((e: any) =>
+    console.warn("test_accounts.display_name ALTER skipped:", e?.message || e))
+  // Optional encrypted test security code (MFA) for password-type accounts. Nullable, no default/backfill: existing
+  // rows stay NULL and keep resolving {{cred:<acct>:otp}} through the guarded env path.
+  if (needCol("test_accounts", "otp_code_enc")) await c.execute("ALTER TABLE test_accounts ADD COLUMN otp_code_enc TEXT").catch((e: any) =>
+    console.warn("test_accounts.otp_code_enc ALTER skipped:", e?.message || e))
   await c.execute("CREATE INDEX IF NOT EXISTS trail_tc_idx ON trails(project_id, test_case_id)").catch((e: any) =>
     console.warn("trail_tc_idx skipped:", e?.message || e))
   // KLA-73: walk_judgments — one row per (run, persona) judgment session.
@@ -1534,6 +1629,10 @@ export async function applySchema(c: Client) {
   // KLA-67: per-step action timeout override (ms). NULL = runner uses adaptive default (min 5s, max 15s).
   if (needCol("trail_steps", "timeout_ms")) await c.execute("ALTER TABLE trail_steps ADD COLUMN timeout_ms INTEGER")
     .catch((e: any) => console.warn("trail_steps.timeout_ms ALTER skipped:", e?.message || e))
+  // KD-3155: the test case's own numbered step (1-based) this recorded action carries out. NULL = recorded before
+  // this existed or without step tags; results then fall back to listing every action.
+  if (needCol("trail_steps", "user_step")) await c.execute("ALTER TABLE trail_steps ADD COLUMN user_step INTEGER")
+    .catch((e: any) => console.warn("trail_steps.user_step ALTER skipped:", e?.message || e))
   // KLA-93: per-trail named environments (staging/prod/etc.) stored as JSON array [{name,baseUrl}].
   if (needCol("trails", "environments_json")) await c.execute("ALTER TABLE trails ADD COLUMN environments_json TEXT")
     .catch((e: any) => console.warn("trails.environments_json ALTER skipped:", e?.message || e))
@@ -1543,6 +1642,10 @@ export async function applySchema(c: Client) {
   // KLA-104: pause-for-secret — opaque key stored while a walk is paused; cleared on resume or expiry.
   if (needCol("trail_runs", "paused_secret_key")) await c.execute("ALTER TABLE trail_runs ADD COLUMN paused_secret_key TEXT")
     .catch((e: any) => console.warn("trail_runs.paused_secret_key ALTER skipped:", e?.message || e))
+  // R8 Step B: per-execution ownership token. Nullable, no default, no backfill, no index: NULL = a legacy row (created before this column / by old code) and is
+  // always treated as "owned by whoever runs it" - see walkOwnerPredicate. Purely additive and idempotent; old code ignores the column.
+  if (needCol("trail_runs", "owner_id")) await c.execute("ALTER TABLE trail_runs ADD COLUMN owner_id TEXT")
+    .catch((e: any) => console.warn("trail_runs.owner_id ALTER skipped:", e?.message || e))
   // KLA-121: share-token lifecycle — revocation timestamp (NULL = active).
   if (needCol("walk_share_tokens", "revoked_at")) await c.execute("ALTER TABLE walk_share_tokens ADD COLUMN revoked_at INTEGER")
     .catch((e: any) => console.warn("walk_share_tokens.revoked_at ALTER skipped:", e?.message || e))
@@ -1882,6 +1985,16 @@ export async function applySchema(c: Client) {
     created_at INTEGER NOT NULL,
     PRIMARY KEY (project_id, idempotency_key)
   )`).catch((e: any) => console.warn("api_idempotency CREATE skipped:", e?.message || e))
+  // KD: "Upload & Extract" closed mid-review lost all progress with no way back, even though the
+  // document's requirements/scenarios were already saved. Tracks which wizard screen the user last
+  // reached on this document ('review'|'generated'|'scenarios'|'details'), so reopening it as a Draft
+  // (lib/requirements-store.ts updateDocStep) resumes on the SAME screen instead of always one fixed step.
+  if (needCol("autosim_requirement_docs", "last_step")) await c.execute("ALTER TABLE autosim_requirement_docs ADD COLUMN last_step TEXT")
+    .catch((e: any) => console.warn("autosim_requirement_docs.last_step ALTER skipped:", e?.message || e))
+  // Automated test-case categorization (Functional/Smoke/Regression/API Testing). Nullable + no backfill:
+  // rowToTestCase() in lib/autosim-projects.ts already reads a missing/unrecognized value as "functional".
+  if (needCol("autosim_test_cases", "category")) await c.execute("ALTER TABLE autosim_test_cases ADD COLUMN category TEXT").catch((e: any) =>
+    console.warn("autosim_test_cases.category ALTER skipped:", e?.message || e))
 }
 
 // ── KLA-550: /api/v1/runs helpers (idempotency ledger + per-run git metadata) ──
@@ -2281,23 +2394,102 @@ export async function sweepOrphanedAuthorSessions(c: Client, freshMs = DEFAULT_S
 // KLA-55: Boot sweep for trail_runs — finalize any walk left 'running' from a previous process.
 // At boot no walk can legitimately be in flight (single-process, walk slot model), so every
 // 'running' row is from a crashed/OOM-killed process. Mark them red with a clear reason.
-export async function sweepOrphanedWalks(c: Client): Promise<{ swept: number }> {
-  const now = Date.now()
-  const r = await c.execute({
-    sql: `UPDATE trail_runs SET status='red', finished_at=?,
-            summary_json=JSON_OBJECT('failureKind','crash','error','interrupted by a server restart')
-          WHERE status='running'`,
-    args: [now],
-  })
-  const swept = Number(r.rowsAffected ?? 0)
+// R5 (A4, same rule as authoring): blue/green deploys run two processes against one DB, so a running walk with a FRESH heartbeat
+// may belong to the OTHER slot - it is left alone (the stale reaper takes it if its beat stops). No beat at all -> swept.
+export async function sweepOrphanedWalks(c: Client, freshMs = DEFAULT_STALE_MS): Promise<{ swept: number }> {
+  const swept = await endRunningWalks(c, { kind: "server_restart", error: "interrupted by a server restart" },
+    "(last_beat_at IS NULL OR last_beat_at < ?)", [Date.now() - freshMs])
   if (swept) console.log(`[trail-runs] swept ${swept} orphaned running walk(s) → red`)
   return { swept }
 }
 
+// ── R5: accurate, idempotent, race-safe ending of a walk whose worker is gone ─────────────────────────────────────────────
+export type WalkInterruptKind = "worker_killed" | "worker_crashed" | "heartbeat_stale" | "server_restart" | "cancelled"
+export interface WalkInterruption { kind: WalkInterruptKind; error: string; detail?: Record<string, unknown> }
+
+/** What the interrupted walk had durably recorded. The step AFTER the last recorded one may have been mid-flight: if it was a
+ *  business-changing action its result is UNKNOWN, so the summary says so instead of implying it did or did not happen. */
+export async function interruptedWalkSummary(c: Client, runId: string, why: WalkInterruption): Promise<Record<string, unknown>> {
+  const rs = await c.execute({ sql: `SELECT idx, verdict, diagnosis FROM run_steps WHERE run_id=? ORDER BY idx`, args: [runId] }).catch(() => ({ rows: [] as any[] }))
+  const rows = rs.rows as any[]
+  const outcomes: Record<string, number> = { executed: 0, skipped_already_done: 0, failed: 0, blocked_uncertain: 0 }
+  for (const r of rows) {
+    const o = r.diagnosis === "blocked_uncertain" ? "blocked_uncertain" : r.diagnosis === "skipped_already_done" ? "skipped_already_done" : String(r.verdict) === "red" ? "failed" : "executed"
+    outcomes[o]++
+  }
+  const last = rows.length ? Number(rows[rows.length - 1].idx) : null
+  return {
+    failureKind: "crash", error: why.error, interruptedBy: why.kind, ...(why.detail ? { interruption: why.detail } : {}),
+    stepOutcomes: outcomes, recordedSteps: rows.length, lastRecordedStepIdx: last,
+    // honest about what is NOT known (R5): the in-flight step is neither "executed" nor "failed".
+    inFlightStepUnknown: true,
+    outcomeUncertain: `the run ended abnormally (${why.error}); the step after the last recorded one (${last == null ? "the first step" : "step index " + (last + 1)}) may have been in progress, so if it was a business-changing action it is unknown whether it was applied. Nothing was retried. Replaying is safe: the replay re-checks the live state before every business-changing action and will not repeat one that is already done.`,
+  }
+}
+
+/** End ONE running walk as interrupted. Idempotent and race-safe: the UPDATE re-asserts status='running' and the caller's
+ *  liveness predicate, so a walk that finished, was already ended, or beat again in the meantime is left alone. Returns true if THIS call ended it. */
+export async function finalizeInterruptedWalk(c: Client, runId: string, why: WalkInterruption, beatSql = "1=1", beatArgs: any[] = []): Promise<boolean> {
+  const summary = await interruptedWalkSummary(c, runId, why)
+  const r = await c.execute({
+    sql: `UPDATE trail_runs SET status='red', finished_at=?, summary_json=? WHERE id=? AND status='running' AND ${beatSql}`,
+    args: [Date.now(), JSON.stringify(summary), runId, ...beatArgs],
+  })
+  return Number(r.rowsAffected ?? 0) > 0
+}
+
+async function endRunningWalks(c: Client, why: WalkInterruption, beatSql: string, beatArgs: any[]): Promise<number> {
+  const rows = await c.execute({ sql: `SELECT id FROM trail_runs WHERE status='running' AND ${beatSql}`, args: beatArgs })
+  let swept = 0
+  for (const row of rows.rows as any[]) if (await finalizeInterruptedWalk(c, String(row.id), why, beatSql, beatArgs)) swept++
+  return swept
+}
+
 // KLA-55: Heartbeat touches — updated at the start of each step/iteration so the stale-reaper
 // can distinguish a live walk from a crashed one without needing a restart signal.
-export async function touchWalkHeartbeat(runId: string, c?: Client): Promise<void> {
-  await (c ?? db!).execute({ sql: `UPDATE trail_runs SET last_beat_at=? WHERE id=?`, args: [Date.now(), runId] })
+/** R8 Step B: is the ownership fence switched on? Read per call so a flag flip needs no restart. OFF by default. */
+export function walkOwnerFenceFlag(env: NodeJS.ProcessEnv = process.env): boolean {
+  const v = String(env.WALK_OWNER_FENCE ?? "").trim().toLowerCase()
+  return v === "1" || v === "true" || v === "on"
+}
+let _ownerColKnown = false
+/** Does trail_runs have owner_id yet? (migration not run => false => the whole feature behaves as legacy instead of erroring). Only a positive answer is cached. */
+export async function walkOwnerColumnPresent(c?: Client): Promise<boolean> {
+  if (_ownerColKnown) return true
+  try {
+    const r = await (c ?? db!).execute("PRAGMA table_info(trail_runs)")
+    if (r.rows.some((x: any) => String(x.name) === "owner_id")) { _ownerColKnown = true; return true }
+  } catch { /* unknown => legacy */ }
+  return false
+}
+/** Test hook: forget the cached column probe (a test DB created without the column). */
+export function _resetWalkOwnerColumnProbe(): void { _ownerColKnown = false }
+/** The fence is only enforced when the flag is on AND the column exists. */
+export async function walkOwnerFenceActive(c?: Client): Promise<boolean> {
+  return walkOwnerFenceFlag() && await walkOwnerColumnPresent(c)
+}
+/** A fresh, unguessable token for ONE walk execution: "<slot>:<uuid>". The slot prefix is diagnostic only (never parsed). The token is a capability: never log it. */
+export function mintWalkOwnerId(): string {
+  const slot = String(process.env.WALK_SLOT_ID || process.env.DEPLOY_SLOT || `pid${process.pid}`).replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 32) || "slot"
+  return `${slot}:${crypto.randomUUID()}`
+}
+/** Non-reversible short label for logs / errors (the raw token must never be printed). */
+export function walkOwnerLabel(ownerId: string | null | undefined): string { return ownerId ? `owner#${sha256hex(ownerId).slice(0, 6)}` : "owner#none" }
+/**
+ * SQL fragment for the executor-side fence (heartbeat / finish / retry re-arm). Fence OFF => no extra condition (R8 Step A behaviour, byte for byte).
+ * Fence ON  => the row must be legacy (owner_id IS NULL) or owned by THIS token. An old-style writer (no token) passes null, and "owner_id = NULL" is never true,
+ * so it can only touch legacy rows - it can never corrupt a row that carries an owner.
+ */
+export function walkOwnerPredicate(active: boolean, ownerId: string | null | undefined): { sql: string; args: any[] } {
+  return active ? { sql: " AND (owner_id IS NULL OR owner_id = ?)", args: [ownerId ?? null] } : { sql: "", args: [] }
+}
+
+export async function touchWalkHeartbeat(runId: string, c?: Client, ownerId?: string | null): Promise<void> {
+  // R5 fence: only a still-running walk takes heartbeats (a reaped / finished row is never touched by its stale worker).
+  // R8 (D3): a PAUSED walk (waiting for a secret) is alive too; only terminal rows are fenced out.
+  // R8 Step B: with WALK_OWNER_FENCE on, only the row's owner (or anyone, for a legacy NULL-owner row) beats.
+  const o = walkOwnerPredicate(await walkOwnerFenceActive(c), ownerId)
+  await (c ?? db!).execute({ sql: `UPDATE trail_runs SET last_beat_at=? WHERE id=? AND status IN ('running','paused')${o.sql}`, args: [Date.now(), runId, ...o.args] })
 }
 
 export async function touchAuthorHeartbeat(sessionId: string, c?: Client): Promise<void> {
@@ -2312,14 +2504,10 @@ const DEFAULT_STALE_MS = Number(process.env.WALK_STALE_MS) || 3 * 60 * 1000
 
 export async function sweepStaleWalks(c: Client, thresholdMs = DEFAULT_STALE_MS): Promise<{ swept: number }> {
   const cutoff = Date.now() - thresholdMs
-  const now = Date.now()
-  const r = await c.execute({
-    sql: `UPDATE trail_runs SET status='red', finished_at=?,
-            summary_json=JSON_OBJECT('failureKind','crash','error','stale heartbeat — process may have crashed')
-          WHERE status='running' AND last_beat_at IS NOT NULL AND last_beat_at < ?`,
-    args: [now, cutoff],
-  })
-  const swept = Number(r.rowsAffected ?? 0)
+  // R5: a walk whose worker died BEFORE its first beat has no heartbeat at all; a live walk beats at its first step, so once the
+  // row is older than the stale window with still no beat it is dead (previously only a restart could ever clear it).
+  const swept = await endRunningWalks(c, { kind: "heartbeat_stale", error: "the walk worker stopped reporting progress (no heartbeat), so the run was ended" },
+    "((last_beat_at IS NOT NULL AND last_beat_at < ?) OR (last_beat_at IS NULL AND started_at < ?))", [cutoff, cutoff])
   if (swept) console.log(`[trail-runs] stale reaper swept ${swept} walk(s) → red`)
   return { swept }
 }
@@ -4209,10 +4397,13 @@ export const NOTIFY_ASSIGNEE_TYPES = new Set([
   "ticket_status_changed", "ticket_priority_changed", "ticket_assignee_changed", "ticket_title_changed",
   "ticket_attachment_added", "ticket_attachment_removed", "ticket_screenshot_annotated", "ticket_qa_closed",
   "ticket_commented", "ticket_label_added", "ticket_label_removed", "ticket_description_changed",
+  "ticket_comment_edited",  // someone edited a comment on a ticket assigned to you
+  "ticket_comment_deleted", // someone deleted a comment on a ticket assigned to you
+  "ticket_restored",        // a deleted ticket was put back (pairs with ticket_deleted, which already notifies)
 ])
 
 // KD-3134: updates the ticket's reporter hears about too (besides the assignee).
-export const REPORTER_NOTIFY_TYPES = new Set(["ticket_status_changed", "ticket_priority_changed"])
+export const REPORTER_NOTIFY_TYPES = new Set(["ticket_status_changed", "ticket_priority_changed", "ticket_restored"])
 
 const _notifEmail = (v: unknown): string | null => {
   const e = v == null ? "" : String(v).trim().toLowerCase()
@@ -4260,6 +4451,23 @@ export async function notifyAssigneeOfTicketUpdate(a: ActivityInsert): Promise<n
   return uniq.length
 }
 
+// KD-3134: deleting a ticket (single or bulk — both go through deleteTicketsBulk) notifies its assignee and
+// reporter, never the person who deleted it. The ticket row is already gone, so its title/number ride in meta.
+export async function notifyTicketsDeleted(projectId: string, tickets: DeletedTicketInfo[], actorEmail: string | null): Promise<number> {
+  if (!db) return 0
+  const actor = _notifEmail(actorEmail)
+  let sent = 0
+  for (const t of tickets) {
+    const uniq = [...new Set([t.assignee, t.reporter].filter((e): e is string => !!e))].filter(e => e !== actor)
+    for (const to of uniq) {
+      await createNotification({ recipientEmail: to, projectId, feedbackId: t.id, type: "ticket_deleted", actorEmail: actor,
+        meta: { title: t.title, seqNum: t.seqNum } })
+      sent++
+    }
+  }
+  return sent
+}
+
 export type NotificationRow = {
   id: string; projectId: string; projectName: string | null; feedbackId: string | null; type: string
   actorEmail: string | null; meta: any; createdAt: number; readAt: number | null
@@ -4285,8 +4493,10 @@ export async function listNotifications(recipientEmail: string, limit = 30): Pro
       feedbackId: x.feedback_id != null ? String(x.feedback_id) : null, type: String(x.type),
       actorEmail: x.actor_email != null ? String(x.actor_email) : null, meta,
       createdAt: Number(x.created_at), readAt: x.read_at != null ? Number(x.read_at) : null,
-      ticketTitle: Number(x.f_exists) ? effectiveTicketTitle({ title: x.f_title, suggested_bug_json: x.f_sb, observation: x.f_obs }) : null,
-      ticketSeq: x.f_seq != null ? Number(x.f_seq) : null,
+      // A deleted ticket's row is gone — fall back to the title/number captured in meta at delete time (KD-3134).
+      ticketTitle: Number(x.f_exists) ? effectiveTicketTitle({ title: x.f_title, suggested_bug_json: x.f_sb, observation: x.f_obs })
+        : (meta?.title != null ? String(meta.title) : null),
+      ticketSeq: x.f_seq != null ? Number(x.f_seq) : (meta?.seqNum != null ? Number(meta.seqNum) : null),
     }
   })
 }
@@ -9133,6 +9343,8 @@ export async function listTicketsPaginated(
     priorities?: string[]    // e.g. ["urgent","high"]
     assignee?: string        // exact email match; empty string = unassigned; omit = all
     assignees?: string[]     // multi-assignee list; empty string or __unassigned__ = unassigned
+    reporter?: string        // exact reporter email match (contact_email/actor_email); empty string = anonymous; omit = all
+    reporters?: string[]     // multi-reporter list; empty string or __unreported__ = anonymous
     source?: "sim" | "human" | "manual" // sim = sim_id IS NOT NULL; human = sim_id IS NULL and not manual; manual = source='manual'
     sources?: string[]       // multi-source list
     label?: string           // exact label id; omit = all labels
@@ -9194,6 +9406,28 @@ export async function listTicketsPaginated(
     } else {
       conditions.push("f.assignee=?")
       args.push(opts.assignee)
+    }
+  }
+
+  // Reporter mirrors assignee's shape, but matches the same COALESCE(contact_email, actor_email) the row
+  // projection below uses for `reporterEmail` — so the filter and what the UI actually displays always agree.
+  const REPORTER_EXPR = "COALESCE(f.contact_email, f.actor_email)"
+  if (opts.reporters && opts.reporters.length) {
+    const hasAnon = opts.reporters.includes("") || opts.reporters.includes("__unreported__")
+    const named = opts.reporters.filter(r => r && r !== "__unreported__")
+    const rParts: string[] = []
+    if (hasAnon) rParts.push(`(${REPORTER_EXPR} IS NULL OR ${REPORTER_EXPR}='')`)
+    if (named.length) {
+      rParts.push(`${REPORTER_EXPR} IN (${named.map(() => "?").join(",")})`)
+      args.push(...named)
+    }
+    if (rParts.length) conditions.push(`(${rParts.join(" OR ")})`)
+  } else if (opts.reporter !== undefined) {
+    if (opts.reporter === "") {
+      conditions.push(`(${REPORTER_EXPR} IS NULL OR ${REPORTER_EXPR}='')`)
+    } else {
+      conditions.push(`${REPORTER_EXPR}=?`)
+      args.push(opts.reporter)
     }
   }
 
@@ -9307,23 +9541,36 @@ export async function listTicketsPaginated(
   return { tickets, total, page, totalPages }
 }
 
+export type DeletedTicketInfo = {
+  id: string; assignee: string | null; reporter: string | null; title: string; seqNum: number | null
+}
+
 export async function deleteTicketsBulk(
   projectId: string,
   ticketIds: string[],
   actor: string | null = null,
-): Promise<{ deleted: number; ticketIds: string[] }> {
+): Promise<{ deleted: number; ticketIds: string[]; tickets: DeletedTicketInfo[] }> {
   const cleanIds = Array.isArray(ticketIds)
     ? ticketIds.map(String).map(s => s.trim()).filter(Boolean).slice(0, 200)
     : []
-  if (!cleanIds.length) return { deleted: 0, ticketIds: [] }
+  if (!cleanIds.length) return { deleted: 0, ticketIds: [], tickets: [] }
 
   const placeholders = cleanIds.map(() => "?").join(",")
+  // KD-3134: also read who to notify (assignee + reporter) and the title, since the row is gone afterwards.
   const existingRows = await db!.execute({
-    sql: `SELECT id FROM feedback WHERE project_id = ? AND id IN (${placeholders})`,
+    sql: `SELECT id, assignee, contact_email, actor_email, title, suggested_bug_json, observation, seq_num
+          FROM feedback WHERE project_id = ? AND id IN (${placeholders})`,
     args: [projectId, ...cleanIds],
   })
-  const validIds = existingRows.rows.map((r: any) => String(r.id)).filter(Boolean)
-  if (!validIds.length) return { deleted: 0, ticketIds: [] }
+  const tickets: DeletedTicketInfo[] = existingRows.rows.filter((r: any) => r.id).map((r: any) => ({
+    id: String(r.id),
+    assignee: _notifEmail(r.assignee),
+    reporter: _notifEmail(r.contact_email) || _notifEmail(r.actor_email),
+    title: effectiveTicketTitle(r),
+    seqNum: r.seq_num != null ? Number(r.seq_num) : null,
+  }))
+  const validIds = tickets.map(t => t.id)
+  if (!validIds.length) return { deleted: 0, ticketIds: [], tickets: [] }
 
   const validPlaceholders = validIds.map(() => "?").join(",")
 
@@ -9349,7 +9596,7 @@ export async function deleteTicketsBulk(
   await db!.batch(stmts, "write")
   invalidateDashboardCache(projectId)
 
-  return { deleted: validIds.length, ticketIds: validIds }
+  return { deleted: validIds.length, ticketIds: validIds, tickets }
 }
 
 // ── sim_runs — on-demand Sim run records ─────────────────────────────────────
@@ -9532,18 +9779,22 @@ export async function deleteLabel(projectId: string, labelId: string): Promise<b
   return Number(r.rowsAffected) > 0
 }
 
-export async function attachLabel(labelId: string, feedbackId: string): Promise<void> {
-  await db!.execute({
+// Both return whether the ticket's label set actually changed (false = already attached / not attached), so
+// bulk callers only notify for tickets that really changed.
+export async function attachLabel(labelId: string, feedbackId: string): Promise<boolean> {
+  const r = await db!.execute({
     sql: "INSERT OR IGNORE INTO ticket_labels (label_id, feedback_id, created_at) VALUES (?,?,?)",
     args: [labelId, feedbackId, Date.now()],
   })
+  return (r.rowsAffected ?? 0) > 0
 }
 
-export async function detachLabel(labelId: string, feedbackId: string): Promise<void> {
-  await db!.execute({
+export async function detachLabel(labelId: string, feedbackId: string): Promise<boolean> {
+  const r = await db!.execute({
     sql: "DELETE FROM ticket_labels WHERE label_id=? AND feedback_id=?",
     args: [labelId, feedbackId],
   })
+  return (r.rowsAffected ?? 0) > 0
 }
 
 export async function labelsForFeedback(feedbackId: string): Promise<LabelRow[]> {

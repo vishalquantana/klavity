@@ -3,6 +3,7 @@
 
 <head>
   <script src="/project-history.js"></script>
+  <script src="/autosim-clarify.js"></script>
   <script type="text/javascript">
     (function (c, l, a, r, i, t, y) {
       c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments) };
@@ -20,6 +21,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dashboard · Klavity</title>
   <link rel="stylesheet" href="/fonts/fonts.css" />
+  <!-- Ticket titles use Fraunces; preload it so a ticket's title doesn't render in a fallback font and then
+       "turn bold" when the font arrives late (it was only requested once the first title was on screen). -->
+  <link rel="preload" href="/fonts/fraunces-300-900-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
   <!-- Guided tour: vendored driver.js v1.6.0 (MIT) — local files, CSP-safe (no CDN) -->
   <link rel="stylesheet" href="/vendor/driver.css" />
   <script src="/vendor/driver.min.js" defer></script>
@@ -113,7 +117,9 @@
     .bar {
       position: sticky;
       top: 0;
-      z-index: 10;
+      /* KD-3145: above the "Unlock …" overlay (.upgrade-wall.show, z 25) so the header's Create New / project /
+         notifications / profile menus open ON TOP of it (they live in this stacking context). Sidebar stays above. */
+      z-index: 26;
       background: var(--ink-2);
       border-bottom: 1px solid var(--line)
     }
@@ -135,7 +141,8 @@
       font-family: var(--display);
       font-weight: 600;
       font-size: 20px;
-      letter-spacing: -.02em
+      letter-spacing: -.02em;
+      cursor: pointer
     }
 
     /* #719: the brand mark is the REAL Klavity logo (favicon.svg dot-grid), not the letter "K".
@@ -219,7 +226,9 @@
     .wrap {
       margin-left: 214px;
       padding: 36px 32px 72px;
-      max-width: 1380px;
+      /* KD-3149: no fixed cap — the page fills the screen next to the sidebar on large displays (it was capped at
+         1380px, leaving a wide blank strip on the right). Tickets/New reports already ran full width. */
+      max-width: none;
       transition: margin-left .2s ease
     }
 
@@ -230,7 +239,7 @@
       top: 0;
       height: 100vh;
       width: 214px;
-      z-index: 20;
+      z-index: 27;   /* KD-3145: kept above the top bar (26) */
       background: var(--ink-2);
       border-right: 1px solid var(--line);
       display: flex;
@@ -519,6 +528,30 @@
       position: relative
     }
 
+    /* KD-3158: while a refreshed view is still booting (data-view-preset), keep the page heading blank instead of showing the
+       static "Dashboard" text; the boot setView() fills in the real title ("Tickets", …) and removes the marker. */
+    body[data-view-preset] #hello,
+    body[data-view-preset] #lead {
+      visibility: hidden
+    }
+
+    /* Sim detail (/sim/:id) is shown inside the shell: the Sims list hides, the detail frame shows. */
+    #simDetailCard { display: none !important; padding: 0; overflow: hidden; }
+    body.sim-detail-open #simDetailCard { display: block !important; }
+    body.sim-detail-open [data-view~="sims"]:not(#simDetailCard) { display: none !important; }
+    #simDetailFrame { display: block; width: 100%; height: calc(100vh - 120px); min-height: 520px; border: 0; background: transparent; }
+    /* Sims Studio only: a gap keeps the frame's scrollbar arrows clear of the card's rounded corners */
+    /* same background as the Studio page (tokens.css --ink), so the gap doesn't read as a second colour */
+    #simDetailCard:has(#simDetailFrame[src^="/app"]) { padding: 18px 10px; background: #f5f3ee; }
+    [data-theme="dark"] #simDetailCard:has(#simDetailFrame[src^="/app"]) { background: #0c0a08; }
+    #simDetailFrame[src^="/app"] { height: calc(100vh - 156px); }
+    /* Sim detail page only: a gap keeps the frame's scrollbar arrows clear of the card's rounded corners */
+    /* same background as the Sim detail page (sim-profile.html --ink), so the gap doesn't read as a second colour */
+    #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { padding: 18px 10px; background: #f5f3ee; }
+    [data-theme="dark"] #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { background: #0c0a08; }
+    #simDetailFrame[src^="/sim/"] { height: calc(100vh - 184px); }
+    #simDetailCard #simBackBtn { display: none; }
+    #simDetailCard:has(#simDetailFrame[src^="/sim/"]) #simBackBtn { display: inline-flex; margin: 0 0 8px 14px; }
     /* view switching — show only blocks tagged for the active view */
     body[data-view="overview"] [data-view]:not([data-view~="overview"]),
     body[data-view="snap"] [data-view]:not([data-view~="snap"]),
@@ -2241,6 +2274,10 @@
       max-width: 600px
     }
 
+    #ntBg #ntProgress:not(:empty)~.mw-prev {
+      display: none
+    }
+
     #ntBg label {
       display: flex;
       flex-direction: column;
@@ -2315,6 +2352,10 @@
       border-color: rgba(15, 157, 107, .3)
     }
 
+    .nt-step.skip {
+      border-color: rgba(150, 150, 160, .45);
+      opacity: .75;
+    }
     .nt-step.err {
       border-color: rgba(219, 39, 119, .3)
     }
@@ -3027,8 +3068,19 @@
     }
 
     #wizBg .modal {
-      max-width: 560px;
       padding: 26px 28px
+    }
+
+    /* New AutoSim popups: same size as the Klavity widget's report popup (packages/core/src/modal.ts .klavity-modal) */
+    #wizBg, #ntBg { padding: 16px }
+    #wizBg .modal, #ntBg .modal.mw-wide { width: calc(100vw - 72px); max-width: none; height: calc(100vh - 32px); max-height: calc(100vh - 32px) }
+    #wizBg .modal { display: flex; flex-direction: column }
+    #wizBg #wizNav { margin-top: auto }
+    #ntBg .modal.mw-wide .mw-split { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr) }
+    #ntBg .modal.mw-wide .mw-left, #ntBg .modal.mw-wide .mw-right { min-height: 0; max-height: none; overflow-y: auto }
+    @media (max-width: 760px) {
+      #wizBg .modal, #ntBg .modal.mw-wide { width: 96vw; height: auto; max-height: 96vh }
+      #ntBg .modal.mw-wide .mw-split { height: auto; grid-template-rows: none }
     }
 
     .wiz-head {
@@ -8334,6 +8386,13 @@
       background: var(--ink-3)
     }
 
+    /* KD-3164: the keyboard-highlighted option (arrow keys) — same look as hover plus an accent edge */
+    .tap-opt.kbd,
+    .tap-invite.kbd {
+      background: var(--ink-3);
+      box-shadow: inset 2px 0 0 var(--indigo)
+    }
+
     .tap-col {
       display: flex;
       flex-direction: column;
@@ -9843,7 +9902,15 @@
     .tkt-panel-head {
       position: sticky;
       top: 0;
-      z-index: 2;
+      /* KD: was z-index:2 — the SAME as the attachment tile's own download/remove icons (.tkt-attach-dl-btn /
+         .tkt-attach-rm, also z-index:2) and the Markup/confirm overlay on a tile (z-index:3). A tied (or
+         lower) z-index doesn't automatically lose to a sticky element — paint order falls back to DOM
+         order, and the attachment markup sits LATER in the document than this header, so once the panel is
+         scrolled and an attachment tile's screen position reaches the header's pinned position, the tile's
+         icons painted on top of it — looking exactly like the download/close icons "overlapping" Close/
+         Full page/Delete. Needs a z-index clearly above anything that can scroll underneath it in this
+         panel, not just a sticky position. */
+      z-index: 5;
       background: var(--ink-2);
       display: flex;
       align-items: center;
@@ -9872,6 +9939,11 @@
       cursor: pointer;
       transition: border-color .15s, color .15s, transform var(--mi-dur) var(--mi-ease), box-shadow var(--mi-dur) var(--mi-ease)
     }
+
+    /* KD-3144: review "Accept" on an untriaged report is the primary action of the header */
+    .tkt-panel-btn.tkt-review-accept { background: var(--indigo); border-color: var(--indigo); color: #fff }
+    .tkt-panel-btn.tkt-review-accept:hover { color: #fff; filter: brightness(1.06) }
+    .tkt-panel-btn:disabled { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none }
 
     .tkt-panel-btn:hover {
       border-color: var(--indigo);
@@ -10415,6 +10487,19 @@
       background: rgba(99, 102, 241, .12);
       border-radius: 4px;
       padding: 0 3px
+    }
+
+    /* KD: URL/mention autolinking in posted comments — see renderCommentBody(). A plain mention keeps the
+       .t3-m highlight above; a RESOLVED mention (a real project member) additionally wraps it in a link,
+       so it keeps the same look with just an underline-on-hover affordance. */
+    .tkt-tl-text .t3-link,
+    .tkt-tl-text .t3-m-link {
+      color: var(--indigo);
+      text-decoration: none
+    }
+
+    .tkt-tl-text .t3-link:hover {
+      text-decoration: underline
     }
 
     /* below ~900px: collapse to a single-column stack, hide the drag gutters.
@@ -14360,6 +14445,7 @@
     }
 
     .media-pv-box {
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -14489,9 +14575,13 @@
     }
 
     .media-pv-close {
+      /* KD: was anchored to .media-pv-bg (inset:0, the full viewport) at a fixed top/right — now anchored to
+         .media-pv-box (the centered content box) instead, floating just outside its corner, so it can never
+         land on unrelated fixed-positioned page chrome (e.g. a ticket panel pinned to the same viewport
+         corner) regardless of viewport size or what else is open behind the preview. */
       position: absolute;
-      top: 16px;
-      right: 20px;
+      top: -14px;
+      right: -14px;
       width: 38px;
       height: 38px;
       border: 0;
@@ -15516,6 +15606,13 @@
       flex: 1;
       min-width: 0;
       padding-top: 2px
+    }
+
+    /* Validation rule titles ("Duplicate Issue Prevention", "Screenshot Evidence Integrity"...) are much
+       longer than the Core section's short labels (goals/mood/voice) the 74px column was sized for —
+       wrapping them that narrow put one word per line. Give this block's labels more room. */
+    .sm-validations .sm-core-lb {
+      width: 104px
     }
 
     .sm-watch {
@@ -18620,8 +18717,25 @@
 </head>
 
 <body data-view="overview">
-  <!-- A #sims deep link (e.g. "‹ Sims" back from a Sim page) shows the Sims tab from the first paint; the boot setView() below still owns the rest. -->
-  <script>if (location.hash === "#sims") document.body.setAttribute("data-view", "sims")</script>
+  <!-- KD-3158: start on the view the URL asks for, from the FIRST paint. The page used to paint Overview (the default
+       data-view above) until the boot routing at the very end of this page switched to the real view, so refreshing
+       Tickets (or any view) flashed the Overview first. Mirrors the boot routing: a #<view> hash, a #tickets/<id> /
+       #triage/<id> deep link, or a ticket permalink (/t/<id>, /<slug>/<KEY>-<n>) which opens the ticket page. The boot
+       setView() still runs and owns everything else; data-view-preset tells code the view isn't set up yet. -->
+  <script>(function () {
+    try {
+      var V = ['overview', 'tickets', 'triage', 'recurring', 'sims', 'autosims', 'snap', 'pagebugs', 'guards', 'team', 'settings'];
+      var h = String(location.hash || '').replace(/^#/, '');
+      var v = h.split('/')[0].split('?')[0], b = document.body;
+      var tktPage = h.indexOf('tickets/') === 0 && h.length > 8 || !!document.querySelector('meta[name="klav-boot-ticket"]');
+      if (tktPage) v = 'tickets';
+      // /sim/<id> (Sim profile) and /app (Sims Studio) are shown inside the shell on the Sims view: paint the detail panel from the first frame
+      if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { v = 'sims'; b.classList.add('sim-detail-open'); if (!h) { try { history.replaceState(null, '', location.pathname + location.search + '#sims'); } catch (e) { } } }   // #sims so the boot routing below also lands on the Sims view
+      if (V.indexOf(v) < 0 || v === 'overview') return;
+      b.setAttribute('data-view', v); b.setAttribute('data-view-preset', '1');
+      if (tktPage) b.classList.add('tkt-page-open');   // the ticket page, not the board behind it
+    } catch (e) { }
+  })()</script>
   <!-- Apply the saved collapsed-sidebar preference before the sidebar paints, so it doesn't render expanded and then snap to the
        icon rail when the boot script (#677 toggle below) runs. That script still owns the button state + toggling. -->
   <script>try { if (localStorage.getItem("klav-side-collapsed") === "1") document.body.classList.add("side-collapsed") } catch (e) { }</script>
@@ -18889,11 +19003,30 @@
          server-side when /dashboard is served (sourced from package.json) — never hardcode. -->
       <div class="side-version" aria-label="Software version">v__APP_VERSION__</div>
     </aside>
+    <!-- KD-3158: on a refresh of a view (#tickets, …) move the sidebar highlight to that view straight away, instead of
+         showing "Overview" highlighted until the boot routing at the end of the page runs. -->
+    <script>(function () {
+      try {
+        var b = document.body;
+        if (!b.hasAttribute('data-view-preset')) return;
+        var v = b.getAttribute('data-view');
+        document.querySelectorAll('.side .nv[data-go]').forEach(function (n) { n.classList.toggle('active', n.getAttribute('data-go') === v) });
+      } catch (e) { }
+    })()</script>
     <div class="content">
       <div class="head">
         <div>
           <h1 id="hello">Dashboard</h1>
           <p class="lead" id="lead">Gathering what your Sims have been finding…</p>
+        </div>
+        <!-- Sims Studio only: extension check / connect, at heading level. It must live in the top page: the extension
+             does not inject into the Studio iframe. -->
+        <div id="studioExt" style="display:none;margin-left:auto;align-items:center;gap:10px">
+          <span id="studioExtMsg" role="status" style="font-size:12.5px;color:var(--rose)"></span>
+          <button class="btn btn-ghost" type="button" id="studioExtBtn" disabled>Checking extension…</button>
+          <!-- Studio tour: the tour highlights things inside the frame, so this clicks the Studio's own (hidden) tour button -->
+          <button class="btn btn-ghost" type="button" id="studioTourBtn" aria-label="Take the Studio tour" title="Take the tour"
+            onclick="try { document.getElementById('simDetailFrame').contentDocument.getElementById('tourBtn').click() } catch (e) { }"></button>
         </div>
       </div>
 
@@ -19473,6 +19606,10 @@
               <option value="">All assignees</option>
               <option value="__unassigned__">Unassigned</option>
             </select>
+            <select id="fbReporter" title="Filter by reporter">
+              <option value="">All reporters</option>
+              <option value="__unreported__">Anonymous</option>
+            </select>
             <select id="fbSource" title="Filter by source">
               <option value="">All sources</option>
               <option value="sim">Sim / AI</option>
@@ -19485,6 +19622,26 @@
           <!-- KLA-169: List view (paginated, server-driven) -->
           <div id="tktListView"></div>
           <div id="ticketsKanban">
+            <!-- KD-3158-followup: mirrors the top-level early-paint fix above (~line 18647) one level deeper.
+                 That fix stops Overview from flashing before Tickets on refresh by setting body's data-view
+                 correctly BEFORE first paint — but the List/Board sub-toggle had no equivalent: even once the
+                 Tickets view itself painted right, THESE elements still carried their static HTML default
+                 (Board active + visible, List empty) until the full boot script ran renderTicketsView() much
+                 later in the page. A reporter whose saved choice is List briefly saw Board's skeleton first.
+                 Only the non-default ("list") case needs correcting — "board" already matches the markup below. -->
+            <script>(function () {
+              try {
+                var sp = new URLSearchParams(location.search), tv = sp.get("tview")
+                if (tv !== "list" && tv !== "board") { try { tv = localStorage.getItem("klav.tktView") } catch (e) { } }
+                if (tv !== "list") return
+                var board = document.getElementById("ticketsKanban"), list = document.getElementById("tktListView")
+                var listBtn = document.getElementById("tktListBtn"), boardBtn = document.getElementById("tktBoardBtn")
+                if (board) board.classList.add("hide")
+                if (list) list.classList.remove("hide")
+                if (listBtn) listBtn.classList.add("active")
+                if (boardBtn) boardBtn.classList.remove("active")
+              } catch (e) { }
+            })()</script>
             <div class="sk-card"><span class="sk sk-av"></span>
               <div class="sk-lines"><span class="sk sk-line" style="width:62%"></span><span class="sk sk-line"
                   style="width:40%"></span></div><span class="sk sk-pill"></span>
@@ -19616,6 +19773,14 @@
           <div id="supSaved" class="sup-saved">Reactions saved — see them in <a href="#triage"
               onclick="setView('triage')" style="color:var(--indigo)">Sim Reports</a> or the full <a href="/sim-runs"
               id="supRunsLink" style="color:var(--indigo)">run history</a>.</div>
+        </div>
+
+        <!-- Sim detail: /sim/:id loaded (?embed=1) inside the shell so the sidebar + top bar stay -->
+        <div class="card full" id="simDetailCard" data-view="sims">
+          <!-- back to the Sims list (the profile page's own "< Sims" bar is hidden inside the shell); same look as "All Tickets" -->
+          <button class="tkt-back-link" id="simBackBtn" type="button" aria-label="Back to all Sims" onclick="setView('sims')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg> All Sims</button>
+          <iframe id="simDetailFrame" title="Sim detail"></iframe>
+          <script>try { if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { var _sdf = document.getElementById('simDetailFrame'), _sdq = new URLSearchParams(location.search); _sdq.set('embed', '1'); _sdf.setAttribute('src', location.pathname + '?' + _sdq.toString()); } } catch (e) { }</script>
         </div>
 
         <!-- Sims tab: each Sim with the feedback they have given (primary Sims view) -->
@@ -20220,7 +20385,7 @@
             </p>
             <div id="taccList" class="tacc-list"></div>
             <div class="tacc-add">
-              <input id="taccName" placeholder="name (e.g. admin)" maxlength="40" />
+              <input id="taccName" placeholder="name (e.g. admin)" maxlength="80" />
               <input id="taccEmail" type="text" placeholder="login email" />
               <input id="taccPw" type="password" placeholder="password" autocomplete="new-password" />
               <button class="btn btn-indigo btn-sm" id="taccAdd">Add account</button>
@@ -20657,7 +20822,7 @@
         <!-- KD-2255: AutoSims sub-tabs. "Projects & Test Cases" is rendered by /vendor/autosim-projects.js into #aspRoot. -->
         <div class="asp-switch"><div class="seg" role="tablist" aria-label="AutoSims sections">
           <button type="button" role="tab" class="active" aria-selected="true" data-asp-switch="autosims">AutoSims</button>
-          <button type="button" role="tab" aria-selected="false" data-asp-switch="projects">Projects &amp; Test Cases</button>
+          <button type="button" role="tab" aria-selected="false" data-asp-switch="projects">Modules &amp; Test Cases</button>
         </div></div>
         <div class="autosims-wrap" id="aspRoot"><nav class="asp-crumbs" id="aspCrumbs" aria-label="Breadcrumb"></nav><div id="aspMain" aria-live="polite"></div></div>
         <div class="autosims-wrap">
@@ -21961,7 +22126,10 @@
         try { const _fr = new URLSearchParams(location.search).get("fromRun"); if (_fr && ticketId) _fromSimRun = { run: _fr, ticket: ticketId } } catch (e) { }
         if (!ticketId) return
         const isTriage = (location.hash || "").indexOf("triage") >= 0 || (document.body && document.body.getAttribute("data-view") === "triage")
-        const targetMode = isTriage ? "panel" : "full"
+        // KD-3153: a refreshed preview (its URL carries tpanel=1) comes back as the preview panel, not the full page.
+        // Shared ?ticket= links (Slack, invites, regression alerts) carry no marker and still open full-page.
+        const wasPanel = new URLSearchParams(location.search).get("tpanel") === "1"
+        const targetMode = (isTriage || wasPanel) ? "panel" : "full"
         const targetCtx = isTriage ? "triage" : "tickets"
         // Find the ticket in loaded state; if the list hasn't loaded the individual ticket yet, try fetching it
         const t = (state.tickets || []).find(x => String(x.id) === String(ticketId))
@@ -22476,7 +22644,11 @@
     // Sim's observations in one action, rather than dismissing 60 flooded observations one by one.
     function renderTriageFilters() {
       const host = $("triageFilters"); if (!host) return
-      const all = _triageItems || []
+      const rawAll = _triageItems || []
+      // Header count + sentiment chip counts must recalc for the selected Sim (the Sim dropdown's own
+      // facet — simKeys/simCount below — stays computed off the full unfiltered set, same as sentCount
+      // ignoring its own current sentiment selection, so switching Sims doesn't hide the other options).
+      const all = _triageSim === "all" ? rawAll : rawAll.filter(t => tgSimKey(t) === _triageSim)
       // Sentiment chips: All · Critical (frustrated+confused) · then each bucket, each with a live count.
       const sentCount = (key) => all.filter(t => {
         if (key === "all") return true
@@ -22549,9 +22721,9 @@
       // Originating-Sim select for bulk-dismiss-by-Sim. Options = distinct Sims (+ Direct reports) present.
       const simKeys = []
       const seen = new Set()
-      for (const t of all) { const k = tgSimKey(t); if (!seen.has(k)) { seen.add(k); simKeys.push(k) } }
+      for (const t of rawAll) { const k = tgSimKey(t); if (!seen.has(k)) { seen.add(k); simKeys.push(k) } }
       if (!simKeys.includes(_triageSim)) _triageSim = "all"
-      const simCount = (k) => all.filter(t => tgSimKey(t) === k).length
+      const simCount = (k) => rawAll.filter(t => tgSimKey(t) === k).length
       const simLabel = (k) => k === "__direct__" ? "Direct reports" : k
       const simOpts = [`<option value="all">All Sims</option>`]
         .concat(simKeys.map(k => `<option value="${esc(k)}"${_triageSim === k ? " selected" : ""}>${esc(simLabel(k))}</option>`))
@@ -22560,7 +22732,7 @@
       // browser's unstyled native list. The hidden <select id="tgSimFilter"> stays the state holder.
       const simCheck = `<svg class="sr-sim-check" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`
       const simItem = (val, label, count) => `<button type="button" class="kdd-item sr-sim-item" role="menuitemradio" aria-checked="${_triageSim === val}" data-val="${esc(val)}">${simCheck}<span class="kdd-txt">${esc(label)}</span><span class="sr-sim-count">${count}</span></button>`
-      const simMenuHtml = simItem("all", "All Sims", all.length)
+      const simMenuHtml = simItem("all", "All Sims", rawAll.length)
         + (simKeys.length ? `<div class="sr-sim-sep" role="separator"></div>` : "")
         + simKeys.map(k => simItem(k, simLabel(k), simCount(k))).join("")
       const simCurLabel = _triageSim === "all" ? "All Sims" : simLabel(_triageSim)
@@ -23145,9 +23317,12 @@
           function openReportCockpit(id, t) {
             if (typeof openSingleTicket !== "function") return
             if (!Array.isArray(state.tickets)) state.tickets = []
+            // KD-3144 follow-up: Sim Reports rows come from /triage, which lists only status "new" reports but omits the
+            // field — fill it in so Accept / Dismiss render on the FIRST (cached) paint, not after the full fetch.
+            const seed = t && !t.status ? { ...t, status: "new" } : { ...t }
             const ix = state.tickets.findIndex(x => String(x.id) === String(id))
-            if (ix >= 0) state.tickets[ix] = { ...state.tickets[ix], ...t }
-            else state.tickets.push({ ...t })
+            if (ix >= 0) state.tickets[ix] = { ...state.tickets[ix], ...seed, status: state.tickets[ix].status || seed.status }
+            else state.tickets.push(seed)
             openSingleTicket(String(id), "panel", "triage")
           }
           // Shared priority dropdown generator for Sim Reports cards and rows
@@ -23646,6 +23821,17 @@
             document.body.classList.toggle("view-triage", v === "triage")
             applyDocTitle(v)
             if (!hello || !lead) return
+            const studioExt = $("studioExt"); if (studioExt) studioExt.style.display = "none"
+            // The Sims Studio (/app) shown inside the shell is titled as itself, not as the Sims list.
+            if (v === "sims" && document.body.classList.contains("sim-detail-open") && /^\/app\/?$/.test(location.pathname)) {
+              const editing = new URLSearchParams(location.search).get("sim")
+              hello.textContent = editing ? "Sims Edit" : "Sims Studio"
+              lead.textContent = "Add a Sim, then watch one review this page and file what it finds."
+              document.title = (editing ? "Sims Edit" : "Sims Studio") + " · Klavity"
+              if (studioExt) { studioExt.style.display = "flex"; initStudioExt() }
+              const studioTour = $("studioTourBtn"); if (studioTour && !studioTour.firstChild) studioTour.innerHTML = kicon("footprints", { size: 16 })
+              return
+            }
             if (v && v !== "overview" && VIEW_TITLES[v]) {
               hello.textContent = VIEW_TITLES[v][0]
               lead.textContent = VIEW_TITLES[v][1]
@@ -23662,6 +23848,40 @@
               : "Create your first Sim to get started."
           }
           window.applyViewHeader = applyViewHeader
+          // Extension check / connect for the Studio heading (same flow as the stand-alone Studio's button in index.html).
+          async function initStudioExt() {
+            const btn = $("studioExtBtn"), msg = $("studioExtMsg")
+            if (!btn || btn.dataset.bound) return
+            btn.dataset.bound = "1"
+            // The extension's content script publishes its id on <html>; give it a moment to load.
+            const readId = () => document.documentElement.dataset.klavityExtId || null
+            let extId = readId()
+            if (!extId) extId = await new Promise(resolve => {
+              const obs = new MutationObserver(() => { if (readId()) { obs.disconnect(); resolve(readId()) } })
+              obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-klavity-ext-id"] })
+              setTimeout(() => { obs.disconnect(); resolve(readId()) }, 1000)
+            })
+            if (!extId) { btn.textContent = "Extension not installed"; btn.disabled = true; delete btn.dataset.bound; return }   // re-checked next time the Studio opens
+            const connected = () => { btn.textContent = "Extension connected"; btn.style.color = "var(--green)"; btn.disabled = false }
+            const send = m => new Promise((resolve, reject) => chrome.runtime.sendMessage(extId, m, r => { if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message)); else resolve(r) }))
+            let isConnected = false
+            try { const pong = await send({ type: "PING" }); if (pong && pong.klavToken) isConnected = true } catch (e) { /* not answering: offer connect */ }
+            if (isConnected) connected(); else { btn.textContent = "Connect Extension"; btn.disabled = false }
+            btn.onclick = async () => {
+              btn.disabled = true; btn.textContent = "Connecting…"
+              try {
+                const r = await fetch("/api/extension-token", { redirect: "manual" })
+                if (!r.ok) throw new Error("Not signed in")
+                const { token } = await r.json()
+                const resp = await send({ type: "CONNECT", token, backendUrl: location.origin })
+                if (!resp || !resp.ok) throw new Error("Extension rejected connection")
+                connected()
+              } catch (e) {
+                btn.disabled = false; btn.textContent = "Connect Extension"
+                if (msg) { msg.textContent = "Failed: " + e.message; setTimeout(() => { msg.textContent = "" }, 4000) }
+              }
+            }
+          }
           // Browser-tab title follows the page: "Tickets · Klavity", "Sim Reports · Klavity", … (it used to stay "Dashboard · Klavity"
           // everywhere — nothing ever updated document.title). A dedicated ticket page shows its own key + title instead
           // (setTicketDocTitle); this never overrides that while the ticket page is open, so the ~25s poll's render() can't clobber it.
@@ -25106,8 +25326,16 @@
           // instead of falling back to Overview. Only the view name is kept: a ticket id / sub-path belongs to the OLD project.
           function projSwitchUrl(id, hash) {
             var views = ["overview", "tickets", "triage", "recurring", "sims", "autosims", "snap", "pagebugs", "guards", "team", "settings"]
-            var url = "/dashboard?project=" + encodeURIComponent(id)
             var view = String(hash || "").replace(/^#/, "").split("/")[0].split("?")[0]
+            // KD-3158-followup: this used to rebuild the URL from scratch with ONLY ?project= + #view, silently
+            // dropping every other query param — including ?tview=list, the one param setTktView() itself
+            // writes to remember List vs Board. After switching projects while on Tickets/List, the URL lost
+            // "list" even though _tktView/localStorage still correctly said "list" — a later refresh then had
+            // the URL and the DOM/button state able to disagree. Carry tview forward when landing on Tickets.
+            var sp = new URLSearchParams()
+            sp.set("project", id)
+            try { if (view === "tickets" && new URLSearchParams(location.search).get("tview") === "list") sp.set("tview", "list") } catch (e) { }
+            var url = "/dashboard?" + sp.toString()
             return views.indexOf(view) >= 0 ? url + "#" + view : url
           }
           function projSwitchChoose(i) {
@@ -25558,21 +25786,26 @@
             const pid = curProjId()
             const sim = (state.sims || []).find(function (x) { return x.id === simId })
             if (!pid || !sim) return
-            if (!makeActive) {
-              // KD-2880: name exactly what is affected — the Sim, in quotes (a bare "Deactivate Test 2?" reads like a
-              // project), and the project it belongs to.
-              const simName = String(sim.name || "").trim() || "this Sim"
-              const projName = String((state && state.active && state.active.name) || "").trim()
-              const ok = await klavConfirm({
-                title: "Deactivate Sim “" + simName + "”?",
-                message: "The Sim “" + simName + "” will stop running for everyone on " +
-                  (projName ? "the project “" + projName + "”" : "this project") +
-                  " and won't appear in the widget or extension. Its history stays, and you can activate it again any time.",
-                confirmText: "Deactivate",
-                danger: false,
-              })
-              if (!ok) return
-            }
+            // KD-2880: name exactly what is affected — the Sim, in quotes (a bare "Deactivate Test 2?" reads like a
+            // project), and the project it belongs to.
+            // KD-3143: Activate confirms too (it used to flip silently) — both directions change the Sim for the whole project.
+            const simName = String(sim.name || "").trim() || "this Sim"
+            const projName = String((state && state.active && state.active.name) || "").trim()
+            const projLabel = projName ? "the project “" + projName + "”" : "this project"
+            const ok = await klavConfirm(makeActive ? {
+              title: "Activate Sim “" + simName + "”?",
+              message: "The Sim “" + simName + "” will be available to everyone on " + projLabel +
+                " and will appear in the widget and extension. You can deactivate it again any time.",
+              confirmText: "Activate",
+              danger: false,
+            } : {
+              title: "Deactivate Sim “" + simName + "”?",
+              message: "The Sim “" + simName + "” will stop running for everyone on " + projLabel +
+                " and won't appear in the widget or extension. Its history stays, and you can activate it again any time.",
+              confirmText: "Deactivate",
+              danger: false,
+            })
+            if (!ok) return
             if (btn) btn.disabled = true
             const revertToggle = applySimActiveOptimistic(sim, makeActive)   // KD-2861: card flips now; a failure puts it back
             window.__klavMutating = (window.__klavMutating || 0) + 1   // keep the liveness poll out of the way while it's in flight
@@ -25839,7 +26072,10 @@
               }).join("")
 
               if (data.persisted) {
-          savedEl.innerHTML = `Reactions saved in <b>${esc(env)}</b> environment — see them in <a href="#triage" onclick="setView('triage')" style="color:var(--indigo)">Sim Reports</a> or the full <a href="/sim-runs" id="supRunsLink" style="color:var(--indigo)">run history</a>.`
+          // Carry the active project so /sim-runs opens on it instead of falling back to its own dropdown's
+          // top project (that page has no other way to know which project the Sim was just run against).
+          const srHref = "/sim-runs?project=" + encodeURIComponent(pid)
+          savedEl.innerHTML = `Reactions saved in <b>${esc(env)}</b> environment — see them in <a href="#triage" onclick="setView('triage')" style="color:var(--indigo)">Sim Reports</a> or the full <a href="${esc(srHref)}" id="supRunsLink" style="color:var(--indigo)">run history</a>.`
                 savedEl.classList.add("show")
               }
             } catch (e) {
@@ -26016,6 +26252,25 @@
               fb.value = cur
               if (typeof updateTktMultiSelect === "function") updateTktMultiSelect("fbAssignee")
             }
+          }
+          // "Reported by" filter: who filed the ticket (t.reporterEmail), not who it's assigned to.
+          // Read-only and never changes locally, so this only needs refreshing when the ticket set itself changes.
+          function projectReporterEmails() {
+            return [...new Set(((state && state.tickets) || []).map(t => t.reporterEmail).filter(Boolean).map(e => String(e).trim().toLowerCase()).filter(Boolean))].sort()
+          }
+          function refreshReporterOptions() {
+            const emails = projectReporterEmails()
+            const fb = document.getElementById("fbReporter")
+            if (!fb) return
+            const cur = fb.value
+            Array.from(fb.querySelectorAll("option[data-reporter]")).forEach(o => o.remove())
+            emails.forEach(e => {
+              const opt = document.createElement("option")
+              opt.value = e; opt.textContent = e; opt.setAttribute("data-reporter", "1")
+              fb.appendChild(opt)
+            })
+            fb.value = cur
+            if (typeof updateTktMultiSelect === "function") updateTktMultiSelect("fbReporter")
           }
           function setTicketAssigneeLocal(ticketId, assignee) {
             ;[state.tickets || [], _tktBoardTickets || []].forEach(list => {
@@ -26216,7 +26471,7 @@
               var isMp4 = (r.contentType && r.contentType.includes("mp4")) || (String(r.key || "").endsWith(".mp4")) || (String(r.filename || "").endsWith(".mp4"))
               var dlExt = isMp4 ? "mp4" : "webm"
               var vid = r.url || r.fallbackUrl
-                ? '<div class="tkt-rec-vwrap" data-rec="' + rid + '">'
+                ? '<div class="tkt-rec-vwrap" data-rec="' + rid + '" data-media-key="' + esc(String(r.key || r.url || r.fallbackUrl)) + '">'
                 + '<video class="tkt-rec-video" data-rec="' + rid + '"' + (r.fallbackUrl ? ' data-fallback-url="' + esc(r.fallbackUrl) + '"' : '') + ' src="' + esc(String(r.url || r.fallbackUrl)) + '" controls preload="metadata" playsinline>'
                 + '<source src="' + esc(String(r.url || r.fallbackUrl)) + '"' + (r.contentType ? ' type="' + esc(String(r.contentType)) + '"' : '') + '>'
                 + 'Your browser does not support video playback.</video>'
@@ -26692,7 +26947,13 @@
             close.textContent = "\u00d7"; close.setAttribute("aria-label", "Close preview"); close.title = "Close (Esc)"
             close.addEventListener("click", closeMediaPreview)
 
-            box.appendChild(holder); box.appendChild(bar); bg.appendChild(box); bg.appendChild(close)
+            // KD: close used to be anchored to the full viewport (top:16px/right:20px on .media-pv-bg,
+            // inset:0) \u2014 fine when this is the only thing on screen, but opened from a ticket's panel
+            // (sidebar, itself pinned to the viewport's top-right with its own Full page/Delete buttons),
+            // that fixed corner landed right on top of the panel's Delete button. Anchoring to .media-pv-box
+            // (the centered content box) instead means it always floats just outside THIS viewer's own
+            // image, never the viewport's literal corner \u2014 so it can't land on unrelated page chrome again.
+            box.appendChild(holder); box.appendChild(bar); box.appendChild(close); bg.appendChild(box)
             bg.addEventListener("click", function (e) { if (e.target === bg) closeMediaPreview() })
             document.addEventListener("keydown", _mediaPvKey, true)
             document.body.appendChild(bg); _mediaPvEl = bg
@@ -27005,7 +27266,7 @@
                 thumbs += '<div class="tkt-attach-tile"><button type="button" class="tkt-attach-thumb" data-idx="' + i + '" title="' + name + '">'
                   + (kind === "image"
                     ? '<img src="' + esc(String(attUrl)) + '" alt="' + name + '" loading="lazy">'
-                    : '<video src="' + esc(String(attUrl)) + '#t=0.1" preload="metadata" muted playsinline></video><span class="tkt-attach-play">' + kicon('play', { size: 16 }) + '</span>')
+                    : '<video data-media-key="' + esc(String(a.key || attUrl)) + '" src="' + esc(String(attUrl)) + '#t=0.1" preload="metadata" muted playsinline></video><span class="tkt-attach-play">' + kicon('play', { size: 16 }) + '</span>')
                   + '<span class="tkt-attach-cap">' + name + '</span></button>'
                   + '<button type="button" class="tkt-attach-dl-btn" data-tile-dl="' + i + '" aria-label="Download ' + name + '" title="Download ' + name + '">' + _dlSvg + '</button>'
                   + _attachRemoveUi(t, a) + '</div>'
@@ -27759,6 +28020,20 @@
                 _aList.appendChild(row)
               })
             }
+            // KD-3164: keyboard navigation. Arrow keys move a highlight through the visible options (teammates →
+            // Unassigned → Invite by email…), Enter picks it, Home/End jump, Escape closes. Before, the search box
+            // only handled Enter (typed email) and Escape, so arrow keys did nothing.
+            let _aActive = -1
+            const _aOptions = () => _aPop ? Array.from(_aPop.querySelectorAll(".tap-list .tap-opt, .tap-unassigned, .tap-invite")).filter(el => !el.closest(".hide")) : []
+            const _aSetActive = (i) => {
+              const opts = _aOptions()
+              opts.forEach(o => { o.classList.remove("kbd"); o.removeAttribute("aria-selected") })
+              if (!opts.length || i < 0) { _aActive = -1; return }
+              _aActive = ((i % opts.length) + opts.length) % opts.length
+              const el = opts[_aActive]
+              el.classList.add("kbd"); el.setAttribute("aria-selected", "true")
+              try { el.scrollIntoView({ block: "nearest" }) } catch (e) { }
+            }
             // Open below the control, or flip above it / cap the height when the ticket panel or viewport edge would cut it off.
             function _positionAssigneePop() {
               if (!_aPop || !_assigneeCtrlBtn || _aPop.classList.contains("hide")) return
@@ -27789,6 +28064,7 @@
               if (_assigneeCtrlBtn) _assigneeCtrlBtn.classList.add("open")
               if (_aSearch) _aSearch.value = ""
               _renderAssigneeMembers("")
+              _aSetActive(-1)   // KD-3164: no highlight until the first arrow key
               _positionAssigneePop()
               // keep it placed correctly while the panel scrolls / the window resizes
               window.addEventListener("resize", _positionAssigneePop)
@@ -27809,14 +28085,47 @@
                   const q = _aSearch.value.trim()
                   const lbl = _aPop.querySelector(".tap-invite-lbl")
                   if (lbl) lbl.textContent = (q && q.includes("@")) ? ("Invite “" + q + "”") : "Invite by email…"
+                  // KD-3164: typing a name highlights the first matching teammate (type → Enter assigns). Typing an
+                  // email does NOT, so Enter keeps inviting that address.
+                  _aSetActive(q && !q.includes("@") && _aList && _aList.querySelector(".tap-opt") ? 0 : -1)
                 })
                 _aSearch.addEventListener("keydown", ev => {
-                  if (ev.key === "Enter") {
+                  if (ev.key === "Enter" && _aActive < 0) {   // KD-3164: with an option highlighted, Enter picks it (below)
                     const q = _aSearch.value.trim()
                     if (q.includes("@")) { ev.preventDefault(); _assignSelect(q) }
                   } else if (ev.key === "Escape") { ev.preventDefault(); _closeAssigneePop() }
                 })
               }
+              // KD-3164: arrow-key navigation inside the popover (search box or a focused option).
+              _aPop.addEventListener("keydown", ev => {
+                if (ev.target && ev.target.classList && ev.target.classList.contains("assignee-inp")) {
+                  if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); _closeAssigneePop(); try { _assigneeCtrlBtn.focus() } catch (e) { } }
+                  return   // the invite email box keeps its own keys
+                }
+                const n = _aOptions().length
+                if (ev.key === "ArrowDown") { ev.preventDefault(); _aSetActive(_aActive < 0 ? 0 : _aActive + 1) }
+                else if (ev.key === "ArrowUp") { ev.preventDefault(); _aSetActive(_aActive < 0 ? n - 1 : _aActive - 1) }
+                else if (ev.key === "Home") { ev.preventDefault(); _aSetActive(0) }
+                else if (ev.key === "End") { ev.preventDefault(); _aSetActive(n - 1) }
+                else if (ev.key === "Enter" && _aActive >= 0) {
+                  const el = _aOptions()[_aActive]
+                  if (el) { ev.preventDefault(); el.click() }
+                } else if (ev.key === "Escape") {
+                  // Escape closes only the dropdown — never the whole ticket (its Esc handler listens on document)
+                  ev.preventDefault(); ev.stopPropagation(); _closeAssigneePop(); try { _assigneeCtrlBtn.focus() } catch (e) { }
+                }
+              })
+              // The mouse moves the same highlight, so hover and keyboard never show two "current" rows.
+              _aPop.addEventListener("mousemove", ev => {
+                const el = ev.target && ev.target.closest ? ev.target.closest(".tap-opt, .tap-invite") : null
+                if (!el) return
+                const i = _aOptions().indexOf(el)
+                if (i >= 0 && i !== _aActive) _aSetActive(i)
+              })
+              // ArrowDown on the closed control opens the list.
+              _assigneeCtrlBtn.addEventListener("keydown", ev => {
+                if (ev.key === "ArrowDown" && _aPop.classList.contains("hide")) { ev.preventDefault(); _openAssigneePop() }
+              })
               if (_aUnassigned) _aUnassigned.addEventListener("click", ev => { ev.stopPropagation(); _assignSelect("") })
               if (_aInviteBtn && _aInviteRow) {
                 _aInviteBtn.addEventListener("click", ev => {
@@ -27908,6 +28217,36 @@
               }
               document.addEventListener("click", onDocClick, true)
               document.addEventListener("keydown", onDocKey)
+              // KD-3164: keyboard navigation for the Status / Priority / Labels dropdowns (all `.kdd` skins). Arrow keys
+              // on the button open the menu on the current value; inside, ↑/↓/Home/End move focus, Enter/Space pick
+              // (native button click → the existing save path), Tab closes. Escape closes ONLY the open menu and stops
+              // there — before, it also reached the ticket's document-level Esc handler and closed the whole ticket.
+              detailEl.addEventListener("keydown", (ev) => {
+                const kdd = ev.target instanceof Element ? ev.target.closest(".kdd") : null
+                if (!kdd) return
+                const btn = kdd.querySelector(".kdd-btn"), menu = kdd.querySelector(".kdd-menu")
+                if (!btn || !menu) return
+                const isOpen = !menu.classList.contains("hide")
+                const items = () => Array.from(menu.querySelectorAll(".kdd-item")).filter(i => !i.disabled && i.offsetParent !== null)
+                const focusAt = (i) => { const it = items(); if (!it.length) return; it[((i % it.length) + it.length) % it.length].focus() }
+                const close = () => { menu.classList.add("hide"); btn.setAttribute("aria-expanded", "false"); try { btn.focus() } catch (e) { } }
+                if (!isOpen) {
+                  if (ev.target === btn && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+                    ev.preventDefault()
+                    btn.click()   // the existing click handler opens it (and closes the other menus)
+                    const it = items(), cur = it.findIndex(i => i.getAttribute("aria-checked") === "true")
+                    focusAt(cur >= 0 ? cur : (ev.key === "ArrowUp" ? it.length - 1 : 0))
+                  }
+                  return
+                }
+                const it = items(), at = it.indexOf(document.activeElement)
+                if (ev.key === "ArrowDown") { ev.preventDefault(); focusAt(at < 0 ? 0 : at + 1) }
+                else if (ev.key === "ArrowUp") { ev.preventDefault(); focusAt(at < 0 ? it.length - 1 : at - 1) }
+                else if (ev.key === "Home") { ev.preventDefault(); focusAt(0) }
+                else if (ev.key === "End") { ev.preventDefault(); focusAt(it.length - 1) }
+                else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); close() }
+                else if (ev.key === "Tab") { menu.classList.add("hide"); btn.setAttribute("aria-expanded", "false") }
+              })
             }
 
             const statusSelEl = detailEl.querySelector(".tkt-status-sel")
@@ -27991,21 +28330,12 @@
             // KLA-199: Wire up priority picker — auto-saves on change, updates state + rail + chip in-place
             const priSelEl = detailEl.querySelector(".tkt-pri-sel")
             if (priSelEl) {
-              priSelEl.addEventListener("change", async (ev) => {
-                ev.stopPropagation()
-                const newPri = priSelEl.value || null
-                // #532: guard the liveness poll during the save so it can't clobber the picked priority.
-                window.__klavMutating++
-                priSelEl.disabled = true; priSelEl.setAttribute("aria-busy", "true")
-                let d = {}
-                try {
-                  const r = await fetch("/api/feedback/" + encodeURIComponent(ticketId), {
-                    method: "PATCH", headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ priority: newPri })
-                  }).catch(() => null)
-                  d = r ? await r.json().catch(() => ({})) : {}
-                } finally { window.__klavMutating--; priSelEl.disabled = false; priSelEl.removeAttribute("aria-busy") }
-                if (d.ok) {
+              // KD-3159: OPTIMISTIC priority change. Every place that shows the priority (severity square, chip, rail,
+              // the board / Sim Reports card behind the preview) updates the moment it is picked; the PATCH runs in the
+              // background and a failure puts the previous priority back. Before, all of this waited for the server
+              // round-trip, so on a slow network the preview looked like it hadn't changed.
+              let _priSaved = priSelEl.value || null, _priSeq = 0, _priReverting = false
+              const _applyPriority = (newPri) => {
                   const tkt = (state.tickets || []).find(x => String(x.id) === String(ticketId))
                   if (tkt) tkt.priority = newPri
                   // KLA-777: also patch the board's warm cache (_tktBoardTickets) — the Kanban renders from it,
@@ -28042,9 +28372,38 @@
                   const chipEl = detailEl.querySelector(".chip[class*='sev-']")
                   if (chipEl && newPri) { chipEl.className = "chip sev-" + newPri; chipEl.textContent = newPri }
                   if (onChange) onChange("priority", newPri)
+              }
+              priSelEl.addEventListener("change", async (ev) => {
+                ev.stopPropagation()
+                if (_priReverting) return                 // our own rollback below — repaint only, never re-save
+                const newPri = priSelEl.value || null
+                const prevPri = _priSaved
+                const seq = ++_priSeq
+                _priSaved = newPri
+                _applyPriority(newPri)                    // instant, before any network
+                { const _m = detailEl.querySelector(".tkt-msg-el"); if (_m) _m.classList.add("hide") }   // drop a stale "saved"
+                // #532: guard the liveness poll during the save so it can't clobber the picked priority.
+                window.__klavMutating++
+                priSelEl.setAttribute("aria-busy", "true")
+                let d = {}
+                try {
+                  const r = await fetch("/api/feedback/" + encodeURIComponent(ticketId), {
+                    method: "PATCH", headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ priority: newPri })
+                  }).catch(() => null)
+                  d = r ? await r.json().catch(() => ({})) : {}
+                } finally { window.__klavMutating--; if (seq === _priSeq) priSelEl.removeAttribute("aria-busy") }
+                if (seq !== _priSeq) return              // a newer pick is in flight — it owns the final state
+                if (d.ok) {
                   showTktMsg(detailEl, "Priority saved.", false)
                 } else {
-                  showTktMsg(detailEl, d.error || "Couldn't save priority.", true)
+                  // Roll back: restore the previous priority everywhere, and repaint the dropdown from the select.
+                  _priSaved = prevPri
+                  _applyPriority(prevPri)
+                  _priReverting = true
+                  try { priSelEl.value = prevPri || "medium"; priSelEl.dispatchEvent(new Event("change", { bubbles: true })) }
+                  finally { _priReverting = false }
+                  showTktMsg(detailEl, (d && d.error) || "Couldn't save priority — reverted.", true)
                 }
               })
             }
@@ -28693,8 +29052,45 @@
               return '<button type="button" class="tkt-cmt-att-img" data-i="' + i + '" title="' + name + '"><img src="' + esc(String(a.url)) + '" alt="' + name + '" loading="lazy"></button>'
             }).join("") + '</div>'
           }
+          // KD: this used to ONLY highlight @mentions — a pasted URL (or a bare "example.com") sat there as
+          // plain text, not clickable at all, and a mention was highlighted but never navigable. One combined
+          // regex pass (not two separate .replace() calls) so a URL's own text can never be re-matched by the
+          // mention pattern or vice versa. Escaping happens FIRST (XSS-safe), exactly as before — every group
+          // below only ever wraps an already-escaped substring, never raw user text, in new markup.
+          const CMT_LINK_TLDS = "com|net|org|io|dev|co|in|app|ai|edu|gov|info|so|me|us|uk|ca|au|ly|to|sh|xyz"
+          const CMT_LINK_RE = new RegExp(
+            "(https?://[^\\s<]+)" +                               // 1: full scheme URL
+            "|(\\bwww\\.[^\\s<]+)" +                               // 2: www.-prefixed, no scheme
+            "|\\b([\\w-]+(?:\\.[\\w-]+)*\\.(?:" + CMT_LINK_TLDS + "))\\b" + // 3: bare "label.tld" domain
+            "|(^|\\s)@([\\w.\\-]+)", "g")                          // 4,5: @mention (pre-space, handle)
+          // Common sentence punctuation right after a URL ("see example.com." / "(example.com)") is not
+          // part of the link — split it back out so the link itself stays exact and clean.
+          function cmtSplitTrailingPunct(s) {
+            const m = /^(.*?)([.,;:!?)\]}'"]+)$/.exec(s)
+            return m ? [m[1], m[2]] : [s, ""]
+          }
           function renderCommentBody(text) {
-            return esc(String(text == null ? "" : text)).replace(/(^|\s)@([\w.\-]+)/g, (_m, pre, h) => pre + '<span class="t3-m">@' + h + "</span>")
+            const esced = esc(String(text == null ? "" : text))
+            const members = (typeof projectMemberEmails === "function" ? projectMemberEmails() : [])
+            const byHandle = new Map(members.map(e => [String(e).split("@")[0].toLowerCase(), String(e)]))
+            return esced.replace(CMT_LINK_RE, (whole, urlFull, www, bareDomain, mPre, mHandle, offset, str) => {
+              if (urlFull) {
+                const [url, trail] = cmtSplitTrailingPunct(urlFull)
+                return '<a class="t3-link" href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trail
+              }
+              if (www) {
+                const [url, trail] = cmtSplitTrailingPunct(www)
+                return '<a class="t3-link" href="https://' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trail
+              }
+              if (bareDomain) {
+                if (str[offset - 1] === "@") return whole   // the domain half of an email, not a bare link
+                const [url, trail] = cmtSplitTrailingPunct(bareDomain)
+                return '<a class="t3-link" href="https://' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trail
+              }
+              const email = byHandle.get(mHandle.toLowerCase())
+              const tag = '<span class="t3-m">@' + mHandle + '</span>'
+              return mPre + (email ? '<a class="t3-m-link" href="mailto:' + email + '" title="' + email + '">' + tag + '</a>' : tag)
+            })
           }
           function renderTimelineItem(item, ticketId) {
             const el = document.createElement("div")
@@ -29680,6 +30076,69 @@
           let _tktReuse = false
           function tktReadsReset() { _tktReads.clear(); _tktReuse = false }
           function tktRenderReusing(fn) { _tktReuse = true; try { return fn() } finally { _tktReuse = false } }
+          // ── Ticket preview speed: avoid reloading media on the cache → fresh second render ──
+          // Milliseconds left on an S3 presigned link (X-Amz-Date + X-Amz-Expires); 0 when it isn't one or can't be read.
+          function tktPresignLeftMs(u) {
+            try {
+              const x = new URL(String(u), location.origin)
+              const d = x.searchParams.get("X-Amz-Date") || "", exp = Number(x.searchParams.get("X-Amz-Expires"))
+              const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(d)
+              if (!m || !(exp > 0)) return 0
+              return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) + exp * 1000 - Date.now()
+            } catch (e) { return 0 }
+          }
+          // The server signs a NEW link for every recording/attachment on every read, so the fresh copy's URLs never
+          // match the cached ones and the browser re-downloads the same file. Keep the cached link for the same file
+          // (same storage key) while it still has 10+ minutes left; otherwise take the fresh one.
+          function tktKeepMediaUrls(cached, fresh) {
+            if (!cached || !fresh) return
+            ;["recordings", "attachments"].forEach(f => {
+              const was = cached[f], now = fresh[f]
+              if (!Array.isArray(was) || !Array.isArray(now)) return
+              now.forEach(item => {
+                if (!item || !item.key || !item.url) return
+                const old = was.find(x => x && x.key === item.key && x.url)
+                if (old && old.url !== item.url && tktPresignLeftMs(old.url) > 10 * 60 * 1000) item.url = old.url
+              })
+            })
+          }
+          // True when the fresh server copy differs from what is already rendered (any field it carries).
+          function tktFreshChanges(cached, fresh) {
+            if (!cached || !fresh) return true
+            return Object.keys(fresh).some(k => {
+              try { return JSON.stringify(cached[k]) !== JSON.stringify(fresh[k]) } catch (e) { return true }
+            })
+          }
+          // A re-render of the SAME ticket used to destroy the <video> players and build new ones, so a clip that was
+          // loading (or playing) started again from zero. Take the live players out before the panel is cleared …
+          function tktTakeLiveMedia(single, id) {
+            const live = new Map()
+            try {
+              if (!single || single.getAttribute("data-tkt-id") !== String(id)) return live
+              single.querySelectorAll(".tkt-rec-vwrap[data-media-key]").forEach(w => {
+                if (!w.classList.contains("tkt-rec-failed")) live.set("rec|" + w.getAttribute("data-media-key"), w)
+              })
+              single.querySelectorAll("video[data-media-key]").forEach(v => {
+                if (!v.closest(".tkt-rec-vwrap")) live.set("vid|" + v.getAttribute("data-media-key"), v)
+              })
+            } catch (e) { }
+            return live
+          }
+          // … and put them back in place of the freshly built ones for the same file.
+          function tktRestoreLiveMedia(single, live) {
+            if (!single || !live || !live.size) return
+            try {
+              single.querySelectorAll(".tkt-rec-vwrap[data-media-key]").forEach(w => {
+                const old = live.get("rec|" + w.getAttribute("data-media-key"))
+                if (old && old !== w) { w.replaceWith(old); live.delete("rec|" + w.getAttribute("data-media-key")) }
+              })
+              single.querySelectorAll("video[data-media-key]").forEach(v => {
+                if (v.closest(".tkt-rec-vwrap")) return
+                const old = live.get("vid|" + v.getAttribute("data-media-key"))
+                if (old && old !== v) { v.replaceWith(old); live.delete("vid|" + v.getAttribute("data-media-key")) }
+              })
+            } catch (e) { }
+          }
           function tktRead(kind, ticketId, url, init, reuse = _tktReuse) {   // `reuse`: callers that continue after an await capture the flag up front
             const key = String(ticketId) + "|" + kind
             if (reuse && _tktReads.has(key)) return _tktReads.get(key)
@@ -29719,23 +30178,50 @@
             const ctrl = typeof AbortController === "function" ? new AbortController() : null
             _tktOpenAbort = ctrl
             _renderSingleTicket(id)
+            const fetchStart = Date.now()   // #532: a local edit (e.g. priority) saved after this fetch began must win below
             try {
               const r = await fetch("/api/feedback/" + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : undefined)
               if (!r.ok) return
               const d = await r.json().catch(() => null)
               const fresh = d && d.report
               if (!fresh) return
+              // KD-3192: this GET starts the moment the ticket opens and can take a couple of seconds on the
+              // hosted DB (see KD-239 above). If the user changes e.g. priority while it's still in flight, the
+              // optimistic change + its PATCH land first — but this already-in-flight GET can still resolve with
+              // the PRE-change value and, via the merge below, overwrite the freshly-picked priority the moment
+              // it lands, making the dropdown appear to "revert" until the next poll corrects it. __klavMutating
+              // only pauses the separate liveness poll; it was never checked here. mergeLocalEdits (the same
+              // belt-and-suspenders overlay the liveness poll and board fetch already use — see #532 above)
+              // overlays any field saved at or after fetchStart onto `fresh` first, so this merge can't clobber it.
+              mergeLocalEdits({ tickets: [fresh] }, fetchStart)
               // Merge fresh server fields onto the cached ticket rather than replacing it, so
               // dashboard-only enrichment (simName, hasReplay, exports, annotations, suggestedBug)
               // survives while status/priority/assignee/notes/labels are refreshed.
               if (!Array.isArray(state.tickets)) state.tickets = []
               const ix = state.tickets.findIndex(x => String(x.id) === String(id))
-              if (ix >= 0) state.tickets[ix] = { ...state.tickets[ix], ...fresh }
+              // Ticket preview speed: keep the media links already on screen (the server signs a NEW S3 link on every
+              // read, which made the second render reload every video/image from zero), and skip the second render
+              // entirely when the fresh copy changes nothing.
+              let _changed = true
+              if (ix >= 0) {
+                tktKeepMediaUrls(state.tickets[ix], fresh)
+                _changed = tktFreshChanges(state.tickets[ix], fresh)
+                state.tickets[ix] = { ...state.tickets[ix], ...fresh }
+              }
               else state.tickets.push(fresh)
               // Only re-render if this ticket is STILL the one being viewed (no newer open since, panel still shown).
               if (mySeq !== _tktOpenSeq) return
               const single = $("ticketSingle")
-              if (single && !single.classList.contains("hide")) tktRenderReusing(() => _renderSingleTicket(id))   // reuse render 1's reads
+              if (_changed && single && !single.classList.contains("hide")) {
+                // KD-239: this cache→fresh re-render lands 2–3s after open on the hosted DB — often after the user has
+                // scrolled down and started a comment. It rebuilt the detail (wiping the half-typed comment) and
+                // scrolled to the top. Skip it while the user is mid-edit; otherwise keep scroll/tab/composer.
+                const keep = captureTktDetailState(single)
+                if (!keep.busy) {
+                  tktRenderReusing(() => _renderSingleTicket(id))   // reuse render 1's reads
+                  restoreTktDetailState(single, keep)
+                }
+              }
               if (fresh.exportPending) pollTicketExports(id)
             } catch (e) { }
             finally { if (_tktOpenAbort === ctrl) _tktOpenAbort = null }
@@ -29851,7 +30337,11 @@
             const hit = (Array.isArray(_tktBoardTickets) ? _tktBoardTickets.find(x => String(x.id) === sid) : null)
               || ((typeof _triageItems !== "undefined" && Array.isArray(_triageItems)) ? _triageItems.find(x => String(x.id) === sid) : null)
             if (!hit) return false
-            state.tickets.push({ ...hit })
+            // KD-3144 follow-up: the Sim Reports list (/triage) only returns reports still waiting for review but leaves
+            // out `status`, so the first (cached) render had no status and Accept / Dismiss only appeared once the full
+            // /api/feedback/:id arrived. Every /triage row IS status "new", so fill it in and they show immediately.
+            const fromTriage = !(Array.isArray(_tktBoardTickets) && _tktBoardTickets.some(x => String(x.id) === sid))
+            state.tickets.push(fromTriage && !hit.status ? { ...hit, status: "new" } : { ...hit })
             return true
           }
           // Share-viewer onboarding: the shareable canonical URL is the ADAPTIVE ticket link /t/<id>. A member
@@ -29947,6 +30437,90 @@
               if (single && !single.classList.contains("hide") && single.children.length) closeSingleTicket()
             })
           }
+          // KD-3144: a report still waiting for review (status "new" — e.g. a Sim Report like QPQ-SIM-58) gets the same
+          // Accept / Dismiss as the Sim Reports list, in BOTH the preview panel and the full ticket page.
+          // KD-3144 follow-up: ONLY Sim Reports (filed by a Sim — simId / a SIM number) get these buttons; a normal
+          // ticket never shows them, even if it is still "new".
+          function tktNeedsReview(t) {
+            return !!t && String(t.status || "").toLowerCase() === "new" && (!!t.simId || t.simSeqNum != null)
+          }
+          function tktReviewActionsHtml(t) {
+            if (!tktNeedsReview(t)) return ""
+            return `<button class="tkt-panel-btn tkt-review-accept" data-act="accept" type="button" title="Accept as a bug: moves it to Open in Tickets">${kicon('check', { size: 13 })} Accept</button>`
+              + `<button class="tkt-panel-btn" data-act="dismiss" type="button" title="Dismiss this report (you can undo)">${kicon('x', { size: 13 })} Dismiss</button>`
+          }
+          function wireTktReviewActions(ph, t, id) {
+            const acc = ph.querySelector('[data-act="accept"]'), dis = ph.querySelector('[data-act="dismiss"]')
+            const setStatus = st => { const x = (state.tickets || []).find(r => String(r.id) === String(id)); if (x) x.status = st }
+            if (acc) acc.addEventListener("click", async () => {
+              if (dis) dis.disabled = true
+              const res = await tgAccept([String(id)], null, acc)
+              if (dis) dis.disabled = false
+              if (!res || !res.ok) return   // tgAccept already flashed "Couldn't accept — retry."
+              setStatus("open")
+              // Still viewing it? Re-render so the status pill reads Open and the review buttons go away.
+              const single = $("ticketSingle")
+              if (single && !single.classList.contains("hide") && single.getAttribute("data-tkt-id") === String(id)) tktRenderReusing(() => _renderSingleTicket(id))
+            })
+            if (dis) dis.addEventListener("click", async () => {
+              if (acc) acc.disabled = true
+              const res = await tgDismiss([String(id)], dis)   // shows the Undo toast
+              if (acc) acc.disabled = false
+              if (!res || !res.ok) return
+              setStatus("dismissed")
+              closeSingleTicket()   // a dismissed report leaves the review queue → back to the list
+            })
+          }
+          // KD-239: what the user is doing in the open ticket detail, so a background re-render can put it back.
+          // busy = editing something a rebuild can't restore (another field, or comment attachments queued).
+          function captureTktDetailState(single) {
+            const ae = document.activeElement
+            const ta = single.querySelector(".tkt-comment-ta")
+            const chips = single.querySelector(".tkt-cmt-chips")
+            const inSingle = !!(ae && single.contains(ae))
+            const isField = inSingle && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable)
+            const tab = single.querySelector('.t3-tab[aria-selected="true"]')
+            return {
+              busy: (isField && ae !== ta) || !!(chips && !chips.classList.contains("hide") && chips.children.length),
+              winY: window.scrollY || window.pageYOffset || 0,
+              panelY: single.scrollTop || 0,
+              tab: tab ? tab.getAttribute("data-tab") : null,
+              text: ta ? ta.value : "",
+              focused: !!(ta && ae === ta),
+              selStart: ta && ae === ta ? ta.selectionStart : null,
+              selEnd: ta && ae === ta ? ta.selectionEnd : null,
+            }
+          }
+          function restoreTktDetailState(single, keep) {
+            try {
+              if (keep.tab) {
+                const tab = single.querySelector('.t3-tab[data-tab="' + keep.tab + '"]')
+                if (tab && tab.getAttribute("aria-selected") !== "true") tab.click()
+              }
+              const ta = single.querySelector(".tkt-comment-ta")
+              if (ta && keep.text) {
+                ta.value = keep.text
+                ta.dispatchEvent(new Event("input", { bubbles: true }))   // re-run auto-grow / mention sync
+                const form = ta.closest(".tkt-comment-form"); if (form) form.classList.remove("collapsed")
+              }
+              if (ta && keep.focused) {
+                ta.focus({ preventScroll: true })
+                if (keep.selStart != null) ta.setSelectionRange(keep.selStart, keep.selEnd)
+              }
+              // The timeline/comments repaint a beat after the rebuild, so the detail can be too short to reach the old
+              // offset yet. Re-apply as content lands, and stop the moment the user scrolls themselves.
+              const isPanel = single.classList.contains("tkt-panel")
+              const want = isPanel ? keep.panelY : keep.winY
+              const get = () => isPanel ? single.scrollTop : (window.scrollY || window.pageYOffset || 0)
+              const set = () => { if (isPanel) single.scrollTop = want; else window.scrollTo(0, want); return get() }
+              let last = set()
+              ;[50, 150, 400, 800, 1500].forEach(ms => setTimeout(() => {
+                const now = get()
+                if (Math.abs(now - last) > 2 || Math.abs(now - want) <= 2) return   // user moved, or already there
+                last = set()
+              }, ms))
+            } catch (e) { }
+          }
           function _renderSingleTicket(id) {
             _tktSeedFromCaches(id)   // prev/next can step to a ticket that is only in the board / Sim Reports cache
             const t = (state.tickets || []).find(x => String(x.id) === String(id))
@@ -29961,7 +30535,7 @@
             if (panel) {
               // Panel mode: the tickets board must be mounted behind the overlay, so activate it the normal way.
               document.body.classList.remove("tkt-page-open")
-              if (_tktOriginContext !== "triage" && document.body.getAttribute("data-view") !== "tickets") {
+              if (_tktOriginContext !== "triage" && (document.body.getAttribute("data-view") !== "tickets" || document.body.hasAttribute("data-view-preset"))) {
                 const nv = document.querySelector('.side .nv[data-go="tickets"]'); if (nv) nv.click()
               }
             } else {
@@ -29973,7 +30547,7 @@
               // Only switch views on the FIRST render (not the cache→fresh re-render for the same open): setView
               // resets the hash to #tickets, which would otherwise clobber our #tickets/<id> and push a duplicate
               // history entry each render. Once data-view is 'tickets' the chrome is already correct.
-              if (_tktOriginContext !== "triage" && document.body.getAttribute("data-view") !== "tickets") {
+              if (_tktOriginContext !== "triage" && (document.body.getAttribute("data-view") !== "tickets" || document.body.hasAttribute("data-view-preset"))) {
                 if (typeof window.setView === "function") window.setView("tickets")
                 else document.body.setAttribute("data-view", "tickets")
               }
@@ -29982,6 +30556,7 @@
             // must keep the reader where they are. Before, every render ended with scroll-to-top, so a user who had
             // scrolled down (often to the bottom) while the fresh /api/feedback/:id was loading got thrown back up.
             const _keepY = tktScrollToKeep(single, id, panel)
+            const _liveMedia = tktTakeLiveMedia(single, id)   // keep loading/playing videos across a re-render
             single.innerHTML = ""
             if (panel) {
               // Panel mode: board/list/toolbar STAY visible behind a fixed right-side panel + scrim.
@@ -30000,12 +30575,14 @@
               ph.innerHTML = `<button class="tkt-panel-btn" data-act="close" type="button" aria-label="Close ticket detail" title="Close (Esc)">${kicon('x', { size: 13 })} Close</button>`
                 + `<span class="tph-sp"></span>`
                 + `<button class="tkt-panel-btn" data-act="expand" type="button" aria-label="Expand to full, shareable page" title="Open as a full, shareable page">${kicon('app-window', { size: 13 })} Full page</button>`
+                + tktReviewActionsHtml(t)
                 + `<button class="tkt-panel-btn" data-act="delete" type="button" aria-label="Delete ticket" title="Delete ticket (restorable for 30 days)" style="color:var(--red,#e05252)">${kicon('trash', { size: 13 })} Delete</button>`
               ph.querySelector('[data-act="close"]').addEventListener("click", closeSingleTicket)
               // ⤢ expand navigates to the dedicated /:project/tickets/:key (hash #tickets/<id>) route.
               ph.querySelector('[data-act="expand"]').addEventListener("click", () => openSingleTicket(id, "full", _tktOriginContext))
               const pDelBtn = ph.querySelector('[data-act="delete"]')
               if (pDelBtn) pDelBtn.addEventListener("click", () => doDeleteSingleTicket())
+              wireTktReviewActions(ph, t, id)
               single.appendChild(ph)
               single.__focusTarget = ph.querySelector('[data-act="close"]')
             } else {
@@ -30036,6 +30613,7 @@
                 + `<span class="tkt-page-key">${esc(key)}</span>`
                 + statusPillHtml(t.status)
                 + `<span class="tph-sp"></span>`
+                + tktReviewActionsHtml(t)
                 + `<button class="tkt-panel-btn" data-act="copy" type="button" aria-label="Copy link to this ticket">${kicon('link', { size: 13 })} Copy link</button>`
                 + `<button class="tkt-panel-btn" data-act="delete" type="button" aria-label="Delete ticket" title="Delete ticket (restorable for 30 days)" style="color:var(--red,#e05252)">${kicon('trash', { size: 13 })} Delete</button>`
                 + `<button class="tkt-icon-btn" data-act="prev" type="button" aria-label="Previous ticket"${hasPrev ? "" : " disabled"}>${kicon('chevron-left', { size: 15 })}</button>`
@@ -30058,6 +30636,7 @@
               })
               const pgDelBtn = ph.querySelector('[data-act="delete"]')
               if (pgDelBtn) pgDelBtn.addEventListener("click", () => doDeleteSingleTicket())
+              wireTktReviewActions(ph, t, id)
               // Keep the origin (Tickets / Sim Reports) while stepping, so the next ticket's prev/next use the same list.
               if (hasPrev) ph.querySelector('[data-act="prev"]').addEventListener("click", () => openSingleTicket(ids[cur - 1], "full", _tktOriginContext))
               if (hasNext) ph.querySelector('[data-act="next"]').addEventListener("click", () => openSingleTicket(ids[cur + 1], "full", _tktOriginContext))
@@ -30268,6 +30847,7 @@
                 const u = new URL(location.href)
                 const already = u.searchParams.get("ticket") === String(id)
                 u.searchParams.set("ticket", String(id))
+                u.searchParams.set("tpanel", "1")   // KD-3153: a refresh of this URL reopens the preview panel
                 if (already) history.replaceState(null, "", u.toString())
                 else history.pushState(null, "", u.toString())
               } else {
@@ -30301,6 +30881,7 @@
             } catch (e) { }
             // Move focus into the surface for keyboard users (a11y §10). Panel = Close; page = Back.
             try { if (single.__focusTarget) single.__focusTarget.focus({ preventScroll: true }) } catch (e) { }
+            tktRestoreLiveMedia(single, _liveMedia)
             single.setAttribute("data-tkt-id", String(id))
             single.setAttribute("data-tkt-mode", panel ? "panel" : "full")
             // A NEW ticket (or panel → full page) starts at the top; a re-render of the same one keeps the scroll.
@@ -30384,6 +30965,7 @@
               } else {
                 const u = new URL(location.href)
                 u.searchParams.delete("ticket")
+                u.searchParams.delete("tpanel")   // KD-3153
                 if (/^#?tickets\//.test(u.hash || "")) {
                   u.hash = _tktOriginContext === "triage" ? "triage" : "tickets"
                 }
@@ -30648,12 +31230,17 @@
             if (!sel || !inp) return
             const me = (state && state.email) || ""
             sel.innerHTML = ""
+            // KD-3157: start on a "Select assignee" placeholder so the reporter picks someone on purpose. It used to
+            // preselect the current user, so tickets were silently assigned to whoever created them. Assignee stays
+            // required (submitNewTicket blocks an empty choice with "Assignee is required.").
+            const ph = document.createElement("option")
+            ph.value = ""; ph.textContent = "Select assignee"; ph.disabled = true; ph.selected = true
+            sel.appendChild(ph)
             newTktAssigneeEmails(members || (state && state.members), me).forEach(e => {
               const o = document.createElement("option"); o.value = e; o.textContent = e === String(me).trim().toLowerCase() ? e + " (you)" : e
               sel.appendChild(o)
             })
-            // default = the current user (one-click "assign to me"); the hidden input stays the single source of truth for submit
-            if (sel.options.length) sel.value = sel.options[0].value
+            sel.value = ""   // the placeholder; the hidden input stays the single source of truth for submit
             syncNewTktAssignee()
           }
           // Keep the hidden input (what submitNewTicket reads) in step with the dropdown.
@@ -30661,6 +31248,9 @@
             const sel = document.getElementById("newTktAssigneeSel"), inp = document.getElementById("newTktAssigneeInp")
             if (!sel || !inp) return
             inp.value = sel.value || ""
+            // KD-3157: picking someone clears an earlier "Assignee is required." message
+            const aerr = document.getElementById("newTktAssigneeErr")
+            if (aerr && inp.value) aerr.textContent = ""
           }
           // Project dropdown (mandatory, right under Title): every project the user can see, the active one preselected.
           // Changing it reloads the Assignee list from THAT project's members (GET /api/projects/:id/members).
@@ -30858,6 +31448,10 @@
               case "ticket_attachment_removed": return `${who} removed an attachment`
               case "ticket_screenshot_annotated": return `${who} annotated the screenshot`
               case "ticket_qa_closed": return `${who} closed the ticket after QA`
+              case "ticket_deleted": return `${who} deleted this ticket`
+              case "ticket_restored": return `${who} restored this ticket`
+              case "ticket_comment_edited": return `${who} edited a comment${m.snippet ? `: “${esc(String(m.snippet).slice(0, 120))}”` : ""}`
+              case "ticket_comment_deleted": return `${who} deleted a comment${m.snippet ? `: “${esc(String(m.snippet).slice(0, 120))}”` : ""}`
               default: return `${who} updated the ticket`
             }
           }
@@ -30919,7 +31513,8 @@
               const n = items.find(x => x.id === it.getAttribute("data-id")); if (!n) return
               if (!n.readAt) { n.readAt = Date.now(); unread = Math.max(0, unread - 1); paintBadge(); markRead({ ids: [n.id] }) }
               close(false)
-              if (!n.feedbackId) return
+              // KD-3134: a deleted ticket can't be opened (it would land on "Ticket unavailable") — just mark it read.
+              if (!n.feedbackId || n.type === "ticket_deleted") return
               if (state && state.active && state.active.id === n.projectId && typeof openSingleTicket === "function") openSingleTicket(n.feedbackId, "full")
               else location.href = "/t/" + encodeURIComponent(n.feedbackId)
             })
@@ -30953,7 +31548,7 @@
             if (assignee) assignee.value = (state && state.email) || ""
             populateNewTktProjects()   // project dropdown, the selected project preselected
             setNewTktProjectOpen(false)
-            populateNewTktAssignees()   // KD-100: dropdown of all project users, current user selected
+            populateNewTktAssignees()   // KD-100: dropdown of all project users; KD-3157: starts on "Select assignee"
             const perr0 = document.getElementById("newTktProjectErr"); if (perr0) perr0.textContent = ""
             if (err) err.textContent = ""
             const aerr = document.getElementById("newTktAssigneeErr")
@@ -30994,7 +31589,9 @@
             const assigneeVal = assignee ? assignee.value.trim() : ""
             if (!assigneeVal) {
               if (aerr) aerr.textContent = "Assignee is required."
-              if (assignee) { try { assignee.focus() } catch (e) { } }
+              // KD-3157: focus the visible dropdown (the hidden input can't take focus)
+              const asel = document.getElementById("newTktAssigneeSel")
+              try { (asel || assignee).focus() } catch (e) { }
               return
             }
             if (aerr) aerr.textContent = ""
@@ -31134,7 +31731,7 @@
             return `<div class="dup-ack" role="status" aria-label="Known issue, reported ${n} times"><span class="dup-ico">${kicon('refresh-cw', { size: 14 })}</span><span>Known issue &mdash; ${timesLabel.toLowerCase()}</span>${detail}</div>`
           }
           // ── KLA-169: Tickets filter bar + list view ──────────────────────────────────────────────────────
-          let _tktFilters = { status: "", priority: "", label: "", assignee: "", source: "", search: "" }
+          let _tktFilters = { status: "", priority: "", label: "", assignee: "", reporter: "", source: "", search: "" }
           let _tktListState = { page: 1, limit: 50, totalPages: 1, total: 0, loading: false }
           let _tktBoardState = { loading: false }
           let _tktBoardTickets = []
@@ -31151,10 +31748,23 @@
           let _tktBoardRevPid = null
           // JTBD 2.14: board selection UI sync — reassigned each render (see renderTicketsKanban).
           let syncKbSelectionUi = () => { }
-          let _tktView = "board" // "list" | "board"
           // KD-3146: remember Board vs List across a refresh — in the URL (?tview=list, so a reload or a shared link keeps it)
           // and in this browser (so coming back to Tickets later reopens the last view). Board is the default.
           const TKT_VIEW_KEY = "klav.tktView"
+          // KD: this used to default to "board" and only resolve to the real saved choice LAZILY — via
+          // savedTktView() below, called from loadTicketFiltersFromUrl(), called from tktFilterBarBind(),
+          // which only runs from inside renderTicketsView(). But renderTickets() (the Overview "Recent
+          // tickets" card) calls renderTicketsKanban() directly as part of the shared render(state) pass —
+          // a pass that ALSO runs while Tickets is the active view (see want(["overview","tickets"]) below)
+          // — and renderTicketsKanban()'s own hide/show guard trusts whatever _tktView currently holds. If
+          // that render pass reached renderTicketsKanban() before renderTicketsView() ever got a chance to
+          // correct this variable, the guard saw the stale "board" default and forced the board visible for
+          // one paint — then renderTicketsView() ran moments later and hid it again. That's the reported
+          // Board-then-List flash on refresh: a real saved-preference ("list") momentarily overridden by a
+          // wrong in-memory default, not a network-timing issue. Resolving it synchronously right here, at
+          // declaration time rather than on first use, means no code path can ever observe the wrong value.
+          let _tktView = "board" // "list" | "board"
+          try { _tktView = savedTktView(new URL(location.href).searchParams) } catch (e) { }
           function setTktView(v) {
             _tktView = v === "list" ? "list" : "board"
             try { localStorage.setItem(TKT_VIEW_KEY, _tktView) } catch (e) { }
@@ -31178,6 +31788,7 @@
                 priority: Array.isArray(_tktFilters.priority) ? _tktFilters.priority.join(",") : (_tktFilters.priority || ""),
                 label: Array.isArray(_tktFilters.label) ? _tktFilters.label.join(",") : (_tktFilters.label || ""),
                 assignee: Array.isArray(_tktFilters.assignee) ? _tktFilters.assignee.join(",") : (_tktFilters.assignee || ""),
+                reporter: Array.isArray(_tktFilters.reporter) ? _tktFilters.reporter.join(",") : (_tktFilters.reporter || ""),
                 source: Array.isArray(_tktFilters.source) ? _tktFilters.source.join(",") : (_tktFilters.source || ""),
                 q: _tktFilters.search
               }
@@ -31191,7 +31802,7 @@
           function loadTicketFiltersFromUrl() {
             try {
               const sp = new URL(location.href).searchParams
-                ;["status", "priority", "label", "assignee", "source"].forEach(key => {
+                ;["status", "priority", "label", "assignee", "reporter", "source"].forEach(key => {
                   const val = sp.get(key)
                   _tktFilters[key] = val ? val.split(",").map(s => s.trim()).filter(Boolean) : []
                 })
@@ -31210,6 +31821,7 @@
           let _tktQuick = "all"
           function tktQuickToFilters(q) {
             _tktFilters.assignee = []
+            _tktFilters.reporter = []
             _tktFilters.priority = []
             _tktFilters.source = []
             _tktFilters.status = []
@@ -31234,7 +31846,7 @@
             const any = v => Array.isArray(v) ? v.length > 0 : !!v
             // KD-3139: an Overview KPI-card filter (_kbFilter, e.g. "Open" / "Recurring") also narrows the board, so it
             // counts as active — otherwise it was invisible and un-clearable and silently hid tickets on the board.
-            return any(f.status) || any(f.priority) || any(f.label) || any(f.assignee) || any(f.source) || !!(f.search && String(f.search).trim()) || !!_kbFilter
+            return any(f.status) || any(f.priority) || any(f.label) || any(f.assignee) || any(f.reporter) || any(f.source) || !!(f.search && String(f.search).trim()) || !!_kbFilter
           }
           function syncTktClearBtn() {
             const fbClear = document.getElementById("fbClearBtn")
@@ -31259,11 +31871,12 @@
             const pri = Array.isArray(f.priority) ? f.priority.slice().sort().join(",") : (f.priority || "")
             const assign = Array.isArray(f.assignee) ? f.assignee.join(",") : (f.assignee || "")
             const src = Array.isArray(f.source) ? f.source.join(",") : (f.source || "")
-            if ((pri === "high,urgent" || pri === "urgent,high") && !hasStatus && !hasLabel && !assign && !src) return "high"
-            if (src === "sim" && !hasStatus && !hasLabel && !pri && !assign) return "auto"
-            if (assign === "__unassigned__" && !hasStatus && !hasLabel && !pri && !src) return "unassigned"
-            if (assign && state && assign === state.email && !hasStatus && !hasLabel && !pri && !src) return "mine"
-            if (!assign && !pri && !src && !hasStatus && !hasLabel) return "all"
+            const hasReporter = Array.isArray(f.reporter) ? f.reporter.length > 0 : !!f.reporter
+            if ((pri === "high,urgent" || pri === "urgent,high") && !hasStatus && !hasLabel && !assign && !src && !hasReporter) return "high"
+            if (src === "sim" && !hasStatus && !hasLabel && !pri && !assign && !hasReporter) return "auto"
+            if (assign === "__unassigned__" && !hasStatus && !hasLabel && !pri && !src && !hasReporter) return "unassigned"
+            if (assign && state && assign === state.email && !hasStatus && !hasLabel && !pri && !src && !hasReporter) return "mine"
+            if (!assign && !pri && !src && !hasStatus && !hasLabel && !hasReporter) return "all"
             return "__none__"
           }
 
@@ -31288,6 +31901,7 @@
             { id: "fbPriority", key: "priority", defaultLabel: "All priorities", title: "Priority" },
             { id: "fbLabel", key: "label", defaultLabel: "All labels", title: "Label" },
             { id: "fbAssignee", key: "assignee", defaultLabel: "All assignees", title: "Assignee" },
+            { id: "fbReporter", key: "reporter", defaultLabel: "All reporters", title: "Reported by" },
             { id: "fbSource", key: "source", defaultLabel: "All sources", title: "Source" },
           ]
 
@@ -31452,17 +32066,19 @@
             const fbPriority = document.getElementById("fbPriority")
             const fbLabel = document.getElementById("fbLabel")
             const fbAssignee = document.getElementById("fbAssignee")
+            const fbReporter = document.getElementById("fbReporter")
             const fbSource = document.getElementById("fbSource")
             const fbClear = document.getElementById("fbClearBtn")
             const listBtn = document.getElementById("tktListBtn")
             const boardBtn = document.getElementById("tktBoardBtn")
-            if (!fbStatus || !fbPriority || !fbLabel || !fbAssignee || !fbSource || !fbClear) return
+            if (!fbStatus || !fbPriority || !fbLabel || !fbAssignee || !fbReporter || !fbSource || !fbClear) return
             _tktFbBound = true
 
             loadTicketFiltersFromUrl()
             if (listBtn) listBtn.classList.toggle("active", _tktView === "list")
             if (boardBtn) boardBtn.classList.toggle("active", _tktView !== "list")
             refreshAssigneeOptions()
+            refreshReporterOptions()
             refreshTicketLabelOptions()
             TKT_MS_CONFIGS.forEach(initTktMultiSelect)
 
@@ -31501,7 +32117,7 @@
             renderQuickChips()
 
             fbClear.addEventListener("click", () => {
-              _tktFilters = { status: [], priority: [], label: [], assignee: [], source: [], search: "" }
+              _tktFilters = { status: [], priority: [], label: [], assignee: [], reporter: [], source: [], search: "" }
               _kbFilter = null   // KD-3139: Clear also drops an Overview KPI-card filter
               if (searchEl) searchEl.value = ""
               updateAllTktMultiSelects()
@@ -31515,6 +32131,14 @@
 
           function renderTicketsView() {
             tktFilterBarBind()
+            // KD-3158-followup: re-sync the List/Board toggle buttons' active class EVERY render, not just
+            // tktFilterBarBind()'s one-shot bind. The one-shot bind only runs once per page load, at whichever
+            // moment _tktView first resolves — if a project switch (projSwitchUrl) dropped ?tview=list from the
+            // URL and localStorage/the URL disagreed at that instant, _tktView could resolve to "board" there,
+            // leaving "Board" marked active for the rest of the session even once the real view is List.
+            const _tvListBtn = document.getElementById("tktListBtn"), _tvBoardBtn = document.getElementById("tktBoardBtn")
+            if (_tvListBtn) _tvListBtn.classList.toggle("active", _tktView === "list")
+            if (_tvBoardBtn) _tvBoardBtn.classList.toggle("active", _tktView !== "list")
             // KLA-563: while the dedicated ticket page is open, the board/list are NEVER mounted — the page
             // renders straight from the single-ticket fetch. Bind the filter bar (so Back-to-board restores the
             // exact filter state) but skip the board fetch/DOM entirely.
@@ -31527,10 +32151,15 @@
             if (_tktView === "list") {
               const board = document.getElementById("ticketsKanban")
               if (board) board.classList.add("hide")
+              // KD-3158-followup: the list container had NO symmetric hide — only the board did. Any caller that
+              // (re)populates #tktListView (a delete's success repaint, a stale async resolve) could leave it
+              // visibly showing even while Board is the real active sub-view, since nothing ever hid it.
+              const listEl = document.getElementById("tktListView")
+              if (listEl) listEl.classList.remove("hide")
               fetchAndRenderTktList()
             } else {
               const list = document.getElementById("tktListView")
-              if (list) list.innerHTML = ""
+              if (list) { list.innerHTML = ""; list.classList.add("hide") }
               const board = document.getElementById("ticketsKanban")
               if (board) board.classList.remove("hide")
               // #536: if the full board for this project is already cached, apply filters/search/Clear
@@ -31562,6 +32191,13 @@
               const wantA = Array.isArray(f.assignee) ? f.assignee : [f.assignee]
               if (wantA.length) {
                 const match = wantA.some(a => a === "__unassigned__" ? (!t.assignee || t.assignee === "") : (t.assignee || "") === a)
+                if (!match) return false
+              }
+            }
+            if (f.reporter && f.reporter.length) {
+              const wantR = Array.isArray(f.reporter) ? f.reporter : [f.reporter]
+              if (wantR.length) {
+                const match = wantR.some(r => r === "__unreported__" ? (!t.reporterEmail || t.reporterEmail === "") : (t.reporterEmail || "") === r)
                 if (!match) return false
               }
             }
@@ -31619,6 +32255,8 @@
             if (l) sp.set("label", l)
             const a = Array.isArray(_tktFilters.assignee) ? _tktFilters.assignee.join(",") : _tktFilters.assignee
             if (a) sp.set("assignee", a === "__unassigned__" ? "" : a)
+            const rp = Array.isArray(_tktFilters.reporter) ? _tktFilters.reporter.join(",") : _tktFilters.reporter
+            if (rp) sp.set("reporter", rp === "__unreported__" ? "" : rp)
             const src = Array.isArray(_tktFilters.source) ? _tktFilters.source.join(",") : _tktFilters.source
             if (src) sp.set("source", src)
             if (_tktFilters.search) sp.set("q", _tktFilters.search)
@@ -32818,6 +33456,13 @@
           function renderTicketsKanban(boardTickets) {
             const board = $("ticketsKanban")
             if (!board) return
+            // KD-3158-followup: several callers repaint this container UNCONDITIONALLY and have no idea whether
+            // List or Board is the view the user is actually on — the Overview "tickets" widget (renderTickets,
+            // shared with this Tickets-page slot), the ~25s background poll, a ticket-delete success repaint.
+            // Previously only renderTicketsView()'s own board branch ever added/removed "hide" here, so a
+            // repaint from any OTHER caller could leave real board content visible underneath an active List
+            // view. Keep this container's own hidden state in lock-step with the live _tktView on every paint.
+            if (typeof _tktView !== "undefined") board.classList.toggle("hide", _tktView === "list")
             if (!_kbSearchBound) {
               const si = $("kanbanSearch")
               if (si) {
@@ -32843,6 +33488,7 @@
               })
             }
             refreshAssigneeOptions()
+            refreshReporterOptions()
             // KLA-779: if we're about to render the board from the TINY state.tickets fallback (the board cache is
             // cold), kick off the full 200-row board fetch so filters like "My items"/assignee run over the COMPLETE
             // set, not a truncated preview (the reported "only 5 of 20+"). Gated tightly to avoid a fetch spin:
@@ -33097,6 +33743,13 @@
               colEl.appendChild(list)
               boardEl.appendChild(colEl)
             })
+            // KLAVITYKLA: the board is rebuilt FROM SCRATCH on every render — including the silent ~15s
+            // boardRevTick poll and the ~25s dashboard poll firing while the user is just idly looking at it
+            // (no action, no visible change) — and a brand-new .kanban element always starts at scrollLeft 0.
+            // That reset a scrolled-right board back to the left a few seconds after the cursor went idle,
+            // with nothing the user did to explain it. Carry the old board's scroll position onto the new one.
+            const _prevBoardEl = board.querySelector(".kanban")
+            const _prevScrollLeft = _prevBoardEl ? _prevBoardEl.scrollLeft : 0
             board.innerHTML = ""
             // JTBD 2.14: shared bulk bar above the board — same controls/undo/failures as the list view.
             const rerenderBoard = () => renderTicketsKanban(_tktBoardTickets)
@@ -33105,6 +33758,7 @@
             const bulkBar = buildBulkBar(board, projId, { onDone: rerenderBoard, onClear: rerenderBoard, optimistic: boardBulkOptimistic })
             board.appendChild(bulkBar)
             board.appendChild(boardEl)
+            if (_prevScrollLeft > 0) boardEl.scrollLeft = _prevScrollLeft
             wireKanbanResize(boardEl) // KD-165: restore + wire each column's drag-resize handle
             wireKanbanHScroll(board, boardEl) // KD-297: horizontal scrollbar pinned to the viewport bottom
             // Live count/visibility sync when selection changes via checkbox or shift-click (no full rebuild).
@@ -35454,11 +36108,14 @@
             list.innerHTML = (d.accounts || []).map(function (a) {
               var methodText = a.authShape === "otp" ? "emailed OTP" : a.authShape === "token" ? "api token" : "static password"
               var rotBtn = a.authShape !== "otp"
-                ? '<button class="btn btn-ghost btn-sm" data-tacc-rot="' + esc(String(a.id)) + '" data-tacc-rot-name="' + esc(a.name) + '" title="Rotate secret">Rotate</button>'
+                ? '<button class="btn btn-ghost btn-sm" data-tacc-rot="' + esc(String(a.id)) + '" data-tacc-rot-name="' + esc(a.displayName) + '" title="Rotate secret">Rotate</button>'
                 : ''
-              return '<div class="tacc-row"><b>' + esc(a.name) + '</b><span class="tacc-badge">' + esc(methodText) + '</span><span class="tacc-email">' + esc(a.loginEmail) + '</span>'
+              // displayName is the human label (shown + used in the Rotate/Delete prompts); name is the internal
+              // a-z0-9_- {{cred:name:…}} lookup key — the Delete confirm needs BOTH: the friendly name to ask
+              // about, and the real key so the "steps using {{cred:…}}" reference it shows is actually accurate.
+              return '<div class="tacc-row"><b>' + esc(a.displayName) + '</b><span class="tacc-badge">' + esc(methodText) + '</span><span class="tacc-email">' + esc(a.loginEmail) + '</span>'
                 + rotBtn
-                + '<button class="btn btn-ghost btn-sm" data-tacc-del="' + esc(String(a.id)) + '" data-tacc-del-name="' + esc(a.name) + '">Delete</button></div>'
+                + '<button class="btn btn-ghost btn-sm" data-tacc-del="' + esc(String(a.id)) + '" data-tacc-del-name="' + esc(a.displayName) + '" data-tacc-del-key="' + esc(a.name) + '">Delete</button></div>'
             }).join("") || '<div class="muted">No test accounts yet.</div>'
           }
           var _taccWired = false
@@ -35503,8 +36160,8 @@
                 password: shape === "otp" ? "" : $("taccPw").value,
                 auth_shape: shape
               }
-              if (!/^[a-z0-9_-]{1,40}$/.test(body.name)) {
-                if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "Name must be 1–40 chars: lowercase letters, digits, _ or -." }
+              if (!body.name) {
+                if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "A reference name is required." }
                 return
               }
               if (!body.login_email || !body.login_email.includes("@")) {
@@ -35544,7 +36201,8 @@
               }
               var b = e.target.closest("[data-tacc-del]"); if (!b) return
               var accName = b.dataset.taccDelName || "this account"
-              if (!confirm("Delete test account \"" + accName + "\"?\n\nAny AutoSim steps using {{cred:" + accName + ":…}} will fail.")) return
+              var accKey = b.dataset.taccDelKey || accName
+              if (!confirm("Delete test account \"" + accName + "\"?\n\nAny AutoSim steps using {{cred:" + accKey + ":…}} will fail.")) return
               var pid = curProjId(); if (!pid) return
               var msg = $("taccMsg"); if (msg) msg.textContent = ""
               var r = await fetch("/api/projects/" + encodeURIComponent(pid) + "/test-accounts/" + encodeURIComponent(b.dataset.taccDel), { method: "DELETE" })
@@ -36571,7 +37229,8 @@
               row.innerHTML =
                 thumb +
                 '<div class="pb-main">' +
-                '<div class="pb-title">' + esc(b.title || "Untitled report") + ' <span class="tkt-seq">' + esc(b.ref || "") + "</span></div>" +
+                // KD-3148: show the ticket ID ("KD-232"), never the internal "fb_…" ref.
+                '<div class="pb-title">' + esc(b.title || "Untitled report") + (b.key ? ' <span class="tkt-seq">' + esc(b.key) + "</span>" : "") + "</div>" +
                 '<div class="tl-meta">' + statusPillHtml(b.status) + (sev ? '<span class="chip sev-' + esc(sev) + '">' + esc(sev) + "</span>" : "") + "<span>" + meta + "</span></div>" +
                 "</div>" +
                 '<div class="pb-actions">' +
@@ -36692,6 +37351,8 @@
                 });
               }
               function setView(v) {
+                if (window.__klavSetViewReady && typeof window.klavCloseSimDetail === 'function') window.klavCloseSimDetail();   // leaving the Sim detail (/sim/:id) for any view
+                document.body.removeAttribute('data-view-preset');   // KD-3158: the early first-paint view is now set up for real
                 // #652: any navigation instantly aborts an in-flight idle prefetch so it can never race — or
                 // delay — the view we're about to load. A fresh pass is scheduled at the end of this function.
                 if (typeof window.klavCancelPrefetch === 'function') window.klavCancelPrefetch();
@@ -36733,7 +37394,7 @@
                 // rewriting it to "#tickets" flashed a board URL until the ticket rendered and restored it.
                 if (!window.__klavTktBootKeepUrl) try {
                   var _u = new URL(location.href);
-                  if (v !== 'tickets') _u.searchParams.delete('ticket');
+                  if (v !== 'tickets') { _u.searchParams.delete('ticket'); _u.searchParams.delete('tpanel'); }   // KD-3153: + the preview marker
                   // KD-2255: the Projects & Test Cases sub-tab's state belongs to the AutoSims view only.
                   if (v !== 'autosims') ['asp', 'asp_tc', 'asp_tab'].forEach(function (k) { _u.searchParams.delete(k) });
                   var _viewUrl = v === 'overview' ? (_u.pathname + _u.search) : (_u.pathname + _u.search + '#' + v);
@@ -36792,7 +37453,79 @@
                   setView(_go);
                 });
               }
+              // The Klavity brand mark (sidebar + mobile top bar) never had a click handler, so it didn't
+              // navigate anywhere — unlike every other page in the app, where it's a real link back to
+              // /dashboard. Here the shell never leaves the page, so "navigate to the dashboard" just means
+              // switching to the overview view, same as clicking the "Overview" nav button.
+              document.querySelectorAll('.brand').forEach(function (el) {
+                if (el.dataset.brandBound) return;
+                el.dataset.brandBound = '1';
+                el.setAttribute('role', 'button');
+                el.setAttribute('tabindex', '0');
+                if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', 'Klavity — go to dashboard');
+                el.addEventListener('click', function () { setView('overview'); });
+                el.addEventListener('keydown', function (e) {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setView('overview'); }
+                });
+              });
               window.setView = setView;
+              // /sim/:id inside the shell: the real sidebar + top bar stay; only the content area swaps to the Sim profile.
+              (function () {
+                var FRAME_ID = 'simDetailFrame';
+                // /sim/<id> (a Sim's profile) and /app (the Sims Studio) are both shown inside the shell
+                function detailId() { var m = location.pathname.match(/^\/(?:sim\/([^/]+)|(app))\/?$/); return m && m[1] !== 'new' ? (m[1] || m[2]) : null; }
+                function isDetailHref(h) { try { var p = new URL(h, location.href).pathname; return /^\/app\/?$/.test(p) || (/^\/sim\/[^/]+\/?$/.test(p) && !/^\/sim\/new\/?$/.test(p)); } catch (e) { return false; } }
+                function isOpen() { return document.body.classList.contains('sim-detail-open'); }
+                function open(href, push) {
+                  var u = new URL(href, location.href), frame = document.getElementById(FRAME_ID);
+                  if (!frame) { location.href = u.pathname + u.search; return; }
+                  if (document.body.getAttribute('data-view') !== 'sims') { window.__klavViewFromPop = true; try { setView('sims'); } finally { window.__klavViewFromPop = false; } }
+                  var shown = u.pathname + u.search + '#sims';
+                  if (push && shown !== location.pathname + location.search + location.hash) history.pushState(null, '', shown);
+                  var e = new URL(u.href); e.searchParams.set('embed', '1');
+                  if (frame.getAttribute('src') !== e.pathname + e.search) frame.setAttribute('src', e.pathname + e.search);
+                  document.body.classList.add('sim-detail-open');
+                  if (typeof window.applyViewHeader === 'function') window.applyViewHeader('sims');
+                  window.scrollTo(0, 0);
+                }
+                window.klavOpenSimDetail = function (href) { if (!isDetailHref(href)) return false; open(href, true); return true; };   // called from inside the frame ("Open in Studio", "Edit")
+                window.klavCloseSimDetail = function () {
+                  var wasOpen = isOpen();
+                  document.body.classList.remove('sim-detail-open');
+                  var frame = document.getElementById(FRAME_ID);
+                  if (frame && frame.getAttribute('src')) frame.removeAttribute('src');
+                  // setView() builds the next URL from location.pathname: leave /sim/<id> so it becomes /dashboard#<view>
+                  if (wasOpen && detailId()) { try { var cq = new URLSearchParams(location.search); cq.delete('sim'); history.replaceState(null, '', '/dashboard' + (cq.toString() ? '?' + cq.toString() : '')); } catch (e) { } }
+                };
+                // Keep the address bar in step with what the frame shows; if it navigated to some other page, load that page normally.
+                var simFrame = document.getElementById(FRAME_ID);
+                if (simFrame) simFrame.addEventListener('load', function () {
+                  var l; try { l = simFrame.contentWindow.location; } catch (e) { return; }
+                  if (!l || !simFrame.getAttribute('src') || l.href === 'about:blank') return;
+                  if (isDetailHref(l.pathname)) {
+                    var q = new URLSearchParams(l.search); q.delete('embed');
+                    var shown = l.pathname + (q.toString() ? '?' + q.toString() : '') + '#sims';
+                    if (shown !== location.pathname + location.search + location.hash) history.replaceState(null, '', shown);
+                    if (typeof window.applyViewHeader === 'function') window.applyViewHeader('sims');
+                  } else { window.location.href = l.pathname + l.search + l.hash; }
+                });
+                // Clicking a Sim in the list opens its detail in place (modified clicks keep the normal new-tab behaviour).
+                document.addEventListener('click', function (ev) {
+                  if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+                  var a = ev.target && ev.target.closest ? ev.target.closest('a[href^="/sim/"], a[href^="/app"]') : null;
+                  if (!a || a.target === '_blank' || !isDetailHref(a.getAttribute('href'))) return;
+                  ev.preventDefault();
+                  open(a.getAttribute('href'), true);
+                });
+                // Back/Forward between the list and a detail entry.
+                window.addEventListener('popstate', function () {
+                  if (detailId()) open(location.pathname + location.search, false);
+                  else if (isOpen()) window.klavCloseSimDetail();
+                });
+                // Direct load / refresh of /sim/:id: once the shell has booted its first view, open the detail.
+                function boot() { if (detailId() && !isOpen()) open(location.pathname + location.search, false); }
+                if (document.readyState === 'complete') setTimeout(boot, 0); else window.addEventListener('load', function () { setTimeout(boot, 0); });
+              })();
               window.klavSetView = setView; // exposed so card-go buttons (onclick="setView(...)") and inline handlers can call it
               // KD-3089: browser Back/Forward between view entries shows that view again. Ticket entries (state.tkt, /t/…)
               // are left to the ticket handler; an entry whose view is already showing (e.g. ?ticket= panels) is a no-op.
@@ -36880,7 +37613,31 @@
               var deepTkt = init.match(/^tickets\/(.+)$/);
               // KD-229: served at a ticket permalink (reload of the full ticket page) → same no-board Tickets boot.
               if (!deepTriage && !deepTkt && document.querySelector('meta[name="klav-boot-ticket"]')) deepTkt = true;
-              if (deepTriage) { window._pendingTriageFocus = decodeURIComponent(deepTriage[1]); setView('triage'); }
+              // KD-3153: refreshing a ticket preview landed on Overview. The deep link can open the ticket BEFORE this
+              // routing runs (cached data paints at once); it then rewrites the URL (no #tickets left), so the fallback
+              // below sent the page to Overview and closed the ticket. And a ?ticket= on #triage was stripped by setView
+              // before the deep link could open it. So: if a ticket is already showing, leave the view alone; otherwise
+              // keep ?ticket= in the address bar through this first setView.
+              var qTkt = null; try { qTkt = new URLSearchParams(location.search).get('ticket'); } catch (e) { }
+              var tktShowing = !!window.__klavTktPageOpen || document.body.classList.contains('tkt-panel-open');
+              if (tktShowing) {
+                // The ticket already set its view + URL. Exception: a Sim Reports preview doesn't switch views itself,
+                // so put Sim Reports behind it (setView closes the panel, so re-open it straight after).
+                if (init === 'triage' && qTkt && document.body.classList.contains('tkt-panel-open')
+                  && document.body.getAttribute('data-view') !== 'triage' && typeof window.openSingleTicket === 'function') {
+                  window.__klavTktBootKeepUrl = true;
+                  try { setView('triage'); } finally { window.__klavTktBootKeepUrl = false; }
+                  window.openSingleTicket(qTkt, 'panel', 'triage');
+                }
+              }
+              else if (qTkt && !deepTriage && !deepTkt) {
+                var qPanel = false; try { qPanel = new URLSearchParams(location.search).get('tpanel') === '1'; } catch (e) { }
+                var qView = init === 'triage' ? 'triage' : 'tickets';
+                if (qView === 'tickets' && !qPanel) { window.__klavTktPageOpen = true; document.body.classList.add('tkt-page-open'); }   // shared link → full page (as before)
+                window.__klavTktBootKeepUrl = true;
+                try { setView(qView); } finally { window.__klavTktBootKeepUrl = false; }
+              }
+              else if (deepTriage) { window._pendingTriageFocus = decodeURIComponent(deepTriage[1]); setView('triage'); }
               // KD-181: also apply the page-mode body class NOW (not only once the ticket renders) so the board's
               // heading/toolbar/filter chrome never paints, and keep the ticket URL intact through setView.
               else if (deepTkt) {
@@ -37154,8 +37911,8 @@
               // QA Sims only: the mandatory screenshot-inspection rules, read-only, shown in the preview before the user confirms.
               const valRules = (s.personaKind === "qa" && s.validations && Array.isArray(s.validations.rules)) ? s.validations.rules : [];
               const validationsHtml = valRules.length
-                ? `<div class="sm-core sm-validations" data-testid="sim-validations"><div class="sm-core-row"><span class="sm-core-lb" style="min-width:auto"><b>SIM Validations</b> &middot; always checked &middot; screenshot only</span></div>`
-                  + valRules.map(r => `<div class="sm-core-row"><span class="sm-core-lb">${esc(r.title)}</span><span class="sm-core-v">${esc((r.checks || []).slice(0, 3).join("; "))}&hellip;</span></div>`).join("") + `</div>`
+                ? `<div class="sm-core sm-validations" data-testid="sim-validations"><div class="sm-core-row"><span class="sm-core-lb" style="width:auto;flex:1"><b>SIM Validations</b> &middot; always checked &middot; screenshot only</span></div>`
+                  + valRules.map(r => `<div class="sm-core-row"><span class="sm-core-lb">${esc(r.title)}</span><span class="sm-core-vl">${esc((r.checks || []).slice(0, 3).join("; "))}&hellip;</span></div>`).join("") + `</div>`
                 : "";
               const goals = Array.isArray(core.goals) ? core.goals.filter(Boolean).slice(0, 3).join(" · ") : "";
               const watch = (Array.isArray(core.watchFor) ? core.watchFor : []).filter(Boolean).slice(0, 4);
@@ -38142,28 +38899,35 @@
 
   <!-- New Trail authoring modal -->
   <div class="modal-bg" id="ntBg">
-    <div class="modal" role="dialog" aria-modal="true" aria-label="New AutoSim">
-      <h2>New AutoSim</h2>
-      <p class="lead">Describe the path you want checked. An AutoSim will drive your site once, then replay it
-        deterministically.</p>
-      <label>Name <input id="ntName" maxlength="80" placeholder="Login and create a project" /></label>
-      <label>Start URL <input id="ntUrl" placeholder="https://yourapp.com" /></label>
-      <label>Objective
-        <textarea id="ntObj" rows="4"
-          placeholder="Log in, create a project, open it, then delete it and log out."></textarea>
-      </label>
-      <p class="hint" id="ntCleanupHint">Tip: end where you started — include cleanup steps so every run leaves your
-        data tidy.</p>
-      <label>Viewport <select id="ntViewport">
-          <option value="desktop">Desktop 1280×720</option>
-          <option value="mobile">Mobile 390×844</option>
-        </select></label>
-      <label>Test account <select id="ntAcc">
-          <option value="">(none — public pages)</option>
-        </select></label>
-      <div class="row"><button class="btn btn-indigo" id="ntGo">Create AutoSim</button><button class="btn btn-ghost"
-          id="ntCancel">Cancel</button></div>
-      <div id="ntProgress"></div>
+    <div class="modal mw mw-wide" role="dialog" aria-modal="true" aria-label="New AutoSim">
+      <div class="mw-split">
+        <div class="mw-left">
+          <div>
+            <div class="mw-eyebrow">AutoSims &middot; New</div>
+            <h2 class="mw-h3" style="margin-top:6px">New AutoSim</h2>
+          </div>
+          <p class="mw-hint" style="margin:0">Describe the path you want checked. An AutoSim will drive your site once, then replay it deterministically.</p>
+          <div class="mw-f"><label for="ntName">Name</label><input id="ntName" maxlength="80" placeholder="Login and create a project" autocomplete="off" /></div>
+          <div class="mw-f"><label for="ntUrl">Start URL</label><input id="ntUrl" placeholder="https://yourapp.com" /><div class="mw-hint">Where the AutoSim opens the browser.</div></div>
+          <div class="mw-f"><label for="ntObj">Objective</label>
+            <textarea id="ntObj" rows="4" placeholder="Log in, create a project, open it, then delete it and log out."></textarea>
+            <div class="mw-hint" id="ntCleanupHint">Tip: end where you started — include cleanup steps so every run leaves your data tidy.</div>
+          </div>
+          <div class="mw-f"><label for="ntViewport">Viewport</label><select id="ntViewport">
+              <option value="desktop">Desktop 1280×720</option>
+              <option value="mobile">Mobile 390×844</option>
+            </select></div>
+          <div class="mw-f"><label for="ntAcc">Test account</label><select id="ntAcc">
+              <option value="">(none — public pages)</option>
+            </select></div>
+          <div class="mw-lfoot"><button type="button" class="mw-saveclose" id="ntCancel">Cancel</button><button type="button" class="btn btn-indigo" id="ntGo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>Create AutoSim</button></div>
+        </div>
+        <div class="mw-right">
+          <div id="ntProgress"></div>
+          <div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>
+            <h3>Create AutoSim to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you create the AutoSim.</p><div class="mw-hintpill">&#9655; Click &ldquo;Create AutoSim&rdquo; to start</div></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -38314,7 +39078,7 @@
           style="margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--paper-1)">
           <p style="font-size:12px;color:var(--muted);margin:0 0 8px">New test account — AutoSim uses this email &amp;
             password to log in. Stored encrypted.</p>
-          <input id="wizAccName" placeholder="name (e.g. admin)" maxlength="40" autocomplete="off"
+          <input id="wizAccName" placeholder="name (e.g. admin)" maxlength="80" autocomplete="off"
             style="display:block;width:100%;margin-bottom:6px" />
           <input id="wizAccEmail" type="text" placeholder="login email" autocomplete="off"
             style="display:block;width:100%;margin-bottom:6px" />
@@ -38475,6 +39239,7 @@
         <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the
           arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then
           Activate to start scheduling this AutoSim.</p>
+        <div class="dr-journey" id="drJourney" data-testid="trail-journey"></div>
         <div class="dr-steps" id="drSteps"></div>
       </div>
       <div class="dr-foot">
@@ -38675,6 +39440,10 @@
 
             // ── Run Trail on-demand ───────────────────────────────────────────────────
             async function runTrail(trailId, btn, row) {
+              _pageRuns++
+              try { return await runTrailInner(trailId, btn, row) } finally { _pageRuns-- }
+            }
+            async function runTrailInner(trailId, btn, row) {
               var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
               var msg = row.querySelector(".run-msg")
               btn.disabled = true; btn.innerHTML = kicon("loader", { size: 12 }) + " running…"; if (msg) msg.textContent = ""
@@ -38831,7 +39600,7 @@
             }
             async function openDraftReview(trailId) {
               drState.trailId = trailId; var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
-              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""
+              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""; if ($("drJourney")) $("drJourney").innerHTML = ""
               $("drErr").textContent = ""; $("drErr").classList.add("hide")
               $("drVerifyMsg").textContent = ""; $("drVerifyMsg").style.color = ""
               $("drReverify").disabled = false; $("drReverify").innerHTML = "Re-verify"; drVerifying = false
@@ -38843,6 +39612,7 @@
               var d = await r.json(); var trail = d.trail || {}
               $("drName").textContent = trail.name || "AutoSim"; $("drUrl").textContent = trail.baseUrl || ""
               renderDrSteps(d.steps || [])
+              klavLoadJourney(trailId, qs, $("drJourney"), function () { return drState.trailId === trailId })
             }
             function closeDraftReview() { $("drBg").classList.remove("open"); drState.trailId = null }
 
@@ -39260,6 +40030,20 @@
                 if (!r.ok) return null; return await r.json()
               } catch (e) { return null }
             }
+            // F-06: a page opened (or refreshed) while a walk is running used to show "running" forever, because only the tab that pressed Run polled. Whenever the list
+            // contains a running walk, re-read the dashboard every few seconds until none is left. Skipped while THIS page is driving a run itself (runTrail polls and
+            // re-renders on its own; a re-render now would wipe its Cancel button and step counter). A failed read just tries again.
+            var _pageRuns = 0, _runningRefreshTimer = null
+            function scheduleRunningWalksRefresh(walks) {
+              if (_runningRefreshTimer) { clearTimeout(_runningRefreshTimer); _runningRefreshTimer = null }
+              if (!(walks || []).some(function (w) { return String(w.status || "") === "running" })) return
+              _runningRefreshTimer = setTimeout(async function () {
+                _runningRefreshTimer = null
+                if (_pageRuns > 0) { scheduleRunningWalksRefresh(walks); return }
+                var d2 = await loadData()
+                if (d2) await render(d2); else scheduleRunningWalksRefresh(walks)
+              }, 3000)
+            }
             async function load() {
               // #660: SWR — paint the last-cached AutoSims dashboard instantly so first entry / reload doesn't
               // sit on the "Loading…" health headline, then revalidate from the network.
@@ -39366,7 +40150,7 @@
                   covBanner.style.display = "none"
                 }
               }
-              var walks = d.recentWalks || []; $("walksCount").textContent = String(walks.length)
+              var walks = d.recentWalks || []; $("walksCount").textContent = String(walks.length); scheduleRunningWalksRefresh(walks)
               var vAll = $("walksViewAll"); if (vAll) vAll.href = "/autosims/walks" + projQ()
               // AT2 needs-auth callout: show when any recent walk has needs_auth status (KLAVITYKLA-267)
               var nacEl = $("needsAuthCallout")
@@ -39835,8 +40619,10 @@
                 var d = await r.json(); var sel = $("ntAcc"); sel.length = 1
                 var wizAccSel = document.getElementById("wizAcc"); if (wizAccSel) wizAccSel.length = 1
                   ; (d.accounts || []).forEach(function (a) {
-                    var o = document.createElement("option"); o.value = a.name; o.textContent = a.name + " (" + a.loginEmail + ")"; sel.appendChild(o)
-                    if (wizAccSel) { var o2 = document.createElement("option"); o2.value = a.name; o2.textContent = a.name + " (" + a.loginEmail + ")"; wizAccSel.appendChild(o2) }
+                    // option value stays the a-z0-9_- lookup key (what the authoring API expects as testAccount);
+                    // only the visible text switches to the user's own "Reference name" text.
+                    var o = document.createElement("option"); o.value = a.name; o.textContent = a.displayName + " (" + a.loginEmail + ")"; sel.appendChild(o)
+                    if (wizAccSel) { var o2 = document.createElement("option"); o2.value = a.name; o2.textContent = a.displayName + " (" + a.loginEmail + ")"; wizAccSel.appendChild(o2) }
                   })
                 // Inline "add a test account" — admin-only (POST /test-accounts is admin-gated). Non-admins keep
                 // the original "Add test accounts in Settings" hint and never see the __add__ option.
@@ -39886,7 +40672,7 @@
                   password: document.getElementById("wizAccPw").value,
                   auth_shape: "password"
                 }
-                if (!/^[a-z0-9_-]{1,40}$/.test(body.name)) { if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "Name must be 1–40 chars: lowercase letters, digits, _ or -." } return }
+                if (!body.name) { if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "A reference name is required." } return }
                 // QA C2.3: match the server contract — a real email shape + the 200-char bounds — so we don't round-trip
                 // a request the server will just reject.
                 if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.login_email) || body.login_email.length > 200) { if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "Enter a valid login email (max 200 chars)." } return }
@@ -39899,14 +40685,14 @@
                     { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify(body) })
                   if (r.ok) {
                     var d = await r.json().catch(function () { return {} })
-                    var acc = d.account || { name: body.name, loginEmail: body.login_email }
-                    var o = document.createElement("option"); o.value = acc.name; o.textContent = acc.name + " (" + (acc.loginEmail || body.login_email) + ")"
+                    var acc = d.account || { name: body.name, displayName: body.name, loginEmail: body.login_email }
+                    var o = document.createElement("option"); o.value = acc.name; o.textContent = (acc.displayName || acc.name) + " (" + (acc.loginEmail || body.login_email) + ")"
                     var addOpt = sel.querySelector('option[value="__add__"]')
                     if (addOpt) sel.insertBefore(o, addOpt); else sel.appendChild(o)
                     sel.value = acc.name; _wizAccPrev = acc.name
                     // Keep the "new trail" dropdown (#ntAcc) in sync so the account is available there too.
                     var nt = document.getElementById("ntAcc")
-                    if (nt) { var o3 = document.createElement("option"); o3.value = acc.name; o3.textContent = acc.name + " (" + (acc.loginEmail || body.login_email) + ")"; nt.appendChild(o3) }
+                    if (nt) { var o3 = document.createElement("option"); o3.value = acc.name; o3.textContent = (acc.displayName || acc.name) + " (" + (acc.loginEmail || body.login_email) + ")"; nt.appendChild(o3) }
                     resetForm(); showForm(false)
                     // Reflect the new choice in the review step if it's currently rendered.
                     var rev = document.getElementById("wizRevAcc"); if (rev && typeof renderWizReview === "function") renderWizReview()
@@ -39921,9 +40707,9 @@
             }
             _wireWizAcc()
             function stepLine(s, sid) {
-              var cls = s.ok ? "ok" : "err"
+              var cls = s.outcome === "skipped" ? "skip" : s.ok ? "ok" : "err"   // a skipped step was NOT performed: shown neutral, never as done
               var shot = sid && s.screenshotKey ? '<img class="nt-step-shot" src="' + esc("/api/trails/author/" + encodeURIComponent(sid) + "/steps/" + encodeURIComponent(String(s.idx)) + "/screenshot" + projQ()) + '" alt="" loading="lazy" />' : "";
-              return '<div class="nt-step ' + cls + '">' + shot + '<b>' + esc(s.op) + "</b> " + esc(s.selector || s.url || "") + '<span class="why">' + esc(s.rationale || "") + (s.error ? " — " + esc(s.error) : "") + "</span></div>"
+              return '<div class="nt-step ' + cls + '">' + shot + '<b>' + esc(s.op) + "</b> " + esc(s.selector || s.url || "") + '<span class="why">' + esc(s.rationale || "") + (s.error ? " — " + esc(s.error) : "") + (s.skipNote ? " — " + esc(s.skipNote) : "") + "</span></div>"
             }
             // KLA-150: author live-view SSE management
             var _ntSse = null; var _ntSseSid = null;
@@ -39988,9 +40774,41 @@
               ntRunningSessionId = sessionId
               var ntFailCount = 0
               var ntCancelling = false   // survives the 2s re-render, so the button can't snap back to "Cancel"
+              // The right-hand pane is the same live run view as the New test case dialog (vendor/autosim-projects.js).
+              function ntPaneCtx(s) {
+                return {
+                  name: document.getElementById("ntName").value, url: document.getElementById("ntUrl").value, objective: document.getElementById("ntObj").value,
+                  stall: humanizeStall(s.stallReason) || s.status,
+                  onCancel: async function (btn) {
+                    // Ask first; the run keeps going unless the user confirms.
+                    var ntOk = await klavConfirm({ title: "Cancel this run?", message: "The run will stop now and cannot be resumed.", confirmText: "Yes, cancel run", cancelText: "Keep running" })
+                    if (!ntOk || myGen !== ntPollGen) return
+                    ntCancelling = true; btn = document.getElementById("mwRunCancel") || btn; btn.disabled = true; btn.textContent = "Cancelling…"
+                    try {
+                      var cr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/cancel" + projQ(), { method: "POST" })
+                      var cd = await cr.json().catch(function () { return {} })
+                      if ((!cr.ok && cr.status !== 409) || (cr.ok && cd.ok === false)) { ntCancelling = false; btn.disabled = false; btn.textContent = "Cancel run" }
+                    } catch (e) { ntCancelling = false; btn.disabled = false; btn.textContent = "Cancel run" }
+                  },
+                  onResume: async function (btn) {
+                    btn.disabled = true; btn.textContent = "Resuming…"
+                    var rr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/resume" + projQ(), { method: "POST" })
+                    if (!rr.ok) { btn.disabled = false; btn.textContent = "Resume from checkpoint"; return }
+                    var rd = await rr.json(); pollAuthor(rd.sessionId, box)
+                  },
+                  onDraft: function () { openDraftReview(s.trailId) },
+                  onActivate: async function (btn) {
+                    btn.disabled = true; btn.textContent = "Activating..."
+                    var ar = await fetch("/api/trails/" + encodeURIComponent(s.trailId) + "/approve" + projQ(), { method: "POST" })
+                    if (ar.ok) { closeNtDialog(); await render(await loadData()) }
+                    else { btn.disabled = false; btn.textContent = "Looks right - activate" }
+                  },
+                  onClose: function () { closeNtDialog() }
+                }
+              }
               ntBusy(true)
               for (var i = 0; i < 200; i++) {
-                await new Promise(function (res) { setTimeout(res, 2000) })
+                await new Promise(function (res) { setTimeout(res, ntCancelling ? 400 : 2000) })
                 if (myGen !== ntPollGen) return
                 var r; try { r = await fetch("/api/trails/author/" + sessionId + projQ()) } catch (e) { ntFailCount++; if (ntFailCount < 6) { await new Promise(function (res) { setTimeout(res, ntFailCount * 1000) }); continue } break }
                 if (myGen !== ntPollGen) return
@@ -40000,6 +40818,11 @@
                 if (s.status !== "running") ntRunningSessionId = null
                 var html = (s.steps || []).map(function (st) { return stepLine(st, sessionId) }).join("")
                 if (s.status === "running") {
+                  if (window.klavRunPane) {
+                    window.klavRunPane(box, s, ntPaneCtx(s))
+                    if (ntCancelling) { var ntCb0 = document.getElementById("mwRunCancel"); if (ntCb0) { ntCb0.disabled = true; ntCb0.textContent = "Cancelling…" } }
+                    continue
+                  }
                   var ntElapsed = s.createdAt ? fmtSec(Math.floor((Date.now() - s.createdAt) / 1000)) : "";
                   var ntLimit = s.limitMs ? fmtSec(Math.round(s.limitMs / 1000)) : "";
                   var ntTimeStr = ntElapsed || "";
@@ -40024,15 +40847,21 @@
                   continue
                 }
                 stopAuthorLive(); ntBusy(false)
+                if (window.klavRunPane) {
+                  window.klavRunPane(box, s, ntPaneCtx(s))
+                  if (s.status !== "crystallized") document.getElementById("ntGo").disabled = false
+                  return
+                }
                 if (s.status === "crystallized") {
                   var vRunId = s.verificationRunId || ""
+                  var replayLink = vRunId ? ('<a class="walk-pdf-btn" data-recorded-replay="' + esc(vRunId) + '" href="' + esc("/autosims/walk/" + encodeURIComponent(vRunId) + projQ() + "#recordingSection") + '" target="_blank" rel="noopener" title="Watch the recording of this run (opens the report at the video)" style="margin-left:8px">' + kicon("play", { size: 10 }) + " Replay</a>") : "";
                   var pdfLink = vRunId ? ('<a class="walk-pdf-btn" href="' + esc("/api/trails/walks/" + encodeURIComponent(vRunId) + "/report.pdf" + projQ()) + '" target="_blank" rel="noopener" style="margin-left:8px">' + kicon("file-text", { size: 10 }) + " PDF</a>") : "";
                   var vv = String(s.verificationVerdict || "").toLowerCase()
                   var vGuidance = ""
                   if (vv === "red" || vv === "false") vGuidance = ' <span class="muted">— AutoSim couldn\'t replay deterministically; review the PDF before activating.</span>'
                   else if (vv === "amber") vGuidance = ' <span class="muted">— healed but unconfirmed; review the findings queue or activate to enable enforcement.</span>'
                   box.innerHTML = html + '<div class="nt-done">AutoSim created (draft). Verification walk: <b class="v-' + esc(s.verificationVerdict || "") + '">' + esc(String(s.verificationVerdict || "?").toUpperCase()) + "</b>" + vGuidance + "</div>"
-                    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-indigo" id="ntApprove" data-trail="' + esc(s.trailId) + '">Looks right - activate</button>' + pdfLink + "</div>"
+                    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-indigo" id="ntApprove" data-trail="' + esc(s.trailId) + '">Looks right - activate</button>' + replayLink + pdfLink + "</div>"
                   var ap = document.getElementById("ntApprove")
                   ap.addEventListener("click", async function () {
                     ap.disabled = true; ap.textContent = "Activating..."
@@ -40044,12 +40873,14 @@
                 }
                 var display = humanizeStall(s.stallReason) || s.status
                 var stalBtns = ""
-                if (s.checkpoint) stalBtns += '<button class="btn btn-indigo" id="ntResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button>'
+                // Demo-stability (B): Resume is offered ONLY when the server says this run is resumable, and it targets the session the
+                // server names (a failed resume child -> its restored parent). A checkpoint alone never earns a Resume button.
+                if (s.resumable === true && s.resumeTargetId) stalBtns += '<button class="btn btn-indigo" id="ntResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button><span class="rd-err" id="ntResumeErr" style="align-self:center"></span>'
                 if (s.trailId) stalBtns += '<button class="btn btn-ghost" id="ntDraft" style="font-size:12px;padding:5px 12px">Review partial draft</button>'
                 box.innerHTML = html + '<div class="nt-stall">Stopped: ' + esc(display) + '</div><div class="hint">Refine the objective above and hit Create AutoSim again.</div>'
                   + (stalBtns ? '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' + stalBtns + '</div>' : "")
                 var ntR = document.getElementById("ntResume")
-                if (ntR) { ntR.addEventListener("click", async function () { ntR.disabled = true; ntR.textContent = "Resuming…"; var rr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/resume" + projQ(), { method: "POST" }); if (!rr.ok) { ntR.disabled = false; ntR.textContent = "Resume from checkpoint"; return }; var rd = await rr.json(); pollAuthor(rd.sessionId, box) }) }
+                if (ntR) { ntR.addEventListener("click", function () { startResume(s, ntR, document.getElementById("ntResumeErr")) }) }
                 var ntD = document.getElementById("ntDraft")
                 if (ntD) { ntD.addEventListener("click", function () { openDraftReview(s.trailId) }) }
                 document.getElementById("ntGo").disabled = false; return
@@ -40195,13 +41026,14 @@
                 stopAuthorLive()
                 if (s.status === "crystallized") {
                   var vRunId = s.verificationRunId || ""
+                  var replayLink = vRunId ? ('<a class="walk-pdf-btn" data-recorded-replay="' + esc(vRunId) + '" href="' + esc("/autosims/walk/" + encodeURIComponent(vRunId) + projQ() + "#recordingSection") + '" target="_blank" rel="noopener" title="Watch the recording of this run (opens the report at the video)" style="margin-left:4px">' + kicon("play", { size: 10 }) + " Replay</a>") : "";
                   var pdfLink = vRunId ? ('<a class="walk-pdf-btn" href="' + esc("/api/trails/walks/" + encodeURIComponent(vRunId) + "/report.pdf" + projQ()) + '" target="_blank" rel="noopener" style="margin-left:4px">' + kicon("file-text", { size: 10 }) + " PDF</a>") : "";
                   var vv = String(s.verificationVerdict || "").toLowerCase()
                   var vGuidance = ""
                   if (vv === "red" || vv === "false") vGuidance = " — AutoSim couldn't replay deterministically; review the PDF before activating."
                   else if (vv === "amber") vGuidance = " — healed but unconfirmed; check the findings queue after activating."
                   box.innerHTML = html + '<div class="nt-done">Walk recorded. Verification: <b class="v-' + esc(s.verificationVerdict || "") + '">' + esc(String(s.verificationVerdict || "?").toUpperCase()) + "</b>" + esc(vGuidance) + "</div>"
-                    + '<div class="wiz-approve-row"><button class="btn btn-indigo" id="wizApprove">Review Steps &amp; Activate</button>' + pdfLink + "</div>"
+                    + '<div class="wiz-approve-row"><button class="btn btn-indigo" id="wizApprove">Review Steps &amp; Activate</button>' + replayLink + pdfLink + "</div>"
                   var ap = document.getElementById("wizApprove")
                   // KLA-153: route through Draft Review so the user sees authored steps before activating.
                   ap.addEventListener("click", function () { closeWizard(); openDraftReview(s.trailId) })
@@ -40209,14 +41041,14 @@
                 }
                 var display = humanizeStall(s.stallReason) || s.status
                 var wizStalBtns = '<button class="btn btn-ghost" id="wizRetry">← Edit objective</button>'
-                if (s.checkpoint) wizStalBtns += '<button class="btn btn-indigo" id="wizResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button>'
+                if (s.resumable === true && s.resumeTargetId) wizStalBtns += '<button class="btn btn-indigo" id="wizResume" style="font-size:12px;padding:5px 12px">Resume from checkpoint</button><span class="rd-err" id="wizResumeErr" style="align-self:center"></span>'
                 if (s.trailId) wizStalBtns += '<button class="btn btn-ghost" id="wizDraft" style="font-size:12px;padding:5px 12px">Review partial draft</button>'
                 box.innerHTML = html + '<div class="nt-stall">Stopped: ' + esc(display) + '</div><div class="hint" style="margin-top:6px">Refine the objective and try again.</div>'
                   + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' + wizStalBtns + '</div>'
                 var retry = document.getElementById("wizRetry")
                 if (retry) { retry.addEventListener("click", function () { document.getElementById("wizNav").style.display = ""; box.style.display = "none"; box.innerHTML = ""; wizStep = 3; wizRender(); createBtn.disabled = false; createBtn.textContent = "Create & Run" }) }
                 var wizR = document.getElementById("wizResume")
-                if (wizR) { wizR.addEventListener("click", async function () { wizR.disabled = true; wizR.textContent = "Resuming…"; var rr = await fetch("/api/trails/author/" + encodeURIComponent(sessionId) + "/resume" + projQ(), { method: "POST" }); if (!rr.ok) { wizR.disabled = false; wizR.textContent = "Resume from checkpoint"; return }; var rd = await rr.json(); closeWizard(); document.getElementById("ntName").value = s.name || ""; document.getElementById("ntUrl").value = s.baseUrl || ""; document.getElementById("ntObj").value = s.objective || ""; document.getElementById("ntGo").disabled = true; var ntBox = document.getElementById("ntProgress"); ntBox.innerHTML = '<div class="nt-live">Resuming AutoSim session…</div>'; document.getElementById("ntBg").classList.add("show"); pollAuthor(rd.sessionId, ntBox) }) }
+                if (wizR) { wizR.addEventListener("click", function () { startResume(s, wizR, document.getElementById("wizResumeErr"), closeWizard) }) }
                 var wizDraft = document.getElementById("wizDraft")
                 if (wizDraft) { wizDraft.addEventListener("click", function () { closeWizard(); openDraftReview(s.trailId) }) }
                 return
@@ -40241,19 +41073,25 @@
             // Opens the authoring modal with the original context, kicks the server to continue the drive from
             // the persisted checkpoint (POST /api/trails/author/:id/resume), then live-polls the resumed
             // session. Without this, closing the tab mid-authoring was a dead end on the dashboard.
-            async function startResume(session, btn, errEl) {
+            // Demo-stability (B): the Resume target is the SERVER's `resumeTargetId` (a failed resume child resumes its restored
+            // parent); a banner row has no separate target and resumes itself. A refusal shows the server's plain-language message.
+            // `onStarted` (optional) runs once the resume was accepted - e.g. to close the dialog the button lived in.
+            async function startResume(session, btn, errEl, onStarted) {
+              var btnLabel = btn ? btn.textContent : ""
+              var targetId = session.resumeTargetId || session.id
               if (btn) { btn.disabled = true; btn.textContent = "Resuming..." }
               if (errEl) errEl.textContent = ""
               var rr
-              try { rr = await fetch("/api/trails/author/" + encodeURIComponent(session.id) + "/resume" + projQ(), { method: "POST" }) }
-              catch (e) { if (btn) { btn.disabled = false; btn.textContent = "Resume" } if (errEl) errEl.textContent = "Network error — try again."; return }
+              try { rr = await fetch("/api/trails/author/" + encodeURIComponent(targetId) + "/resume" + projQ(), { method: "POST" }) }
+              catch (e) { if (btn) { btn.disabled = false; btn.textContent = btnLabel || "Resume" } if (errEl) errEl.textContent = "Network error — try again."; return }
               if (!rr.ok) {
                 var e2 = await rr.json().catch(function () { return {} })
-                if (btn) { btn.disabled = false; btn.textContent = "Resume" }
-                if (errEl) errEl.textContent = e2.error || ("Couldn't resume (" + rr.status + ")")
+                if (btn) { btn.disabled = false; btn.textContent = btnLabel || "Resume" }
+                if (errEl) errEl.textContent = e2.error || ("Couldn't resume (" + rr.status + "). Please start a new run.")
                 return
               }
               var rd = await rr.json()
+              if (typeof onStarted === "function") onStarted()
               // Reflect the original context so the user sees what's being continued, then watch it live.
               document.getElementById("ntName").value = session.name || ""
               document.getElementById("ntUrl").value = session.baseUrl || ""
@@ -40366,6 +41204,8 @@
                   if (prog && prog.status !== "running") {
                     msg.style.color = ""
                     msg.innerHTML = 'Re-verify: ' + drVerdictHtml(prog.status)
+        + (prog.skipped ? ' <span style="opacity:.8">(' + prog.skipped + ' step' + (prog.skipped > 1 ? 's' : '') + ' skipped: already complete, not repeated)</span>' : '')
+        + (prog.outcomeUncertain ? ' <span style="color:var(--rose,#b00)">' + String(prog.outcomeUncertain).replace(/[<>&]/g, '') + '</span>' : '')
                       + ' <a href="/autosims/walk/' + encodeURIComponent(runId) + projQ() + '" style="color:var(--indigo)">view walk</a>'
                     drVerifyDone(); return
                   }
@@ -40543,7 +41383,7 @@
                 var body = { name: name, objective: objective, base_url: baseUrl, viewport: viewport, test_account: testAccount, sim_name: simName }
                 if (wizAttachments.length) body.attachments = wizAttachments.map(function (a) { return { name: a.name, key: a.key, filename: a.filename, contentType: a.contentType } })
                 try {
-                  var r = await fetch("/api/trails/author" + projQ(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+                  var r = await klavAuthorSubmit("/api/trails/author" + projQ(), body, box)
                   if (!r.ok) { var e = await r.json().catch(function () { return {} }); box.innerHTML = '<div class="nt-stall">' + esc(e.error || r.statusText) + "</div>"; document.getElementById("wizNav").style.display = ""; btn.disabled = false; btn.textContent = "Try again"; return }
                   var d = await r.json(); wizPollAuthor(d.sessionId, box, btn)
                 } catch (e) {
@@ -40562,7 +41402,7 @@
                 // KD-2255: a retry stays filed under the test case; the user already chose to (re-)record it.
                 if (ntTestCaseId) { body.test_case_id = ntTestCaseId; body.replace = true; body.viewport = { preset: "desktop", width: 1920, height: 1080 } }
                 try {
-                  var r = await fetch("/api/trails/author" + projQ(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+                  var r = await klavAuthorSubmit("/api/trails/author" + projQ(), body, box)
                   if (!r.ok) { var e = await r.json().catch(function () { return {} }); box.innerHTML = '<div class="nt-stall">' + esc(e.error || r.statusText) + "</div>"; ntBusy(false); return }
                   var d = await r.json(); pollAuthor(d.sessionId, box)
                 } catch (e) {
@@ -40578,6 +41418,7 @@
 
               // KD-2255: "+ Create AutoSim" on a test case (Projects & Test Cases sub-tab).
               window.klavStartAutosimForTestCase = startAutosimForTestCase
+              window.klavOpenDraftReview = openDraftReview   // used by the Run test case view's "Review partial draft"
             }
             // KLAVITYKLA-198 / KLA-173: "+ New ticket" button + its compose modal. This wiring used to sit
             // INSIDE initTrailsView, which only runs when the AutoSims view is opened — so on a normal visit

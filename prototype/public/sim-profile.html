@@ -10,7 +10,7 @@
     })(window, document, "clarity", "script", "xyncb9awww");
 </script>
 
-<script>(function(){try{var t=localStorage.getItem('klav-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<script>(function(){try{var t=localStorage.getItem('klav-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('embed');}catch(e){}window.addEventListener('storage',function(e){if(e.key!=='klav-theme')return;if(e.newValue==='dark')document.documentElement.setAttribute('data-theme','dark');else document.documentElement.removeAttribute('data-theme')});})();</script>
 <script>!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.people.toString()+" (stub)"},o="capture identify alias people.set people.set_once set_config register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags getFeatureFlag getFeatureFlagPayload reloadFeatureFlags group updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures getActiveMatchingSurveys getSurveys onSessionId".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);posthog.init("__POSTHOG_KEY__",{api_host:"https://us.i.posthog.com",person_profiles:"identified_only",respect_dnt:true,session_recording:{maskAllInputs:true,maskTextSelector:"*"},disable_session_recording:"__POSTHOG_REPLAY__"!=="1"})</script>
 <script>document.addEventListener("DOMContentLoaded",function(){fetch("/api/me",{credentials:"include"}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.email&&window.posthog){posthog.identify(d.email);if(d.internal&&posthog.people)posthog.people.set({is_internal:true})}}).catch(function(){})});</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -35,6 +35,10 @@ a{color:inherit;text-decoration:none}
 .back:hover{color:var(--paper)}
 .right{margin-left:auto}
 .wrap{max-width:1040px;margin:0 auto;padding:28px 24px 80px}
+/* embed mode: shown inside the dashboard shell (which has the sidebar + top bar), so drop our own bar */
+html.embed .bar{display:none}
+html.embed body::after{display:none}
+html.embed .wrap{max-width:none;padding-top:8px}
 .muted{color:var(--paper-faint)}
 .mono{font-family:var(--mono)}
 
@@ -134,6 +138,19 @@ a{color:inherit;text-decoration:none}
 
 <script>
 const $ = (id) => document.getElementById(id)
+// Inside the dashboard iframe, links to other pages open in the top frame (so they don't load nested).
+if (window.top !== window.self) document.addEventListener('click', function (e) {
+  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null
+  if (!a) return
+  var h = a.getAttribute('href')
+  if (!h || h.charAt(0) === '#' || /^javascript/i.test(h)) return
+  if (h.charAt(0) === '/' || /^https?:\/\//i.test(h)) {
+    e.preventDefault()
+    // Studio / another Sim: let the shell swap its frame in place (a full reload flashed the dashboard)
+    try { if (window.parent && typeof window.parent.klavOpenSimDetail === 'function' && window.parent.klavOpenSimDetail(h)) return } catch (err) { }
+    window.top.location.href = h
+  }
+})
 const COLORS = ["#6366f1","#e8a24a","#10b981","#ec4899","#06b6d4","#8b5cf6"]
 const col = (s) => COLORS[[...String(s||"")].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORS.length]
 const initials = (e) => String(e||"").slice(0,2).toUpperCase()

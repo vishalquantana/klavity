@@ -7,11 +7,12 @@
 //
 // The worker is the walker bundled for Node (lib/walk-worker.ts) with `bun`'s S3Client aliased to a stub (lib/s3.ts is
 // not modified: local runs use its disk mode, which the worker's Bun shims support). Used only when
-// shouldUseNodeWalkWorker() is true: bun on Windows by default, AUTOSIM_NODE_WALK=1 to force, =0 to disable.
+// shouldUseNodeWalkWorker() is true: bun on Windows by default; AUTOSIM_NODE_WALK=1 to force, =0 to disable.
 import { spawn } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { parseWorkerOutput } from "./walk-worker-protocol"
+import { isTestRunner } from "./steel-provider"
+import { parseWorkerOutput, WALK_UPLOAD_MARK, WALK_UPLOAD_RESULT_MARK } from "./walk-worker-protocol"
 import { scaledWalkDeadlineMs, type WalkOptions, type WalkSummary } from "./trails-runner"
 
 const LIB_DIR = import.meta.dir
@@ -22,13 +23,15 @@ const BUNDLE = join(OUT_DIR, "walk-worker.mjs")
 export function shouldUseNodeWalkWorker(env: NodeJS.ProcessEnv = process.env, versions: Record<string, any> = process.versions, platform: string = process.platform): boolean {
   if (env.AUTOSIM_NODE_WALK === "1") return true
   if (env.AUTOSIM_NODE_WALK === "0") return false
+  // Remote CDP (Steel) is NOT routed here: patches/playwright-core@*.patch lets Playwright attach to Steel under Bun, and on dev
+  // the worker broke anyway - `node` there resolved to Bun (same ws failure) and the worker's S3 stub cannot save screenshots.
   return !!versions.bun && platform === "win32"
 }
 
 /** The JSON-serialisable subset of WalkOptions the worker understands (functions/signals are re-created inside it). */
 export function serializeWalkOptions(opts: WalkOptions): Record<string, unknown> {
   const o = opts as any
-  const keep = ["fixtureUrl", "replay", "launchArgs", "headless", "deadlineMs", "scaleDeadlineWithSteps", "runId", "stepShots", "suppressFindings", "environmentName", "_deferInfraAlert"]
+  const keep = ["fixtureUrl", "replay", "launchArgs", "headless", "deadlineMs", "scaleDeadlineWithSteps", "runId", "stepShots", "record", "suppressFindings", "environmentName", "_deferInfraAlert", "_priorAttempt", "_ownerId"]
   const out: Record<string, unknown> = {}
   for (const k of keep) if (o[k] !== undefined) out[k] = o[k]
   if (o.vision) out.vision = true
@@ -62,6 +65,19 @@ async function build(): Promise<string> {
   return BUNDLE
 }
 
+/** R5: the worker process ended without delivering a result. Carries how it ended so the walk row gets an accurate reason. */
+export class WalkWorkerExitError extends Error {
+  constructor(message: string, readonly kind: "worker_killed" | "worker_crashed", readonly exitCode: number | null, readonly signal: string | null) { super(message); this.name = "WalkWorkerExitError" }
+}
+/** Pure: classify how a worker ended. A signal / null exit code with no error line = killed from outside (OOM-killer, taskkill, hard stop); an error line or a numeric exit = the worker itself failed. */
+export function classifyWorkerExit(code: number | null, signal: string | null, parsedError: string): { kind: "worker_killed" | "worker_crashed"; error: string } {
+  // A worker that fails ITSELF always writes an error line before it exits; no result AND no error line means it never got to report (OOM-killer, taskkill /F -> exit 1 on Windows, hard stop).
+  const killed = signal != null || code == null || parsedError === "walk worker produced no result"
+  return killed
+    ? { kind: "worker_killed", error: `the walk worker process was terminated from outside before it finished (${signal ? "signal " + signal : "exit code " + code})` }
+    : { kind: "worker_crashed", error: `the walk worker process failed (exit code ${code}): ${parsedError}` }
+}
+
 export async function walkTrailViaNode(projectId: string, trailId: string, opts: WalkOptions): Promise<WalkSummary> {
   const bundle = await ensureWorkerBundle()
   const job = JSON.stringify({ projectId, trailId, opts: serializeWalkOptions(opts) })
@@ -71,24 +87,55 @@ export async function walkTrailViaNode(projectId: string, trailId: string, opts:
   return await new Promise<WalkSummary>((resolve, reject) => {
     const child = spawn(process.env.NODE_BIN || "node", [bundle], {
       cwd: PROTO_DIR,
-      env: { ...process.env, KLAV_WALK_LIB_DIR: LIB_DIR },
+      env: { ...process.env, KLAV_WALK_LIB_DIR: LIB_DIR, KLAV_TEST_PARENT: isTestRunner() ? "1" : undefined },   // test allowance propagates only from a real test run
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     })
-    let out = "", err = ""
-    child.stdout.on("data", (d) => { out += d })
+    let out = "", err = "", lineBuf = ""
+    // N-3: answer the worker's screenshot-upload requests with the SERVER's uploader (the caller's, else the real S3/local-disk one). Never throws, never blocks the walk.
+    const answer = async (reqLine: string) => {
+      let id = "", isRecording = false
+      try {
+        const req = JSON.parse(reqLine.slice(WALK_UPLOAD_MARK.length)); id = String(req.id)
+        const bytes = new Uint8Array(Buffer.from(String(req.b64 || ""), "base64"))
+        isRecording = req.kind === "recording"
+        let key: string
+        if (isRecording) {
+          // run recording (webm/gif/png): the caller's recordingUploader, else the real S3/local-disk one
+          const rup = (opts as any).recordingUploader ?? (async (b: Uint8Array, ct: string, ext: string) => { const { uploadRecordingObject } = await import("./s3"); return { key: (await uploadRecordingObject(b, ct, ext)).key } })
+          ;({ key } = await rup(bytes, String(req.contentType || "application/octet-stream"), String(req.ext || "bin")))
+        } else {
+          const up = (opts as any).shotUploader ?? (async (b: Uint8Array, ct: string) => { const { uploadScreenshotMeta } = await import("./s3"); return { key: (await uploadScreenshotMeta(b, ct)).key } })
+          ;({ key } = await up(bytes, String(req.contentType || "image/jpeg")))
+        }
+        child.stdin.write(WALK_UPLOAD_RESULT_MARK + JSON.stringify({ id, key }) + "\n")
+      } catch (e: any) {
+        console.warn(`[walk-node-bridge] ${isRecording ? "recording" : "screenshot"} upload failed: ${String(e?.message || e).slice(0, 200)}`)
+        try { child.stdin.write(WALK_UPLOAD_RESULT_MARK + JSON.stringify({ id, error: String(e?.message || e).slice(0, 200) }) + "\n") } catch { /* worker already gone */ }
+      }
+    }
+    child.stdout.on("data", (d) => {
+      lineBuf += d
+      let nl: number
+      while ((nl = lineBuf.indexOf("\n")) >= 0) {
+        const l = lineBuf.slice(0, nl); lineBuf = lineBuf.slice(nl + 1)
+        if (l.startsWith(WALK_UPLOAD_MARK)) void answer(l); else out += l + "\n"
+      }
+    })
     child.stderr.on("data", (d) => { err += d; if (err.length > 20_000) err = err.slice(-20_000) })
     const killTimer = setTimeout(() => { try { child.kill("SIGKILL") } catch {} }, hardStopMs)
     const onAbort = () => { try { child.stdin.write("abort\n") } catch {} }
     const sig = (opts as any).signal as AbortSignal | undefined
     if (sig) { if (sig.aborted) onAbort(); else sig.addEventListener("abort", onAbort, { once: true }) }
     child.on("error", (e) => { clearTimeout(killTimer); reject(new Error(`could not start the Node walk worker (${process.env.NODE_BIN || "node"}): ${e.message}`)) })
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       clearTimeout(killTimer)
       if (sig) sig.removeEventListener("abort", onAbort)
+      out += lineBuf; lineBuf = ""
       const parsed = parseWorkerOutput(out)
       if (parsed.ok) return resolve(parsed.summary as WalkSummary)
-      reject(new Error(`Node walk worker exited ${code}: ${parsed.error}${err ? " | stderr: " + err.trim().split("\n").slice(-3).join(" ") : ""}`))
+      const cls = classifyWorkerExit(code, signal as string | null, parsed.error)
+      reject(new WalkWorkerExitError(`Node walk worker exited ${code ?? signal}: ${cls.error}${err ? " | stderr: " + err.trim().split("\n").slice(-3).join(" ") : ""}`, cls.kind, code, signal as string | null))
     })
     child.stdin.write(job + "\n")
   })

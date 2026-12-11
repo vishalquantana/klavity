@@ -169,12 +169,62 @@ test("member can list, only admin can create/delete, secret never returned", asy
   expect(forbidden.status).toBe(403)
 })
 
-test("validation: name 1-40 chars [a-z0-9_-], email required, password 1-200", async () => {
+test("validation: email required, password 1-200 — Reference name is free text (no charset check)", async () => {
   const bad = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, {
     method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" },
-    body: JSON.stringify({ name: "BAD NAME!", login_email: "a@b.c", password: "p" }),
+    body: JSON.stringify({ name: "", login_email: "a@b.c", password: "p" }),
   })
   expect(bad.status).toBe(400)
+})
+
+// [feature] Reference name accepts anything the user types (spaces, uppercase, punctuation) — the server
+// derives the internal {{cred:<name>:field}} lookup key from it, and returns both: `name` (the sanitized
+// key) and `displayName` (exactly what was typed), so the UI can always show the user their own text back.
+test("Reference name accepts spaces/uppercase/punctuation; the saved account exposes both name (sanitized key) and displayName (verbatim)", async () => {
+  const res = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, {
+    method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" },
+    body: JSON.stringify({ name: "Test 123", login_email: "freetext@test.local", password: "p" }),
+  })
+  expect(res.status).toBe(201)
+  const { account } = await res.json()
+  expect(account.displayName).toBe("Test 123")
+  expect(account.name).toBe("test-123")
+
+  const listRes = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { headers: { cookie: adminCookie } })
+  const found = (await listRes.json()).accounts.find((a: any) => a.id === account.id)
+  expect(found.displayName).toBe("Test 123")   // round-trips verbatim through GET too, not just the create response
+  expect(found.name).toBe("test-123")
+})
+
+test("a name sanitizing to nothing keyable (emoji/punctuation only) still saves, falling back to a valid key", async () => {
+  const res = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, {
+    method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" },
+    body: JSON.stringify({ name: "🎉🎉🎉", login_email: "emoji@test.local", password: "p" }),
+  })
+  expect(res.status).toBe(201)
+  const { account } = await res.json()
+  expect(account.displayName).toBe("🎉🎉🎉")
+  expect(/^[a-z0-9_-]{1,40}$/.test(account.name)).toBe(true)
+})
+
+test("two display names that sanitize to the same key both save — the second gets an auto-suffixed key, not a 409", async () => {
+  const first = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, {
+    method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" },
+    body: JSON.stringify({ name: "John 1-3", login_email: "john1@test.local", password: "p" }),
+  })
+  expect(first.status).toBe(201)
+  const firstAcc = (await first.json()).account
+  expect(firstAcc.name).toBe("john-1-3")
+
+  const second = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, {
+    method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" },
+    body: JSON.stringify({ name: "JOHN  1-3", login_email: "john2@test.local", password: "p" }),
+  })
+  expect(second.status).toBe(201)   // never rejected — a collision on the derived key is resolved, not surfaced
+  const secondAcc = (await second.json()).account
+  expect(secondAcc.displayName).toBe("JOHN  1-3")
+  expect(secondAcc.name).not.toBe(firstAcc.name)
+  expect(secondAcc.name.startsWith("john-1-3")).toBe(true)
 })
 
 test("cross-project access is 403/404", async () => {
@@ -305,3 +355,34 @@ test("POST with auth_shape=token and no token returns 400", async () => {
   expect(res.status).toBe(400)
 })
 
+
+// ── Test security code (MFA) on a password-type account ─────────────────────────────────────────────────────
+const SEC_CODE = "824613" // made-up value used only in this test
+test("otp_code: stored on create, listed only as hasOtpCode, never returned; PATCH replaces and clears it", async () => {
+  const create = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, {
+    method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" },
+    body: JSON.stringify({ name: "mfa-acct", login_email: "mfa@test.local", password: "pw-mfa", otp_code: SEC_CODE }),
+  })
+  expect(create.status).toBe(201)
+  const { account } = await create.json()
+  expect(account.hasOtpCode).toBe(true)
+  expect(JSON.stringify(account)).not.toContain(SEC_CODE)
+  const list = await (await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { headers: { cookie: memberCookie } })).text()
+  expect(list).not.toContain(SEC_CODE)
+  // replace, then clear (null)
+  const rep = await fetch(`${BASE}/api/projects/${pid}/test-accounts/${account.id}`, { method: "PATCH", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ otp_code: "135790" }) })
+  expect(rep.status).toBe(200)
+  const clr = await fetch(`${BASE}/api/projects/${pid}/test-accounts/${account.id}`, { method: "PATCH", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ otp_code: null }) })
+  expect(clr.status).toBe(200)
+  const after = (await (await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { headers: { cookie: adminCookie } })).json()).accounts.find((a: any) => a.name === "mfa-acct")
+  expect(after.hasOtpCode).toBe(false)
+})
+test("otp_code: invalid value 400, otp/token accounts 400, members cannot set it", async () => {
+  const bad = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ name: "mfa-bad", login_email: "b@test.local", password: "pw", otp_code: "12;34" }) })
+  expect(bad.status).toBe(400)
+  const wrongShape = await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ name: "mfa-otp", login_email: "o@test.local", auth_shape: "otp", otp_code: "123456" }) })
+  expect(wrongShape.status).toBe(400)
+  const ok = await (await fetch(`${BASE}/api/projects/${pid}/test-accounts`, { method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ name: "mfa-member", login_email: "m@test.local", password: "pw" }) })).json()
+  const byMember = await fetch(`${BASE}/api/projects/${pid}/test-accounts/${ok.account.id}`, { method: "PATCH", headers: { cookie: memberCookie, "content-type": "application/json" }, body: JSON.stringify({ otp_code: "123456" }) })
+  expect(byMember.status).toBe(403)
+})

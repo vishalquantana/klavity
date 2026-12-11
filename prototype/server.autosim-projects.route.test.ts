@@ -194,6 +194,10 @@ test("one AutoSim per test case over HTTP; script export; results summary", asyn
   expect(runs.status).toBe(200)
   expect(runs.body.runs[0]).toMatchObject({ runId: "run_one" + ts, status: "green", current: true, durationMs: 3000, aiCalls: 0 })
   expect((await call("x", "GET", `${base}/runs`, undefined, OTHER)).status).toBe(404)
+  // [REGRESSION replay-link] the runs list says which runs have a session replay, so the table offers "Replay" only where one exists
+  expect(runs.body.runs[0]).toMatchObject({ hasReplay: false, hasRecording: false })
+  await raw.execute({ sql: "INSERT INTO walk_replays (id,run_id,project_id,segments_gz,n_segments,n_events,created_at) VALUES (?,?,?,'x',1,10,1)", args: ["wr_one" + ts, "run_one" + ts, P] })
+  expect((await call("me", "GET", `${base}/runs`)).body.runs[0]).toMatchObject({ hasReplay: true, hasRecording: false })
   // step-by-step outcome of that run: recorded steps + this run's verdicts (unreached = null)
   const st = (id: string, idx: number, action: string, val: string | null, target: any) => raw.execute({ sql: "INSERT INTO trail_steps (id,trail_id,project_id,idx,action,action_value,target_json,created_at) VALUES (?,?,?,?,?,?,?,?)", args: [id + ts, "trl_one" + ts, P, idx, action, val, target ? JSON.stringify(target) : null, NOW] })
   await st("st_nav", 0, "navigate", "https://x.test/", null)
@@ -234,4 +238,95 @@ test("test case start_url: required on create, must be http(s), returned on read
   // PATCH without start_url leaves it alone
   const p = await call("me", "PATCH", `/api/autosim-projects/${apId}/test-cases/${ok.body.testCase.id}`, { status: "draft" })
   expect(p.body.testCase.startUrl).toBe("https://qa2.example.com/")
+})
+
+// Upload & Extract: multipart endpoint validation (no LLM call is reached in these cases).
+test("POST /api/autosim-projects/:id/extract validates auth, project and file", async () => {
+  const apId = (await call("me", "POST", "/api/autosim-projects", { name: "Extract " + ts })).body.project.id
+  const up = (who: "me" | "x" | null, id: string, file?: File, project = P) => {
+    const fd = new FormData(); if (file) fd.append("file", file)
+    return fetch(`${BASE}/api/autosim-projects/${id}/extract?project=${project}`, { method: "POST", headers: who ? { cookie: as(who) } : {}, body: fd })
+      .then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) as any }))
+  }
+  expect((await up(null, apId, new File(["x"], "a.txt"))).status).toBe(401)
+  expect((await up("me", "ap_nope", new File(["x"], "a.txt"))).status).toBe(404)
+  expect((await up("x", apId, new File(["x"], "a.txt"), OTHER)).status).toBe(404)   // other Klavity project can't see it
+  const none = await up("me", apId)
+  expect(none.status).toBe(400); expect(none.body.error).toContain("Attach a document")
+  const png = await up("me", apId, new File([new Uint8Array([1, 2, 3])], "shot.png", { type: "image/png" }))
+  expect(png.status).toBe(400); expect(png.body.error).toContain("PDF, DOCX or TXT")
+  const empty = await up("me", apId, new File([], "req.txt"))
+  expect(empty.status).toBe(400); expect(empty.body.error).toContain("empty")
+})
+
+// F-01: requirement documents, scenario → test case creation, test case fields, run endpoints (validation
+// paths only — a successful run would start a real AutoSim browser in this subprocess).
+test("requirements endpoints: docs, create linked test cases, F-01 test case fields, runs validation", async () => {
+  const apId = (await call("me", "POST", "/api/autosim-projects", { name: "Reqs " + ts })).body.project.id
+  const NOW2 = Date.now(), doc = "areqdoc_t" + ts, rq = "areq_t" + ts, sc = "areqsc_t" + ts
+  await raw.execute({ sql: "INSERT INTO autosim_requirement_docs (id,project_id,autosim_project_id,filename,size_bytes,title,issues_json,created_at) VALUES (?,?,?,?,?,?,?,?)", args: [doc, P, apId, "spec.pdf", 10, "Spec", "[]", NOW2] })
+  await raw.execute({ sql: "INSERT INTO autosim_requirements (id,project_id,doc_id,autosim_project_id,ref,title,section,expected_result,created_at) VALUES (?,?,?,?,?,?,?,?,?)", args: [rq, P, doc, apId, "REQ-001", "Login", "3.1", "Dashboard shown", NOW2] })
+  await raw.execute({ sql: "INSERT INTO autosim_req_scenarios (id,project_id,doc_id,ref,title,requirement_ids_json,steps,expected_result,created_at) VALUES (?,?,?,?,?,?,?,?,?)", args: [sc, P, doc, "TS-001", "Valid login", JSON.stringify([rq]), "1. Open\n2. Sign in", "Dashboard shown", NOW2] })
+
+  const list = await call("me", "GET", `/api/autosim-projects/${apId}/requirement-docs`)
+  expect(list.status).toBe(200); expect(list.body.docs.map((d: any) => [d.id, d.requirementCount])).toEqual([[doc, 1]])
+  expect((await call("x", "GET", `/api/autosim-projects/${apId}/requirement-docs/${doc}`, undefined, OTHER)).status).toBe(404)
+
+  const base = `/api/autosim-projects/${apId}/requirement-docs/${doc}/test-cases`
+  expect((await call("me", "POST", base, { items: [] })).status).toBe(400)
+  expect((await call("me", "POST", base, { items: [{ scenario_id: sc, name: "x", start_url: "ftp://nope" }] })).status).toBe(400)
+  const made = await call("me", "POST", base, { items: [{ scenario_id: sc, name: "Valid login", start_url: "https://app.test", steps: "1. Open\n2. Sign in", preconditions: "Account exists", expected_result: "Dashboard shown" }], status: "active" })
+  expect(made.status).toBe(201); expect(made.body.failed).toEqual([])
+  const tcId = made.body.created[0].testCaseId
+
+  const detail = await call("me", "GET", `/api/autosim-projects/${apId}/requirement-docs/${doc}`)
+  expect(detail.body.requirements[0]).toMatchObject({ ref: "REQ-001", status: "not_run" })
+  expect(detail.body.requirements[0].testCases.map((t: any) => t.id)).toEqual([tcId])
+  expect(detail.body.activeRun).toBeNull()
+
+  const ap = await call("me", "GET", `/api/autosim-projects/${apId}`)
+  expect(ap.body.testCases.find((t: any) => t.id === tcId)).toMatchObject({ preconditions: "Account exists", expectedResult: "Dashboard shown", requirementId: rq })
+  const patched = await call("me", "PATCH", `/api/autosim-projects/${apId}/test-cases/${tcId}`, { expected_result: "Home page shown" })
+  expect(patched.body.testCase.expectedResult).toBe("Home page shown")
+  expect((await call("me", "PATCH", `/api/autosim-projects/${apId}/test-cases/${tcId}`, { expected_result: "x".repeat(1001) })).status).toBe(400)
+  const val = await call("me", "GET", `/api/autosim-projects/${apId}/test-cases/${tcId}/validation`)
+  expect(val.body.requirement).toMatchObject({ ref: "REQ-001", docFilename: "spec.pdf" }); expect(val.body.validations).toEqual([])
+
+  const runs = `/api/autosim-projects/${apId}/requirement-runs`
+  expect((await call("me", "GET", runs)).body).toEqual({ active: null, runs: [] })
+  expect((await call("me", "POST", runs, { test_case_ids: [] })).status).toBe(400)
+  expect((await call("me", "POST", runs, { test_case_ids: ["atc_not_mine"] })).status).toBe(400)
+  expect((await call("me", "GET", `${runs}/areqrun_nope`)).status).toBe(404)
+  expect((await call("me", "GET", `/api/autosim-projects/${apId}/requirement-docs/${doc}/source`)).status).toBe(404) // not stored in this test
+  expect((await call("me", "DELETE", `/api/autosim-projects/${apId}/requirement-docs/${doc}`)).status).toBe(200)
+  expect((await call("me", "GET", `/api/autosim-projects/${apId}`)).body.testCases.find((t: any) => t.id === tcId).requirementId).toBeNull()
+})
+
+// KD: closing "Upload & Extract" mid-review used to look like it discarded everything. It already didn't
+// (extraction persists requirements/scenarios immediately) — this just tracks which screen the user
+// reached, so resuming a draft reopens on the same one instead of always restarting from one fixed step.
+test("requirement docs: last_step is tracked for resuming a draft on the same screen it was left on", async () => {
+  const apId = (await call("me", "POST", "/api/autosim-projects", { name: "Drafts " + ts })).body.project.id
+  const NOW2 = Date.now(), doc = "areqdoc_step" + ts
+  await raw.execute({ sql: "INSERT INTO autosim_requirement_docs (id,project_id,autosim_project_id,filename,size_bytes,title,issues_json,created_at) VALUES (?,?,?,?,?,?,?,?)", args: [doc, P, apId, "spec.pdf", 10, "Spec", "[]", NOW2] })
+
+  const base = `/api/autosim-projects/${apId}/requirement-docs/${doc}`
+  expect((await call("me", "GET", `/api/autosim-projects/${apId}/requirement-docs`)).body.docs[0].lastStep).toBeNull()
+
+  expect((await call("me", "PATCH", base, { last_step: "bogus" })).status).toBe(400)
+  const patched = await call("me", "PATCH", base, { last_step: "scenarios" })
+  expect(patched.status).toBe(200); expect(patched.body.doc.lastStep).toBe("scenarios")
+  expect((await call("me", "GET", base)).body.doc.lastStep).toBe("scenarios")
+
+  expect((await call("me", "PATCH", `/api/autosim-projects/${apId}/requirement-docs/areqdoc_missing`, { last_step: "review" })).status).toBe(404)
+})
+
+test("AutoSim project common setup steps: saved via PATCH, returned with the project, length-capped", async () => {
+  const apId = (await call("me", "POST", "/api/autosim-projects", { name: "Setup " + ts })).body.project.id
+  const steps = '1. Log in\n2. Security code: 147852\n3. Choose "PX4 Softwaress" company'
+  const r = await call("me", "PATCH", `/api/autosim-projects/${apId}`, { setup_steps: steps })
+  expect(r.status).toBe(200); expect(r.body.project.setupSteps).toBe(steps)
+  expect((await call("me", "GET", `/api/autosim-projects/${apId}`)).body.project.setupSteps).toBe(steps)
+  expect((await call("me", "PATCH", `/api/autosim-projects/${apId}`, { setup_steps: "x".repeat(2001) })).status).toBe(400)
+  expect((await call("me", "PATCH", `/api/autosim-projects/${apId}`, { setup_steps: "" })).body.project.setupSteps).toBe("")
 })

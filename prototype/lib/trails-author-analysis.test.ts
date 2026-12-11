@@ -47,7 +47,6 @@ function fakeBrowser() {
 async function assertImmediateAnalysisObjectiveCrystallizes(objective: string) {
   const projectId = `proj_analysis_${Math.random().toString(36).slice(2)}`
   const seenLogs: any[][] = []
-  let verificationStepCount = -1
 
   const out = await authorTrail(projectId, {
     name: "Analyse pricing",
@@ -60,17 +59,13 @@ async function assertImmediateAnalysisObjectiveCrystallizes(objective: string) {
       costUsd: 0.001,
     }),
     verifier: async () => ({ achieved: true, reason: "page loaded for analysis", costUsd: 0.001 }),
-    verificationWalk: async (p, trailId) => {
-      verificationStepCount = (await T.listTrailSteps(p, trailId)).length
-      return { runId: "walk_analysis", verdict: "green", llmCalls: 0, steps: [], healedCount: 0, reasons: [] } as any
-    },
     onStep: (logs) => { seenLogs.push([...logs]) },
   })
 
   expect(out.status).toBe("crystallized")
   expect(out.trailId).toBeTruthy()
   expect(out.objectiveVerified).toBe(true)
-  expect(verificationStepCount).toBe(2)
+  expect((await T.listRunSteps(projectId, out.verificationRunId!)).length).toBe(2)
 
   const steps = await T.listTrailSteps(projectId, out.trailId!)
   expect(steps.map((s) => s.action)).toEqual(["navigate", "assert"])
@@ -91,3 +86,17 @@ test("suggest-improvements objective with immediate done crystallizes a runnable
   await assertImmediateAnalysisObjectiveCrystallizes("suggest-improvements for the signup flow")
 })
 
+
+test("KD-3248: the result run recorded during authoring lasts as long as the authoring did", async () => {
+  const projectId = `proj_analysis_${Math.random().toString(36).slice(2)}`
+  const out = await authorTrail(projectId, { name: "Timed", objective: "analyse the pricing page", baseUrl: "https://app.test/pricing" }, {
+    browserFactory: async () => fakeBrowser(),
+    model: async () => {
+      await Bun.sleep(150)
+      return { action: { op: "done", selector: null, value: null, url: null, checkpoint: null, rationale: "done" }, costUsd: 0 }
+    },
+    verifier: async () => ({ achieved: true, reason: "ok", costUsd: 0 }),
+  })
+  const r = await reconnectDb("file:" + file).execute({ sql: "SELECT finished_at - started_at AS ms FROM trail_runs WHERE id=?", args: [out.verificationRunId!] })
+  expect(Number(r.rows[0]!.ms)).toBeGreaterThanOrEqual(150)
+})

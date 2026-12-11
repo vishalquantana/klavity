@@ -14,7 +14,7 @@ import { logAudit, queryAuditLog, auditRowsToCsv, type AuditAction } from "./lib
 import { buildMemberExport, membersToCsv, MEMBER_EXPORT_FIELDS } from "./lib/member-export"
 import { isMaskingEnabled, maskMemberExportRow, maskDeep, maskWalkReportData } from "./lib/data-masking"
 import { initDb, db, createOtp, verifyOtp, upsertUser, createSession, getSession, deleteSession, ensureAccount, setAccountDomain, markAccountOnboarded, isAccountOnboarded, membershipsFor, hasAnyMembership, membersOf, roleIn, listPersonas, listPersonasForProject, setPersonaGlobal, setPersonaActive, upsertPersona, deletePersona, insertPersonaEdit, listPersonaEdits, insertScreenshot, insertFeedback, updateFeedbackReportGeo, insertActivity, notifyAssigneeOfTicketUpdate, listNotifications, countUnreadNotifications, markNotificationsRead, updateFeedbackTracker, advanceFeedbackToOpenIfNew, listActivity, listFeedback, dashboardCounts, projectAccess, listProjects, createProject, renameProject, renameAccount, projectById, membersOfProject, addProjectMember, removeProjectMember, upsertTicketAssignmentInvite, hasPendingTicketAssignmentInvite, acceptPendingTicketAssignmentInvites, insertTranscript, listTranscripts, listTraits, listTraitEvents, insertTrait, updateTrait, insertTraitEvent, logTraitEdit, hasReconcileRun, markReconcileRun, rebuildInsightsJson, ensureTraitsSeeded, listMonitoredUrls, addMonitoredUrl, setMonitoredUrlEnabled, setMonitoredUrlPattern, removeMonitoredUrl, getExtensionTokenEmail, getExtensionTokenInfo, issueExtensionToken, issueCIToken, issueCITokenNamed, listCITokens, revokeCITokenById, matchMonitored, getConsent, setConsent, getReviewMode, setReviewMode, tryConsumeReviewBudget, reviewGate, reviewDedupeKey, reviewDay, screenshotById, recordAiCall, opsTotals, opsDaily, opsByProject, opsByTypeModel, opsReplayCogs, opsRecentCalls, opsTodaySpend, opsTenantCostSummary, getModelWeights, setModelWeights, listConnectors, getConnectorById, createConnector, updateConnector, removeConnector, listAutoCopyConnectors, touchConnectorHeartbeat, updateFeedbackMeta, feedbackById, feedbackByPageUrl, distinctReportedPages, publicReportStatus, resolveFeedbackRef, resolveWorkspaceTicket, isReservedSlug, prettyTicketPath, projectAliasInfo, type PublicReportStatus, addTicketExport, listTicketExports, exportsForFeedbackIds, findExportByExternalKey, findPriorSuccessfulExport, getExportPolicy, setExportPolicy, normalizeExportPolicy, getProjectLabelRules, setProjectLabelRules, EXPORT_POLICIES, getSnapRouting, setSnapRouting, normalizeSnapRouting, SNAP_ROUTINGS, normalizeShareMode, createExportRequest, getExportRequestById, listPendingExportRequests, resolveExportRequest, recordConnectorPendingMappings, clearConnectorPendingMapping, enqueueExportOutbox, listDueExportOutbox, listExportOutboxForProject, markExportOutboxDone, bumpExportOutboxAttempt, markExportOutboxInFlight, listStaleInFlightExportOutbox, markExportOutboxNeedsReview, requeueExportOutbox, pauseExportOutbox, resumePausedExportOutbox, insertTicketComment, listTicketComments, updateTicketComment, deleteTicketComment, ticketActivityTimeline, getRecentlyResolvedTraits, type RecentlyResolvedTrait, transcriptById, sourceTranscriptsForSim, originAllowedForProject, findFeedbackByIssueKey, listRecentFeedbackForDedup, bumpFeedbackRecurrence, insertFeedbackOccurrence, listFeedbackOccurrences, mergeFeedbackClusters, splitOccurrenceToNewTicket, addDedupExclusion, excludedDedupIds, DEFAULT_AI_CALL_EST_USD, tryReserveDailySpend, reconcileDailySpend, tryReserveFreeToolSpend, reconcileFreeToolSpend, getProjectModalConfig, setProjectModalConfig, setProjectInstructions, isAccountPro, setAccountPlan, accountPlan, isAccountUnlimited, getWidgetConfig, getWidgetNotifyEmail, setWidgetConfig, getBugNotifyConfig, setBugNotifyConfig, getProjectDedupEnabled, setProjectDedupEnabled, recordWidgetPing, latestWidgetPing, setFeedbackContactEmail, upsertProjectContact, listProjectContacts, exportUserData, eraseUser, computeDashboardInsights, listTriageFeedback, listFeedbackForSim, simAcceptRate, recordSimDismissEvents, listTicketsPaginated, resolveAutosimAuthSetupToken, registerAutosimAuthConfig, getAutosimAuthConfigEncrypted, createAutosimAuthSetupToken, previousSimRunForUrl, usagePeriod, getAccountUsage, accountBillingState, updateAccountBillingState, accountIdForStripeCustomer, accountIdForStripeSubscription, accountIdForOwnerEmail, insertPendingSimMatch, listPendingSimMatches, getPendingSimMatch, confirmPendingSimMatch, rejectPendingSimMatch, insertPendingTranscript, getPendingTranscript, deletePendingTranscript, listInboxForProjects, setProjectTrailsAutofile, setUserAttribution, recordPartnerCodeRedemption, listPartnerCodeRedemptions, countPartnerCodeRedemptions, accountIdForAiCall, getAccountUsageByProject, tenantTodaySpendByProject, agencyClientOutcomes, accountIdForProject, countAccountAutosimFlows, setFeedbackWalkthroughSummary, appendFeedbackAttachments, renameFeedbackTitle, appendObservationIfUnchanged, accountRole, accountMembersRaw, issueManagementTokenNamed, listManagementTokens, revokeManagementTokenById, listProjectsForAccount, accountMembersRaw } from "./lib/db"
-import { countFoundingAccounts, liveFeedbackId, deleteTicketsBulk, invalidateDashboardCache } from "./lib/db"
+import { countFoundingAccounts, liveFeedbackId, deleteTicketsBulk, invalidateDashboardCache, notifyTicketsDeleted } from "./lib/db"
 import { listDeletedTickets, restoreDeletedTicket, RETENTION_DAYS as DELETED_TICKETS_RETENTION_DAYS } from "./lib/deleted-tickets"
 import { projectAccessAndRow } from "./lib/db" // KLA-833: access + project row in one DB round-trip (hot /api/projects/:id/* block)
 import { setFeedbackExtraScreenshots } from "./lib/db"
@@ -85,8 +85,12 @@ import { videoMimeFromName, isVideoAttachment } from "./lib/attachment-video"
 import { buildIssueHtml, escapeHtml, sanitizeClientContext, clientContextLines, sanitizeReporter, sanitizeClientInfo, reporterLines, clientInfoLines, buildLogAttachmentText, LOG_ATTACHMENT_FILENAME, redactSensitiveUrlsInText } from "./lib/feedback"
 import { evaluateLabelRules, hostConventionEnv } from "./lib/label-rules"
 import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
-import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount } from "./lib/test-accounts"
+import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName } from "./lib/test-accounts"
+import { adoptObjectiveOtpCode } from "./lib/trails-creds"
 import * as asp from "./lib/autosim-projects"
+import * as reqExtract from "./lib/requirements-extract"
+import * as reqStore from "./lib/requirements-store"
+import * as reqRuns from "./lib/requirement-runs"
 import { assertSafeUrl } from "./lib/url-guard"
 import { genCode, isValidSlug, stampUtm, isBotRequest, hashIp } from "./lib/shortlinks"
 import { createShortLink, getShortLinkByCodeOrSlug, listShortLinks, getShortLinkDetail, updateShortLink, recordLinkClick, linkClickStats, ShortLinkConflictError, type ShortLinkRow } from "./lib/db"
@@ -118,7 +122,7 @@ import { reportError } from "./lib/error-alert"
 import { autoTicketError } from "./lib/error-autoticket"
 import { validateModalConfigInput, resolveModalConfig } from "../packages/core/src/modal-theme"
 import { scoreReportClarity, VAGUE_PHRASES } from "../packages/core/src/report-clarity"
-import { MODEL_CHOICES, MODEL_CHOICE_IDS, DEFAULT_WEIGHTS, pickModel, parseWeightsForm, weightsToPct } from "./lib/models"
+import { MODEL_CHOICES, MODEL_CHOICE_IDS, DEFAULT_WEIGHTS, pickModel, parseWeightsForm, weightsToPct, retryModelAfter } from "./lib/models"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { removeFeedbackAttachment, attachmentKeyReferencedElsewhere } from "./lib/db"   // KD-193
 import { detachFeedbackScreenshot, screenshotReferencedElsewhere, screenshotById as screenshotRowById, deleteScreenshotRow, type CommentAttachment } from "./lib/db"   // KD-214, KD-217
@@ -143,10 +147,14 @@ import { buildOpenApiSpec } from "./lib/openapi"
 import { buildAuthoredRunStatus } from "./lib/v1-authored"
 import { listRecentWalks } from "./lib/trails"
 import { startTrailScheduler, isValidCron } from "./lib/trails-scheduler"
+import { unhandledErrorResponse } from "./lib/error-response"
+import { ticketKeyLabel } from "./lib/ticket-key-label"
 import { startCrashReaper } from "./lib/trails-reaper"
-import { ResumeConflictError, runAuthorNow, getAuthorSession, getActiveAuthorSession, listStalledAuthorSessions, listNeedsAuthSessionsForAutoResume, AUTOSIM_DEADLINE_MS_DEFAULT } from "./lib/trails-author"
-import { isUsableCheckpoint, userFacingStallReason } from "./lib/author-checkpoint"
-import { WalkBusyError, cancelCurrentWalk, cancelCurrentAuthor, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
+import { runRoutePreflight } from "./lib/author-preflight-route"
+import { buildJourney } from "./lib/trail-journey"
+import { getAuthorSessionByTrail, ResumeConflictError, resumeEligibilityError, resumabilityOf, runAuthorNow, getAuthorSession, getActiveAuthorSession, listStalledAuthorSessions, listNeedsAuthSessionsForAutoResume, AUTOSIM_DEADLINE_MS_DEFAULT } from "./lib/trails-author"
+import { userFacingStallReason, userFacingResumeError } from "./lib/author-checkpoint"
+import { WalkBusyError, cancelCurrentWalk, abortAllWalks, cancelCurrentAuthor, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
 import { mintShareToken, resolveShareToken, renderWalkPdf, revokeShareToken, listShareTokens, extendShareToken, recordShareView, checkSharePasscode } from "./lib/trails-share"
 import { gatherWalkReport } from "./lib/trails-report"
 import { handleMcpMessage } from "./lib/mcp/rpc"
@@ -256,7 +264,7 @@ async function uploadCommentFiles(files: File[]): Promise<{ attachments: Comment
 }
 
 const KEY = process.env.OPENROUTER_API_KEY
-const MODEL = process.env.KLAV_MODEL || "google/gemini-2.5-flash"
+const MODEL = process.env.KLAV_MODEL || "google/gemini-3.1-flash-lite"
 // Report-clarity tip (POST /api/report/clarity): a SMALL, CHEAP, fast chat model — one short suggestion per
 // keystroke-burst, so latency + cost matter more than depth. Deliberately NOT the STT/extract model. Pinned
 // via ctx.model so it never rides the weighted /opsadmin mix. Overridable for ops.
@@ -271,8 +279,8 @@ const CLARITY_PROJECT_WINDOW = 24 * 60 * 60 * 1000
 // KLA-586 — AI-enhanced bug description ("smart-compose for bug reports"). POST /api/report/enhance turns
 // the reporter's one-liner + the auto-captured SCREENSHOT + URL + picked element into a structured rich
 // draft via a VISION call. The screenshot is a first-class input, so this MUST use a vision-capable model —
-// do NOT reuse CLARITY_MODEL (gemini-3.1-flash-lite, text-only). Default to MODEL (google/gemini-2.5-flash),
-// the same vision model reactToPage already sends images to. Overridable for ops.
+// Default to MODEL (google/gemini-3.1-flash-lite — multimodal: text + image),
+// the same model family reactToPage already sends images to. Overridable for ops.
 const ENHANCE_MODEL = process.env.KLAV_ENHANCE_MODEL || MODEL
 // Per-PROJECT daily cap for the enhance vision call. Vision tokens cost more than the clarity text tip, so
 // this default (200/day) is TIGHTER than clarity's 500. IP-independent (keyed on projectId), reuses
@@ -730,7 +738,7 @@ const ASSERT_SYS =
 // `ctx.temperature` (KLAVITYKLA-342) pins sampling for callers that must be REPRODUCIBLE — a user
 // re-running the same free scan has to get the same answer. Omit it everywhere else to keep the
 // existing (provider-default) behaviour untouched.
-async function chat(messages: any[], maxTokens: number, jsonMode = false, ctx?: { type: string; feature?: string | null; email?: string | null; projectId?: string | null; model?: string; temperature?: number }) {
+async function chat(messages: any[], maxTokens: number, jsonMode = false, ctx?: { type: string; feature?: string | null; email?: string | null; projectId?: string | null; model?: string; temperature?: number; _retried?: boolean }) {
   const t0 = Date.now()
   const label = ctx?.type || "chat"
   // M5/LLM10: enforce the daily spend cap server-side, ATOMICALLY. The old `opsTodaySpend() >= cap`
@@ -807,6 +815,13 @@ async function chat(messages: any[], maxTokens: number, jsonMode = false, ctx?: 
     recordFailure("http")
     const body = (await res.text()).slice(0, 300)
     console.error(`AI[${label}] OpenRouter ${res.status} after ${Date.now() - t0}ms: ${body}`)
+    // The chosen model is GONE (404, e.g. retired on OpenRouter) or rate-limited upstream (429): retry ONCE on a different curated model
+    // rather than 500 the user's request. The failed attempt above is already released/recorded; the retry reserves + records on its own.
+    const retryModel = ctx && !ctx._retried ? retryModelAfter(res.status, model, MODEL) : null
+    if (retryModel) {
+      console.warn(`AI[${label}] retrying once on ${retryModel} after ${res.status} from ${model}`)
+      return chat(messages, maxTokens, jsonMode, { ...ctx!, model: retryModel, _retried: true })
+    }
     throw new Error(`OpenRouter ${res.status}: ${body}`)
   }
   let data: any
@@ -2101,6 +2116,19 @@ function snapLocked(project: { id: string; planOverride?: string | null }): { er
   }
   return null
 }
+// F-01: the requirement-run queue records NEW AutoSims without going through POST /api/trails/author,
+// so it applies the same plan gates here (snap lock + configured-flow quota) before each recording.
+reqRuns.setRecordPreflight(async (pid) => {
+  const proj = await projectById(pid)
+  const lock = proj ? snapLocked(proj) : null
+  if (lock) return lock.error
+  const acctId = await accountIdForProject(pid)
+  if (acctId) {
+    const q = await quotaExceeded(acctId, "autosimFlows", () => countAccountAutosimFlows(acctId))
+    if (q) return q.error
+  }
+  return null
+})
 
 // ── /api/sim/review dedupe cache (§5: promote the klav_dev_react_* hash). In-process LRU-ish set keyed
 // by reviewDedupeKey(sim,urlPath,domSig); a page isn't re-reviewed for a Sim until its DOM sig changes.
@@ -4218,6 +4246,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   // throws "kicon is not defined".
   if (req.method === "GET" && path === "/icons.generated.js") return new Response(Bun.file(PUB + "/icons.generated.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" } })
   // KD-3089: stops browser Back from crossing a project switch (loaded first in <head> of every project-scoped page).
+  if (req.method === "GET" && path === "/autosim-clarify.js") return new Response(Bun.file(PUB + "/autosim-clarify.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } })
   if (req.method === "GET" && path === "/project-history.js") return new Response(Bun.file(PUB + "/project-history.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } })
   // ── self-hosted fonts (replaces Google Fonts CDN; same-origin under default-src 'self') ──
   if (req.method === "GET" && path === "/fonts/fonts.css") return new Response(Bun.file(SITE + "/fonts/fonts.css"), { headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } })
@@ -10134,11 +10163,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     const studioRow = studioProj ? await projectById(studioProj.id).catch(() => null) : null
     const studioLock = studioRow ? snapLocked(studioRow) : null
     if (studioLock) return new Response(null, { status: 302, headers: { location: studioLock.upgradeUrl } })
-    return file(PUB + "/index.html")
+    // Served inside the dashboard shell (sidebar + top bar); the shell loads this same URL in an iframe, so an iframe request gets the bare Studio.
+    if (url.searchParams.get("embed") === "1" || req.headers.get("sec-fetch-dest") === "iframe") return file(PUB + "/index.html")
+    return await dashboardPage(req, me)
   }
   // Sim Profile page — clicking a Sim row in the dashboard opens /sim/:id (read-only persona +
   // its triaged feedback + the calls that seeded it). The id is read client-side from the path.
-  if (req.method === "GET" && /^\/sim\/[^/]+$/.test(path)) return me ? htmlPage(PUB + "/sim-profile.html") : loginGate(path, url.search)
+  // The page is served inside the dashboard shell (sidebar + top bar); the shell loads this same URL with ?embed=1 in an iframe.
+  if (req.method === "GET" && /^\/sim\/[^/]+$/.test(path)) return me ? (url.searchParams.get("embed") === "1" || req.headers.get("sec-fetch-dest") === "iframe" ? htmlPage(PUB + "/sim-profile.html") : await dashboardPage(req, me)) : loginGate(path, url.search)
   if (req.method === "GET" && path === "/onboarding") {
     // The onboarding wizard is the signup flow for new users (email → OTP → name project → add URL →
     // install extension → pick Sims, inline). ensureAccount gives every verified user a default
@@ -10514,14 +10546,18 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         }
       }
 
+      // Same pre-flight as POST /api/trails/author: missing mandatory inputs -> 422 + questions, before any session is created.
+      const v1pre = await runRoutePreflight({ objective, testAccount: body.test_account ? String(body.test_account) : undefined, clarifications: body.clarifications }, { listAccountNames: async () => (await listTestAccounts(tokenProject)).map((a) => a.name) })
+      if (!v1pre.ok) return json({ error: { code: "clarification_required", message: v1pre.payload.error, request_id: crypto.randomUUID().slice(0, 8) }, needs_clarification: true, questions: v1pre.payload.questions, plan: v1pre.payload.plan, expected_outcome: v1pre.payload.expectedOutcome, warnings: v1pre.payload.warnings }, 422)
+
       let sessionId: string
       try {
         const r = await runAuthorNow(tokenProject, {
           name: String(body.name || objective).slice(0, 80),
-          objective,
+          objective: v1pre.objective,
           baseUrl: targetUrl,
           viewport: body.viewport,
-          testAccountName: body.test_account ? String(body.test_account) : undefined,
+          testAccountName: v1pre.testAccount,
         } as any)
         sessionId = r.sessionId
       } catch (e: any) {
@@ -11309,6 +11345,37 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     const pid = resolvedA.id
     // seg = [apId?, "groups"|"test-cases"?, childId?, "trails"?, trailId?]
     const seg = path.split("/").slice(3).filter(Boolean).map(decodeURIComponent)
+    // POST /api/autosim-projects/:id/extract — "Upload & Extract": multipart `file` (PDF/DOCX/TXT ≤25 MB) →
+    // extracted requirement counts + test scenarios for the UI to pre-fill. Saves nothing. Handled before
+    // the JSON body parse below (this body is multipart).
+    if (seg.length === 2 && seg[1] === "extract" && req.method === "POST") {
+      try {
+        if (!(await asp.getAutosimProject(pid, seg[0]))) return json({ error: "Not found" }, 404)
+        const form = await req.formData().catch(() => null)
+        const file = form?.get("file")
+        if (!file || typeof file === "string") return json({ error: "Attach a document (field \"file\")." }, 400)
+        if (file.size > reqExtract.EXTRACT_MAX_BYTES) return json({ error: "The file is larger than 25 MB." }, 413)
+        const bytes = new Uint8Array(await file.arrayBuffer()), filename = (file.name || "document").slice(0, 200)
+        // KD: req.signal reflects the CLIENT's own connection — Bun fires it the moment the browser's
+        // fetch is aborted (Cancel/X), well before this request would otherwise finish. Without it, a
+        // cancelled upload kept running the OpenRouter call, the S3 upload AND the DB save to completion
+        // in the background — still billed, still saved, despite the user cancelling it in the UI.
+        const result = await reqExtract.extractRequirements({ bytes, filename, contentType: file.type, projectId: pid, actorEmail: meA, signal: req.signal })
+        // DEV-01/02: keep the source document (best-effort) and store the structured extraction.
+        let sourceKey: string | null = null
+        try { const { uploadAttachment } = await import("./lib/s3"); sourceKey = (await uploadAttachment(bytes, filename, file.type || "application/octet-stream")).key }
+        catch (e: any) { console.warn("[requirements] source document not stored:", e?.message || e) }
+        const saved = await reqStore.saveExtraction(pid, seg[0], { filename, contentType: file.type || null, sizeBytes: bytes.length, sourceKey, result, createdBy: meA })
+        return json({
+          ...result, docId: saved.docId,
+          requirements: result.requirements.map(q => ({ ...q, dbId: saved.requirementIds[q.ref] })),
+          scenarios: result.scenarios.map(x => ({ ...x, dbId: saved.scenarioIds[x.id] })),
+        })
+      } catch (e) {
+        if (e instanceof reqExtract.ExtractError) return json({ error: e.message }, e.status)
+        return json(oops(e, "autosim-extract"), 500)
+      }
+    }
     const body: any = req.method === "POST" || req.method === "PATCH" ? await req.json().catch(() => null) : {}
     if (body === null || typeof body !== "object") return json({ error: "Invalid body" }, 400)
     // Validated string field: undefined = absent, string = value, {error} = reject.
@@ -11349,11 +11416,92 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (req.method === "GET") return json({ projectId: pid, role: resolvedA.access, ...(await asp.autosimProjectDetail(pid, ap.id)) })
         if (req.method === "PATCH") {
           const v: any = nameDesc(80, 2000, false); if (v.error) return json(v, 400)
+          // F-01: common setup steps (prepended to every test case created from a requirements document).
+          if ("setup_steps" in body) { const ss = text("setup_steps", 2000, false); if (isErr(ss)) return json(ss, 400); v.setupSteps = ss ?? "" }
           try { await asp.updateAutosimProject(pid, ap.id, v) }
           catch (e) { if (dup(e)) return json({ error: `A project named "${v.name}" already exists.` }, 409); throw e }
           return json({ project: await asp.getAutosimProject(pid, ap.id) })
         }
         if (req.method === "DELETE") { await asp.deleteAutosimProject(pid, ap.id); return json({ ok: true }) }
+        return json({ error: "Method not allowed" }, 405)
+      }
+      // ── F-01 requirements: /api/autosim-projects/:id/requirement-docs[/:docId[/source|/test-cases]] ──
+      if (seg[1] === "requirement-docs") {
+        if (seg.length === 2 && req.method === "GET") return json({ docs: await reqStore.listDocs(pid, ap.id) })
+        const docId = seg[2]
+        if (!docId || !(await reqStore.getDoc(pid, ap.id, docId))) return json({ error: "Not found" }, 404)
+        if (seg.length === 3 && req.method === "GET") {
+          const [detail, runs] = await Promise.all([reqStore.docDetail(pid, ap.id, docId), reqRuns.listRuns(pid, ap.id, 10)])
+          return json({ ...detail, runs: runs.filter(r => r.docId === docId), activeRun: await reqRuns.activeRun(pid, ap.id) })
+        }
+        if (seg.length === 3 && req.method === "DELETE") { await reqStore.deleteDoc(pid, ap.id, docId); return json({ ok: true }) }
+        // PATCH { last_step } — the wizard screen this document's review last reached, for resuming it
+        // as a Draft on the same screen instead of always one fixed step.
+        if (seg.length === 3 && req.method === "PATCH") {
+          if (!reqStore.DOC_STEPS.includes(body.last_step)) return json({ error: `last_step must be one of ${reqStore.DOC_STEPS.join(", ")}` }, 400)
+          await reqStore.updateDocStep(pid, ap.id, docId, body.last_step)
+          return json({ doc: await reqStore.getDoc(pid, ap.id, docId) })
+        }
+        // GET …/source — the original uploaded document (DEV-01 source reference).
+        if (seg.length === 4 && seg[3] === "source" && req.method === "GET") {
+          const src = await reqStore.docSourceKey(pid, ap.id, docId)
+          if (!src) return json({ error: "The original document was not stored." }, 404)
+          const { getObjectBytes } = await import("./lib/s3")
+          const obj = await getObjectBytes(src.key)
+          const safe = src.filename.replace(/["\r\n\\]/g, "_")
+          return new Response(obj.bytes, { headers: { "content-type": src.contentType || obj.contentType || "application/octet-stream", "content-disposition": `inline; filename="${safe}"`, "x-content-type-options": "nosniff", "cache-control": "private,max-age=300" } })
+        }
+        // POST …/test-cases — create test cases from selected scenarios with the user's completed details.
+        if (seg.length === 4 && seg[3] === "test-cases" && req.method === "POST") {
+          const items = Array.isArray(body.items) ? body.items.slice(0, 200) : []
+          if (!items.length) return json({ error: "Pick at least one scenario." }, 400)
+          const clean: any[] = []
+          for (const it of items) {
+            const name = typeof it?.name === "string" ? it.name.trim() : ""
+            const startUrl = typeof it?.start_url === "string" ? it.start_url.trim() : ""
+            if (!name || name.length > 120) return json({ error: "Each test case needs a name (max 120 characters)." }, 400)
+            if (!/^https?:\/\/\S+$/.test(startUrl) || startUrl.length > 500) return json({ error: `"${name}": start_url must be an http(s) URL` }, 400)
+            const str = (k: string, max: number) => (typeof it?.[k] === "string" ? it[k].trim().slice(0, max) : "")
+            clean.push({ scenarioId: String(it.scenario_id || ""), name, startUrl, steps: str("steps", 4000), preconditions: str("preconditions", 1000), expectedResult: str("expected_result", 1000) })
+          }
+          let testAccountId: string | null = null
+          if (body.test_account_id) {
+            const acc = await getTestAccountById(pid, String(body.test_account_id))
+            if (!acc || (acc.autosimProjectId && acc.autosimProjectId !== ap.id)) return json({ error: "Unknown credentials for this project." }, 400)
+            testAccountId = acc.id
+          }
+          if (body.group_id && !(await asp.getGroup(pid, ap.id, String(body.group_id)))) return json({ error: "Unknown group for this project." }, 400)
+          const status = asp.TEST_CASE_STATUSES.includes(body.status) ? body.status : "active"
+          const out = await reqStore.createTestCasesFromScenarios(pid, ap.id, docId, clean, { testAccountId, groupId: body.group_id ? String(body.group_id) : null, status }, meA)
+          return json(out, 201)
+        }
+        return json({ error: "Method not allowed" }, 405)
+      }
+      // ── F-01 runs: /api/autosim-projects/:id/requirement-runs[/:runId[/cancel]] ──
+      if (seg[1] === "requirement-runs") {
+        if (seg.length === 2 && req.method === "GET") return json({ active: await reqRuns.activeRun(pid, ap.id), runs: await reqRuns.listRuns(pid, ap.id, 20) })
+        if (seg.length === 2 && req.method === "POST") {
+          const ids = Array.isArray(body.test_case_ids) ? body.test_case_ids.map(String).slice(0, 200) : []
+          const docId = body.doc_id ? String(body.doc_id) : null
+          if (docId && !(await reqStore.getDoc(pid, ap.id, docId))) return json({ error: "Unknown requirements document." }, 400)
+          const proj = await projectById(pid)
+          const lock = proj ? snapLocked(proj) : null
+          if (lock) return json(lock, 402)
+          try {
+            const runId = await reqRuns.createRun(pid, ap.id, ids, { docId, createdBy: meA })
+            reqRuns.kickRun(pid, runId)
+            return json({ run: await reqRuns.getRun(pid, ap.id, runId) }, 202)
+          } catch (e) { if (e instanceof reqRuns.RunConflictError) return json({ error: e.message }, e.status); throw e }
+        }
+        const run = seg[2] ? await reqRuns.getRun(pid, ap.id, seg[2]) : null
+        if (!run) return json({ error: "Not found" }, 404)
+        if (seg.length === 3 && req.method === "GET") return json({ run })
+        if (seg.length === 4 && seg[3] === "cancel" && req.method === "POST") {
+          const ok = await reqRuns.cancelRun(pid, ap.id, run.id)
+          // A run left queued by a stopped server isn't being processed here — let the runner finalize it.
+          if (ok && !reqRuns.isRunActive(run.id)) reqRuns.kickRun(pid, run.id)
+          return ok ? json({ ok: true }) : json({ error: "This run has already finished." }, 409)
+        }
         return json({ error: "Method not allowed" }, 405)
       }
       // /api/autosim-projects/:id/groups[/:gid]
@@ -11395,6 +11543,10 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           if (!asp.TEST_CASE_STATUSES.includes(body.status)) return json({ error: `status must be one of ${asp.TEST_CASE_STATUSES.join(", ")}` }, 400)
           v.status = body.status
         }
+        if ("category" in body) {
+          if (!asp.TEST_CASE_CATEGORIES.includes(body.category)) return json({ error: `category must be one of ${asp.TEST_CASE_CATEGORIES.join(", ")}` }, 400)
+          v.category = body.category
+        }
         // group_id must be a group of THIS AutoSim project; null/"" = ungrouped.
         if ("group_id" in body) {
           if (body.group_id && !(await asp.getGroup(pid, ap.id, String(body.group_id)))) return json({ error: "Unknown group for this project." }, 400)
@@ -11405,6 +11557,13 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           const su = typeof body.start_url === "string" ? body.start_url.trim() : ""
           if (!/^https?:\/\/\S+$/.test(su) || su.length > 500) return json({ error: "start_url must be an http(s) URL" }, 400)
           v.startUrl = su
+        }
+        // F-01: preconditions + expected result (both optional free text).
+        for (const [k, key] of [["preconditions", "preconditions"], ["expected_result", "expectedResult"]] as const) {
+          if (!(k in body)) continue
+          const t = text(k, 1000, false)
+          if (isErr(t)) return json(t, 400)
+          v[key] = t ?? ""
         }
         // Execution mode: test_account_id null/"" = run WITHOUT credentials; otherwise the credential
         // (reference name picked in the UI) must be in this Klavity project and either belong to this
@@ -11429,6 +11588,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           }
           if (req.method === "DELETE") { await asp.deleteTestCase(pid, ap.id, tc.id); return json({ ok: true }) }
         }
+        // GET .../test-cases/:tcid/validation — F-01: the requirement it verifies + its validation history
+        // (actual vs expected, from requirement runs).
+        if (seg.length === 4 && seg[3] === "validation" && req.method === "GET") {
+          return json({ requirement: await reqStore.requirementForTestCase(pid, tc), validations: await reqRuns.testCaseValidations(pid, tc.id, 10) })
+        }
         // GET .../test-cases/:tcid/runs — execution results summary (every Walk, re-recordings included).
         if (seg.length === 4 && seg[3] === "runs" && req.method === "GET") {
           const lim = Math.max(1, Math.min(200, Number(url.searchParams.get("limit")) || 50))
@@ -11437,7 +11601,9 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // GET .../test-cases/:tcid/runs/:runId/steps — that run's step-by-step outcome (live while running).
         if (seg.length === 6 && seg[3] === "runs" && seg[5] === "steps" && req.method === "GET") {
           const steps = await asp.testCaseRunSteps(pid, tc.id, seg[4])
-          return steps ? json({ steps }) : json({ error: "Not found" }, 404)
+          if (!steps) return json({ error: "Not found" }, 404)
+          // KD-3155: userSteps = the same run by the test case's own numbered steps (null for older recordings).
+          return json({ steps, userSteps: await asp.testCaseRunUserSteps(pid, seg[4], steps) })
         }
         // GET .../test-cases/:tcid/script — the Playwright script the current AutoSim replays (download).
         if (seg.length === 4 && seg[3] === "script" && req.method === "GET") {
@@ -11472,7 +11638,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   if (path === "/api/trails/dashboard" || path === "/api/trails/trends" || path === "/api/trails/walks" || path.startsWith("/api/trails/findings/") || path.startsWith("/api/trails/walks/")
     || path === "/api/trails/author" || path.startsWith("/api/trails/author/")
     || /^\/api\/trails\/[^/]+$/.test(path)
-    || /^\/api\/trails\/[^/]+\/(walk|approve|steps|judge-persona)$/.test(path)
+    || /^\/api\/trails\/[^/]+\/(walk|approve|steps|journey|judge-persona)$/.test(path)
     || /^\/api\/trails\/[^/]+\/steps\/[^/]+$/.test(path)) {
     const meT = (await sessionEmail(req)) || (await bearerEmail(req))
     if (!meT) return json({ error: "Unauthorized" }, 401)
@@ -11622,7 +11788,9 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           countRunSteps(projectId, runId),
           countTrailSteps(projectId, walk.trailId),
         ])
-        return json({ status: walk.status, stepsDone, totalSteps })
+        // Steps NOT executed because their outcome was already in place (replay pre-mutation check) + the uncertain-outcome stop, so the UI can say so.
+        const sm: any = walk.summary ?? {}
+        return json({ status: walk.status, stepsDone, totalSteps, skipped: Array.isArray(sm.skippedSteps) ? sm.skippedSteps.length : 0, ...(sm.stepOutcomes ? { outcomes: sm.stepOutcomes } : {}), ...(sm.recoveredFromBrowserLoss ? { recovered: sm.recoveredFromBrowserLoss } : {}), ...(sm.outcomeUncertain ? { outcomeUncertain: String(sm.outcomeUncertain) } : {}) })
       } catch (e) {
         return json(oops(e, "trails-progress"), 500)
       }
@@ -11952,6 +12120,13 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (objective.length < 10) return json({ error: "objective must be at least 10 characters" }, 400)
       if (!/^https?:\/\//.test(baseUrl) || baseUrl.length > 500) return json({ error: "base_url must be an http(s) URL" }, 400)
       if (testAccount && !(await getTestAccountByName(projectId, testAccount))) return json({ error: `unknown test account "${testAccount}"` }, 400)
+      // Objective pre-flight (shared with the v1 route): ask for missing MANDATORY inputs BEFORE any session/browser exists.
+      // 422 carries `error` text too so older UI builds still show the questions. AUTOSIM_PREFLIGHT=0 disables.
+      // KD-3155: `without_credentials: true` = the user chose "Execute without credentials"; no account question then.
+      const pre = await runRoutePreflight({ objective, testAccount, hasAttachments: !!attachments, clarifications: (body as any).clarifications, withoutCredentials: (body as any).without_credentials === true }, { listAccountNames: async () => (await listTestAccounts(projectId)).map((a) => a.name) })
+      if (!pre.ok) return json(pre.payload, 422)
+      const authoredObjective = pre.objective
+      testAccount = pre.testAccount
       // KD-2255: optional test case to file the new AutoSim under. Looked up scoped to THIS project, so
       // a test case id from another project is simply "unknown" (no cross-project association).
       const testCaseId = body.test_case_id ? String(body.test_case_id) : null
@@ -11968,6 +12143,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const tcAcc = await getTestAccountById(projectId, authorTc.testAccountId)
         if (tcAcc) testAccount = tcAcc.name
       }
+      // MFA code in the objective ("Enter security code 147852"): keep it on the chosen password-type test account (encrypted)
+      // when that account has none, so replays fill it from the account. Best-effort; never logs or returns the code.
+      if (testAccount) {
+        try { await adoptObjectiveOtpCode(projectId, testAccount, objective) }
+        catch (e: any) { console.warn("[autosim] objective MFA code not saved on the test account:", e?.name || "error") }
+      }
       // KLAVITYKLA-365: configured-flow quota. Authoring is the ONLY path that creates a Trail
       // (runAuthorNow → lib/trails-crystallize.ts createTrail), so gating here gates creation
       // without touching any run/schedule path — existing flows are unaffected by construction.
@@ -11980,7 +12161,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         }
       }
       try {
-        const { sessionId } = await runAuthorNow(projectId, { name, objective, baseUrl, viewport, testAccountName: testAccount, createdBy: meT, judgePersonaId, attachments, testCaseId })
+        const { sessionId } = await runAuthorNow(projectId, { name, objective: authoredObjective, baseUrl, viewport, testAccountName: testAccount, createdBy: meT, judgePersonaId, attachments, testCaseId })
         return json({ sessionId }, 202)
       } catch (e) {
         if (e instanceof WalkBusyError) return json({ error: "An AutoSim is already running — try again shortly." }, 409)
@@ -12023,9 +12204,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (req.method === "POST" && resumeMatch) {
         const priorId = resumeMatch[1]
         const prior = await getAuthorSession(projectId, priorId)
-        if (!prior) return json({ error: "Session not found" }, 404)
-        if (prior.status !== "stalled") return json({ error: `Session is ${prior.status}, not stalled` }, 409)
-        if (!isUsableCheckpoint(prior.checkpoint)) return json({ error: "Session has no usable checkpoint to resume from" }, 409)
+        if (!prior) return json({ error: "Session not found" }, 404)   // project-scoped lookup: another project's session is a 404
+        // Demo-stability (C): eligibility is decided by the ENGINE'S rule - a paused session (`stalled` OR `needs_auth`) that is
+        // recent, has a usable checkpoint and is not already claimed. Early answer only; the atomic claim in runAuthorNow re-checks.
+        const notResumable = resumeEligibilityError(prior)
+        if (notResumable) return json({ error: userFacingResumeError(notResumable) }, 409)
         try {
           const { sessionId } = await runAuthorNow(projectId, {
             name: prior.name, objective: prior.objective, baseUrl: prior.baseUrl,
@@ -12036,7 +12219,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         } catch (e) {
           if (e instanceof WalkBusyError) return json({ error: "An AutoSim is already running — try again shortly." }, 409)
           // R2: an actual claim conflict (another attempt owns it, or its state changed since the pre-check) is a 409, not a server error.
-          if (e instanceof ResumeConflictError) return json({ error: e.message }, 409)
+          if (e instanceof ResumeConflictError) return json({ error: userFacingResumeError(e.message) }, 409)
           return json(oops(e, "trails-author-resume"), 500)
         }
       }
@@ -12081,7 +12264,27 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     }
     if (req.method === "GET" && path.startsWith("/api/trails/author/")) {
       const s = await getAuthorSession(projectId, path.slice("/api/trails/author/".length))
-      return s ? json({ ...s, stallReason: userFacingStallReason(s.stallReason, s), limitMs: AUTOSIM_DEADLINE_MS_DEFAULT }) : json({ error: "Not found" }, 404)
+      if (!s) return json({ error: "Not found" }, 404)
+      // Demo-stability (B): the server says whether this session can be resumed and WHICH session the Resume button must target
+      // (a failed resume child points at its restored parent). The dashboard shows Resume only when `resumable` is true and posts to
+      // `resumeTargetId`; it never decides from the presence of a checkpoint.
+      const rz = await resumabilityOf(projectId, s)
+      let wording: { status: string; checkpoint?: unknown } = s
+      if (rz.resumable && rz.resumeTargetId !== s.id) wording = (await getAuthorSession(projectId, rz.resumeTargetId!)) ?? s   // the parent decides the wording
+      return json({ ...s, stallReason: userFacingStallReason(s.stallReason, wording), resumable: rz.resumable, resumeTargetId: rz.resumeTargetId, limitMs: AUTOSIM_DEADLINE_MS_DEFAULT })
+    }
+
+    // GET /api/trails/:id/journey - the recorded JOURNEY of a Trail: what the authoring run actually did (executed / skipped / failed
+    // steps, evidence, verification), read-only, from the authoring session that produced it. 404 for a Trail with no session.
+    {
+      const mJ = path.match(/^\/api\/trails\/([^/]+)\/journey$/)
+      if (req.method === "GET" && mJ) {
+        const trail = await getTrail(projectId, mJ[1])
+        if (!trail) return json({ error: "Not found" }, 404)
+        const sess = await getAuthorSessionByTrail(projectId, trail.id)
+        if (!sess) return json({ error: "No recorded journey for this Trail (it was not created by an objective run)." }, 404)
+        return json(buildJourney(sess, trail, (i) => `/api/trails/author/${encodeURIComponent(sess.id)}/steps/${i}/screenshot`))
+      }
     }
 
     // GET /api/trails/:id/steps — return a draft trail's steps so the UI can show a review before Activate.
@@ -12273,7 +12476,13 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (!walk) return json({ error: "Not found" }, 404)
       if (walk.status !== "running") return json({ error: "Walk is not running" }, 409)
       const signalled = cancelCurrentWalk(runId)
-      return json({ ok: signalled, queued: !signalled })
+      if (signalled) return json({ ok: true, queued: false })
+      // F-07 / B-04: the row says 'running' but this process holds no handle for it (the server restarted mid-walk, or the worker is gone), so there is nobody to signal and
+      // nothing that would ever act on the request: previously the answer was { ok:false, queued:true } and the walk stayed 'running' until the stale reaper (minutes).
+      // The user asked for it to stop, so end the row now ('running' -> red, summary.error "cancelled"). Idempotent and race-safe: the UPDATE re-asserts status='running'.
+      const { finalizeInterruptedWalk } = await import("./lib/db")
+      const ended = db ? await finalizeInterruptedWalk(db, runId, { kind: "cancelled", error: "cancelled: this walk was no longer being executed by the server (it restarted or its worker was gone), so it was ended on request" }).catch(() => false) : false
+      return json({ ok: ended, queued: false, ended })
     }
 
     // POST /api/trails/walks/:runId/resume — KLA-104: provide a secret to a paused Walk.
@@ -12395,7 +12604,10 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const stripped = pagePath.length > 1 ? pagePath.replace(/\/+$/, "") : pagePath
         const np = stripped === "" ? "/" : stripped
         const candidates = [pagePath, np, np === "/" ? "/" : np + "/"]
-        const rows = await feedbackByPageUrl(projectId, host, candidates)
+        const [rows, alias] = await Promise.all([
+          feedbackByPageUrl(projectId, host, candidates),
+          projectAliasInfo(projectId).catch(() => ({ slug: null, ticketKey: null, projectName: null })),
+        ])
         const counts = { open: 0, inProgress: 0, done: 0 }
         const bugs = rows.map((r) => {
           const s = r.status.toLowerCase()
@@ -12415,7 +12627,9 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           }
           const out: any = {
             id: r.id,
-            ref: r.id.split("-")[0], // human-quotable short ref "fb_1a2b3c4d" (also the /r/:ref key)
+            ref: r.id.split("-")[0], // internal short ref "fb_1a2b3c4d" (the /r/:ref key) — NOT shown to users
+            // KD-3148: the ticket ID people know ("KD-232", or "KD-SIM-12" for an untriaged Sim Report).
+            key: ticketKeyLabel({ ticketKey: alias.ticketKey, seqNum: r.seqNum, simSeqNum: r.simSeqNum, status: r.status }),
             title: r.title || r.observation || null, // prefer the explicit Title, else the observation
             status: r.status,
             severity: r.priority || r.severity || null, // effective priority wins, else stored severity
@@ -13656,6 +13870,9 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
               }
             })()
           }
+          // Tell the ticket's assignee (never the person who deleted it) — fire-and-forget like the other comment notifications.
+          void notifyAssigneeOfTicketUpdate({ projectId: fbRow.projectId, type: "ticket_comment_deleted", actorEmail: me, feedbackId: fid,
+            meta: { snippet: String(existing.body || "").slice(0, 160) } }).catch((e: any) => console.warn("comment-delete notification skipped:", e?.message || e))
           return json({ ok: true })
         }
 
@@ -13677,6 +13894,9 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
             }
           })()
         }
+        // Tell the ticket's assignee (never the editor) that a comment was edited.
+        void notifyAssigneeOfTicketUpdate({ projectId: fbRow.projectId, type: "ticket_comment_edited", actorEmail: me, feedbackId: fid,
+          meta: { snippet: String(updated.body || "").slice(0, 160) } }).catch((e: any) => console.warn("comment-edit notification skipped:", e?.message || e))
         return json({ comment: { ...updated, attachments: signCommentAttachments(updated.attachments) } })
       }
 
@@ -13973,9 +14193,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const report = {
           id: fbRow.id,
           projectId: fbRow.projectId,
-          // PX4 #411: surface the reporter's explicit composer Title when present + non-empty;
-          // otherwise fall back to the historical observation-derived title (back-compat).
-          title: (fbRow.title && String(fbRow.title).trim()) ? String(fbRow.title) : fbRow.observation,
+          // PX4 #411: surface the reporter's explicit composer Title when present + non-empty.
+          // KD-3152: otherwise resolve it the same way the Sim Reports list does — the AI suggested-bug
+          // title next, then the description's first line. Falling straight to the WHOLE observation made
+          // a Sim Report opened by URL / after a refresh show its full description as the title.
+          title: effectiveTicketTitle(fbRow),
           observation: fbRow.observation,
           sentiment: fbRow.sentiment,
           priority: fbRow.priority,
@@ -15466,20 +15688,35 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (req.method === "POST" && sub === "/test-accounts") {
           if (access !== "admin") return json({ error: "Only project admins can manage test accounts." }, 403)
           const body = await req.json().catch(() => ({}))
-          const name = String(body.name || "").trim()
+          const displayName = String(body.name || "").trim().slice(0, 120)
           const loginEmail = String(body.login_email || "").trim()
           const password = body.password !== undefined ? String(body.password) : ""
           const authShape = String(body.auth_shape || "password")
-          if (!/^[a-z0-9_-]{1,40}$/.test(name)) return json({ error: "name must be 1-40 chars: a-z 0-9 _ -" }, 400)
+          if (!displayName) return json({ error: "Reference name is required." }, 400)
           if (!loginEmail || loginEmail.length > 200 || !loginEmail.includes("@")) return json({ error: "login_email required" }, 400)
           if (authShape !== "password" && authShape !== "otp" && authShape !== "token") return json({ error: "auth_shape must be 'password', 'otp', or 'token'" }, 400)
           if (authShape === "password" && (!password || password.length > 200)) return json({ error: "password required (max 200 chars)" }, 400)
           if (authShape === "token" && (!password || password.length > 2000)) return json({ error: "token required (max 2000 chars)" }, 400)
-          if (await getTestAccountByName(pid, name)) return json({ error: `A test account named "${name}" already exists.` }, 409)
+          // The Reference name is free text (any charset) — only the internal {{cred:<name>:field}} lookup
+          // key has to stay a-z0-9_- (see lib/test-accounts.ts's sanitizeCredName). Auto-resolve a collision
+          // on that derived key by suffixing, rather than rejecting the save: two different display names
+          // can legitimately sanitize down to the same key (e.g. "John 1-3" and "JOHN_1_3").
+          const baseKey = sanitizeCredName(displayName)
+          let name = baseKey
+          for (let n = 2; await getTestAccountByName(pid, name); n++) {
+            const suffix = "-" + n
+            name = (baseKey.length + suffix.length > 40 ? baseKey.slice(0, 40 - suffix.length) : baseKey) + suffix
+          }
           // KD-2255: optional AutoSim project scope — must belong to THIS Klavity project.
           const autosimProjectId = body.autosim_project_id ? String(body.autosim_project_id) : null
           if (autosimProjectId && !(await asp.getAutosimProject(pid, autosimProjectId))) return json({ error: "Unknown AutoSim project." }, 400)
-          const id = await createTestAccount(pid, { name, loginEmail, password: (authShape === "password" || authShape === "token") ? password : undefined, authShape: authShape as "password" | "otp" | "token", createdBy: me, autosimProjectId })
+          // Optional test security code (MFA) for a password-type account; stored encrypted, never returned.
+          const otpCodeRaw = body.otp_code !== undefined && body.otp_code !== null && String(body.otp_code).trim() !== "" ? String(body.otp_code) : undefined
+          if (otpCodeRaw !== undefined && authShape !== "password") return json({ error: "otp_code is only for password-type accounts." }, 400)
+          let id: string
+          try {
+            id = await createTestAccount(pid, { name, displayName, loginEmail, password: (authShape === "password" || authShape === "token") ? password : undefined, authShape: authShape as "password" | "otp" | "token", createdBy: me, autosimProjectId, otpCode: otpCodeRaw })
+          } catch (e: any) { return json({ error: String(e?.message || "invalid test account") }, 400) }
           const account = await getTestAccountById(pid, id)
           if (!account) return json({ error: "Internal error: account vanished after insert" }, 500)
           return json({ account }, 201)
@@ -15527,7 +15764,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
             meta.autosimProjectId = ap
           }
           const hasMeta = Object.keys(meta).length > 0
-          if (body.password !== undefined || !hasMeta) {
+          // Test security code (MFA): string = set/replace, null or "" = clear. Password-type accounts only.
+          const hasOtp = "otp_code" in body
+          if (hasOtp) {
+            const raw = body.otp_code === null || String(body.otp_code).trim() === "" ? null : String(body.otp_code)
+            try { if (!(await setTestAccountOtpCode(pid, accId, raw))) return json({ error: "Not found" }, 404) }
+            catch (e: any) { return json({ error: String(e?.message || "invalid security code") }, 400) }
+          }
+          if (body.password !== undefined || (!hasMeta && !hasOtp)) {
             const newSecret = body.password !== undefined ? String(body.password) : ""
             if (!newSecret || newSecret.length > 2000) return json({ error: "password required (max 2000 chars)" }, 400)
             if (acc.authShape === "otp") return json({ error: "OTP accounts have no stored secret to rotate." }, 400)
@@ -15848,6 +16092,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const priorities = sp.get("priority") ? sp.get("priority")!.split(",").filter(Boolean) : []
         const rawAssignee = sp.has("assignee") ? (sp.get("assignee") ?? "") : undefined
         const assignees = rawAssignee !== undefined ? rawAssignee.split(",").map(s => s.trim()) : undefined
+        const rawReporter = sp.has("reporter") ? (sp.get("reporter") ?? "") : undefined
+        const reporters = rawReporter !== undefined ? rawReporter.split(",").map(s => s.trim()) : undefined
         const rawSource = sp.get("source") ?? ""
         const sources = rawSource ? rawSource.split(",").map(s => s.trim()).filter(Boolean) : []
         const rawLabel = sp.get("label")?.trim() || undefined
@@ -15857,7 +16103,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const search = (sp.get("q") ?? "").trim().slice(0, 500) || undefined
         const page = Math.max(1, Number(sp.get("page") || "1"))
         const limit = Math.min(200, Math.max(1, Number(sp.get("limit") || "50")))
-        const result = await listTicketsPaginated(proj.id, { statuses, priorities, assignees, sources, labels, search, page, limit })
+        const result = await listTicketsPaginated(proj.id, { statuses, priorities, assignees, reporters, sources, labels, search, page, limit })
         const ticketIds = result.tickets.map((t: any) => t.id)
         const labelsMap = await labelsForFeedbackBatch(ticketIds)
         result.tickets = result.tickets.map((t: any) => ({ ...t, labels: labelsMap[t.id] || [] }))
@@ -15968,6 +16214,9 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
               actorEmail: me,
               meta: { count: result.deleted, ticketIds: result.ticketIds },
             }).catch((e: any) => console.warn("bulk delete activity skipped:", e?.message || e))
+            // KD-3134: tell each deleted ticket's assignee + reporter (top-bar bell). The single-ticket Delete
+            // button uses this same endpoint. Fire-and-forget.
+            void notifyTicketsDeleted(proj.id, result.tickets, me).catch((e: any) => console.warn("delete notification skipped:", e?.message || e))
           }
           return json({ ok: true, deleted: result.deleted, ticketIds: result.ticketIds })
         }
@@ -16031,8 +16280,10 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
 
         let labelToAdd: string | null = null
         let labelToRemove: string | null = null
+        let labelNames = new Map<string, string>()
         if (hasAddLabel || hasRemoveLabel) {
           const projectLabels = await listLabels(proj.id)
+          labelNames = new Map(projectLabels.map(l => [l.id, l.name]))
           const labelIds = new Set(projectLabels.map(l => l.id))
           if (hasAddLabel) {
             if (!labelIds.has(String(body.addLabelId))) return json({ error: "addLabelId not found in this project." }, 404)
@@ -16134,12 +16385,17 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
             }
             autoCopyOnTriageAccept(tid, proj.id, row.status, meta.status, hasPriority ? meta.priority : row.priority, me)
           }
+          // KD-3134: bulk label changes notify the assignee like the single-ticket label routes do — but only
+          // for tickets whose labels actually changed (no notification when the label was already on/off).
+          const notifyLabel = (type: string, labelId: string) => void notifyAssigneeOfTicketUpdate({
+            projectId: proj.id, type, actorEmail: me, feedbackId: tid, meta: { label: labelNames.get(labelId) ?? null },
+          }).catch((e: any) => console.warn("bulk label notification skipped:", e?.message || e))
           if (labelToAdd) {
-            try { await attachLabel(labelToAdd, tid) }
+            try { if (await attachLabel(labelToAdd, tid)) notifyLabel("ticket_label_added", labelToAdd) }
             catch (e: any) { failures.push({ ticketId: tid, operation: "addLabel", error: String(e?.message || e) }) }
           }
           if (labelToRemove) {
-            try { await detachLabel(labelToRemove, tid) }
+            try { if (await detachLabel(labelToRemove, tid)) notifyLabel("ticket_label_removed", labelToRemove) }
             catch (e: any) { failures.push({ ticketId: tid, operation: "removeLabel", error: String(e?.message || e) }) }
           }
           updated++
@@ -16864,6 +17120,17 @@ async function handleVoiceStreamUpgrade(
 
 // KD-2255: one stray background rejection (a browser op that fails after its AutoSim was cancelled and the
 // browser closed) used to exit the whole server, and the container (restart: no) stayed down. Log it instead.
+// B-02: on a normal stop (deploy, Ctrl+C, docker stop) tell every in-flight walk to abort, so its worker stops and releases its browser instead of finishing the walk unattended.
+// Best effort and bounded: the process exits after a short grace period whether or not the walks have wound down. (A hard kill cannot be caught; the worker covers that by
+// aborting itself when its stdin closes, see lib/walk-worker.ts.)
+for (const sig of ["SIGTERM", "SIGINT"] as const) {
+  process.on(sig, () => {
+    const n = abortAllWalks()
+    console.log(`[shutdown] ${sig}: signalled ${n} in-flight walk(s) to abort`)
+    setTimeout(() => process.exit(0), n > 0 ? 4000 : 0).unref?.()
+  })
+}
+
 process.on("unhandledRejection", (reason) => {
   console.error("[unhandledRejection] kept server alive:", String((reason as any)?.stack || reason).split("\n").slice(0, 4).join(" | "))
 })
@@ -16887,7 +17154,19 @@ Bun.serve({
     }
     // Establish per-request context (for F5 token-project binding) and apply security headers to every
     // response from a single chokepoint.
-    return reqCtx.run({}, async () => withWidgetCors(req, withSecurityHeaders(await handle(req, server))))
+    // KD-2878: an error no route caught (e.g. the DB socket dropped mid-request) must not fall through to Bun's raw
+    // error page — log it and answer with a proper 503 (a self-retrying page for browsers, JSON for API calls).
+    try {
+      return await reqCtx.run({}, async () => withWidgetCors(req, withSecurityHeaders(await handle(req, server))))
+    } catch (e) {
+      const { id } = oops(e, "unhandled")
+      return withWidgetCors(req, withSecurityHeaders(unhandledErrorResponse(req, id)))
+    }
+  },
+  // Last line of defence for anything thrown outside the try above (Bun calls this instead of its dev error page).
+  error(e) {
+    const { id } = oops(e, "unhandled")
+    return unhandledErrorResponse(null, id)
   },
 })
 
@@ -16928,6 +17207,9 @@ if (db && process.env.NODE_ENV !== "test") {
   startTrailScheduler()
   // KLA-55: crash reaper — sweeps stale-heartbeat walks/sessions every 60s.
   startCrashReaper(db!)
+  // F-01: continue requirement runs that were queued/in flight when the server stopped. Delayed so the
+  // crash reaper has marked the interrupted author sessions first.
+  setTimeout(() => { reqRuns.resumeRequirementRuns().then(n => { if (n) console.log(`[requirement-runs] resumed ${n} run(s)`) }).catch((e) => console.warn("requirement-runs resume failed:", e?.message || e)) }, 20_000)
   // KLAVITYKLA-261: daily Sims digest — ticks every hour, sends per-project digest.
   startSimsDigestScheduler({ db: db!, sendEmail: sendReportAlertEmail })
   // KLAVITYKLA-330: lead nurture scheduler — ticks every hour, sends steps 2 + 3.

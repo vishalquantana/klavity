@@ -7,13 +7,14 @@ import { screenshotUrl, authedScreenshotUrl, projectHasHeadlessAuth, defaultPrev
 // navigation guard on the redirect target (as a real browser + guardNavigations route would), and
 // throws a blocked-navigation error when the guard rejects a hop — so no screenshot is taken.
 function fakeAcquire(opts: { b64?: string; gotoThrows?: boolean; emptyShot?: boolean; redirectTo?: string } = {}) {
-  const calls: any = { acquired: 0, goto: [] as string[], shots: 0, closed: 0, waited: 0, guarded: 0 }
+  const calls: any = { acquired: 0, goto: [] as string[], shots: 0, closed: 0, waited: 0, guarded: 0, viewports: [] as any[] }
   const acquire = async (_o?: any) => {
     calls.acquired++
     let guard: ((u: string) => boolean | Promise<boolean>) | null = null
     return {
       kind: "local",
-      async newPage() {
+      async newPage(viewport?: any) {
+        calls.viewports.push(viewport)
         return {
           url() { return "" },
           async guardNavigations(isAllowed: (u: string) => boolean | Promise<boolean>) { guard = isAllowed; calls.guarded++ },
@@ -71,6 +72,22 @@ test("screenshotUrl closes the browser even when navigation throws", async () =>
 
 // ── QA #1: SSRF-via-redirect — a redirect to an internal/metadata host must be blocked ────────────
 
+// The Sim-deploy screenshot used to open its headless page with NO viewport at all (unlike every other
+// AutoSim/Trail driver, which always pins one) — left at whatever arbitrary size the browser/remote
+// session defaulted to, so a responsive page (cards, sticky panels) could reflow/stretch differently
+// than it does for a real visitor, and the capture Sims react to wouldn't match the real page at all.
+test("screenshotUrl opens its page with an explicit desktop viewport, not whatever the browser defaults to", async () => {
+  const { acquire, calls } = fakeAcquire({ b64: "SGVsbG8".repeat(30) })
+  await screenshotUrl("https://example.com", { settleMs: 0 }, { acquire })
+  expect(calls.viewports).toEqual([{ preset: "desktop", width: 1280, height: 720, isMobile: false, deviceScaleFactor: 1 }])
+})
+
+test("authedScreenshotUrl opens its page with an explicit desktop viewport too", async () => {
+  const { acquire, calls } = fakeAcquire({ b64: "SGVsbG8".repeat(30) })
+  await authedScreenshotUrl("https://example.com", "proj_1", { settleMs: 0 }, { acquire, loadAuthConfig: async () => null })
+  expect(calls.viewports).toEqual([{ preset: "desktop", width: 1280, height: 720, isMobile: false, deviceScaleFactor: 1 }])
+})
+
 test("screenshotUrl installs the navigation guard before navigating", async () => {
   const { acquire, calls } = fakeAcquire({ b64: "SGVsbG8".repeat(30) })
   await screenshotUrl("https://example.com", { settleMs: 0 }, { acquire, isUrlAllowed: fakeUrlGuard })
@@ -120,6 +137,36 @@ test("authedScreenshotUrl also installs the navigation guard and blocks an inter
 test("screenshotUrl rejects an empty/too-small screenshot", async () => {
   const { acquire } = fakeAcquire({ emptyShot: true })
   await expect(screenshotUrl("https://example.com", { settleMs: 0 }, { acquire })).rejects.toThrow(/empty screenshot/)
+})
+
+// ── KLAVITYKLA: page readiness before the shot (settleNetwork → waitForDomStable → flat settleMs) ──
+
+test("screenshotUrl: runs settleNetwork then waitForDomStable (when the driver supports them) before shooting", async () => {
+  const order: string[] = []
+  const acquire = async () => ({
+    kind: "local",
+    async newPage() {
+      return {
+        url() { return "" },
+        async guardNavigations() { },
+        async goto(u: string) { order.push("goto:" + u) },
+        async settleNetwork(ms: number) { order.push("settleNetwork:" + ms) },
+        async waitForDomStable(opts: { stableMs: number; maxMs: number }) { order.push(`waitForDomStable:${opts.stableMs}/${opts.maxMs}`); return { stabilized: true, waitedMs: 10, mutations: 0 } },
+        async waitMs(ms: number) { order.push("waitMs:" + ms) },
+        async screenshotJpeg() { order.push("screenshot"); return "QUJD".repeat(50) },
+      } as any
+    },
+    async close() { },
+  } as any)
+  await screenshotUrl("https://example.com", { networkIdleMs: 1234, domStableMs: 111, domStableMaxMs: 2222, settleMs: 50 }, { acquire })
+  expect(order).toEqual(["goto:https://example.com", "settleNetwork:1234", "waitForDomStable:111/2222", "waitMs:50", "screenshot"])
+})
+
+test("screenshotUrl: a driver without waitForDomStable falls back to the flat settleMs wait only (no throw)", async () => {
+  const { acquire, calls } = fakeAcquire({ b64: "SGVsbG8".repeat(30) })
+  const res = await screenshotUrl("https://example.com", { settleMs: 20 }, { acquire })
+  expect(res.imageB64.length).toBeGreaterThan(100)
+  expect(calls.waited).toBe(1) // the legacy fallback wait still ran
 })
 
 test("defaultPreviewPersona is an ephemeral first-visitor persona with 3 insights", () => {

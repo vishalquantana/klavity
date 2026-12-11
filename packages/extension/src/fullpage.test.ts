@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
-import { captureGrid, planSeamlessScrollStitch } from './fullpage'
+import { captureGrid, planSeamlessScrollStitch, findTopHeaderInfo } from './fullpage'
 
 describe('captureGrid (scroll-stitch position grid)', () => {
   it('a single-screen page is one frame at the origin', () => {
@@ -74,5 +75,32 @@ describe('planSeamlessScrollStitch (extension 1D seamless full-page)', () => {
       canvasY: 0,
       drawHeight: 700,
     }])
+  })
+})
+
+// jsdom does no layout, so stub getBoundingClientRect on fixed/sticky elements.
+function mkFixed(width: number, height: number, top = 100): HTMLElement {
+  const el = document.createElement('div')
+  el.style.position = 'fixed'
+  el.getBoundingClientRect = () => ({
+    width, height, top, bottom: top + height, left: 0, right: width, x: 0, y: top, toJSON() {},
+  }) as DOMRect
+  document.body.appendChild(el)
+  return el
+}
+
+describe('findTopHeaderInfo — which fixed/sticky elements get hidden across stitched frames', () => {
+  it('includes a tall-but-narrower fixed panel (e.g. an open action/dropdown list) so it gets hidden and does not smear down the page', () => {
+    document.body.innerHTML = ''
+    const dropdown = mkFixed(400, 900) // 40% of vw, 90% of vh — tall, but not full-screen
+    const { elements } = findTopHeaderInfo(new Set(), 1000, 1000)
+    expect(elements).toContain(dropdown)
+  })
+
+  it('excludes a genuine full-screen modal backdrop (large in both width and height)', () => {
+    document.body.innerHTML = ''
+    const backdrop = mkFixed(950, 950) // 95% of both dimensions
+    const { elements } = findTopHeaderInfo(new Set(), 1000, 1000)
+    expect(elements).not.toContain(backdrop)
   })
 })

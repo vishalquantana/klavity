@@ -129,7 +129,8 @@ Rules:
   * "Do not click X" / "not the X" statements are hard constraints: never target X.
   * NEVER substitute a differently labelled element for the one the objective names. If it is missing from the snapshot or {disabled}, "wait" (it may still be loading) and look again; if it is still missing, "stall" and name the element you could not find.
 - navigate requires "url" (absolute).
-- "assert" marks a CHECKPOINT: an element that proves a milestone of the objective is reached; set "checkpoint" to a short human description.
+- "assert" marks a CHECKPOINT: an element that proves a milestone of the objective is reached; set "checkpoint" to a short human description. When the milestone is a business OUTCOME (a record became Completed / Saved / Approved ...), point "selector" at the element that shows THAT RECORD's status (not at a checkbox, button or heading) and set "value" to the exact text it must contain (e.g. "Completed"); the text is verified on the page and replayed later. Leave "value" null only for a pure visibility checkpoint.
+- A FAILED assert is a test RESULT, not something to fix: never repeat earlier steps (re-click submit, re-type fields) to make a check pass. If the check's element/text is genuinely absent (the objective says e.g. "Fail if not visible"), op "stall" with a rationale naming the check that failed and what the page shows instead. Only retry the assert itself with a better selector if the expected element IS visible on the page.
 - op "done" only when the FULL objective (including any cleanup it asks for) is visibly complete.
 - op "stall" when you cannot make progress (element absent, impassable auth wall, error page); explain precisely in "rationale" — the user reads it to refine the objective.
 - "isAuthGate": true if the current page is an auth gate blocking progress (a login form, password or OTP prompt, or a page with only OAuth buttons like "Sign in with Google"). Otherwise false.
@@ -165,7 +166,11 @@ export function buildAuthorMessages(input: AuthorStepInput, projectInstructions?
     `ACTIONS SO FAR:\n${input.history.length ? input.history.map((h, i) => `${i + 1}. ${h}`).join("\n") : "(none)"}\n` +
     (input.credFields.length
       ? `CREDENTIAL PLACEHOLDERS AVAILABLE (use literally as "value"): ${input.credFields.join(", ")}\n` +
-        `You CAN log in: if the current page is a login/OTP form, complete it with these placeholders (fill the email, request a code if needed, fill the OTP) instead of setting isAuthGate — the credentials get you past this gate.\n` : "") +
+        `You CAN log in: if the current page is a login/OTP form, complete it with these placeholders (fill the email, request a code if needed, fill the OTP) instead of setting isAuthGate — the credentials get you past this gate.\n` +
+        `If the OBJECTIVE itself gives a value for a field (e.g. "Security code: 147852", a PIN, a company name), type that value literally — only use a placeholder that is listed above; never invent one.\n` : "") +
+    // Never guess a code: a security/verification code, OTP, PIN or similar that is neither in the OBJECTIVE nor a
+    // listed placeholder can't be known — guessing (e.g. "123456") just loops on a rejected code. Stop and say so.
+    `NEVER guess a security / verification code, OTP, PIN or password. If the page needs one that is not written in the OBJECTIVE and not a listed placeholder, use op "stall" with a rationale naming the missing value (e.g. "The security code is not in the steps — add it to the test case").\n` +
     (input.uploads && input.uploads.length
       ? `AVAILABLE UPLOADS (use the name literally as "value" of an "upload" op): ${input.uploads.join(", ")}\n` : "") +
     `PAGE URL (untrusted): <<<${input.pageUrl}>>>\n` +

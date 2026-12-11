@@ -10,6 +10,8 @@
 import type { Fingerprint, NetworkMock as TrailNetworkMock, TrailViewport } from "./trails-types"
 import { KREF_SNAPSHOT_CAP } from "./trails-snapshot"
 import { clickWithTransitionFallback, selectOptionAnyWidget, gotoPastRedirect } from "./trails-click"
+import { SteelPolicyError, assertSteelEndpointAllowed, detectEnvironment, describeProvider, resolveBrowserProvider, localFallbackAllowed } from "./steel-provider"
+export { SteelPolicyError } from "./steel-provider"
 // KLA-786 (dialog-capture): keep at most the last N captured dialogs per page so an alert-spamming page
 // can't grow the buffer unbounded between drains. The author loop drains every loop-top, so N need only
 // cover a burst within one action.
@@ -460,7 +462,9 @@ function pwSelectorKrefBody(arg: { selector: string; id: string }): { selector: 
   let base = "*", want = "", exact = false
   const t = sel.match(/^text=(["']?)(.*)\1$/s)
   const m = sel.match(/^(.*?):(has-text|text-is|text)\((["'])(.*)\3\)\s*$/s)
-  if (t) { want = t[2]; exact = !!t[1] } else if (m) { base = m[1].trim() || "*"; want = m[4]; exact = m[2] === "text-is" } else return { selector: null, count: 0 }
+  // Role shorthand the model also invents: heading=Onboarding, button="Save" (dev: three SyntaxErrors in a row stalled a passing run).
+  const r = sel.match(/^(heading|button|link|textbox|checkbox|dialog|row|cell)=(["']?)(.+)\2$/is)
+  if (t) { want = t[2]; exact = !!t[1] } else if (m) { base = m[1].trim() || "*"; want = m[4]; exact = m[2] === "text-is" } else if (r) { base = r[1]; want = r[3] } else return { selector: null, count: 0 }
   // The model often writes an ARIA role where CSS wants a tag: heading:has-text("Completed Actions"). "heading" is not an
   // element, so it matched 0 and three misses in a row stalled the run. Map the common roles to the elements that carry them.
   const ROLE_BASE: Record<string, string> = {
@@ -713,6 +717,83 @@ function pageElementsBody(fullPage: boolean): any {
   }
   return { title: clean(document.title, 120), elements: out }
 }
+
+// Chromium's full-page screenshot renders a document taller than one viewport in bands rather than a
+// single continuous shot. A `position: fixed` element (a modal, a cookie banner, a floating feedback
+// widget) is pinned to the viewport on EVERY band's render pass, so it shows up once per band in the
+// final stitched image instead of once — the "same floating widget repeated down the page" artifact.
+// Hiding fixed elements just for the capture (then restoring them right after) avoids that and matches
+// what a full-page review screenshot should show: the page's own content, not transient chrome.
+function hideFixedOverlaysBody(): string[] {
+  const ids: string[] = []
+  let n = 0
+  for (const el of Array.from(document.querySelectorAll("body *")) as HTMLElement[]) {
+    const cs = getComputedStyle(el)
+    if (cs.position !== "fixed" || cs.visibility === "hidden" || cs.display === "none") continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) continue
+    const id = "klavity-ovl-" + n++
+    el.setAttribute("data-klavity-ovl-id", id)
+    el.setAttribute("data-klavity-ovl-vis", el.style.visibility)
+    el.style.visibility = "hidden"
+    ids.push(id)
+  }
+  return ids
+}
+function restoreFixedOverlaysBody(ids: string[]): void {
+  for (const id of ids) {
+    const el = document.querySelector('[data-klavity-ovl-id="' + id + '"]') as HTMLElement | null
+    if (!el) continue
+    el.style.visibility = el.getAttribute("data-klavity-ovl-vis") || ""
+    el.removeAttribute("data-klavity-ovl-id")
+    el.removeAttribute("data-klavity-ovl-vis")
+  }
+}
+
+// Sim-preview readiness (KLAVITYKLA): resolve once the DOM has gone `stableMs` without a mutation
+// (an animated splash screen / streamed-in content has finished changing the page), or `maxMs` total
+// has elapsed — whichever comes first. A page with continuous background activity (a live ticker,
+// polling) never blocks past maxMs; the caller gets `stabilized:false` back instead of hanging, so it
+// can proceed with a shot anyway rather than waiting forever. Mutations are not filtered by node/
+// attribute type: a false "still changing" read (e.g. a blinking cursor) only costs waiting, never a
+// wrong screenshot, and maxMs bounds that cost. Once quiet, also waits (briefly, itself bounded) for
+// webfonts + two animation frames so the paint the caller's screenshot sees matches the DOM it just
+// confirmed is settled.
+//
+// Known limitation: this detects an ONGOING or just-finished transition (continuous/step-wise DOM
+// changes — the common real case, e.g. a splash with multiple loading states), not a FUTURE one. A
+// page that sits completely inert for longer than `stableMs` and then makes one sudden, unheralded
+// change (no prior mutation, no network activity for waitForPageReady's settleNetwork to catch
+// either) will read as stable just before that change — no observation-based check can distinguish
+// "truly done" from "quiet so far, for reasons unknown" without either a fixed wait long enough to
+// cover that silence (reintroducing the inflexible-delay problem this replaces) or a longer `stableMs`
+// paid by every page. Callers needing to rule this out for a specific known-slow target should raise
+// `stableMs`/`maxMs` for that call.
+function domStableBody(opts: { stableMs: number; maxMs: number }): Promise<{ stabilized: boolean; waitedMs: number; mutations: number }> {
+  return new Promise((resolve) => {
+    const start = Date.now()
+    let lastMutation = start
+    let mutations = 0
+    const obs = new MutationObserver((records) => { mutations += records.length; lastMutation = Date.now() })
+    try { obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true }) } catch { }
+    const finish = (stabilized: boolean) => {
+      try { obs.disconnect() } catch { }
+      const fontsReady = (document as any).fonts?.ready ? (document as any).fonts.ready.catch(() => { }) : Promise.resolve()
+      const twoFrames = new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+      Promise.race([
+        Promise.all([fontsReady, twoFrames]),
+        new Promise<void>((r) => setTimeout(r, 300)), // never let the paint-settle check itself overrun the caller's budget
+      ]).then(() => resolve({ stabilized, waitedMs: Date.now() - start, mutations }))
+    }
+    const tick = () => {
+      const now = Date.now()
+      if (now - start >= opts.maxMs) { finish(false); return }
+      if (now - lastMutation >= opts.stableMs) { finish(true); return }
+      setTimeout(tick, 100)
+    }
+    setTimeout(tick, 100)
+  })
+}
 /* eslint-enable */
 
 const cap = (s: string, c: number) => (s.length > c ? s.slice(0, c - 20) + "\n…[snapshot truncated]" : s)
@@ -790,6 +871,14 @@ export interface BrowserPage {
    */
   settleNetwork(timeoutMs: number): Promise<void>
   /**
+   * Wait until the DOM has stopped mutating for `stableMs` ms (a load-time transition — splash
+   * screen, streamed-in content — has finished), or `maxMs` total has elapsed (bounded fallback: a
+   * page with continuous background activity never blocks past this). Optional: only the real
+   * drivers implement it; callers treat a missing implementation as "no DOM-stability signal
+   * available" and fall back to their own flat wait.
+   */
+  waitForDomStable?(opts: { stableMs: number; maxMs: number }): Promise<{ stabilized: boolean; waitedMs: number; mutations: number }>
+  /**
    * KLA-786 (dialog-capture): return the JS dialogs (alert/confirm/prompt/beforeunload) that fired since
    * the last call, clearing the buffer. The adapter installs a dialog handler so these are captured
    * (with their text) and closed — without a handler the automation framework silently auto-dismisses
@@ -818,8 +907,14 @@ export interface BrowserPage {
   guardNavigations(isAllowed: (url: string) => boolean | Promise<boolean>): Promise<void>
 }
 export interface BrowserHandle {
-  newPage(viewport?: TrailViewport | null): Promise<BrowserPage>
+  newPage(viewport?: TrailViewport | null, opts?: { keepSession?: boolean; startUrl?: string }): Promise<BrowserPage>
   close(): Promise<void>
+  /**
+   * Leave the remote (Steel) browser session open under `key` for a limited time instead of releasing it, so a RESUME of the
+   * stopped run can reconnect to it still logged in (acquireBrowser({ reuseKey: key })). Returns false when not supported
+   * (local/Playwright handles); the caller then just closes normally. After true, close() is a no-op.
+   */
+  keepAlive?(key: string): Promise<boolean>
   /** "local" | "steel:<region>" — for logging/evidence. */
   readonly kind: string
 }
@@ -855,7 +950,12 @@ class PlaywrightPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await gotoPastRedirect(this.page, url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: !!opts?.fullPage })).toString("base64") }
+  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs })).toString("base64")
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: true })).toString("base64") }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.locator(selector).count() }
@@ -937,6 +1037,10 @@ class PlaywrightPage implements BrowserPage {
   }
   async waitMs(ms: number) { await new Promise((r) => setTimeout(r, ms)) }
   async settleNetwork(timeoutMs: number) { await this.page.waitForLoadState("networkidle", { timeout: timeoutMs }).catch(() => {}) }
+  async waitForDomStable(opts: { stableMs: number; maxMs: number }) {
+    try { return await this.page.evaluate(domStableBody, opts) }
+    catch { return { stabilized: false, waitedMs: 0, mutations: 0 } }
+  }
   async interceptNetwork(mocks: NetworkMock[]): Promise<void> {
     // Remove any previously installed Klavity route handlers before installing fresh ones.
     await this.page.unroute("**/*").catch(() => {})
@@ -1058,7 +1162,12 @@ export class PuppeteerPage implements BrowserPage {
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: !!opts?.fullPage })) as string }
+  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64" })) as string
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: true })) as string }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.evaluate((s: string) => document.querySelectorAll(s).length, selector) }
@@ -1145,6 +1254,10 @@ export class PuppeteerPage implements BrowserPage {
     // Puppeteer's waitForNetworkIdle (idleTime 500ms); fall back to a short flat wait on older builds.
     try { await this.page.waitForNetworkIdle({ timeout: timeoutMs, idleTime: 500 }) } catch { await this.waitMs(Math.min(timeoutMs, 800)) }
   }
+  async waitForDomStable(opts: { stableMs: number; maxMs: number }) {
+    try { return await this.page.evaluate(domStableBody, opts) }
+    catch { return { stabilized: false, waitedMs: 0, mutations: 0 } }
+  }
   async interceptNetwork(mocks: NetworkMock[]): Promise<void> {
     // Puppeteer: enable request interception and handle each request against the mock list.
     // setRequestInterception(true) is idempotent in Puppeteer; safe to call repeatedly.
@@ -1181,12 +1294,61 @@ export class PuppeteerPage implements BrowserPage {
   }
 }
 
+// Steel sessions left open by a stopped (resumable) run, keyed by its author session id. A resume takes its session back
+// (takeKeptSteelSession); one nobody resumes is released when its window ends, so it never lingers.
+const keptSteelSessions = new Map<string, { session: SteelSession; timer: ReturnType<typeof setTimeout> }>()
+const STEEL_KEEPALIVE_MS = Number(process.env.STEEL_RESUME_KEEPALIVE_MS) || 10 * 60_000
+function keepSteelSession(key: string, session: SteelSession): void {
+  takeKeptSteelSession(key)?.release().catch(() => {})
+  const timer = setTimeout(() => { const k = keptSteelSessions.get(key); keptSteelSessions.delete(key); k?.session.release().catch(() => {}) }, STEEL_KEEPALIVE_MS)
+  timer.unref?.()
+  keptSteelSessions.set(key, { session, timer })
+}
+function takeKeptSteelSession(key: string): SteelSession | null {
+  const k = keptSteelSessions.get(key); if (!k) return null
+  clearTimeout(k.timer); keptSteelSessions.delete(key); return k.session
+}
+function forgetKeptSteelSessions(): void {   // drop without releasing: their browser has already been replaced
+  for (const k of keptSteelSessions.values()) clearTimeout(k.timer)
+  keptSteelSessions.clear()
+}
+let latestSingleSteelSessionId = ""
+function isSingleBrowserSteel(apiUrl: string): boolean {
+  try { return /^(localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)$/i.test(new URL(apiUrl).hostname) } catch { return false }
+}
+
 class PuppeteerHandle implements BrowserHandle {
   readonly kind: string
-  constructor(private browser: any, private release: () => Promise<void>, region: string) { this.kind = region.startsWith("local") ? region : "steel:" + region }
-  async newPage(viewport?: TrailViewport | null) {
-    const pages = await this.browser.pages()
-    const page = pages[0] ?? (await this.browser.newPage())
+  private kept = false
+  constructor(private browser: any, private release: () => Promise<void>, region: string, private session?: SteelSession) { this.kind = region.startsWith("local") ? region : "steel:" + region }
+  async keepAlive(key: string): Promise<boolean> {
+    if (!this.session || this.kept) return false
+    keepSteelSession(key, this.session); this.kept = true
+    await safeClose(this.browser.disconnect())   // drop OUR connection only; the Steel browser (and its login) stays up
+    return true
+  }
+  // A NEW run must always start from a clean browser: no cookies, storage or cache left by an earlier run, so a test case with
+  // "Execute with credentials" really starts at the login page and its first step. The shared Steel browser's profile outlives
+  // every run, so it is wiped here (cookies, cache, and storage of the origin the previous run left open).
+  // A RESUME (opts.keepSession) must NOT wipe it: it continues from the saved checkpoint inside the logged-in session the
+  // stopped run left behind. Wiping it would bounce the app to its login page and the run would start over from step 1.
+  async newPage(viewport?: TrailViewport | null, opts?: { keepSession?: boolean; startUrl?: string }) {
+    let page: any = null
+    {
+      const pages = await this.browser.pages()
+      page = pages[0] ?? (await this.browser.newPage())
+      if (!opts?.keepSession) try {
+        const cdp = await page.createCDPSession()
+        await cdp.send("Network.clearBrowserCookies").catch(() => {})
+        await cdp.send("Network.clearBrowserCache").catch(() => {})
+        // Storage is per origin: clear the one left open AND the run's own Start URL (a fresh local Steel session opens on a blank
+        // page but can still carry the app's local storage over from an earlier run).
+        const originOf = (u?: string) => { try { return u && /^https?:/.test(u) ? new URL(u).origin : "" } catch { return "" } }
+        for (const origin of new Set([originOf(page.url()), originOf(opts?.startUrl)].filter(Boolean))) await cdp.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" }).catch(() => {})
+        await cdp.detach().catch(() => {})
+        await page.goto("about:blank").catch(() => {})
+      } catch { /* best effort */ }
+    }
     if (viewport) {
       await page.setViewport({
         width: viewport.width,
@@ -1198,11 +1360,17 @@ class PuppeteerHandle implements BrowserHandle {
     }
     return new PuppeteerPage(page)
   }
-  async close() { await safeClose(this.browser.disconnect()); await safeClose(this.release()) }
+  async close() { if (this.kept) return; await safeClose(this.browser.disconnect()); await safeClose(this.release()) }
 }
 
 // ── Factory ───────────────────────────────────────────────────────────────────────────────────────
-export interface AcquireOpts { headless?: boolean; launchArgs?: string[]; watchdogMs?: number }
+export interface AcquireOpts {
+  headless?: boolean; launchArgs?: string[]; watchdogMs?: number
+  /** Resume: reconnect to the Steel session the stopped run left open under this key (see BrowserHandle.keepAlive); falls back to a new session when it has expired. */
+  reuseKey?: string
+  /** Authoring run that may stop resumable: give its Steel session the keep-alive time on top of the drive deadline. */
+  keepAliveHeadroom?: boolean
+}
 
 function mergeLocalChromiumArgs(args?: string[]): string[] {
   return Array.from(new Set(args ?? []))
@@ -1270,6 +1438,31 @@ export interface SteelSession {
   release: () => Promise<void>
 }
 
+/**
+ * Steel may accept POST /v1/sessions before the session's browser is ready to take a CDP WebSocket (self-hosted Steel: ~1-1.5 s;
+ * the first connect gets ECONNRESET / "Connection ended"). Retry ONLY those connection-level errors, bounded (default ~6 s total),
+ * so a slow start is not reported as a dead Steel - while a genuinely unreachable endpoint still fails with the original error.
+ */
+export function isTransientCdpConnectError(e: unknown): boolean {
+  return /ECONNRESET|ECONNREFUSED|Connection ended|socket hang up|socket connection was closed|Expected 101|Unexpected server response: (502|503|504)/i.test(String((e as any)?.message ?? e))
+}
+export async function connectWithTransientRetry<T>(
+  connect: () => Promise<T>,
+  opts: { tries?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<T> {
+  const tries = opts.tries ?? 6, delayMs = opts.delayMs ?? 1000
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  let lastErr: unknown
+  for (let i = 0; i < tries; i++) {
+    try { return await connect() } catch (e) {
+      lastErr = e
+      if (!isTransientCdpConnectError(e) || i === tries - 1) throw e
+      await sleep(delayMs)
+    }
+  }
+  throw lastErr
+}
+
 /** Steel CDP connect timeout (ms). Small so an unreachable/hung endpoint fails fast (never 30s+). */
 const STEEL_CONNECT_TIMEOUT_MS = Number(process.env.STEEL_CONNECT_TIMEOUT_MS) || 20_000
 
@@ -1277,18 +1470,25 @@ const STEEL_CONNECT_TIMEOUT_MS = Number(process.env.STEEL_CONNECT_TIMEOUT_MS) ||
  * Create a Steel session (honoring STEEL_REGION), returning the resolved connect URL + a release fn.
  * Prefers the API-provided `websocketUrl` (region-correct); falls back to `${cdpBase}?apiKey&sessionId`.
  */
-export async function createSteelSession(cdpBase: string, key: string): Promise<SteelSession> {
+export async function createSteelSession(cdpBase: string, key: string, extraMs = 0): Promise<SteelSession> {
   const apiUrl = process.env.STEEL_API_URL ?? "https://api.steel.dev"
+  assertSteelEndpointAllowed(detectEnvironment().environment, apiUrl) // Dev/Production can never reach a local Steel (and Local never a remote one)
   const region = process.env.STEEL_REGION // e.g. "lax" (Los Angeles) or "iad" (Washington DC)
   // Steel's default session timeout is 300000ms (5m). Without this, a Steel browser dies at 5m even
   // when the app-side drive deadline (AUTOSIM_MAX_MS) is longer, so long runs get cut off by a dead
   // socket rather than a clean stall. Match the session timeout to the drive deadline + 60s headroom
   // so the app's deadline always fires first. Clamp to Steel's [60s, 6h] range.
   const driveMs = Number(process.env.AUTOSIM_MAX_MS) || 300_000
-  const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000))
+  // `extraMs` is the keep-alive window for an authoring run: if it stops resumable its session is left open so a resume can reuse
+  // the login. Finished / cancelled runs release at once, so this headroom only ever applies to a session kept for resume.
+  const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000 + extraMs))
   const body = JSON.stringify({ ...(region ? { region } : {}), timeout: sessionTimeout })
-  const res = await fetch(`${apiUrl}/v1/sessions`, {
+  // A dropped connection on session create ("The socket connection was closed unexpectedly") killed whole runs with no retry.
+  // ponytail: a create whose response was lost may leave an orphan session; Steel reaps it at its own `timeout`.
+  const res = await connectWithTransientRetry(() => fetch(`${apiUrl}/v1/sessions`, {
     method: "POST", headers: { "Steel-Api-Key": key, "Content-Type": "application/json" }, body,
+  }), { tries: 3 }).catch((e) => {
+    throw new BrowserLaunchError(`Steel API at ${new URL(apiUrl).host} is unreachable (${String((e as any)?.message ?? e)}). No browser was started and no local fallback was used. Check that Steel is running and STEEL_API_URL is correct.`, e)
   })
   if (!res.ok) {
     const text = await res.text().catch(() => "")
@@ -1297,7 +1497,13 @@ export async function createSteelSession(cdpBase: string, key: string): Promise<
     )
   }
   const session: any = await res.json()
+  // A local (self-hosted) Steel runs ONE browser: creating a session replaces the previous one, and releasing that old id then
+  // closes the browser of the run now in progress ("Attempted to use detached Frame"). So a replaced session is never released,
+  // and sessions kept for resume are forgotten (their browser is gone; a resume of them simply starts a new session).
+  const single = isSingleBrowserSteel(apiUrl)
+  if (single) { latestSingleSteelSessionId = session.id; forgetKeptSteelSessions() }
   const release = async () => {
+    if (single && latestSingleSteelSessionId !== session.id) return
     await fetch(`${apiUrl}/v1/sessions/${session.id}/release`, { method: "POST", headers: { "Steel-Api-Key": key } }).catch(() => {})
   }
   // Prefer the region-correct websocketUrl the API returns; append apiKey if not already present.
@@ -1345,7 +1551,7 @@ function localBrowserWatchdogMs(opts: AcquireOpts): number {
 }
 
 /**
- * Return a BrowserHandle (BrowserPage-based interface). Default: local Playwright.
+ * Return a BrowserHandle (BrowserPage-based interface). Steel is required (see steel-provider.ts): local Chromium only when explicitly opted in, Local only.
  * When AUTOSIM_CDP_URL is set: connect to a remote browser via Puppeteer over CDP.
  *   - If STEEL_API_KEY is also set, AUTOSIM_CDP_URL is treated as the Steel connect base
  *     (e.g. wss://connect.steel.dev): a Steel session is created, connected, and released on close.
@@ -1355,6 +1561,7 @@ function localBrowserWatchdogMs(opts: AcquireOpts): number {
 export async function acquireBrowser(opts: AcquireOpts = {}): Promise<BrowserHandle> {
   const cdpBase = process.env.AUTOSIM_CDP_URL
   if (cdpBase) return await connectRemotePuppeteer(cdpBase, opts)
+  console.log(describeProvider(resolveBrowserProvider())) // Steel is required: throws unless local Chromium was explicitly opted into (Local only)
   const { chromium } = await import("playwright")
   // Bun on Windows: Playwright's chromium.launch() never finishes (its pipe transport hangs under Bun), so local
   // previews/authoring timed out. Launch the same Chromium through puppeteer-core (WebSocket transport) instead.
@@ -1372,7 +1579,7 @@ export async function acquireBrowser(opts: AcquireOpts = {}): Promise<BrowserHan
  * proxy (WS opens but target discovery never completes → 30s timeout), even from the co-located box.
  * Fix: connect with puppeteer-core FIRST (raw CDP — works), read the resolved devtools browser ws
  * endpoint, then hand THAT to Playwright's connectOverCDP (skips its broken discovery). Self-hosted
- * CDP (no key) connects directly. AUTOSIM_CDP_URL unset → local chromium.launch() (tested default).
+ * CDP (no key) connects directly. AUTOSIM_CDP_URL unset → error unless Local + AUTOSIM_ALLOW_LOCAL_CHROMIUM=1 (see steel-provider.ts).
  *
  * Session lifecycle: caller gets a `close()` that both disconnects the browser AND releases any
  * Steel session, so runners only need to call `bh.close()` in their `finally` block.
@@ -1500,7 +1707,7 @@ export interface AcquirePlaywrightDeps {
 
 /**
  * Walker seam (trails-runner). Returns a native Playwright Browser handle. Routing:
- *   • AUTOSIM_CDP_URL unset → local chromium.launch() (byte-for-byte unchanged from before this seam).
+ *   • AUTOSIM_CDP_URL unset → error, unless Local + AUTOSIM_ALLOW_LOCAL_CHROMIUM=1 (or the test environment) allows local chromium.launch().
  *   • AUTOSIM_CDP_URL set   → connect to the remote browser (Steel / self-hosted CDP). If that connect
  *     FAILS (dead Steel session, unreachable endpoint), we do NOT let the scheduled/CI walk turn into a
  *     missed guard: we FALL BACK to a local browser so the walk still runs. The fallback is visible in
@@ -1519,21 +1726,30 @@ export async function acquirePlaywrightBrowser(
     ?? (async (o: AcquireOpts, kind: string) => openLocalPlaywrightBrowser((await import("playwright")).chromium, o, kind))
 
   // Default (and byte-for-byte-unchanged) path: no remote endpoint configured → local browser.
-  if (!cdpBase) return await openLocal(opts, "local")
+  if (!cdpBase) {
+    console.log(describeProvider(resolveBrowserProvider())) // Steel is required: throws unless local Chromium was explicitly opted into (Local only)
+    return await openLocal(opts, "local")
+  }
 
   // Remote configured. Try it; on an infra failure fall back to local so guards still run.
   const acquireRemote = deps?.acquireRemote ?? acquireRemotePlaywrightBrowser
   try {
     return await acquireRemote(cdpBase, opts)
   } catch (e) {
-    const noFallback = process.env.AUTOSIM_CDP_NO_FALLBACK === "1"
-    if (noFallback) throw e
+    if (e instanceof SteelPolicyError) throw e // misconfiguration is never masked by a local fallback
     const msg = String((e as any)?.message ?? e)
-    // Visible-in-logs: a dead remote endpoint must never be a silent missed walk.
+    // Never silently switch browser environments: local fallback happens ONLY when explicitly permitted
+    // (AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1) and not vetoed by AUTOSIM_CDP_NO_FALLBACK=1.
+    const allowed = localFallbackAllowed(detectEnvironment().environment)
+    if (!allowed) {
+      throw new BrowserLaunchError(
+        `Remote browser (AUTOSIM_CDP_URL / Steel) is unavailable: ${msg}. No local fallback is configured, so the run was NOT started. ` +
+        `Fix the Steel connection (STEEL_API_KEY / STEEL_REGION / AUTOSIM_CDP_URL), or (Local environment only) set AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1 to explicitly permit a local Chromium.`, e,
+      )
+    }
     console.warn(
       `[trails-browser] remote walk browser at AUTOSIM_CDP_URL is unreachable (${msg}); ` +
-      `falling back to a LOCAL browser so the walk still runs. ` +
-      `Set AUTOSIM_CDP_NO_FALLBACK=1 to fail hard instead.`,
+      `AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1 is set, so using a LOCAL browser (kind=local-fallback).`,
     )
     return await openLocal(opts, "local-fallback")
   }
@@ -1617,7 +1833,7 @@ export async function acquireWalkBrowser(
     } catch (e) {
       lastErr = e
       // A launch that hangs is not transient - fail fast instead of burning attempts x timeout.
-      if (e instanceof BrowserAcquireTimeoutError) break
+      if (e instanceof BrowserAcquireTimeoutError || e instanceof SteelPolicyError) break
       // Stop when we're out of attempts, or the failure is NOT a transient transport error.
       if (attempt >= attempts || !isInfraTransportError(e)) break
       // Jittered exponential backoff: base * 2^(attempt-1) * (0.5..1.5). Bounded — never unbounded.
@@ -1638,6 +1854,7 @@ export async function acquireWalkBrowser(
  * (Callers must NOT invoke this with AUTOSIM_CDP_URL unset.)
  */
 export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: AcquireOpts = {}): Promise<PlaywrightBrowserHandle> {
+  console.log(describeProvider(resolveBrowserProvider())) // throws SteelPolicyError on a missing key / wrong-environment endpoint, before any connection
   const { chromium } = await import("playwright")
   const key = process.env.STEEL_API_KEY
   if (key) {
@@ -1646,15 +1863,16 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     // puppeteer-core FIRST (its raw-CDP connect works against Steel — validated by the 2026-07-04
     // spike), read the resolved per-browser devtools endpoint, then attach Playwright to THAT resolved
     // ws://…/devtools/browser/<id> — which Playwright can do directly, skipping its broken discovery.
+    // Under Bun, Playwright attaches only thanks to patches/playwright-core@*.patch (Bun's built-in ws instead of the bundled one).
     const session = await createSteelSession(cdpBase, key)
     const { default: puppeteer } = await import("puppeteer-core") // lazy: local path never loads it
-    let pptr: any
-    let resolvedWs: string
+    // Puppeteer is only a readiness probe: its wsEndpoint() is the URL it was given, not a resolved one. It MUST disconnect
+    // before Playwright attaches - Steel's proxy does not serve a second CDP client on the session while the first is
+    // connected, so Playwright's connect hung until the 45s acquire timeout ("did not start within 45s", every step Not reached).
     try {
-      pptr = await puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null })
-      resolvedWs = pptr.wsEndpoint() // ws://HOST:PORT/devtools/browser/<id> — Playwright attaches to this
+      const pptr = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
+      await safeClose(pptr.disconnect())   // drops our connection only; the Steel browser stays up (same as PuppeteerHandle.keepAlive)
     } catch (e) {
-      try { await pptr?.disconnect?.() } catch {}
       await session.release().catch(() => {})
       throw new BrowserLaunchError(
         `Could not connect to the Steel remote browser at ${cdpBase} (${String((e as any)?.message ?? e)}). Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION.`, e,
@@ -1662,24 +1880,14 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     }
     let browser: import("playwright").Browser
     try {
-      browser = await chromium.connectOverCDP(resolvedWs, { timeout: STEEL_CONNECT_TIMEOUT_MS })
+      browser = await chromium.connectOverCDP(session.connectUrl, { timeout: STEEL_CONNECT_TIMEOUT_MS })
     } catch (e) {
-      // Fall back to the puppeteer-provided endpoint via the Steel connect url if the resolved raw
-      // endpoint is not directly reachable (e.g. an internal host behind the proxy).
-      try {
-        browser = await chromium.connectOverCDP(session.connectUrl, { timeout: STEEL_CONNECT_TIMEOUT_MS })
-      } catch (e2) {
-        try { await pptr?.disconnect?.() } catch {}
-        await session.release().catch(() => {})
-        throw new BrowserLaunchError(
-          `Connected to Steel via puppeteer but Playwright could not attach (${String((e as any)?.message ?? e)}). ` +
-          `Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION and that the resolved CDP endpoint is reachable.`, e2,
-        )
-      }
+      await session.release().catch(() => {})
+      throw new BrowserLaunchError(
+        `Steel session is up but Playwright could not attach (${String((e as any)?.message ?? e)}). ` +
+        `Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION and that the Steel CDP endpoint is reachable.`, e,
+      )
     }
-    // Puppeteer only resolved the endpoint; Playwright now owns the browser. Disconnect puppeteer so it
-    // isn't a second CDP client holding the connection (best-effort; it never closes the remote browser).
-    try { await pptr?.disconnect?.() } catch {}
     return {
       browser,
       close: async () => { await safeClose(browser.close()); await safeClose(session.release()) },
@@ -1727,20 +1935,31 @@ async function launchLocalPuppeteer(executablePath: string, opts: AcquireOpts): 
 }
 
 async function connectRemotePuppeteer(cdpBase: string, _opts: AcquireOpts): Promise<BrowserHandle> {
+  console.log(describeProvider(resolveBrowserProvider()))
   const { default: puppeteer } = await import("puppeteer-core") // lazy: prod (flag off) never loads it
   const key = process.env.STEEL_API_KEY
   if (key) {
-    const session = await createSteelSession(cdpBase, key)
+    // Resume: take back the session the stopped run left open (still logged in). Expired / unreachable -> a new session below.
+    if (_opts.reuseKey) {
+      const kept = takeKeptSteelSession(_opts.reuseKey)
+      if (kept) {
+        try {
+          const browser = await puppeteer.connect({ browserWSEndpoint: kept.connectUrl, defaultViewport: null })
+          return new PuppeteerHandle(browser, kept.release, kept.region, kept)
+        } catch { await kept.release().catch(() => {}) }
+      }
+    }
+    const session = await createSteelSession(cdpBase, key, _opts.keepAliveHeadroom ? STEEL_KEEPALIVE_MS : 0)
     let browser: any
     try {
-      browser = await puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null })
+      browser = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
     } catch (e) {
       await session.release().catch(() => {})
       throw new BrowserLaunchError(
         `Could not connect to the Steel remote browser at ${cdpBase} (${String((e as any)?.message ?? e)}). Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION.`, e,
       )
     }
-    return new PuppeteerHandle(browser, session.release, session.region)
+    return new PuppeteerHandle(browser, session.release, session.region, session)
   }
   const browser = await puppeteer.connect({ browserWSEndpoint: cdpBase, defaultViewport: null })
   return new PuppeteerHandle(browser, async () => {}, "remote")

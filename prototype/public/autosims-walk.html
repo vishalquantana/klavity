@@ -831,15 +831,22 @@ async function load(){
   renderJudgment(d.judgment||null)
 
   // Run recording (KLA-490): the persisted webm + step timeline, shown when a recording exists.
-  loadRecording(steps)
+  var _recLoaded=Promise.resolve(loadRecording(steps)), _replayLoaded=Promise.resolve()
 
   // Replay
   if(d.hasReplay){
-    loadReplay()
+    _replayLoaded=Promise.resolve(loadReplay())
   } else if(v === "running") {
     $("replayBody").innerHTML='<div style="font-size:13px;color:var(--paper-faint);padding:20px 0;text-align:center">Walk in progress — replay will appear when it finishes.</div>'
   } else {
     showNoReplay("No replay was recorded for this Walk.")
+  }
+  // Deep link from the test case's "Replay" button (#recordingSection | #replaySection): scroll there once the sections have loaded.
+  if(/^#(recordingSection|replaySection)$/.test(location.hash)){
+    Promise.all([_recLoaded,_replayLoaded]).then(function(){
+      var want=$(location.hash.slice(1)); if(want&&want.style.display==="none") want=$("replaySection")
+      if(want&&want.scrollIntoView) want.scrollIntoView({block:"start"})
+    }).catch(function(){})
   }
 
   // Live view + poll when still running
@@ -884,6 +891,7 @@ function renderSteps(steps){
   el.innerHTML=""
   steps.forEach(function(s){
     var v=String(s.verdict||"skip")
+    if(s.diagnosis==="skipped_already_done") v="skip"; else if(s.diagnosis==="blocked_uncertain") v="red"  // not-performed steps are never shown as executed/green
     var ev=s.evidence||{}
     var label=ev.action||ev.checkpoint||ev.rationale||""
     var shortLabel=String(label).slice(0,42)||(v)
@@ -891,7 +899,7 @@ function renderSteps(steps){
     item.className="step-item"
     item.innerHTML='<span class="step-idx">#'+esc(s.idx)+'</span>'
       +'<span class="step-dot '+esc(v)+'"></span>'
-      +'<span class="step-txt" title="'+esc(String(label))+'">'+esc(shortLabel)+'</span>'
+      +'<span class="step-txt" title="'+esc(String(label))+'">'+esc((s.diagnosis==="skipped_already_done"?"[already done] ":s.diagnosis==="blocked_uncertain"?"[blocked: uncertain] ":"")+shortLabel)+'</span>'
     item.onclick=function(){
       document.querySelectorAll(".step-item").forEach(function(x){x.classList.remove("on")})
       item.classList.add("on")

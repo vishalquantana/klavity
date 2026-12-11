@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <script src="/project-history.js"></script>
+  <script src="/autosim-clarify.js"></script>
 <script type="text/javascript">
     (function(c,l,a,r,i,t,y){
         c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
@@ -248,6 +249,7 @@ h1{font-family:var(--display);font-weight:450;font-size:32px;letter-spacing:-.02
 #ntProgress{margin-top:12px}
 .nt-step{font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:8px;margin-bottom:4px;background:var(--ink-3);border:1px solid var(--line)}
 .nt-step.ok{border-color:rgba(15,157,107,.3)}
+.nt-step.skip{border-color:rgba(150,150,160,.45);opacity:.75}
 .nt-step.err{border-color:rgba(219,39,119,.3)}
 .nt-step .why{color:var(--paper-faint);font-size:11px}
 .nt-live{font-family:var(--mono);font-size:12px;color:var(--paper-faint);margin-top:6px;animation:blink 1.4s ease infinite}
@@ -687,6 +689,7 @@ h1{font-family:var(--display);font-weight:450;font-size:32px;letter-spacing:-.02
       <div class="dr-trail-name" id="drName"></div>
       <div class="dr-trail-url" id="drUrl"></div>
       <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then Activate to start scheduling this AutoSim.</p>
+      <div class="dr-journey" id="drJourney" data-testid="trail-journey"></div>
       <div class="dr-steps" id="drSteps"></div>
     </div>
     <div class="dr-foot">
@@ -1433,6 +1436,7 @@ async function openDraftReview(trailId){
   $("drName").textContent = "Loading…"
   $("drUrl").textContent = ""
   $("drSteps").innerHTML = ""
+  if ($("drJourney")) $("drJourney").innerHTML = ""
   $("drVerifyMsg").textContent = ""; $("drVerifyMsg").style.color = ""
   $("drReverify").disabled = false; $("drReverify").innerHTML = "Re-verify"; drVerifying = false
   $("drErr").textContent = ""; $("drErr").classList.add("hide")
@@ -1447,7 +1451,11 @@ async function openDraftReview(trailId){
   $("drName").textContent = trail.name || "AutoSim"
   $("drUrl").textContent = trail.baseUrl || ""
   renderDrSteps(d.steps || [])
+  loadJourney(trailId, qs)
 }
+
+// The recorded JOURNEY: what the authoring run actually did (executed / skipped / failed + evidence). Read-only; absent for hand-built Trails.
+function loadJourney(trailId, qs){ return klavLoadJourney(trailId, qs, $("drJourney"), function(){ return drState.trailId === trailId }) }
 
 function closeDraftReview(){
   // Cancel any in-flight Re-verify poll: bumping the generation makes the orphaned loop abandon
@@ -1520,6 +1528,10 @@ $("drReverify").onclick = async function(){
     if (prog && drIsTerminal(prog.status)){
       msg.style.color = ""
       msg.innerHTML = 'Re-verify: ' + drVerdictHtml(prog.status)
+        + (prog.skipped ? ' <span style="opacity:.8">(' + prog.skipped + ' step' + (prog.skipped > 1 ? 's' : '') + ' skipped: already complete, not repeated)</span>' : '')
+        + (prog.outcomes && (prog.outcomes.failed || prog.outcomes.blocked_uncertain || prog.outcomes.skipped_already_done) ? ' <span style="opacity:.8">[executed ' + (prog.outcomes.executed||0) + ' · already done ' + (prog.outcomes.skipped_already_done||0) + ' · failed ' + (prog.outcomes.failed||0) + ' · blocked ' + (prog.outcomes.blocked_uncertain||0) + ']</span>' : '')
+        + (prog.recovered ? ' <span style="opacity:.8">(recovered after the browser connection was lost; ' + ((prog.recovered.executedStepIdx||[]).length) + ' step(s) done before the loss were not repeated' + ((prog.recovered.uncertainStepIdx||[]).length ? '; ' + prog.recovered.uncertainStepIdx.length + ' action(s) had an unknown result' : '') + ')</span>' : '')
+        + (prog.outcomeUncertain ? ' <span style="color:var(--rose,#b00)">' + String(prog.outcomeUncertain).replace(/[<>&]/g, '') + '</span>' : '')
         + ' <a href="/autosims/walk/' + encodeURIComponent(runId) + projQ() + '" style="color:var(--indigo)">view walk</a>'
       drVerifyDone(myGen); return
     }
@@ -2696,9 +2708,9 @@ async function loadAccounts(){
 }
 
 function stepLine(s){
-  var cls = s.ok ? "ok" : "err"
+  var cls = s.outcome === "skipped" ? "skip" : s.ok ? "ok" : "err"   // a skipped step was NOT performed: shown neutral, never as done
   return '<div class="nt-step ' + cls + '"><b>' + esc(s.op) + '</b> ' + esc(s.selector || s.url || "") +
-    ' <span class="why">' + esc(s.rationale || "") + (s.error ? " — " + esc(s.error) : "") + "</span></div>"
+    ' <span class="why">' + esc(s.rationale || "") + (s.error ? " — " + esc(s.error) : "") + (s.skipNote ? " — " + esc(s.skipNote) : "") + "</span></div>"
 }
 
 // Map the raw technical stall/error strings from AutoSim's authoring/runner paths into short,
@@ -2815,7 +2827,7 @@ async function authorReauthor(s, reverify, reauthor, msg, rePoll){
   var body = { name: s.name, objective: s.objective, base_url: s.baseUrl }
   if(s.testAccount) body.test_account = s.testAccount
   try {
-    var r = await fetch("/api/trails/author" + projQ(), { method:"POST", headers:{ "content-type":"application/json" }, body: JSON.stringify(body) })
+    var r = await klavAuthorSubmit("/api/trails/author" + projQ(), body, null)
     if(!r.ok){ var e = await r.json().catch(function(){ return {} }); if(msg){ msg.style.color = "var(--rose)"; msg.textContent = e.error || "Couldn't re-author." } if(reauthor) reauthor.disabled = false; if(reverify) reverify.disabled = false; return }
     var d = await r.json()
     if(typeof rePoll === "function") rePoll(d.sessionId)
@@ -2888,7 +2900,8 @@ async function pollAuthor(sessionId, box){
     var display = humanizeStall(s.stallReason) || s.status
     // KLA-270: when a stalled session saved a checkpoint, let the user resume it from where it
     // stopped rather than re-running from scratch. Falls back to the refine-and-retry hint.
-    var canResume = s.status === "stalled" && s.checkpoint
+    // Demo-stability (B): the server decides (s.resumable) and names the target (s.resumeTargetId); a checkpoint alone is not enough.
+    var canResume = s.resumable === true && !!s.resumeTargetId
     box.innerHTML = html + '<div class="nt-stall">Stopped: ' + esc(display) + '</div>'
       + (canResume
           ? '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">'
@@ -3032,7 +3045,7 @@ document.getElementById("wizCreate").addEventListener("click", async function() 
 
   var body = { name: name, objective: objective, base_url: baseUrl, viewport: viewport, test_account: testAccount }
   try {
-    var r = await fetch("/api/trails/author" + projQ(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    var r = await klavAuthorSubmit("/api/trails/author" + projQ(), body, box)
     if (!r.ok) {
       var e = await r.json().catch(function(){ return {} })
       box.innerHTML = '<div class="nt-stall">' + esc(e.error || r.statusText) + "</div>"
@@ -3111,7 +3124,7 @@ document.getElementById("ntGo").addEventListener("click", async function(){
     viewport: document.getElementById("ntViewport").value || "desktop",
     test_account: document.getElementById("ntAcc").value || undefined }
   try {
-    var r = await fetch("/api/trails/author" + projQ(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    var r = await klavAuthorSubmit("/api/trails/author" + projQ(), body, box)
     if(!r.ok){ var e = await r.json().catch(function(){ return {} }); box.innerHTML = '<div class="nt-stall">' + esc(e.error || r.statusText) + "</div>"; btn.disabled = false; return }
     var d = await r.json()
     pollAuthor(d.sessionId, box)
@@ -3142,16 +3155,20 @@ async function reattachActiveAuthorSession(){
 // ── KLA-270: resume a stalled authoring session from its saved checkpoint ──────────────────────
 // Opens the authoring modal with the original context, kicks the server to continue the drive from
 // the persisted checkpoint (POST /api/trails/author/:id/resume), then live-polls the resumed session.
+// Demo-stability (B): the target is the SERVER's `resumeTargetId` (a failed resume child resumes its restored parent); a banner
+// row has no separate target and resumes itself. A refusal shows the server's plain-language message and re-enables the button.
 async function startResume(session, btn, errEl){
+  var btnLabel = btn ? btn.textContent : ""
+  var targetId = session.resumeTargetId || session.id
   if(btn){ btn.disabled = true; btn.textContent = "Resuming..." }
   if(errEl) errEl.textContent = ""
   var rr
-  try { rr = await fetch("/api/trails/author/" + encodeURIComponent(session.id) + "/resume" + projQ(), { method: "POST" }) }
-  catch(e){ if(btn){ btn.disabled = false; btn.textContent = "Resume" } if(errEl) errEl.textContent = "Network error — try again."; return }
+  try { rr = await fetch("/api/trails/author/" + encodeURIComponent(targetId) + "/resume" + projQ(), { method: "POST" }) }
+  catch(e){ if(btn){ btn.disabled = false; btn.textContent = btnLabel || "Resume" } if(errEl) errEl.textContent = "Network error — try again."; return }
   if(!rr.ok){
     var e = await rr.json().catch(function(){ return {} })
-    if(btn){ btn.disabled = false; btn.textContent = "Resume" }
-    if(errEl) errEl.textContent = e.error || ("Couldn't resume (" + rr.status + ")")
+    if(btn){ btn.disabled = false; btn.textContent = btnLabel || "Resume" }
+    if(errEl) errEl.textContent = e.error || ("Couldn't resume (" + rr.status + "). Please start a new run.")
     return
   }
   var rd = await rr.json()
