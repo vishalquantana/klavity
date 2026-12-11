@@ -1251,5 +1251,12 @@
     "excerpt": "AI user acceptance testing uses AI agents to run real client journeys before handoff, so the sign-off call isn't where bugs surface.",
     "category": "Guides",
     "date": "2026-12-10"
+  },
+  {
+    "slug": "selenium-alternatives",
+    "title": "Selenium Alternatives: What to Use Instead in 2026",
+    "excerpt": "Playwright, Cypress, WebdriverIO or AI QA? A practical comparison of Selenium alternatives, what each is better at, and when to just stay.",
+    "category": "Compare",
+    "date": "2026-12-11"
   }
 ]
