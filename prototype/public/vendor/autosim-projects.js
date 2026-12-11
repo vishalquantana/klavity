@@ -8,7 +8,11 @@
 (function () {
   var PAGE = 12
   var listState = { q: '', sort: 'updated', page: 1 }
-  var tcState = { q: '', group: 'all', status: 'all', page: 1 }
+  var tcState = { q: '', group: 'all', status: 'all', category: 'all', page: 1 }
+  // Categorization labels (distinct from Test Case Groups, which are user-named folders): a fixed QA
+  // taxonomy so every test case is organized the same way, with no setup required.
+  var CATEGORY = { functional: 'Functional', smoke: 'Smoke', regression: 'Regression', api: 'API Testing' }
+  function categoryLabel(c) { return CATEGORY[c] || CATEGORY.functional }
   var role = null, cur = null, listData = []
   var PARAMS = ['asp', 'asp_tc', 'asp_tab']
 
@@ -740,7 +744,7 @@
     var tc = wiz.tc
     if (wiz.standalone) {   // New test case inside the module that is already open
       var sb = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
-      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status })
+      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status, category: tc.category || 'functional' })
       wiz.created = { apId: cur.project.id, tcId: st.testCase.id }
       return wiz.created
     }
@@ -797,7 +801,7 @@
     wiz.tc.newCred = { name: $('mwCredName').value.trim(), email: $('mwCredEmail').value.trim(), shape: $('mwCredShape').value, password: $('mwCredPw').value }
   }
   function wizReadTc() {
-    if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
+    if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), category: $('mwTcCategory') ? $('mwTcCategory').value : (wiz.tc && wiz.tc.category), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
     wizReadCred()
     return wiz.tc
   }
@@ -941,7 +945,7 @@
   async function wizSaveEdits() {
     var tc = wiz.tc, c = wiz.created
     var patch = { name: tc.name, start_url: tc.url, description: tc.steps, test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
-    if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) patch.group_id = tc.group || null }
+    if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) { patch.group_id = tc.group || null; patch.category = tc.category || 'functional' } }
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
   async function wizCancelRun() {
@@ -1178,11 +1182,12 @@
       '<div class="mw-hint" style="margin-top:-8px">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
       ro('Group', (wiz.standalone ? groupName(tc.group) : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
+      (wiz.standalone && !wiz.autosim ? ro('Category', categoryLabel(tc.category)) : '') +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
   }
   function wizStep3() {
-    var tc = wiz.tc = wiz.tc || { name: '', url: '', steps: '', exec: 'none', group: 'Regression', status: 'active' }
+    var tc = wiz.tc = wiz.tc || { name: '', url: '', steps: '', exec: 'none', group: 'Regression', status: 'active', category: 'functional' }
     var opt = function (v, t, hint, dis) {
       return '<label class="mw-opt' + (tc.exec === v ? ' sel' : '') + (dis ? ' dis' : '') + '"><input type="radio" name="mwExec" value="' + v + '"' + (tc.exec === v ? ' checked' : '') + (dis ? ' disabled' : '') + '><span class="mw-dot"></span><span><b>' + t + '</b><span class="mw-steps2">' + hint + '</span></span></label>'
     }
@@ -1202,6 +1207,10 @@
       (wiz.standalone && wizAccs().length ? '<div class="mw-f" id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><label for="mwTcCred">Credentials (reference name)</label><select id="mwTcCred">' + wizAccs().map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === (tc.cred || wizAccs()[0].id) ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select></div>' : '') +
       (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wiz.standalone ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] })) : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']], tc.group) +
         sel('mwTcStatus', 'Status', [['active', 'Active'], ['draft', 'Draft']], tc.status)) +
+      // Categorization (Functional/Smoke/Regression/API Testing): only in the standalone Test Cases
+      // wizard, which is what KD's "no categorization" report was about — the New-module wizard already
+      // has its own ad hoc Group presets (Regression/Smoke/Sanity) and isn't touched here.
+      (wiz.standalone && !wiz.autosim ? sel('mwTcCategory', 'Category', Object.keys(CATEGORY).map(function (k) { return [k, CATEGORY[k]] }), tc.category || 'functional') : '') +
       '<div class="mw-err" id="mwErr" role="alert"></div>' +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel">Cancel</button><button type="submit" class="mw-saveclose" id="mwNext"' + (wiz.autosim ? ' style="display:none"' : '') + '>Save &amp; Close</button><button type="button" class="btn btn-indigo" id="mwRun"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>' +
@@ -1221,7 +1230,7 @@
   // "Create test case" inside a module: the same split-view dialog as step 3 of New module (form left, run preview right).
   function openTestCaseWizard() {
     var bg = ensureWiz()
-    wiz = { step: 3, standalone: true, tc: { name: '', url: '', steps: '', exec: 'none', group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), status: 'active' } }
+    wiz = { step: 3, standalone: true, tc: { name: '', url: '', steps: '', exec: 'none', group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), status: 'active', category: 'functional' } }
     wizRender(); bg.classList.add('show'); $('mwTcName').focus()
   }
   // "Create AutoSim" on a test case: the same split-view dialog, prefilled from that test case, headed "New AutoSim".
@@ -1460,6 +1469,7 @@
           value: curCred ? curCred.id : (accs[0] && accs[0].id), options: accs.map(function (a) { return { value: a.id, label: credLabel(a) } })
         },
         { key: 'group_id', label: 'Group', type: 'select', value: tc ? (tc.groupId || '') : (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), options: [{ value: '', label: 'No group' }].concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } })) },
+        { key: 'category', label: 'Category', type: 'select', value: tc ? (tc.category || 'functional') : 'functional', options: Object.keys(CATEGORY).map(function (k) { return { value: k, label: CATEGORY[k] } }) },
         { key: 'status', label: 'Status', type: 'select', value: tc ? tc.status : 'active', options: [{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }, { value: 'archived', label: 'Archived' }] },
       ],
       submit: async function (v) {
@@ -1484,13 +1494,15 @@
     $('aspTab').innerHTML = '<div class="toolbar"><input type="search" id="aspTq" placeholder="Search test cases" aria-label="Search test cases" value="' + esc(tcState.q) + '">' +
       '<select id="aspTgroup" aria-label="Group"><option value="all">All groups</option><option value="none">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>' }).join('') + '</select>' +
       '<select id="aspTstatus" aria-label="Status"><option value="all">Any status</option><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select>' +
+      '<select id="aspTcategory" aria-label="Category"><option value="all">All categories</option>' + Object.keys(CATEGORY).map(function (k) { return '<option value="' + k + '">' + CATEGORY[k] + '</option>' }).join('') + '</select>' +
       '<button class="btn btn-ghost" id="aspTcExtract" title="Create test cases from a requirements document (PDF, DOCX, TXT)">' + ui('upload', 15) + ' Upload &amp; Extract</button>' +
       '<button class="btn btn-indigo" id="aspTcAdd">+ New test case</button></div><div id="aspTcList"></div>'
     if (tcState.group !== 'all' && tcState.group !== 'none' && !cur.groups.some(function (g) { return g.id === tcState.group })) tcState.group = 'all'
-    $('aspTgroup').value = tcState.group; $('aspTstatus').value = tcState.status
+    $('aspTgroup').value = tcState.group; $('aspTstatus').value = tcState.status; $('aspTcategory').value = tcState.category
     $('aspTq').oninput = function () { tcState.q = this.value; tcState.page = 1; drawTcRows() }
     $('aspTgroup').onchange = function () { tcState.group = this.value; tcState.page = 1; drawTcRows() }
     $('aspTstatus').onchange = function () { tcState.status = this.value; tcState.page = 1; drawTcRows() }
+    $('aspTcategory').onchange = function () { tcState.category = this.value; tcState.page = 1; drawTcRows() }
     $('aspTcAdd').onclick = function () { openTestCaseWizard() }
     $('aspTcExtract').onclick = function () { uxOpen() }
     drawTcRows()
@@ -1501,13 +1513,14 @@
       if (q && (t.name + ' ' + t.description).toLowerCase().indexOf(q) < 0) return false
       if (tcState.group === 'none' && t.groupId) return false
       if (tcState.group !== 'all' && tcState.group !== 'none' && t.groupId !== tcState.group) return false
-      return tcState.status === 'all' || t.status === tcState.status
+      if (tcState.status !== 'all' && t.status !== tcState.status) return false
+      return tcState.category === 'all' || (t.category || 'functional') === tcState.category
     })
     if (!cur.testCases.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases yet. Create one, then add AutoSims to it.</div>'; return }
     if (!rows.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases match these filters.</div>'; return }
     var pages = Math.max(1, Math.ceil(rows.length / 20)); tcState.page = Math.min(tcState.page, pages)
     var opts = function (sel) { return '<option value="">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === sel ? ' selected' : '') + '>' + esc(g.name) + '</option>' }).join('') }
-    $('aspTcList').innerHTML = '<div class="table-wrap"><table><thead><tr><th>Test case</th><th>Start URL</th><th>Group</th><th>Login</th><th>Status</th><th>AutoSims</th><th>Updated</th><th></th></tr></thead><tbody>' +
+    $('aspTcList').innerHTML = '<div class="table-wrap"><table><thead><tr><th>Test case</th><th>Start URL</th><th>Group</th><th>Category</th><th>Login</th><th>Status</th><th>AutoSims</th><th>Updated</th><th></th></tr></thead><tbody>' +
       rows.slice((tcState.page - 1) * 20, tcState.page * 20).map(function (t) {
         var c = credOf(t)
         // Created from an uploaded requirements document (Upload & Extract) → AI badge.
@@ -1515,6 +1528,7 @@
         return '<tr><td><div class="asp-tcname">' + navLink({ asp: cur.project.id, tc: t.id }, t.name) + ai + '</div></td>' +
           '<td class="muted"><div class="asp-url"' + (t.startUrl ? ' title="' + esc(t.startUrl) + '"' : '') + '>' + (t.startUrl ? esc(t.startUrl.replace(/^https?:\/\//, '')) : '<span style="color:var(--amber)">Not set</span>') + '</div></td>' +
           '<td><select data-move="' + esc(t.id) + '" aria-label="Move ' + esc(t.name) + ' to group">' + opts(t.groupId) + '</select></td>' +
+          '<td><span class="asp-pill">' + esc(categoryLabel(t.category)) + '</span></td>' +
           '<td>' + (c ? '<span class="asp-pill green">' + esc(c.name) + '</span>' : '<span class="muted">None</span>') + '</td>' +
           '<td><span class="asp-pill ' + esc(t.status) + '">' + esc(t.status) + '</span></td><td>' + t.trailCount + '</td><td class="muted asp-nowrap">' + esc(fmtDate(t.updatedAt)) + '</td>' +
           '<td><div class="asp-tc-acts">' +

@@ -208,7 +208,10 @@ export async function createTestCasesFromScenarios(projectId: string, apId: stri
       const tcId = await asp.createTestCase(projectId, apId, {
         name: it.name, description: it.steps, preconditions: it.preconditions, expectedResult: it.expectedResult,
         startUrl: it.startUrl, testAccountId: shared.testAccountId, groupId: shared.groupId, status: shared.status,
-        requirementId: sc.requirementIds[0] ?? null, createdBy,
+        requirementId: sc.requirementIds[0] ?? null,
+        // Automated categorization for generated test cases — a deterministic keyword guess, not another AI call.
+        category: asp.inferTestCaseCategory(it.name, it.steps, it.preconditions, it.expectedResult),
+        createdBy,
       })
       await db!.execute({ sql: `UPDATE autosim_req_scenarios SET test_case_id=? WHERE project_id=? AND id=?`, args: [tcId, projectId, sc.id] })
       created.push({ scenarioId: sc.id, testCaseId: tcId })
