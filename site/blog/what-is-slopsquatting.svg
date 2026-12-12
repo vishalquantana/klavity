@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="An AI-generated install command resolving to a fake package on a registry">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="690" cy="70" r="150" fill="#6366f1" opacity="0.07"/>
+  <circle cx="110" cy="360" r="120" fill="#f5f0e8" opacity="0.04"/>
+
+  <!-- editor window: AI-generated import -->
+  <rect x="48" y="60" width="300" height="150" rx="12" fill="#f5f0e8" opacity="0.06"/>
+  <rect x="48" y="60" width="300" height="28" rx="12" fill="#6366f1" opacity="0.22"/>
+  <circle cx="68" cy="74" r="4" fill="#f87171"/>
+  <circle cx="82" cy="74" r="4" fill="#f5f0e8" opacity="0.45"/>
+  <circle cx="96" cy="74" r="4" fill="#4ade80" opacity="0.6"/>
+  <rect x="68" y="108" width="150" height="8" rx="4" fill="#6366f1" opacity="0.75"/>
+  <rect x="68" y="130" width="212" height="8" rx="4" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="68" y="152" width="186" height="10" rx="5" fill="#f87171" opacity="0.85"/>
+  <rect x="68" y="178" width="120" height="8" rx="4" fill="#f5f0e8" opacity="0.18"/>
+
+  <!-- install arrow -->
+  <polyline points="356,135 440,135" stroke="#6366f1" stroke-width="3" fill="none"/>
+  <path d="M438 128 L452 135 L438 142 Z" fill="#6366f1"/>
+
+  <!-- registry panel with squatted package -->
+  <rect x="462" y="60" width="292" height="150" rx="12" fill="#f5f0e8" opacity="0.06"/>
+  <rect x="462" y="60" width="292" height="28" rx="12" fill="#f87171" opacity="0.18"/>
+  <rect x="484" y="106" width="160" height="10" rx="5" fill="#f87171" opacity="0.85"/>
+  <rect x="484" y="128" width="104" height="7" rx="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <rect x="484" y="146" width="132" height="7" rx="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <circle cx="706" cy="150" r="26" fill="#f87171" opacity="0.16"/>
+  <path d="M706 136 v18" stroke="#f87171" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="706" cy="163" r="3" fill="#f87171"/>
+
+  <!-- lower band: the four verification gates -->
+  <rect x="48" y="262" width="706" height="106" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <line x1="120" y1="315" x2="682" y2="315" stroke="#6366f1" stroke-width="2" opacity="0.4"/>
+  <circle cx="120" cy="315" r="20" fill="#1e1b2e" stroke="#4ade80" stroke-width="3"/>
+  <path d="M112 315 l6 7 l11 -14" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="307" cy="315" r="20" fill="#1e1b2e" stroke="#4ade80" stroke-width="3"/>
+  <path d="M299 315 l6 7 l11 -14" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="494" cy="315" r="20" fill="#1e1b2e" stroke="#4ade80" stroke-width="3"/>
+  <path d="M486 315 l6 7 l11 -14" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="682" cy="315" r="22" fill="#1e1b2e" stroke="#f87171" stroke-width="3"/>
+  <path d="M674 307 l16 16 M690 307 l-16 16" stroke="#f87171" stroke-width="3" stroke-linecap="round"/>
+  <rect x="96" y="348" width="48" height="6" rx="3" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="283" y="348" width="48" height="6" rx="3" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="470" y="348" width="48" height="6" rx="3" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="658" y="348" width="48" height="6" rx="3" fill="#f87171" opacity="0.45"/>
+</svg>

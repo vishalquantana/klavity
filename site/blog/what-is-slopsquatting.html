@@ -1,0 +1,190 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Is Slopsquatting? How AI Package Names Get Hijacked · Klavity</title>
+<meta name="description" content="Slopsquatting is when an attacker registers a package name an AI model hallucinates, so your generated install command pulls their code.">
+<link rel="canonical" href="https://klavity.in/blog/what-is-slopsquatting">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="What Is Slopsquatting? How AI Package Names Get Hijacked"><meta property="og:description" content="Slopsquatting is when an attacker registers a package name an AI model hallucinates, so your generated install command pulls their code.">
+<meta property="og:url" content="https://klavity.in/blog/what-is-slopsquatting"><meta property="og:image" content="https://klavity.in/blog/what-is-slopsquatting.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="What Is Slopsquatting? How AI Package Names Get Hijacked"><meta name="twitter:description" content="Slopsquatting is when an attacker registers a package name an AI model hallucinates, so your generated install command pulls their code."><meta name="twitter:image" content="https://klavity.in/blog/what-is-slopsquatting.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"What Is Slopsquatting? How AI Package Names Get Hijacked","description":"Slopsquatting is when an attacker registers a package name an AI model hallucinates, so your generated install command pulls their code.","datePublished":"2026-12-12","dateModified":"2026-12-12","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/what-is-slopsquatting.svg"}},"mainEntityOfPage":"https://klavity.in/blog/what-is-slopsquatting","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"What Is Slopsquatting? How AI Package Names Get Hijacked","item":"https://klavity.in/blog/what-is-slopsquatting"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/what-is-slopsquatting"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is slopsquatting?","acceptedAnswer":{"@type":"Answer","text":"Slopsquatting is a software supply-chain attack where an attacker publishes a real package under a name that AI coding tools hallucinate. Because the invented names recur across prompts, the attacker can register one in advance and wait for a generated install command to fetch it. The name blends “AI slop” with “typosquatting.”"}},{"@type":"Question","name":"How is slopsquatting different from typosquatting?","acceptedAnswer":{"@type":"Answer","text":"Typosquatting exploits human typing errors, so the malicious name is a near-miss of a real package you can catch by reading carefully. Slopsquatting exploits a model inventing a name for a library that was never published, so there is no legitimate version to compare against — the only defense is verifying the package exists and is maintained by who you expect before the first install."}},{"@type":"Question","name":"Can a fake package run code before I import it?","acceptedAnswer":{"@type":"Answer","text":"Yes. On npm, preinstall and postinstall lifecycle scripts execute at install time, before any import. Python source distributions run setup.py the same way. Installing with npm ci --ignore-scripts, or pip install --only-binary :all:, removes that execution path."}},{"@type":"Question","name":"Does a QA tool stop slopsquatting?","acceptedAnswer":{"@type":"Answer","text":"No. Dependency verification and locked installs are the controls that stop it, and functional testing is not a substitute. QA covers the adjacent and much larger problem: hallucinated references inside real packages — phantom methods, wrong API shapes, invented config keys — that compile cleanly and fail on the first real user interaction."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Learn · 2026-12-12</div>
+    <h1>What Is Slopsquatting? How AI Package Names Get Hijacked</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">8 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="An AI-generated install command resolving to a fake package on a registry">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="690" cy="70" r="150" fill="#6366f1" opacity="0.07"/>
+  <circle cx="110" cy="360" r="120" fill="#f5f0e8" opacity="0.04"/>
+
+  <!-- editor window: AI-generated import -->
+  <rect x="48" y="60" width="300" height="150" rx="12" fill="#f5f0e8" opacity="0.06"/>
+  <rect x="48" y="60" width="300" height="28" rx="12" fill="#6366f1" opacity="0.22"/>
+  <circle cx="68" cy="74" r="4" fill="#f87171"/>
+  <circle cx="82" cy="74" r="4" fill="#f5f0e8" opacity="0.45"/>
+  <circle cx="96" cy="74" r="4" fill="#4ade80" opacity="0.6"/>
+  <rect x="68" y="108" width="150" height="8" rx="4" fill="#6366f1" opacity="0.75"/>
+  <rect x="68" y="130" width="212" height="8" rx="4" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="68" y="152" width="186" height="10" rx="5" fill="#f87171" opacity="0.85"/>
+  <rect x="68" y="178" width="120" height="8" rx="4" fill="#f5f0e8" opacity="0.18"/>
+
+  <!-- install arrow -->
+  <polyline points="356,135 440,135" stroke="#6366f1" stroke-width="3" fill="none"/>
+  <path d="M438 128 L452 135 L438 142 Z" fill="#6366f1"/>
+
+  <!-- registry panel with squatted package -->
+  <rect x="462" y="60" width="292" height="150" rx="12" fill="#f5f0e8" opacity="0.06"/>
+  <rect x="462" y="60" width="292" height="28" rx="12" fill="#f87171" opacity="0.18"/>
+  <rect x="484" y="106" width="160" height="10" rx="5" fill="#f87171" opacity="0.85"/>
+  <rect x="484" y="128" width="104" height="7" rx="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <rect x="484" y="146" width="132" height="7" rx="3.5" fill="#f5f0e8" opacity="0.25"/>
+  <circle cx="706" cy="150" r="26" fill="#f87171" opacity="0.16"/>
+  <path d="M706 136 v18" stroke="#f87171" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="706" cy="163" r="3" fill="#f87171"/>
+
+  <!-- lower band: the four verification gates -->
+  <rect x="48" y="262" width="706" height="106" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <line x1="120" y1="315" x2="682" y2="315" stroke="#6366f1" stroke-width="2" opacity="0.4"/>
+  <circle cx="120" cy="315" r="20" fill="#1e1b2e" stroke="#4ade80" stroke-width="3"/>
+  <path d="M112 315 l6 7 l11 -14" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="307" cy="315" r="20" fill="#1e1b2e" stroke="#4ade80" stroke-width="3"/>
+  <path d="M299 315 l6 7 l11 -14" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="494" cy="315" r="20" fill="#1e1b2e" stroke="#4ade80" stroke-width="3"/>
+  <path d="M486 315 l6 7 l11 -14" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="682" cy="315" r="22" fill="#1e1b2e" stroke="#f87171" stroke-width="3"/>
+  <path d="M674 307 l16 16 M690 307 l-16 16" stroke="#f87171" stroke-width="3" stroke-linecap="round"/>
+  <rect x="96" y="348" width="48" height="6" rx="3" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="283" y="348" width="48" height="6" rx="3" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="470" y="348" width="48" height="6" rx="3" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="658" y="348" width="48" height="6" rx="3" fill="#f87171" opacity="0.45"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Slopsquatting is a supply-chain attack where someone registers a package name AI coding tools invent, so a generated install command fetches their code instead of failing. It works because model hallucinations repeat: the same fake name recurs across prompts, making it worth claiming in advance. Verify every AI-suggested dependency exists, check when it was created and who publishes it, and install from a lockfile with install scripts disabled.</div>
+    <div class="prose"><p><strong>Slopsquatting is a software supply-chain attack where someone registers a package name that AI coding tools invent, so a generated install command pulls down the attacker's code instead of failing with "not found."</strong> The name is a blend of "AI slop" and "typosquatting," and the attack works because model hallucinations are repeatable: ask the same kind of question many times and the same plausible-but-nonexistent package name keeps reappearing, which hands an attacker a predictable name worth claiming in advance. If you install dependencies the way an assistant wrote them without confirming each one exists and is the library you actually meant, you are the person this attack is aimed at.</p>
+
+<h2>What is slopsquatting, step by step?</h2>
+<p>The mechanism has no clever exploit in it. It is four ordinary registry operations in a row:</p>
+<ol>
+<li>An AI model generates code that imports a package that does not exist — a name that sounds exactly like something that should exist, such as a tidy-looking helper for a popular SDK.</li>
+<li>Someone probes models for those phantom names at scale and notes which ones recur across prompts and sessions.</li>
+<li>They publish a real package under one of those names on an open registry — npm, PyPI, RubyGems, Packagist. Registries are first-come, first-served, so claiming an unused name takes no approval.</li>
+<li>The next person whose assistant suggests that name runs the install, and the code executes on their machine or in their CI runner.</li>
+</ol>
+<p>The payload does not need to wait for your app to call it. On npm, <code>preinstall</code> and <code>postinstall</code> lifecycle scripts run arbitrary commands at install time, before you ever import the module. Python source distributions execute <code>setup.py</code> the same way. So the window between "my agent ran <code>npm install</code>" and "untrusted code ran with my environment variables" is zero.</p>
+
+<h2>How is slopsquatting different from typosquatting?</h2>
+<p>All three of the common registry attacks end with you installing the wrong thing, but they exploit different mistakes, which means they need different defenses.</p>
+<table>
+<tr><th>Attack</th><th>What it exploits</th><th>What you end up installing</th><th>Primary defense</th></tr>
+<tr><td>Typosquatting</td><td>Human fingers — a mistyped version of a real, popular name</td><td>A near-miss of a package you know (one transposed letter, a hyphen instead of a dot)</td><td>Copy names from the registry or an existing lockfile instead of retyping them</td></tr>
+<tr><td>Slopsquatting</td><td>Model hallucination — a confident name for a library that was never published</td><td>A package that never had a legitimate version; everything about it is the attacker's</td><td>Verify existence, age and provenance before the first install of any AI-suggested dependency</td></tr>
+<tr><td>Dependency confusion</td><td>Resolver precedence — public registry preferred over your private one</td><td>Your own internal package name, published publicly by someone else</td><td>Scoped names, a single pinned registry, no fallback to public for internal scopes</td></tr>
+</table>
+<p>The important difference from typosquatting: with a typo you can usually spot the error by reading the name carefully, because the correct name exists and looks similar. With slopsquatting there is nothing to compare against. The name reads as perfectly idiomatic, and once the attacker has published it, the registry page, the README and the version number all look normal too.</p>
+
+<h2>Why does AI-generated code make this a live risk?</h2>
+<p>Three properties of AI-assisted workflows stack up here, and each one has a separate fix.</p>
+<ul>
+<li><strong>Hallucinated imports look right.</strong> Published research on LLM-generated code has repeatedly found that a non-trivial share of recommended packages do not exist on the registry at all, and — this is the part that creates the attack — that the invented names are not random noise. The same names recur, which is what makes them worth pre-registering.</li>
+<li><strong>Agents run the install for you.</strong> In Cursor, Claude Code, Replit, Bolt and similar environments, the assistant often executes terminal commands as part of completing a task. Nobody types <code>npm install mystery-sdk-helper</code> and pauses to think about it; it scrolls past in a tool call.</li>
+<li><strong>Nobody reads the manifest diff.</strong> When a feature arrives as a 400-line diff you did not write, <code>package.json</code> gaining two lines is the least interesting part of the change — which is exactly why it is the best place to hide something.</li>
+</ul>
+<p>This is the same failure mode as every other category of <a href="/blog/ai-code-hallucinations">AI code hallucination</a>: the output is fluent, so it does not trigger the suspicion that a syntax error would. Slopsquatting is simply the version where someone else has gone to the trouble of making the hallucination resolve.</p>
+
+<h2>How do you check whether a package an AI suggested is real?</h2>
+<p>Do this once per new direct dependency. It takes under a minute and it is the highest-value habit here.</p>
+<ol>
+<li><strong>Confirm it resolves, and look at when it appeared.</strong> <code>npm view &lt;name&gt; time.created versions repository</code>, or <code>pip index versions &lt;name&gt;</code> plus the PyPI project page. A package created recently, with one version and no download history, that an AI recommended as if it were established, is the exact signature of this attack.</li>
+<li><strong>Follow the repository link.</strong> It should exist, resolve, and contain the code you are about to install, with a history longer than a few days. A missing or unrelated repo link on a package claiming to be a mature SDK wrapper is disqualifying.</li>
+<li><strong>Check who publishes it.</strong> Official SDKs live under the vendor's scope or organization — <code>@stripe/…</code>, <code>@aws-sdk/…</code>. A bare, unscoped name claiming to be an official client is a red flag by itself, and scoped names inside a scope you control cannot be squatted at all.</li>
+<li><strong>Ask whether you need it.</strong> Many AI-suggested helper packages wrap something the standard library or the official SDK already does, and deleting a dependency beats auditing one.</li>
+</ol>
+
+<h2>What should you change at install time?</h2>
+<p>Verification depends on a human looking. These controls hold even when nobody does:</p>
+<ul>
+<li><strong>Install from the lockfile, not from the manifest.</strong> <code>npm ci</code> installs exactly the resolved versions and integrity hashes already committed; <code>npm install</code> is free to resolve something new. The same distinction applies to <code>pnpm install --frozen-lockfile</code>, <code>bun install --frozen-lockfile</code>, <code>uv sync --locked</code> and <code>poetry install</code>.</li>
+<li><strong>Turn off install-time scripts.</strong> <code>npm ci --ignore-scripts</code> removes the pre/postinstall execution path entirely. Some legitimate native packages need scripts, so allowlist those few rather than leaving it on globally.</li>
+<li><strong>Prefer wheels over source builds in Python.</strong> <code>pip install --only-binary :all:</code> avoids executing a package's own build script.</li>
+<li><strong>Make new dependencies visible in review.</strong> A CI step that flags any added direct dependency, plus Dependabot or Renovate for updates, means a new name has to pass a human instead of riding along in a large diff.</li>
+<li><strong>Keep secrets out of install.</strong> If your build environment holds production tokens while <code>npm install</code> runs, an install script is a credential exfiltration path. Scope CI tokens down and keep deploy secrets out of the dependency-installation job.</li>
+</ul>
+<p>If you are shipping client work, this belongs in the same pre-launch pass as your other <a href="/blog/vibe-coding-security-risks">vibe coding security risks</a> — exposed keys, permissive database rules, missing authorization checks. All four are findable in an afternoon, and all four are what a client's own auditor will find for you if you skip it.</p>
+
+<h2>Where does QA fit if this is a supply-chain problem?</h2>
+<p>Honestly: dependency verification is the control that stops slopsquatting, and no amount of functional testing substitutes for it. Klavity does not audit your package manifest, and a tool that claims to catch a malicious install by exercising your UI is overselling.</p>
+<p>What QA does cover is the much larger, duller category next door — the hallucinated references that nobody squatted. A phantom method on a real library, a config key that was never a config key, an API shape the model remembered from an older major version. None of those are an attack; all of them ship. They compile, they pass a type check against loose types, and they fail on the first real user interaction. That is what <a href="/snap">Snap</a> captures with the console and network trace attached, what <a href="/sims">Sims</a> walks into by driving your real flows as personas, and what <a href="/autosim">AutoSim</a> keeps pinned once a flow works. For the broader picture of how these fit together, start with the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+<p>The division of labour is clean. Verify every dependency before it enters the tree, because that is a trust decision a test cannot make for you. Then test the behaviour, because a verified dependency tree still gives you an app full of code nobody has run.</p>
+
+<h2>What to do this week</h2>
+<p>Open the manifest of whatever you most recently built with an AI assistant and find the direct dependencies you cannot explain. Run the four checks above on each. Then switch your CI install to the frozen-lockfile form with scripts disabled, so the next unexplained name has to get past a person.</p>
+<p>Then go find the bugs that are already in front of your users. <a href="/onboarding">Scan your next client site free</a> — Klavity drives your real flows, reports what breaks with reproduction steps attached, and keeps it from breaking again.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Run npm view or pip index versions on every AI-suggested dependency before installing it</li><li>Treat a brand-new package with one version and no download history as hostile</li><li>Switch CI to npm ci --ignore-scripts, or the frozen-lockfile equivalent</li><li>Flag every added direct dependency in code review so new names face a human</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is slopsquatting?</summary><p>Slopsquatting is a software supply-chain attack where an attacker publishes a real package under a name that AI coding tools hallucinate. Because the invented names recur across prompts, the attacker can register one in advance and wait for a generated install command to fetch it. The name blends “AI slop” with “typosquatting.”</p></details><details><summary>How is slopsquatting different from typosquatting?</summary><p>Typosquatting exploits human typing errors, so the malicious name is a near-miss of a real package you can catch by reading carefully. Slopsquatting exploits a model inventing a name for a library that was never published, so there is no legitimate version to compare against — the only defense is verifying the package exists and is maintained by who you expect before the first install.</p></details><details><summary>Can a fake package run code before I import it?</summary><p>Yes. On npm, preinstall and postinstall lifecycle scripts execute at install time, before any import. Python source distributions run setup.py the same way. Installing with npm ci --ignore-scripts, or pip install --only-binary :all:, removes that execution path.</p></details><details><summary>Does a QA tool stop slopsquatting?</summary><p>No. Dependency verification and locked installs are the controls that stop it, and functional testing is not a substitute. QA covers the adjacent and much larger problem: hallucinated references inside real packages — phantom methods, wrong API shapes, invented config keys — that compile cleanly and fail on the first real user interaction.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

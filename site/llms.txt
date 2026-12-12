@@ -3,6 +3,7 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+- [What Is Slopsquatting? How AI Package Names Get Hijacked](https://klavity.in/blog/what-is-slopsquatting) — Slopsquatting is when an attacker registers a package name an AI model hallucinates, so your generated install command pulls their code.
 - [Selenium Alternatives: What to Use Instead in 2026](https://klavity.in/blog/selenium-alternatives) — Playwright, Cypress, WebdriverIO or AI QA? A practical comparison of Selenium alternatives, what each is better at, and when to just stay.
 - [AI User Acceptance Testing: A Guide for Web Agencies](https://klavity.in/blog/ai-user-acceptance-testing) — AI user acceptance testing uses AI agents to run real client journeys before handoff, so the sign-off call isn't where bugs surface.
 - [Vibe Coded App State Management Bugs: How to Find Them](https://klavity.in/blog/vibe-coded-app-state-management-bugs) — Vibe coded app state management bugs come from duplicated sources of truth. Here are the seven most common patterns and how to reproduce each one.

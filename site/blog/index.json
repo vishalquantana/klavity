@@ -1258,5 +1258,12 @@
     "excerpt": "Playwright, Cypress, WebdriverIO or AI QA? A practical comparison of Selenium alternatives, what each is better at, and when to just stay.",
     "category": "Compare",
     "date": "2026-12-11"
+  },
+  {
+    "slug": "what-is-slopsquatting",
+    "title": "What Is Slopsquatting? How AI Package Names Get Hijacked",
+    "excerpt": "Slopsquatting is when an attacker registers a package name an AI model hallucinates, so your generated install command pulls their code.",
+    "category": "Learn",
+    "date": "2026-12-12"
   }
 ]
