@@ -1265,5 +1265,12 @@
     "excerpt": "Slopsquatting is when an attacker registers a package name an AI model hallucinates, so your generated install command pulls their code.",
     "category": "Learn",
     "date": "2026-12-12"
+  },
+  {
+    "slug": "can-ai-replace-qa-testers",
+    "title": "Can AI Replace QA Testers? What It Can and Can't Do",
+    "excerpt": "Can AI replace QA testers? Not fully. AI replaces test execution — repeating flows, catching errors — but not test judgment: intent, severity, sign-off.",
+    "category": "Insights",
+    "date": "2026-12-13"
   }
 ]

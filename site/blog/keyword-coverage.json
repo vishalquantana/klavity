@@ -37,7 +37,8 @@
     "ai test maintenance": "ai-test-maintenance",
     "ai smoke testing": "ai-smoke-testing",
     "ai qa for analytics tracking": "ai-qa-for-analytics-tracking",
-    "ai user acceptance testing": "ai-user-acceptance-testing"
+    "ai user acceptance testing": "ai-user-acceptance-testing",
+    "can ai replace qa testers": "can-ai-replace-qa-testers"
   },
   "tier-b": {
     "how to qa a vibe-coded app": "how-to-qa-a-vibe-coded-app",

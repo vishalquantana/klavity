@@ -1,0 +1,213 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can AI Replace QA Testers? What It Can and Can't Do · Klavity</title>
+<meta name="description" content="Can AI replace QA testers? Not fully. AI replaces test execution — repeating flows, catching errors — but not test judgment: intent, severity, sign-off.">
+<link rel="canonical" href="https://klavity.in/blog/can-ai-replace-qa-testers">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Can AI Replace QA Testers? What It Can and Can't Do"><meta property="og:description" content="Can AI replace QA testers? Not fully. AI replaces test execution — repeating flows, catching errors — but not test judgment: intent, severity, sign-off.">
+<meta property="og:url" content="https://klavity.in/blog/can-ai-replace-qa-testers"><meta property="og:image" content="https://klavity.in/blog/can-ai-replace-qa-testers.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Can AI Replace QA Testers? What It Can and Can't Do"><meta name="twitter:description" content="Can AI replace QA testers? Not fully. AI replaces test execution — repeating flows, catching errors — but not test judgment: intent, severity, sign-off."><meta name="twitter:image" content="https://klavity.in/blog/can-ai-replace-qa-testers.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Can AI Replace QA Testers? What It Can and Can't Do","description":"Can AI replace QA testers? Not fully. AI replaces test execution — repeating flows, catching errors — but not test judgment: intent, severity, sign-off.","datePublished":"2026-12-13","dateModified":"2026-12-13","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/can-ai-replace-qa-testers.svg"}},"mainEntityOfPage":"https://klavity.in/blog/can-ai-replace-qa-testers","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Can AI Replace QA Testers? What It Can and Can't Do","item":"https://klavity.in/blog/can-ai-replace-qa-testers"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/can-ai-replace-qa-testers"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can AI replace QA testers completely?","acceptedAnswer":{"@type":"Answer","text":"No. AI replaces test execution, not test judgment. It can reliably repeat known user journeys, cover multiple browsers and devices, and catch mechanical failures like console errors and failed requests. It cannot decide what correct behaviour means for a specific client, assign severity based on business stakes, or sign off on a release."}},{"@type":"Question","name":"What is the oracle problem in testing?","acceptedAnswer":{"@type":"Answer","text":"The oracle problem is that to know whether behaviour is wrong, something must already know what right looks like. An AI agent can infer expected behaviour from convention, but it cannot know client-specific intent — that a hidden annual plan or a two-day booking window is deliberate rather than a bug."}},{"@type":"Question","name":"Will AI testing make QA jobs disappear?","acceptedAnswer":{"@type":"Answer","text":"The work shifts rather than disappears: less manual clicking, more specifying what critical flows must do and triaging what agents find. The scarce skill becomes judgment — deciding which findings matter — not execution."}},{"@type":"Question","name":"Is AI QA useful if I never had a QA tester?","acceptedAnswer":{"@type":"Answer","text":"That is the most valuable case. For most agencies, freelancers and solo builders the real comparison is AI versus nothing, with the client finding bugs first. Agents can hold a regression floor on critical flows — signup, login, checkout, payment — on every deploy."}},{"@type":"Question","name":"Can AI judge whether a user experience is confusing?","acceptedAnswer":{"@type":"Answer","text":"Only partially. Agents flag mechanical and rule-based problems well, including contrast ratios and missing labels. Whether a flow feels untrustworthy at the payment step, or whether a page is genuinely usable with a screen reader, still needs a human."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Insights · 2026-12-13</div>
+    <h1>Can AI Replace QA Testers? What It Can and Can't Do</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI agents handle repeatable test execution; human judgment decides severity and sign-off">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="105" x2="800" y2="105" stroke="#f5f0e8" stroke-width="1" opacity="0.05"/>
+  <line x1="0" y1="315" x2="800" y2="315" stroke="#f5f0e8" stroke-width="1" opacity="0.05"/>
+
+  <rect x="48" y="62" width="300" height="296" rx="14" fill="#f5f0e8" opacity="0.04"/>
+  <rect x="48" y="62" width="300" height="296" rx="14" fill="none" stroke="#6366f1" stroke-width="1.5" opacity="0.55"/>
+  <rect x="76" y="90" width="244" height="30" rx="7" fill="#6366f1" opacity="0.22"/>
+  <circle cx="92" cy="105" r="4" fill="#6366f1"/>
+  <circle cx="106" cy="105" r="4" fill="#6366f1" opacity="0.5"/>
+  <circle cx="120" cy="105" r="4" fill="#6366f1" opacity="0.3"/>
+
+  <rect x="76" y="142" width="196" height="12" rx="6" fill="#f5f0e8" opacity="0.16"/>
+  <circle cx="300" cy="148" r="12" fill="#4ade80" opacity="0.18"/>
+  <polyline points="294,148 299,153 307,143" fill="none" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round"/>
+
+  <rect x="76" y="184" width="164" height="12" rx="6" fill="#f5f0e8" opacity="0.16"/>
+  <circle cx="300" cy="190" r="12" fill="#4ade80" opacity="0.18"/>
+  <polyline points="294,190 299,195 307,185" fill="none" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round"/>
+
+  <rect x="76" y="226" width="212" height="12" rx="6" fill="#f87171" opacity="0.3"/>
+  <circle cx="300" cy="232" r="12" fill="#f87171" opacity="0.2"/>
+  <line x1="295" y1="227" x2="305" y2="237" stroke="#f87171" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="305" y1="227" x2="295" y2="237" stroke="#f87171" stroke-width="2.4" stroke-linecap="round"/>
+
+  <rect x="76" y="268" width="140" height="12" rx="6" fill="#f5f0e8" opacity="0.16"/>
+  <circle cx="300" cy="274" r="12" fill="#4ade80" opacity="0.18"/>
+  <polyline points="294,274 299,279 307,269" fill="none" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round"/>
+
+  <rect x="76" y="310" width="178" height="12" rx="6" fill="#f5f0e8" opacity="0.1"/>
+
+  <path d="M360 210 H 448" stroke="#6366f1" stroke-width="2" opacity="0.8"/>
+  <path d="M440 202 L 450 210 L 440 218 Z" fill="#6366f1"/>
+
+  <circle cx="520" cy="210" r="42" fill="none" stroke="#f5f0e8" stroke-width="1.8" opacity="0.5"/>
+  <circle cx="520" cy="210" r="16" fill="#6366f1" opacity="0.75"/>
+  <path d="M520 168 V 152" stroke="#6366f1" stroke-width="2" opacity="0.6"/>
+  <path d="M520 268 V 284" stroke="#6366f1" stroke-width="2" opacity="0.6"/>
+
+  <path d="M562 210 H 600 V 128 H 652" fill="none" stroke="#4ade80" stroke-width="2" opacity="0.75"/>
+  <path d="M562 210 H 632" fill="none" stroke="#f5f0e8" stroke-width="2" opacity="0.35"/>
+  <path d="M562 210 H 600 V 292 H 652" fill="none" stroke="#f87171" stroke-width="2" opacity="0.75"/>
+
+  <rect x="656" y="110" width="92" height="36" rx="8" fill="#4ade80" opacity="0.16"/>
+  <polyline points="686,128 694,136 712,116" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="640" y="192" width="92" height="36" rx="8" fill="#f5f0e8" opacity="0.08"/>
+  <line x1="662" y1="210" x2="710" y2="210" stroke="#f5f0e8" stroke-width="2.4" opacity="0.6" stroke-linecap="round"/>
+  <rect x="656" y="274" width="92" height="36" rx="8" fill="#f87171" opacity="0.16"/>
+  <line x1="688" y1="284" x2="688" y2="297" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="688" cy="303" r="2" fill="#f87171"/>
+  <path d="M704 283 L 716 301" stroke="#f87171" stroke-width="2.6" stroke-linecap="round" opacity="0.8"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI cannot fully replace QA testers, but it replaces most of what they do by hand. Agents are strong wherever the expected outcome is defined in advance — repeating known flows on every deploy, cross-browser coverage, console and network errors. They are weak on the oracle problem: deciding what 'correct' means for a specific client, assigning severity, and owning release sign-off.</div>
+    <div class="prose"><p><strong>Can AI replace QA testers?</strong> Not completely — but it can absorb most of what a tester does by hand. AI agents are now dependable at the repetitive, checkable parts of QA: walking known user journeys, re-running them on every deploy, catching console errors, broken forms, failed requests and layout breaks across browsers and screen sizes. What they cannot do is decide what "correct" means for a specific client, notice that a checkout technically works but reads as untrustworthy, or own the decision to ship. The realistic outcome is not a replaced tester — it's a smaller amount of manual clicking and a much larger amount of reviewing what the machine found.</p>
+
+<h2>Can AI replace QA testers completely, or only parts of the job?</h2>
+
+<p>The useful way to split this is by whether the expected answer is already known.</p>
+
+<p>When the expected outcome is defined in advance — this form should submit, this page should return 200, this button should appear on mobile, this layout should not shift — AI is excellent, and better than a human, because it never gets bored on the fortieth repetition. That is the bulk of day-to-day QA work on client websites and small apps.</p>
+
+<p>When the expected outcome is <em>not</em> defined, testing becomes a judgment problem, not an execution problem. Software testing calls this the oracle problem: to know whether behaviour is wrong, something has to know what right looks like. A model can guess from convention, and often guesses well, but it cannot know that this client's pricing page deliberately hides annual plans, or that a two-day booking window is a legal requirement rather than a bug. That knowledge lives with people.</p>
+
+<p>So the honest division: <strong>AI replaces test execution; it does not replace test judgment.</strong></p>
+
+<h2>What parts of QA can AI actually do today?</h2>
+
+<ul>
+<li><strong>Repeating known journeys on every change.</strong> Signup, login, checkout, contact form, search, password reset — run on each deploy instead of once before launch.</li>
+<li><strong>Breadth no human will cover manually.</strong> The same flow across Chrome, Safari and Firefox, at desktop, tablet and phone widths, logged in and logged out. This is where manual QA quietly stops, because the time cost is linear and the attention isn't.</li>
+<li><strong>Catching the mechanical failures.</strong> JavaScript exceptions, 4xx/5xx responses, broken images, forms that silently fail, links to nowhere, elements that overflow their container.</li>
+<li><strong>Maintaining its own tests.</strong> The reason most agency test suites get abandoned isn't that they're wrong — it's that a class name changes and twenty selectors break. Self-healing tests that re-anchor to the element's role and context instead of a brittle CSS path remove the maintenance tax that kills suites. That's the job <a href="/autosim">AutoSim</a> exists to do.</li>
+<li><strong>Exploring like an unfamiliar user.</strong> Persona-driven agents will try the paths a developer never tries — the impatient double-click, the half-filled form, the mobile user on a slow connection. <a href="/sims">Sims</a> is built around this.</li>
+</ul>
+
+<h2>What still needs a human QA tester?</h2>
+
+<ul>
+<li><strong>Deciding what "working" means.</strong> Acceptance criteria, client intent, edge cases that are features. No agent has the meeting notes.</li>
+<li><strong>Severity and priority.</strong> An AI can tell you a thing is broken. Whether it blocks the launch is a business call, not a technical one — see <a href="/blog/qa-metrics-that-actually-matter">QA metrics that actually matter</a> for how to frame that without drowning in ticket counts.</li>
+<li><strong>Taste and trust judgments.</strong> Copy that confuses, a flow that feels risky at the payment step, an empty state that looks like an error. Technically passing, commercially broken.</li>
+<li><strong>Accessibility beyond the automatable rules.</strong> Automated checks catch contrast ratios and missing labels. They don't tell you whether the page is actually usable with a screen reader, or whether focus order makes sense to someone navigating by keyboard.</li>
+<li><strong>Owning the release.</strong> Someone accountable has to say "ship it." That has never been a tooling decision.</li>
+</ul>
+
+<h2>How does AI QA compare to a human tester, task by task?</h2>
+
+<table>
+<thead><tr><th>Task</th><th>AI agent</th><th>Human tester</th></tr></thead>
+<tbody>
+<tr><td>Re-running known flows on every deploy</td><td>Strong — tireless, consistent</td><td>Weak — skipped under deadline</td></tr>
+<tr><td>Cross-browser and cross-device coverage</td><td>Strong — parallel, cheap</td><td>Weak — time cost scales linearly</td></tr>
+<tr><td>Catching console errors and failed requests</td><td>Strong — sees everything</td><td>Mixed — only if DevTools is open</td></tr>
+<tr><td>Writing a reproducible bug report</td><td>Strong — captures state automatically</td><td>Mixed — depends on discipline</td></tr>
+<tr><td>Deciding if behaviour is actually wrong</td><td>Weak — no access to intent</td><td>Strong — has the context</td></tr>
+<tr><td>Assigning severity for this client</td><td>Weak — guesses</td><td>Strong — knows the stakes</td></tr>
+<tr><td>Judging confusing or untrustworthy UX</td><td>Weak — passes technically correct flows</td><td>Strong — this is the core skill</td></tr>
+<tr><td>Sign-off on release</td><td>Not applicable</td><td>Required</td></tr>
+</tbody>
+</table>
+
+<h2>What does this mean for an agency with no dedicated QA team?</h2>
+
+<p>Most agencies and freelancers never had a QA tester to replace. The real comparison isn't AI versus a tester — it's AI versus nothing, with the client acting as the last line of defence. That's the arrangement that costs you trust: the bug is found, just by the wrong person, on the wrong day.</p>
+
+<p>The practical move is to let agents own the regression floor — the flows that must never break — and keep your own attention for the things only you can judge. When a client or teammate does spot something, the fix is to make reporting cost nothing: a right-click bug report that ships the URL, viewport, console log and network state with it, which is what <a href="/snap">Snap</a> does, rather than a Slack message saying "the form is broken on my phone." Our guide to <a href="/blog/qa-without-a-qa-team">QA without a QA team</a> walks through building that floor from scratch.</p>
+
+<h2>What about vibe coders shipping solo?</h2>
+
+<p>If you're building with Cursor, Lovable, Bolt, v0 or Replit, you are both the developer and the tester, and you're reviewing code you didn't write. AI-generated code tends to look right — consistent naming, plausible structure, confident logic — which makes eyeball review unusually unreliable. The gap is rarely syntax; it's unhandled error states, optimistic assumptions about API responses, and auth paths that work for the happy case only.</p>
+
+<p>Here, AI testing isn't replacing a tester you don't have. It's the only safety net in the loop. Point agents at the flows that cost you money or data if they fail — signup, payment, anything that writes to the database — and let them run on every change.</p>
+
+<h2>How should the QA role change if AI does the execution?</h2>
+
+<p>The shift is from clicking to specifying and triaging:</p>
+
+<ol>
+<li><strong>Specify intent clearly.</strong> Write down what each critical flow must do, in plain language. Agents test what you describe; vague criteria produce vague coverage.</li>
+<li><strong>Let agents hold the regression floor.</strong> Every deploy, every browser, no exceptions, no one remembering to run it.</li>
+<li><strong>Triage, don't re-test.</strong> Your time goes to deciding which findings matter and what they imply — not to reproducing them.</li>
+<li><strong>Keep judgment work human.</strong> Acceptance, severity, UX trust, accessibility in practice, release sign-off.</li>
+</ol>
+
+<p>Framed that way, the question stops being whether AI replaces QA testers and becomes whether your QA still depends on someone having enough spare time to click through the site before launch. For the fuller picture of how the pieces fit together, start with our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>, or compare approaches directly in <a href="/blog/ai-test-automation-vs-manual-testing">AI test automation vs manual testing</a>.</p>
+
+<h2>Try it on a real project</h2>
+
+<p>The fastest way to settle this for your own work is to point AI agents at a site you already know and see what they surface that you'd have missed. <a href="/onboarding"><strong>Scan your next client site free</strong></a> — no QA team required.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Let AI own test execution: repeat critical flows on every deploy, across browsers and devices.</li><li>Keep judgment human: acceptance criteria, severity, UX trust and release sign-off.</li><li>Write down what each critical flow must do — vague criteria produce vague coverage.</li><li>If you have no QA team, the comparison isn't AI vs a tester, it's AI vs the client finding it.</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Can AI replace QA testers completely?</summary><p>No. AI replaces test execution, not test judgment. It can reliably repeat known user journeys, cover multiple browsers and devices, and catch mechanical failures like console errors and failed requests. It cannot decide what correct behaviour means for a specific client, assign severity based on business stakes, or sign off on a release.</p></details><details><summary>What is the oracle problem in testing?</summary><p>The oracle problem is that to know whether behaviour is wrong, something must already know what right looks like. An AI agent can infer expected behaviour from convention, but it cannot know client-specific intent — that a hidden annual plan or a two-day booking window is deliberate rather than a bug.</p></details><details><summary>Will AI testing make QA jobs disappear?</summary><p>The work shifts rather than disappears: less manual clicking, more specifying what critical flows must do and triaging what agents find. The scarce skill becomes judgment — deciding which findings matter — not execution.</p></details><details><summary>Is AI QA useful if I never had a QA tester?</summary><p>That is the most valuable case. For most agencies, freelancers and solo builders the real comparison is AI versus nothing, with the client finding bugs first. Agents can hold a regression floor on critical flows — signup, login, checkout, payment — on every deploy.</p></details><details><summary>Can AI judge whether a user experience is confusing?</summary><p>Only partially. Agents flag mechanical and rule-based problems well, including contrast ratios and missing labels. Whether a flow feels untrustworthy at the payment step, or whether a page is genuinely usable with a screen reader, still needs a human.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
