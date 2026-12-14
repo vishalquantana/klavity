@@ -2616,6 +2616,9 @@
     go(b.getAttribute('data-asp-switch') === 'projects' ? { asp: 'list' } : null)
   })
 
-  window.klavAsp = { sync: sync, refresh: refresh, params: PARAMS }
+  // KD-3272: the sidebar's AutoSims link, clicked while a module / test case is open, goes back to the list.
+  // Returns true when it navigated; false when the list is already showing (nothing to do).
+  function home() { var s = state(); if (!s.asp || s.asp === 'list') return false; go({ asp: 'list' }); return true }
+  window.klavAsp = { sync: sync, refresh: refresh, home: home, params: PARAMS }
   if (document.body && document.body.getAttribute('data-view') === 'autosims') sync()
 })()

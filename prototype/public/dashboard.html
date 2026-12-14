@@ -37448,6 +37448,12 @@
                     window.scrollTo(0, 0);
                     return;
                   }
+                  // KD-3272: setView('autosims') while already on AutoSims left the open module / test case on screen (its
+                  // asp* URL params stay). Clicking AutoSims there means "back to the AutoSims list".
+                  if (_go === 'autosims' && document.body.getAttribute('data-view') === 'autosims' && window.klavAsp && typeof window.klavAsp.home === 'function' && window.klavAsp.home()) {
+                    window.scrollTo(0, 0);
+                    return;
+                  }
                   // KLA-560: the deep-link "left" flag is now set inside setView() for every caller (including this
                   // one), so no per-call-site flag toggle is needed here anymore.
                   setView(_go);
