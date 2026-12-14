@@ -1272,5 +1272,12 @@
     "excerpt": "Can AI replace QA testers? Not fully. AI replaces test execution — repeating flows, catching errors — but not test judgment: intent, severity, sign-off.",
     "category": "Insights",
     "date": "2026-12-13"
+  },
+  {
+    "slug": "vibe-coded-app-date-timezone-bugs",
+    "title": "Date and Timezone Bugs in Vibe-Coded Apps: How to Fix",
+    "excerpt": "Date and timezone bugs in vibe-coded apps come from storing timestamps without a zone, converting in the view layer, and millisecond maths.",
+    "category": "Guides",
+    "date": "2026-12-14"
   }
 ]

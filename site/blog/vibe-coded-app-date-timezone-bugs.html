@@ -1,0 +1,204 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Date and Timezone Bugs in Vibe-Coded Apps: How to Fix · Klavity</title>
+<meta name="description" content="Date and timezone bugs in vibe-coded apps come from storing timestamps without a zone, converting in the view layer, and millisecond maths.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-date-timezone-bugs">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Date and Timezone Bugs in Vibe-Coded Apps: How to Fix"><meta property="og:description" content="Date and timezone bugs in vibe-coded apps come from storing timestamps without a zone, converting in the view layer, and millisecond maths.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-date-timezone-bugs"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-date-timezone-bugs.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Date and Timezone Bugs in Vibe-Coded Apps: How to Fix"><meta name="twitter:description" content="Date and timezone bugs in vibe-coded apps come from storing timestamps without a zone, converting in the view layer, and millisecond maths."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-date-timezone-bugs.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Date and Timezone Bugs in Vibe-Coded Apps: How to Fix","description":"Date and timezone bugs in vibe-coded apps come from storing timestamps without a zone, converting in the view layer, and millisecond maths.","datePublished":"2026-12-14","dateModified":"2026-12-14","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-date-timezone-bugs.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-date-timezone-bugs","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Date and Timezone Bugs in Vibe-Coded Apps: How to Fix","item":"https://klavity.in/blog/vibe-coded-app-date-timezone-bugs"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-date-timezone-bugs"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does my vibe-coded app show the wrong day by one?","acceptedAnswer":{"@type":"Answer","text":"Almost always because a date-only string is being parsed as UTC and then rendered in local time. In JavaScript, new Date(\"2026-03-14\") is midnight UTC, so toLocaleDateString() renders it as 13 March for any user in a negative-offset zone. Store calendar dates as a DATE or plain YYYY-MM-DD string and format them without a timezone conversion."}},{"@type":"Question","name":"Should I store dates in UTC or in the user's timezone?","acceptedAnswer":{"@type":"Answer","text":"It depends on what the value means. A moment that happened (created_at, paid_at) should be a UTC instant in a zone-aware column. A calendar day with no time (a birthday, an invoice date) should be a DATE, because it is the same day everywhere. A local wall-clock event, like a 9am class, needs the local time plus an IANA zone name so it survives future DST rule changes."}},{"@type":"Question","name":"How do I test timezone handling without travelling?","acceptedAnswer":{"@type":"Answer","text":"Set the TZ environment variable when you run the app or test suite, for example TZ=America/Los_Angeles, and override the browser's zone separately - Playwright exposes a timezoneId context option. Test one zone behind UTC and one ahead of it, and use boundary values: 23:30 and 00:30 local, month ends, 29 February, and DST transition days."}},{"@type":"Question","name":"Why do these bugs never reproduce on my machine?","acceptedAnswer":{"@type":"Answer","text":"Because your dev machine, browser and test data share one timezone, so the whole app is self-consistent. Managed serverless runtimes and most Docker images default to UTC, so production already runs in a different zone than your laptop. The mismatch only appears when the viewer's offset differs from the writer's."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-14</div>
+    <h1>Date and Timezone Bugs in Vibe-Coded Apps: How to Fix</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Two browser windows showing the same stored timestamp rendered as different calendar days across timezones">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="400" cy="205" r="150" fill="none" stroke="#6366f1" stroke-width="1" opacity="0.18"/>
+  <circle cx="400" cy="205" r="92" fill="none" stroke="#f5f0e8" stroke-width="1" opacity="0.1"/>
+
+  <rect x="320" y="128" width="160" height="104" rx="10" fill="#6366f1" opacity="0.1"/>
+  <rect x="320" y="128" width="160" height="104" rx="10" fill="none" stroke="#6366f1" stroke-width="1.6"/>
+  <rect x="344" y="152" width="112" height="7" rx="3.5" fill="#f5f0e8" opacity="0.5"/>
+  <rect x="344" y="170" width="72" height="7" rx="3.5" fill="#6366f1" opacity="0.85"/>
+  <rect x="344" y="188" width="92" height="7" rx="3.5" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="344" y="206" width="54" height="7" rx="3.5" fill="#f5f0e8" opacity="0.18"/>
+
+  <path d="M320 180 L212 180" stroke="#4ade80" stroke-width="1.8" opacity="0.75"/>
+  <polyline points="224,172 212,180 224,188" fill="none" stroke="#4ade80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M480 180 L588 180" stroke="#f87171" stroke-width="1.8" opacity="0.75"/>
+  <polyline points="576,172 588,180 576,188" fill="none" stroke="#f87171" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="48" y="96" width="164" height="168" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="48" y="96" width="164" height="168" rx="12" fill="none" stroke="#4ade80" stroke-width="1.6" opacity="0.8"/>
+  <line x1="48" y1="126" x2="212" y2="126" stroke="#4ade80" stroke-width="1.2" opacity="0.45"/>
+  <circle cx="64" cy="111" r="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="76" cy="111" r="3.5" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="68" y="150" width="124" height="46" rx="8" fill="#4ade80" opacity="0.14"/>
+  <rect x="82" y="166" width="96" height="14" rx="7" fill="#4ade80" opacity="0.9"/>
+  <polyline points="98,226 112,240 146,206" fill="none" stroke="#4ade80" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="588" y="96" width="164" height="168" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="588" y="96" width="164" height="168" rx="12" fill="none" stroke="#f87171" stroke-width="1.6" opacity="0.8"/>
+  <line x1="588" y1="126" x2="752" y2="126" stroke="#f87171" stroke-width="1.2" opacity="0.45"/>
+  <circle cx="604" cy="111" r="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="616" cy="111" r="3.5" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="608" y="150" width="124" height="46" rx="8" fill="#f87171" opacity="0.14"/>
+  <rect x="622" y="166" width="78" height="14" rx="7" fill="#f87171" opacity="0.9"/>
+  <circle cx="670" cy="226" r="15" fill="none" stroke="#f87171" stroke-width="2.6"/>
+  <line x1="662" y1="218" x2="678" y2="234" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="678" y1="218" x2="662" y2="234" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+
+  <circle cx="400" cy="316" r="34" fill="none" stroke="#f5f0e8" stroke-width="1.5" opacity="0.4"/>
+  <line x1="400" y1="316" x2="400" y2="296" stroke="#6366f1" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="400" y1="316" x2="418" y2="324" stroke="#6366f1" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="340" y1="316" x2="366" y2="316" stroke="#f5f0e8" stroke-width="1.4" opacity="0.22"/>
+  <line x1="434" y1="316" x2="460" y2="316" stroke="#f5f0e8" stroke-width="1.4" opacity="0.22"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Date and timezone bugs in vibe-coded apps come from three patterns AI tools reproduce by default: storing a timestamp without its timezone, converting between UTC and local time in the display layer, and doing day arithmetic in raw milliseconds. Store instants as UTC and calendar dates as DATE, convert only at the boundary, and name zones with IANA identifiers. You will not see these bugs in your own browser - you have to run the app with TZ set to a zone on each side of UTC.</div>
+    <div class="prose"><p>Date and timezone bugs in vibe-coded apps almost always come from one of three mistakes: storing a timestamp without its timezone, converting between UTC and local time in the display layer instead of once at the boundary, or doing date arithmetic with raw milliseconds. AI coding tools reproduce these patterns because they are the most common patterns in their training data — <code>new Date(string)</code>, <code>toISOString().slice(0, 10)</code>, and <code>+ 24 * 60 * 60 * 1000</code> appear everywhere. The fix is not more prompting; it is picking one storage format, converting at the edges, and testing your app in a timezone that is not your own.</p>
+
+<p>These bugs are also the hardest class to notice during a demo. Your laptop, your browser and your test data all sit in one timezone, so the app looks correct right up until a user in another region books the wrong day.</p>
+
+<h2>Why do vibe-coded apps get dates and timezones wrong so often?</h2>
+
+<p>Because the bug is invisible in the environment where the code is written. A developer building in Bengaluru, New York or London sees their own offset applied consistently across the whole app, so every screen agrees with every other screen. The mismatch only appears when the viewer's offset differs from the writer's.</p>
+
+<p>Three structural reasons make this worse in AI-generated code:</p>
+
+<ul>
+<li><strong>Serverless hosts run in UTC.</strong> Most managed function runtimes and Docker images default to UTC, while your development machine uses your local zone. Code that "works locally" is being run in a different timezone the moment it deploys — so the bug does not reproduce where you would look for it.</li>
+<li><strong>The generated code is correct in isolation.</strong> Each file does something reasonable. The bug lives in the seam between a database column, an API response and a React component — and an AI tool that writes one file at a time has no view of that seam.</li>
+<li><strong>There is no failing test.</strong> Vibe-coded projects rarely carry a test suite, and the tests that do exist run in the machine's local timezone, which is the one timezone where the code behaves.</li>
+</ul>
+
+<p>This is the same failure shape as <a href="/blog/vibe-coded-app-state-management-bugs">state management bugs in vibe-coded apps</a>: individually plausible code with an inconsistent contract between the pieces.</p>
+
+<h2>What are the most common date and timezone bugs in vibe-coded apps?</h2>
+
+<h3>The off-by-one day</h3>
+
+<p>This is the signature bug. In JavaScript, a date-only string is parsed as UTC, but a date-and-time string without an offset is parsed as local time. So <code>new Date("2026-03-14")</code> is midnight UTC, and rendering it with <code>toLocaleDateString()</code> shows <em>13 March</em> to anyone west of UTC. Birthdays, invoice dates and booking dates all shift backwards by one day for every user in a negative-offset zone.</p>
+
+<h3>"Today" computed in the wrong zone</h3>
+
+<p><code>new Date().toISOString().slice(0, 10)</code> always returns the UTC date, never the user's date. For a user in Sydney, that string is yesterday for most of their working day. Any streak counter, daily limit, "due today" filter or analytics bucket built on it is wrong for everyone outside UTC.</p>
+
+<h3>Arithmetic that ignores DST and odd offsets</h3>
+
+<p>Adding <code>24 * 60 * 60 * 1000</code> milliseconds adds exactly 24 hours, not one calendar day — so across a daylight-saving boundary the wall-clock time shifts by an hour. Separately, <code>setMonth()</code> overflows rather than clamping: asking for one month after 31 January returns 2 or 3 March, not the end of February. And code that assumes whole-hour offsets breaks against India (UTC+05:30), Nepal (UTC+05:45) and the Chatham Islands (UTC+12:45).</p>
+
+<h3>Timestamps stored without a zone</h3>
+
+<p>AI scaffolding frequently emits a plain <code>timestamp</code> column instead of <code>timestamptz</code>, or a <code>TEXT</code> column holding whatever string the client sent. Once two writers in different zones insert into that column, the data itself is ambiguous and no amount of frontend code can recover the intended instant. Related failure modes show up in <a href="/blog/vibe-coded-app-database-bugs">database bugs in vibe-coded apps</a>.</p>
+
+<h2>How should you store dates so they stop breaking?</h2>
+
+<p>The decision that prevents most of these bugs is choosing the right type for what the value actually means. Instants and calendar dates are different things and should not share a format.</p>
+
+<table>
+<tr><th>What the value means</th><th>Store it as</th><th>Why</th></tr>
+<tr><td>A moment that happened (created_at, paid_at, login)</td><td>UTC instant — <code>timestamptz</code> / epoch milliseconds</td><td>One unambiguous point in time; convert to the viewer's zone only at render</td></tr>
+<tr><td>A calendar day with no time (birthday, invoice date, holiday)</td><td><code>DATE</code> or a plain <code>YYYY-MM-DD</code> string</td><td>It is the same day everywhere; converting it through a timezone is what creates the off-by-one</td></tr>
+<tr><td>A local wall-clock event (a 9am class, a shop's opening time)</td><td>Local time <em>plus</em> an IANA zone name, e.g. <code>Asia/Kolkata</code></td><td>Survives future DST rule changes; a fixed offset does not</td></tr>
+<tr><td>A recurring schedule</td><td>Rule + zone, expanded at read time</td><td>Pre-computing UTC instants bakes in today's DST rules</td></tr>
+</table>
+
+<p>Two rules make the rest fall out: convert at the boundary (parse incoming values once on entry, format once on display, keep everything in between in one format), and name zones with IANA identifiers rather than offsets or abbreviations — <code>Asia/Kolkata</code>, not <code>+05:30</code> or <code>IST</code>, which is ambiguous between India, Ireland and Israel.</p>
+
+<h2>How do you test for date and timezone bugs before users find them?</h2>
+
+<p>You cannot find these by clicking around in your own browser, because your browser is the one environment where the app is self-consistent. You have to change the clock and the zone.</p>
+
+<ol>
+<li><strong>Run the app in someone else's timezone.</strong> Set the <code>TZ</code> environment variable (for example <code>TZ=America/Los_Angeles</code>) when you start the dev server or test suite, and separately override the browser's zone — Playwright exposes a <code>timezoneId</code> context option for exactly this. Pick one zone behind UTC and one ahead of it; the off-by-one day only appears on one side.</li>
+<li><strong>Test the boundaries, not the middle.</strong> Use dates at 23:30 and 00:30 local, the last day of a month, 29 February, and the day a DST transition happens in your users' zones. Mid-month afternoons pass even when the logic is broken.</li>
+<li><strong>Freeze the clock in tests.</strong> Tests that call <code>new Date()</code> directly pass or fail depending on when CI runs. Inject the clock or use your test runner's fake timers so a date bug fails deterministically.</li>
+<li><strong>Check what the database actually holds.</strong> Query the raw column rather than reading the UI. If two rows written from different zones represent the same intended instant but differ, the storage type is the bug.</li>
+<li><strong>Walk the real user journeys.</strong> Sign up, book, pay and view a receipt as a user in another region. This is the layer where <a href="/sims">Sims</a> is useful: AI personas exercise the same flows with different locales and zones, which surfaces display mismatches a unit test never reaches.</li>
+</ol>
+
+<h2>What should you check before launch?</h2>
+
+<ul>
+<li>Every timestamp column is zone-aware, and every calendar-date column is a <code>DATE</code>, not a timestamp.</li>
+<li>No <code>toISOString().slice(0, 10)</code> anywhere a user's "today" is meant.</li>
+<li>No date arithmetic in raw milliseconds; day and month maths goes through a date library or calendar-aware helper.</li>
+<li>The user's zone is detected once (<code>Intl.DateTimeFormat().resolvedOptions().timeZone</code>) and passed explicitly, rather than inferred independently in each component.</li>
+<li>Emails, exports and PDFs render dates in the recipient's zone — or state the zone next to the time.</li>
+<li>The suite passes with <code>TZ</code> set to at least one zone on each side of UTC.</li>
+</ul>
+
+<p>Date handling is a good example of why a review pass matters more than a longer prompt: the code reads fine line by line, and only the contract across layers is wrong. That is the general argument in our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a> — the job is verifying behaviour, not inspecting syntax.</p>
+
+<p>If you would rather catch the off-by-one before a client does, <a href="/onboarding">try Klavity free</a> — point it at your app, and let AI personas walk your booking, billing and signup flows from a different timezone than yours.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Store instants as UTC timestamptz and calendar dates as DATE - never mix the two.</li><li>Convert at the boundary: parse once on entry, format once on display.</li><li>Name zones with IANA identifiers like Asia/Kolkata, never offsets or abbreviations.</li><li>Run the suite with TZ set to one zone behind UTC and one ahead before you launch.</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Why does my vibe-coded app show the wrong day by one?</summary><p>Almost always because a date-only string is being parsed as UTC and then rendered in local time. In JavaScript, new Date(&quot;2026-03-14&quot;) is midnight UTC, so toLocaleDateString() renders it as 13 March for any user in a negative-offset zone. Store calendar dates as a DATE or plain YYYY-MM-DD string and format them without a timezone conversion.</p></details><details><summary>Should I store dates in UTC or in the user's timezone?</summary><p>It depends on what the value means. A moment that happened (created_at, paid_at) should be a UTC instant in a zone-aware column. A calendar day with no time (a birthday, an invoice date) should be a DATE, because it is the same day everywhere. A local wall-clock event, like a 9am class, needs the local time plus an IANA zone name so it survives future DST rule changes.</p></details><details><summary>How do I test timezone handling without travelling?</summary><p>Set the TZ environment variable when you run the app or test suite, for example TZ=America/Los_Angeles, and override the browser's zone separately - Playwright exposes a timezoneId context option. Test one zone behind UTC and one ahead of it, and use boundary values: 23:30 and 00:30 local, month ends, 29 February, and DST transition days.</p></details><details><summary>Why do these bugs never reproduce on my machine?</summary><p>Because your dev machine, browser and test data share one timezone, so the whole app is self-consistent. Managed serverless runtimes and most Docker images default to UTC, so production already runs in a different zone than your laptop. The mismatch only appears when the viewer's offset differs from the writer's.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

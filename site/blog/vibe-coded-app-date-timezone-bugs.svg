@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Two browser windows showing the same stored timestamp rendered as different calendar days across timezones">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="400" cy="205" r="150" fill="none" stroke="#6366f1" stroke-width="1" opacity="0.18"/>
+  <circle cx="400" cy="205" r="92" fill="none" stroke="#f5f0e8" stroke-width="1" opacity="0.1"/>
+
+  <rect x="320" y="128" width="160" height="104" rx="10" fill="#6366f1" opacity="0.1"/>
+  <rect x="320" y="128" width="160" height="104" rx="10" fill="none" stroke="#6366f1" stroke-width="1.6"/>
+  <rect x="344" y="152" width="112" height="7" rx="3.5" fill="#f5f0e8" opacity="0.5"/>
+  <rect x="344" y="170" width="72" height="7" rx="3.5" fill="#6366f1" opacity="0.85"/>
+  <rect x="344" y="188" width="92" height="7" rx="3.5" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="344" y="206" width="54" height="7" rx="3.5" fill="#f5f0e8" opacity="0.18"/>
+
+  <path d="M320 180 L212 180" stroke="#4ade80" stroke-width="1.8" opacity="0.75"/>
+  <polyline points="224,172 212,180 224,188" fill="none" stroke="#4ade80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M480 180 L588 180" stroke="#f87171" stroke-width="1.8" opacity="0.75"/>
+  <polyline points="576,172 588,180 576,188" fill="none" stroke="#f87171" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="48" y="96" width="164" height="168" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="48" y="96" width="164" height="168" rx="12" fill="none" stroke="#4ade80" stroke-width="1.6" opacity="0.8"/>
+  <line x1="48" y1="126" x2="212" y2="126" stroke="#4ade80" stroke-width="1.2" opacity="0.45"/>
+  <circle cx="64" cy="111" r="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="76" cy="111" r="3.5" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="68" y="150" width="124" height="46" rx="8" fill="#4ade80" opacity="0.14"/>
+  <rect x="82" y="166" width="96" height="14" rx="7" fill="#4ade80" opacity="0.9"/>
+  <polyline points="98,226 112,240 146,206" fill="none" stroke="#4ade80" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="588" y="96" width="164" height="168" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="588" y="96" width="164" height="168" rx="12" fill="none" stroke="#f87171" stroke-width="1.6" opacity="0.8"/>
+  <line x1="588" y1="126" x2="752" y2="126" stroke="#f87171" stroke-width="1.2" opacity="0.45"/>
+  <circle cx="604" cy="111" r="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="616" cy="111" r="3.5" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="608" y="150" width="124" height="46" rx="8" fill="#f87171" opacity="0.14"/>
+  <rect x="622" y="166" width="78" height="14" rx="7" fill="#f87171" opacity="0.9"/>
+  <circle cx="670" cy="226" r="15" fill="none" stroke="#f87171" stroke-width="2.6"/>
+  <line x1="662" y1="218" x2="678" y2="234" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="678" y1="218" x2="662" y2="234" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+
+  <circle cx="400" cy="316" r="34" fill="none" stroke="#f5f0e8" stroke-width="1.5" opacity="0.4"/>
+  <line x1="400" y1="316" x2="400" y2="296" stroke="#6366f1" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="400" y1="316" x2="418" y2="324" stroke="#6366f1" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="340" y1="316" x2="366" y2="316" stroke="#f5f0e8" stroke-width="1.4" opacity="0.22"/>
+  <line x1="434" y1="316" x2="460" y2="316" stroke="#f5f0e8" stroke-width="1.4" opacity="0.22"/>
+</svg>
