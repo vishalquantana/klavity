@@ -283,6 +283,11 @@ export async function stampTrailFromAuthorSession(projectId: string, sessionId: 
   })
   if (!r.rows.length) return
   await fileTrailUnderTestCase(projectId, s(r.rows[0].id), s(r.rows[0].autosim_project_id), trailId)
+  // The parameter values the recording typed: replays swap them for fresh ones (trails-runner walkTrail).
+  await db!.execute({
+    sql: `UPDATE trails SET param_values_json=(SELECT param_values_json FROM author_sessions WHERE project_id=? AND id=?) WHERE project_id=? AND id=?`,
+    args: [projectId, sessionId, projectId, trailId],
+  })
 }
 
 /** Make `trailId` the test case's one AutoSim, archiving the previous one (history is kept). */

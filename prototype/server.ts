@@ -12141,7 +12141,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (testCaseId && !authorTc) return json({ error: "unknown test case" }, 400)
       // Test case parameters → this run's values (unique records per run). Filled before the session stores the
       // objective, so a resume reuses the same values.
-      if (authorTc?.params.length) authoredObjective = applyParamValues(authoredObjective, generateParamValues(authorTc.params))
+      const paramValues = authorTc?.params.length ? generateParamValues(authorTc.params) : null
+      if (paramValues) authoredObjective = applyParamValues(authoredObjective, paramValues)
       // One AutoSim per test case: once recorded, it is RUN (deterministic replay), not re-generated.
       // Re-recording must be explicit ({replace:true}); the old AutoSim is archived only when the new
       // recording succeeds (lib/autosim-projects.ts stampTrailFromAuthorSession).
@@ -12171,7 +12172,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         }
       }
       try {
-        const { sessionId } = await runAuthorNow(projectId, { name, objective: authoredObjective, baseUrl, viewport, testAccountName: testAccount, createdBy: meT, judgePersonaId, attachments, testCaseId })
+        const { sessionId } = await runAuthorNow(projectId, { name, objective: authoredObjective, baseUrl, viewport, testAccountName: testAccount, createdBy: meT, judgePersonaId, attachments, testCaseId, paramValues })
         return json({ sessionId }, 202)
       } catch (e) {
         if (e instanceof WalkBusyError) return json({ error: "An AutoSim is already running — try again shortly." }, 409)
