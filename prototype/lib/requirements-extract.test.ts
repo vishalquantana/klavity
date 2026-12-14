@@ -107,9 +107,25 @@ test("normalizeExtract: requirements with no scenario are surfaced as a document
     ],
   }, "fr.pdf")
   expect(out.requirements.map(r => r.ref)).toEqual(["REQ-001", "REQ-002", "REQ-003"])
+  // KD-3248: just the refs (not each one's full title) — keeps this note short even with many uncovered.
   expect(out.documentIssues).toEqual([
-    "2 requirements found but no test scenario was generated for them: REQ-002 (Password reset), REQ-003 (Export report)",
+    "2 requirements found but no test scenario was generated for them: REQ-002, REQ-003",
   ])
+})
+
+// KD-3248: a document issues block that lists every uncovered requirement (or the model handing back a
+// pile of long issues) used to read as a wall of text in the review UI. Both halves of documentIssues —
+// the model's own entries and this uncovered-requirements note — are now capped to a handful of short
+// lines instead of growing with the document.
+test("normalizeExtract: document issues stay short — at most 4 from the model, uncovered-requirements note names only the first few refs", () => {
+  const manyIssues = Array.from({ length: 10 }, (_, i) => `Issue number ${i + 1} is a very long sentence describing a problem with the document in great detail`)
+  const manyReqs = Array.from({ length: 8 }, (_, i) => ({ ref: `R${i + 1}`, title: `Requirement ${i + 1}` }))
+  const out = normalizeExtract({ documentIssues: manyIssues, requirements: manyReqs, scenarios: [] }, "fr.pdf")
+  expect(out.documentIssues.length).toBe(5)                 // 4 model issues + 1 uncovered-requirements note
+  expect(out.documentIssues.slice(0, 4)).toEqual(manyIssues.slice(0, 4).map(s => s.slice(0, 220)))
+  expect(out.documentIssues[4]).toBe(
+    "8 requirements found but no test scenario was generated for them: REQ-001, REQ-002, REQ-003, REQ-004, +4 more",
+  )
 })
 
 test("normalizeExtract: no document-issue note when every requirement has a scenario", () => {

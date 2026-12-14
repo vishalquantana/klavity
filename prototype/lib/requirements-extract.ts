@@ -147,7 +147,7 @@ Return ONLY a JSON object with this shape:
 {
   "documentTitle": string,
   "startUrl": string | null,          // the application's URL if the document gives one (http/https), else null
-  "documentIssues": string[],         // problems with the document itself: unreadable/garbled parts, missing sections, not a requirements document; [] if none
+  "documentIssues": string[],         // AT MOST 4 short, high-level issues with the document itself (one plain sentence each, under ~40 words) — unreadable/garbled parts, missing sections, not a requirements document. Name the general problem once; do NOT enumerate every place it occurs. [] if none
   "features": string[],               // distinct features / modules
   "workflows": string[],              // distinct end-to-end user workflows
   "clarifications": string[],         // general questions about things the document leaves ambiguous or missing
@@ -276,11 +276,18 @@ export function normalizeExtract(raw: any, filename: string): ExtractResult {
   // than just looking like "the document only had a few requirements".
   const coveredRefs = new Set(scenarios.flatMap(s => s.requirementRefs))
   const uncovered = requirements.filter(r => !coveredRefs.has(r.ref))
-  const documentIssues = strList(raw?.documentIssues, 300, 20)
+  // KD-3248: this used to allow up to 20 issues at 300 chars each, PLUS an uncovered-requirements note
+  // that named every single uncovered requirement with no cap — on a real document that added up to a
+  // wall of text in the review UI. Keeps it to a few short lines (roughly 4-5, under ~200 words) instead:
+  // at most 4 issues from the model, each capped well below its stated "~40 words" ask as a backstop in
+  // case it ignores the prompt; the uncovered-requirements note below names only the first few refs.
+  const documentIssues = strList(raw?.documentIssues, 220, 4)
   if (uncovered.length) {
+    const shown = uncovered.slice(0, 4).map(r => r.ref)
+    const rest = uncovered.length - shown.length
     documentIssues.push(
       `${uncovered.length} requirement${uncovered.length === 1 ? "" : "s"} found but no test scenario was generated for ` +
-      (uncovered.length === 1 ? "it" : "them") + ": " + uncovered.map(r => `${r.ref} (${r.title})`).join(", "),
+      (uncovered.length === 1 ? "it" : "them") + ": " + shown.join(", ") + (rest > 0 ? `, +${rest} more` : ""),
     )
   }
 
