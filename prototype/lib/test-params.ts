@@ -97,6 +97,12 @@ export function resolveTestCaseParams<T extends { description: string; precondit
   return { tc: { ...tc, description: applyValues(tc.description, v), preconditions: applyValues(tc.preconditions, v), expectedResult: applyValues(tc.expectedResult, v) }, values: v }
 }
 
+/** A run's saved swap {recorded value: value this run typed} (trail_runs.param_swap_json), or null. */
+export function runSwapFromJson(json: unknown): Record<string, string> | null {
+  if (!json) return null
+  try { const m = JSON.parse(String(json)); return m && typeof m === "object" && !Array.isArray(m) ? m : null } catch { return null }
+}
+
 /**
  * Swap a recording's parameter values for this run's (fwd) and back (rev). Used when a recorded AutoSim script is
  * replayed: its steps, checks and element fingerprints hold the values typed when it was recorded. Values that did

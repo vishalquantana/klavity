@@ -629,6 +629,27 @@ async function maybeCaptureShot(page: Page, opts: WalkOptions): Promise<{ bytes:
   }
 }
 
+// Wait until the page stops changing (no DOM mutation for 400 ms), at most capMs, so a step screenshot shows the
+// result of its click rather than the moment of it (a half-loaded dashboard, the form before Save redirected).
+// A full navigation during the wait destroys the page context: then wait for the new page to load and settle once more.
+const SHOT_SETTLE_MAX_MS = 2_500
+async function settleForShot(page: Page, capMs: number): Promise<void> {
+  if (capMs <= 0) return
+  const quiet = (cap: number) => page.evaluate((c: number) => new Promise<void>((res) => {
+    let t: any
+    const done = () => { obs.disconnect(); res() }
+    const obs = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 400) })
+    obs.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+    t = setTimeout(done, 400); setTimeout(done, c)
+  }), cap)
+  const until = Date.now() + capMs
+  try { await quiet(capMs) }
+  catch {
+    await page.waitForLoadState("load", { timeout: Math.max(0, until - Date.now()) }).catch(() => {})
+    if (until - Date.now() > 400) await quiet(until - Date.now()).catch(() => {})
+  }
+}
+
 // KLA-87: capture + upload ONE screenshot synchronously on a finding (RED) path and return its S3
 // key, so the failure image can be stamped into the finding's evidence and surfaced next to it in
 // the review queue. The happy-path queue deliberately keeps S3 I/O off the step deadline; findings
@@ -847,6 +868,9 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
   let ownerId: string | null = opts._ownerId ?? null
   let runId = opts.runId as string
   if (!runId) { const started = await startWalkOwned(projectId, trailId, "manual", opts.environmentName); runId = started.runId; ownerId = started.ownerId }
+  // Results and the PDF rename the recorded steps with the values this run typed (lib/test-params runParamSwap).
+  if (paramSwap) await db!.execute({ sql: `UPDATE trail_runs SET param_swap_json=? WHERE project_id=? AND id=?`, args: [JSON.stringify(paramSwap.fwd), projectId, runId] })
+    .catch((e: any) => console.warn("[trails-runner] run parameter values not saved:", String(e?.message || e).slice(0, 160)))
 
   // Browser via the seam: local Playwright by default; connectOverCDP → remote (Steel) when
   // AUTOSIM_CDP_URL is set (moves the walk off the 1GB box). bh.close() handles Steel release.
@@ -1463,6 +1487,10 @@ async function runOneStep(
     return addRunStep(projectId, { ...input, evidence: { ...diagExtra, ...(input.evidence ?? {}) } })
   }
   const addStepRunWithShot = async (input: Parameters<typeof addRunStep>[1]) => {
+    // A click / key press / select often starts a page change: let it finish so the screenshot shows its result.
+    if (opts.stepShots && (step.action === "click" || step.action === "keyPress" || step.action === "select")) {
+      await settleForShot(page, Math.min(SHOT_SETTLE_MAX_MS, deadline - Date.now() - 1_000))
+    }
     const shot = await maybeCaptureShot(page, opts)
     const runStepId = await addStepRun(input)
     if (shot) shotUploads?.enqueue(runStepId, shot.bytes, shot.contentType)

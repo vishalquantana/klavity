@@ -312,6 +312,8 @@ type MaskableWalkReport = {
     overallNote: string | null
     [k: string]: unknown
   } | null
+  /** Test case steps (trails-report): their text and action labels carry typed values. */
+  userSteps?: { text: string | null; actions: { label: string; [k: string]: unknown }[]; [k: string]: unknown }[]
   [k: string]: unknown
 }
 
@@ -344,5 +346,11 @@ export function maskWalkReportData<T extends MaskableWalkReport>(data: T): T {
           overallNote: data.judgment.overallNote != null ? maskPii(data.judgment.overallNote) : null,
         }
       : data.judgment,
+    ...(data.userSteps ? {
+      userSteps: data.userSteps.map((g) => ({
+        ...g, text: g.text != null ? maskPii(g.text) : null,
+        actions: g.actions.map((a) => ({ ...a, label: maskPii(a.label) })),
+      })),
+    } : {}),
   }
 }

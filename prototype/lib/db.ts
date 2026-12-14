@@ -1973,6 +1973,9 @@ export async function applySchema(c: Client) {
     if (needCol(t, "param_values_json")) await c.execute(`ALTER TABLE ${t} ADD COLUMN param_values_json TEXT`)
       .catch((e: any) => console.warn(`${t}.param_values_json ALTER skipped:`, e?.message || e))
   }
+  // A replay's swap {recorded value: this run's value}, so its results / PDF name steps with the values it really typed.
+  if (needCol("trail_runs", "param_swap_json")) await c.execute("ALTER TABLE trail_runs ADD COLUMN param_swap_json TEXT")
+    .catch((e: any) => console.warn("trail_runs.param_swap_json ALTER skipped:", e?.message || e))
   // KLAVITYKLA-116: plain-language diagnosis (cause + remedy) attached to a RED verification walk.
   if (needCol("author_sessions", "red_cause_json")) await c.execute("ALTER TABLE author_sessions ADD COLUMN red_cause_json TEXT")
     .catch((e: any) => console.warn("author_sessions.red_cause_json ALTER skipped:", e?.message || e))
