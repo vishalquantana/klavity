@@ -249,3 +249,10 @@ test("test case list: AI badge for document-created test cases; Edit/Delete as s
   // long URLs stay on one line (full URL on hover)
   expect(rows).toContain('class="asp-url"')
 })
+
+// Group field defaulted to "No group" on the "Complete Test Case Details" step even when Upload &
+// Extract was opened from a Test Cases list already filtered to one group — forcing a manual re-select
+// every time. "+ New test case" (openTestCaseWizard) already got this right; same fix here.
+test("Complete Test Case Details: Group defaults to the group the Test Cases list is currently filtered on", () => {
+  expect(js).toContain("group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), status: 'active' }")
+})
