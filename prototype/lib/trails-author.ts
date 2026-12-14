@@ -14,6 +14,7 @@ import { sha256hex } from "./crypto"
 import { withWalkSlot, withAuthorSlot, CHROMIUM_PROD_ARGS, setCurrentAuthorSessionId, getCurrentAuthorAbortSignal, WalkBusyError } from "./trails-browser"
 import { startLiveWatchRun, publishLiveWatchFrame, publishLiveWatchStatus, endLiveWatchRun } from "./trails-live-watch"
 import { acquireBrowser, type BrowserHandle } from "./trails-browser-page"
+import { createAuthoringRecording, type AuthoringRecordingSeams } from "./authoring-recording"
 import { db, projectById, touchAuthorHeartbeat } from "./db"
 import { stampTrailFromAuthorSession } from "./autosim-projects"
 import { projectEntitlement } from "./entitlement"
@@ -428,6 +429,8 @@ export async function authorTrail(
     trustedOrigins?: string[]
     driveDeadlineMs?: number; textFirst?: boolean; verificationVision?: VisionResolver | false
     browserFactory?: typeof acquireBrowser
+    /** KD-3264: video recording of the authoring pass (tests inject fakes). Default: the screencast when recording is enabled. */
+    recordingSeams?: AuthoringRecordingSeams
     /** This run's own session id: when it stops as resumable (stalled / needs_auth) its remote browser is kept open under it, still logged in. */
     keepAliveKey?: string
     /** Resume: the stopped run's session id whose kept browser to reconnect to (falls back to a new browser when it has expired). */
@@ -805,7 +808,11 @@ export async function authorTrail(
     reuseKey: opts.reuseBrowserKey,
     keepAliveHeadroom: !!opts.keepAliveKey,
   })
+  // KD-3264: the screencast is stopped on every exit path, through closeHandle(). Not awaited, so a hung browser cannot
+  // block the cleanup (the stop is idempotent and runs once).
+  const recording = createAuthoringRecording(opts.recordingSeams)
   const closeHandle = async () => {
+    void recording.stop()
     if (wdTimer) { clearInterval(wdTimer); wdTimer = null }
     if (!handle) return
     const h = handle
@@ -861,6 +868,7 @@ export async function authorTrail(
   }
   try {
     const page = await handle!.newPage(viewport, cp ? { keepSession: true } : { startUrl: req.baseUrl })   // resume keeps the stopped run's logged-in session; a new run starts clean
+    await recording.start(page)   // KD-3264: screencast on this same page (no second browser); a failure here never fails the run
     // KLA-184 (AT6): mint_link branch - establish the session cookie by hitting the signed mint link
     // BEFORE the first recorded navigation, then leave that token-bearing URL immediately (below) so
     // it never lands in the trajectory/history/LLM payload (ADR-0001). Re-run on resume too: a fresh
@@ -1786,6 +1794,9 @@ export async function authorTrail(
       })
     }
     await finishWalk(projectId, runId, { status: verdict, llmCalls, summary: { recordedDuringAuthoring: true, ...(objectiveVerified ? {} : { reasons: ["The objective was not confirmed on the page while recording."] }) } }, ownerId)
+    // KD-3264: only a crystallized run gets a video. Persistence is best-effort and never changes this result.
+    await recording.stop()
+    await recording.save({ projectId, runId, stepCount: traj.length, failedStep: null })
     return { status: "crystallized", trailId, verificationRunId: runId, verificationVerdict: verdict, redCause: null, steps: log, stallReason: null, llmCalls, costUsd, objectiveVerified }
   } catch (e: any) {
     // A dropped network connection is not a failed run: stall (checkpoint + partial draft + Resume) instead of throwing the
