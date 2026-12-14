@@ -1557,7 +1557,7 @@ export async function authorTrail(
             // again) is a redundant step the objective forbids ("don't enter email and password multiple times") and it
             // made the saved trail fragile on replay. Compare only; the value is never logged.
             const curVal = page.fieldValue ? await bounded(page.fieldValue(a.selector!), 3_000, "field value").catch(() => null) : null
-            appErrors.input(persistSelector ?? a.selector!, resolved)
+            appErrors.input(resolved)
             if (curVal && curVal === resolved) skipRepeatNote = "skipped: that field already contains exactly this value, so it was not typed again. Continue with the next step."
             else await bounded(page.fill(a.selector!, resolved, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "type")
             // C2-1: AFTER a successful password fill, latch login-flow evidence (recency-bounded). Uses the
@@ -1573,7 +1573,7 @@ export async function authorTrail(
               if (secretKind) { typedSecrets.add(raw); persistValue = await persistedSecretValue(secretKind, raw); entry.value = persistValue }
             }
           } else if (a.op === "select") {
-            appErrors.input(persistSelector ?? a.selector!, a.value ?? "")
+            appErrors.input(a.value ?? "")
             await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
           }
           else if (a.op === "assert") {
@@ -1610,7 +1610,15 @@ export async function authorTrail(
           }
           if (submits && !skipRepeatNote && page.errorTexts) {
             try { await page.settleNetwork(POST_ACTION_SETTLE_MS) } catch { /* best effort */ }
-            appErrors.submitted(submitKey, errorsBefore, await readErrors())
+            // The message arrives after the server answers: for a button that submits (Login, Save...) that stays on the page, look for up to 3s.
+            const waitForAnswer = a.op === "keyPress" || /log\s*in|sign\s*in|submit|save|send|create|add|update|continue|next|confirm|register|verify|apply|delete/i.test(String((actionFp as any)?.accessibleName ?? a.target ?? ""))
+            const urlAtClick = page.url()
+            let errorsAfter = await readErrors()
+            for (let t = 0; waitForAnswer && t < 10 && page.url() === urlAtClick && !errorsAfter.some((e) => !errorsBefore.includes(e)); t++) {
+              await page.waitMs(300)
+              errorsAfter = await readErrors()
+            }
+            appErrors.submitted(submitKey, errorsBefore, errorsAfter)
           }
           if (!skipRepeatNote) traj.push({
             action: OP2ACTION[a.op], actionValue: a.op === "type" ? (persistValue ?? a.value ?? undefined) : a.op === "select" || a.op === "keyPress" || a.op === "upload" ? a.value ?? undefined : undefined,
