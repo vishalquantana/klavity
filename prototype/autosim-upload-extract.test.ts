@@ -14,7 +14,7 @@ test("Upload & Extract button sits beside + New test case and opens the flow", (
 
 test("the flow has every step up to adding the test cases, with the pre-filled details step", () => {
   for (const title of ["Upload Requirements", "Document Uploaded", "Extracting Requirements", "Review Extracted Requirements",
-    "Test Scenarios Generated", "Review Test Cases", "Complete Test Case Details", "Adding Test Cases"]) {
+    "Review Test Cases", "Complete Test Case Details", "Adding Test Cases"]) {
     expect(js).toContain(`'${title}'`)
   }
   expect(js).toContain("if (a === 'run') { ux.step = 'details'")
@@ -144,7 +144,7 @@ test("each test case opens as an edit form (name, preconditions, steps, expected
   // review: with a checkbox to untick; details: the selected test cases are listed (no checkbox)
   const review = js.slice(js.indexOf("case 'scenarios':"), js.indexOf("case 'details':"))
   const details = js.slice(js.indexOf("case 'details':"), js.indexOf("case 'creating':"))
-  expect(review).toContain("sc.map(function (s) { return uxRow(s, true) })")
+  expect(review).toContain("shown.map(function (s) { return uxRow(s, true) })")
   expect(details).toContain("sel.map(function (s) { return uxRow(s, false) })")
   expect(details).toContain("Test cases to add")
   expect(row).toContain("(pickable ? '<input type=\"checkbox\" data-ux-sel=")
@@ -255,4 +255,94 @@ test("test case list: AI badge for document-created test cases; Edit/Delete as s
 // every time. "+ New test case" (openTestCaseWizard) already got this right; same fix here.
 test("Complete Test Case Details: Group defaults to the group the Test Cases list is currently filtered on", () => {
   expect(js).toContain("group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), status: 'active' }")
+})
+
+// KD-3249: "Test Scenarios Generated" (summary tiles only) and "Review Test Cases" (the actual edit/
+// select list) used to be two separate popups — closing the gap between generating scenarios and
+// actually reviewing/picking them. They're now one "Review Test Cases" screen: the tiles sit on top of
+// the same list, and double as filters over it, in a wider modal.
+test("KD-3249: scenario review is a single combined screen (tiles + list + Back/Add), not two popups", () => {
+  const review = helper("uxDraw").slice(helper("uxDraw").indexOf("case 'scenarios':"), helper("uxDraw").indexOf("case 'details':"))
+  // no more separate "generated" step / "Review Test Cases" hop-to button between the two halves
+  expect(js).not.toContain("case 'generated':")
+  expect(js).not.toContain("uxBtn('scenarios', 'Review Test Cases', true)")
+  // one frame, titled "Review Test Cases", carrying both the tiles and the list
+  expect(review).toContain("uxFrame('Review Test Cases',")
+  expect(review).toContain('<div class="ux-tiles three">')
+  expect(review).toContain('<div class="ux-list">')
+  expect(review).toContain("uxBtn('back', 'Back', false, { back: true })")
+  expect(review).toContain("uxBtn('run', sel.length ? uxAddLabel(sel.length) : 'Select test cases'")
+  // generating now lands directly on the combined screen
+  expect(js).toContain("var NEXT = { generate: 'scenarios' }")
+})
+
+test("KD-3249: the summary tiles are clickable filters over the same list (Total/Ready/Incomplete)", () => {
+  const tileFn = helper("uxTile")
+  expect(tileFn).toContain("data-ux=\"filter\" data-filter=\"")
+  const review = helper("uxDraw").slice(helper("uxDraw").indexOf("case 'scenarios':"), helper("uxDraw").indexOf("case 'details':"))
+  expect(review).toContain("uxTile('list', sc.length, 'Test Scenarios', 'blue', 'all', filt)")
+  expect(review).toContain("uxTile('check', ready.length, 'Ready', 'green', 'ready', filt)")
+  expect(review).toContain("uxTile('alert', sc.length - ready.length, 'Incomplete'")
+  // clicking a tile just sets the filter and redraws — it never touches selection/edits
+  expect(helper("uxAction")).toContain("if (a === 'filter') { ux.filter = el.getAttribute('data-filter'); return uxDraw() }")
+  expect(review).toContain("filt === 'ready' ? uxReady(s) : filt === 'incomplete' ? !uxReady(s) : true")
+})
+
+test("KD-3249: every Upload & Extract step shares one fixed, larger modal size (no per-step resize)", () => {
+  expect(js).toContain("'#aspUxBg .asp-ux{max-width:920px;width:100%;height:85vh;overflow:hidden;padding:22px 24px;display:flex;flex-direction:column}'")
+  expect(js).not.toContain("ux-wide")
+})
+
+// KD-3249 follow-up: "Complete Test Case Details" is a plain form (no big list to use the extra width),
+// so it keeps its original, narrower width while every other step uses the new wider shared card.
+test("KD-3249 follow-up: \"Complete Test Case Details\" keeps its original (narrower) width, every other step stays wide", () => {
+  expect(js).toContain("modal.classList.toggle('ux-narrow', ux.step === 'details')")
+  expect(js).toContain("'#aspUxBg .asp-ux.ux-narrow{max-width:520px}'")
+})
+
+// KD-3249 follow-up: a real `height` (not just max-height) makes every step the same size — but that
+// only works cleanly with ONE scrollbar per screen. The row list (.ux-list/.ux-form) flex-grows to fill
+// whatever's left under the fixed head/tiles/lead text, instead of also carrying its own max-height —
+// so it's the only thing that scrolls, not a second ux-body scrollbar nested around it.
+test("KD-3249: a single scroll region per screen — the row list flex-grows to fill the body, not a nested pair of scrollbars", () => {
+  expect(js).toContain("'#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}'")
+  expect(js).not.toContain("'#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto}'")
+  expect(js).toContain("'#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;flex:1 1 auto;min-height:0;overflow-y:auto")
+  expect(js).not.toContain("max-height:480px")
+  expect(js).not.toContain("max-height:340px")
+  // "Complete Test Case Details" nests its list inside .ux-form — that has to flex-grow too, so its own
+  // list still fills the remaining space rather than the form just overflowing .ux-body again.
+  expect(js).toContain("'#aspUxBg .ux-form{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-height:0}'")
+})
+
+// KD-3249 follow-up: with every step at the same fixed height, a short step (no big list to grow into,
+// e.g. "Upload Requirements"/"Document Uploaded") left a LOT of visibly empty card below its small
+// content. The stepper and the dropzone/file-card/note it contains are sized up to match the bigger
+// card instead — bigger dots and a thicker connecting line, a roomier dropzone, a bigger file row.
+test("KD-3249 follow-up: stepper, dropzone, file card and note are sized for the bigger card, not the old small one", () => {
+  expect(js).toContain("'#aspUxBg .ux-stepper{display:flex;align-items:center;justify-content:center;gap:0;width:100%;max-width:320px;margin:16px auto 16px}'")
+  expect(js).toContain("'#aspUxBg .ux-dot{width:32px;height:32px;border-radius:50%")
+  expect(js).toContain("'#aspUxBg .ux-line{flex:1;height:2.5px;background:var(--line);margin:0 8px}#aspUxBg .ux-line.done{background:var(--green)}'")
+  expect(js).not.toContain("max-width:260px")
+  expect(js).toContain("'#aspUxBg .ux-drop{border:1.5px dashed var(--line);border-radius:14px;padding:56px 24px")
+  expect(js).toContain("'#aspUxBg .ux-file{display:flex;align-items:center;gap:16px;border:1px solid var(--line);border-radius:12px;padding:18px 20px")
+  expect(js).toContain("ui('cloud', 44)")
+  expect(js).toContain("ui('doc', 22)")
+  expect(js).toContain("ui('info', 18)")
+})
+
+// KD-3249 follow-up: .ux-body became a flex column (single-scrollbar fix above) — a flex item with auto
+// side margins but no definite width shrinks to fit its content instead of stretching, which starved
+// .ux-stepper's connecting lines (flex:1) of any room to grow, making them invisible. width:100% (still
+// capped by max-width) keeps the stepper a definite size so the lines render again.
+test("KD-3249 follow-up: the stepper has a definite width, so its connecting lines render (not starved by flex auto-margin shrink-to-fit)", () => {
+  expect(js).toContain("'#aspUxBg .ux-stepper{display:flex;align-items:center;justify-content:center;gap:0;width:100%;max-width:320px;margin:16px auto 16px}'")
+})
+
+// #539 (same fix already used for other dashboard modals, e.g. New Ticket): the page behind the backdrop
+// shouldn't still be scrollable while Upload & Extract is open.
+test("KD-3249 follow-up: opening Upload & Extract locks background scroll; closing it restores scroll (#539)", () => {
+  expect(helper("uxOpen")).toContain("document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop")
+  expect(helper("uxResumeDraft")).toContain("document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop")
+  expect(helper("uxClose")).toContain("document.body.style.overflow = ''   // #539: restore background scroll")
 })

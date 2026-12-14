@@ -102,7 +102,7 @@ test("uxResumeDraft: every pending scenario starts selected, same as a fresh ext
 // ── uxSaveStep: persists the screen reached so a later resume lands on the SAME one ──────────────────
 test("uxSaveStep: PATCHes last_step for every document in the current session, ignoring non-resumable steps", () => {
   const fn = helper("uxSaveStep")
-  expect(fn).toContain("if (['review', 'generated', 'scenarios', 'details'].indexOf(step) < 0) return")
+  expect(fn).toContain("if (['review', 'scenarios', 'details'].indexOf(step) < 0) return")
   expect(fn).toContain("api('PATCH', reqBase() + '/requirement-docs/' + encodeURIComponent(d.docId), { last_step: step }).catch(function () { })")
 })
 
@@ -118,7 +118,7 @@ test("uxSaveStep is called on every forward/backward step transition that reache
 test("uxRequestClose: closing after extraction no longer warns about discarding — it's already saved as a draft", () => {
   const fn = helper("uxRequestClose")
   expect(fn).not.toContain("Discard the extracted test cases?")
-  expect(fn).toContain("if (ux.docs.length && ['review', 'generated', 'scenarios', 'details'].indexOf(ux.step) >= 0) {")
+  expect(fn).toContain("if (ux.docs.length && ['review', 'scenarios', 'details'].indexOf(ux.step) >= 0) {")
   expect(fn).toContain("toast('Saved as a draft — continue it anytime from Drafts.')")
   expect(fn).toContain("if (cur) renderProject(cur.project.id, currentTab())")
 })
