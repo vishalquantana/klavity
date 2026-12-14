@@ -769,15 +769,16 @@
     }
     var d = await api('POST', '/api/autosim-projects', { name: wiz.name, description: wiz.description })
     var base = '/api/autosim-projects/' + encodeURIComponent(d.project.id)
-    var gid = null
-    if (tc.group) { var g = await api('POST', base + '/groups', { name: tc.group }); gid = g.group.id }
-    var accId = null
+    var gid = null, accId = null
+    var mkGroup = tc.group ? api('POST', base + '/groups', { name: tc.group }).then(function (g) { gid = g.group.id }) : Promise.resolve()
+    var mkAcc = Promise.resolve()
     if (tc.exec === 'creds' && tc.newCred) {
       var c = tc.newCred, cb = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: d.project.id }
       if (c.shape !== 'otp') cb.password = c.password
-      try { accId = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', cb)).account.id }
-      catch (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) }
+      mkAcc = api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', cb)
+        .then(function (a) { accId = a.account.id }, function (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) })
     }
+    await Promise.all([mkGroup, mkAcc])
     var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: gid, test_account_id: accId, status: tc.status })
     wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId }
     return wiz.created
@@ -844,17 +845,24 @@
     if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
     $('mwErr').textContent = ''
     $('mwRun').disabled = true; $('mwNext').disabled = true
-    try { await wizStartRun(await wizCreate()) }
-    catch (err) { $('mwErr').textContent = err.message; $('mwRun').disabled = false; $('mwNext').disabled = false }
+    // KD-3207: switch to the run view immediately; the module / test case are saved while it shows "starting".
+    // If saving fails the form comes back with the error.
+    await wizStartRun(wizCreate(), function (err) { $('mwErr').textContent = err.message })
   }
   // Starts the real AI recording for wiz.tc / `made` and shows the live run view (step 4). Shared by the
   // New module wizard and "Run test case" on the requirements Review Test Cases step.
-  async function wizStartRun(made) {
+  // "made" may be a promise (the save is still in flight): the run view opens first, and onSaveFail(err) runs if it rejects.
+  async function wizStartRun(made, onSaveFail) {
     var tc = wiz.tc
     try {
       var gen = wiz.gen = (wiz.gen || 0) + 1
       wiz.step = 4; wiz.run = { sid: null, status: 'starting', steps: [], startedAt: Date.now(), open: {}, error: '' }
       wizRender()
+      if (made && typeof made.then === 'function') {
+        try { made = await made }
+        catch (err) { if (wiz.gen !== gen) return; wiz.step = 3; wiz.run = null; wizRender(); if (onSaveFail) onSaveFail(err); return }
+        if (wiz.gen !== gen) return
+      }
       var d = await api('POST', '/api/trails/author', {
         name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) + (wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined,
         // KD-3155: "Execute without credentials" is the user's answer to "which test account?" - the server must not ask it.
