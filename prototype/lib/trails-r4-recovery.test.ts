@@ -84,4 +84,14 @@ describe("checkpoint backward compatibility and parent/child recovery", () => {
     expect(userFacingStallReason("browser/page problem: Target closed", { status: "stalled", checkpoint: legacy })).toContain("You can resume it")
     expect(userFacingStallReason("browser/page problem: Target closed", { status: "failed", checkpoint: legacy })).not.toMatch(/resume it/i)
   })
+  test("KD-3266: a lost internet connection is named as such; a plain model timeout is not", () => {
+    const raw = "stuck after 3 failed model calls; last error: author model timed out or network error: getaddrinfo ENOTFOUND openrouter.ai"
+    const out = userFacingStallReason(raw, { status: "stalled", checkpoint: legacy }) || ""
+    expect(out).toMatch(/internet connection was lost/i)
+    expect(out).not.toMatch(/ENOTFOUND|getaddrinfo|openrouter/i)
+    expect(out).toContain("You can resume it")
+    expect(userFacingStallReason(raw, { status: "failed", checkpoint: legacy })).not.toMatch(/resume it/i)
+    const timeout = "stuck after 3 failed model calls; last error: author model timed out or network error: The operation timed out"
+    expect(userFacingStallReason(timeout, { status: "stalled", checkpoint: legacy })).not.toMatch(/internet connection was lost/i)
+  })
 })
