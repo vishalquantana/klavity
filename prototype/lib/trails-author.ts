@@ -30,6 +30,7 @@ import { normalizeTrailViewport } from "./trails-viewport"
 import type { VisionResolver } from "./trails-vision"
 import { notifyAutosimNeedsAuth } from "./autosim-auth-alert"
 import { isUsableCheckpoint, isUsableCheckpointUrl, isNewerUsableCheckpoint } from "./author-checkpoint"
+import { resolveObjectiveParams } from "./test-params"
 export { isUsableCheckpoint } from "./author-checkpoint"
 import {
   loadAutosimAuthConfig,
@@ -2204,6 +2205,9 @@ export async function runAuthorNow(
   // creating the author session / acquiring the slot / launching the browser.
   const authorProj = await projectById(projectId)
   if (projectEntitlement(authorProj?.planOverride).snapOnly) throw new ToolError("trail is snap-locked")
+  // Test case "Parameters:" block → this run's values (unique records per run). Every author entry point lands here;
+  // resolved before the session stores the objective, so a resume reuses the same values. No block → unchanged.
+  req = { ...req, objective: resolveObjectiveParams(req.objective) }
 
   const { openRouterAuthorModel } = await import("./trails-author-model")
   const model = deps?.model ?? openRouterAuthorModel

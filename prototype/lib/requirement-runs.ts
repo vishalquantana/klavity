@@ -16,6 +16,7 @@
 // Runs are persisted, so the queue survives a restart (resumeRequirementRuns re-queues interrupted items).
 import { db, recordAiCall } from "./db"
 import type { TestCase } from "./autosim-projects"
+import { resolveTestCaseParams } from "./test-params"
 
 const s = (v: any) => (v == null ? "" : String(v))
 const pj = <T>(v: any, d: T): T => { try { return v ? JSON.parse(String(v)) : d } catch { return d } }
@@ -327,11 +328,15 @@ async function finish(projectId: string, item: RunItem, v: Validation, evidence:
 
 async function runItem(projectId: string, runId: string, item: RunItem, actor: string | null, d: RunnerDeps): Promise<void> {
   await setItem(projectId, item.id, { status: "running", started_at: d.now(), observed: "", reason: "" })
-  const tc = await d.getTestCase(projectId, item.testCaseId)
-  if (!tc) return finish(projectId, item, { status: "error", observed: "", reason: "This test case was deleted." }, null, d)
+  const raw = await d.getTestCase(projectId, item.testCaseId)
+  if (!raw) return finish(projectId, item, { status: "error", observed: "", reason: "This test case was deleted." }, null, d)
+  // Fresh {{param}} values for this run (unique records each time).
+  const { tc, parameterized } = resolveTestCaseParams(raw)
   await setItem(projectId, item.id, { expected_result: tc.expectedResult })
   try {
-    const trailId = await d.currentTrailId(projectId, tc.id)
+    // ponytail: a parameterized test case always records (LLM drive) — a replayed trail would re-type the
+    // first run's literal values, selectors and checkpoints. Template the trail if replay cost matters.
+    const trailId = parameterized ? null : await d.currentTrailId(projectId, tc.id)
     if (trailId) return await replayItem(projectId, runId, item, tc, trailId, actor, d)
     return await recordItem(projectId, runId, item, tc, actor, d)
   } catch (e: any) {
