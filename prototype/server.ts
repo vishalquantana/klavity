@@ -13655,7 +13655,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
 
     // ── Ticket management: PATCH /api/feedback/:id and POST /api/feedback/:id/export ──
     // Resolve the feedback's project via feedbackById across accessible projects.
-    const feedbackIdMatch = path.match(/^\/api\/feedback\/([^/]+?)(\/export-request|\/export|\/replay|\/memory|\/merge|\/split|\/comments(?:\/([^/]+))?|\/attachments|\/timeline|\/activity|\/regression-receipt|\/annotations|\/labels(?:\/([^/]+))?|\/suggest-labels)?$/)
+    const feedbackIdMatch = path.match(/^\/api\/feedback\/([^/]+?)(\/export-request|\/export|\/replay|\/memory|\/merge|\/split|\/comments(?:\/([^/]+))?|\/attachments|\/timeline|\/activity|\/regression-receipt|\/annotations|\/labels(?:\/([^/]+))?|\/suggest-labels|\/console-logs\.txt)?$/)
     if (feedbackIdMatch) {
       let fid = feedbackIdMatch[1]
       const feedbackSubroute = feedbackIdMatch[2]?.replace(/\/comments\/[^/]+$/, "/comments").replace(/\/labels\/[^/]+$/, "/labels") || ""
@@ -13676,6 +13676,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       const isSplit = feedbackSubroute === "/split"
       const isRegressionReceipt = feedbackSubroute === "/regression-receipt"
       const isAnnotations = feedbackSubroute === "/annotations"
+      const isConsoleLogsTxt = feedbackSubroute === "/console-logs.txt"
 
       // Resolve which project this feedback belongs to and check the caller has access.
       // PERF (fb-endpoint-perf): resolve the owning project in ONE unscoped query, then do a
@@ -14172,6 +14173,22 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         return json({ memory })
       }
 
+      // GET /api/feedback/:id/console-logs.txt — #638: lets a member DOWNLOAD the reporter's captured
+      // console/network logs as a plain-text file straight from the ticket detail view's "Console logs"
+      // panel, reusing the same formatter already used for the external-connector log attachment so the
+      // downloaded file and the exported Jira/Plane attachment always read identically.
+      if (req.method === "GET" && isConsoleLogsTxt) {
+        const logText = buildLogAttachmentText(fbRow.clientContext)
+        if (!logText) return json({ error: "No console logs captured for this report." }, 404)
+        return new Response(logText, {
+          headers: {
+            "content-type": "text/plain; charset=utf-8",
+            "content-disposition": `attachment; filename="${LOG_ATTACHMENT_FILENAME}"`,
+            "cache-control": "private, no-store",
+          },
+        })
+      }
+
       // GET /api/feedback/:id — single enriched report with KLA-2 recurrence-memory fields.
       // Returns the same shape as each ticket in the dashboard /api/dashboard response, plus the
       // full RecurrenceMemory block (recurrenceCount, firstSeen, lastSeen, isRegression).
@@ -14236,6 +14253,13 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           attachments: Array.isArray(fbRow.attachments)
             ? fbRow.attachments.map((a: any) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600) } catch { return null } })() }))
             : [],
+          // #638: the reporter's captured console/network logs (sanitized + redacted at intake by
+          // sanitizeClientContext, same allow-listed shape already used for the external-connector
+          // log-file attachment). fbRow.clientContext was already being parsed back out of storage,
+          // but this response never forwarded it, so the "Attach console logs" checkbox had nothing
+          // to show up in the ticket detail view even though the capture itself worked end-to-end.
+          consoleErrors: Array.isArray(fbRow.clientContext?.consoleErrors) ? fbRow.clientContext.consoleErrors : [],
+          networkFailures: Array.isArray(fbRow.clientContext?.networkFailures) ? fbRow.clientContext.networkFailures : [],
           simId: fbRow.simId,
           planeIssueKey: fbRow.planeIssueKey,
           planeIssueUrl: fbRow.planeIssueUrl,

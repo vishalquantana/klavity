@@ -8707,6 +8707,83 @@
       border-color: var(--indigo)
     }
 
+    /* #638: captured console/network logs — same collapsible chrome as Internal notes above */
+    .tkt-clog-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 260px;
+      overflow-y: auto
+    }
+
+    .tkt-clog>summary {
+      display: flex;
+      width: 100%;
+      justify-content: space-between
+    }
+
+    .tkt-clog-summary-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px
+    }
+
+    .tkt-clog-dl {
+      flex: 0 0 auto
+    }
+
+    .tkt-clog-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px
+    }
+
+    .tkt-clog-h {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--paper-faint)
+    }
+
+    .tkt-clog-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--ink-2);
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.4
+    }
+
+    .tkt-clog-lvl {
+      flex: 0 0 auto;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--paper-dim)
+    }
+
+    .tkt-clog-error .tkt-clog-lvl,
+    .tkt-clog-neterr .tkt-clog-lvl {
+      color: var(--rose)
+    }
+
+    .tkt-clog-warn .tkt-clog-lvl {
+      color: #e0a800
+    }
+
+    .tkt-clog-msg {
+      flex: 1 1 auto;
+      word-break: break-word;
+      white-space: pre-wrap;
+      color: var(--paper)
+    }
+
     /* Save reveals only when a property actually changed (dirty state) */
     .tkt-save-grp {
       display: none;
@@ -27293,6 +27370,46 @@
               + '<div class="tkt-attach-msg muted" style="font-size:12px;color:' + (attachMsgFor(t.id).isErr ? 'var(--rose)' : 'var(--paper-faint)') + '" role="status" aria-live="polite">' + esc(attachMsgFor(t.id).text) + '</div>'
               + '</div>'
           }
+          // #638: the reporter's captured console/network logs, fed by GET /api/feedback/:id from the
+          // stored clientContext (sanitized + redacted at intake — see sanitizeClientContext). Collapsed
+          // by default like Internal notes; omitted entirely when the reporter didn't check "Attach
+          // console logs" (both arrays then come back empty).
+          function buildConsoleLogsHtml(t) {
+            var errs = Array.isArray(t.consoleErrors) ? t.consoleErrors : []
+            var fails = Array.isArray(t.networkFailures) ? t.networkFailures : []
+            if (!errs.length && !fails.length) return ""
+            var errRows = errs.map(function (e) {
+              var lvl = String(e && e.level || "error")
+              return '<div class="tkt-clog-row tkt-clog-' + esc(lvl) + '"><span class="tkt-clog-lvl">' + esc(lvl) + '</span><span class="tkt-clog-msg">' + esc(String(e && e.message || "")) + '</span></div>'
+            }).join("")
+            var failRows = fails.map(function (n) {
+              var status = String(n && n.status || "")
+              var method = String(n && n.method || "")
+              var url = String(n && n.url || "")
+              return '<div class="tkt-clog-row tkt-clog-neterr"><span class="tkt-clog-lvl">' + esc(status) + '</span><span class="tkt-clog-msg">' + esc(method) + ' ' + esc(url) + '</span></div>'
+            }).join("")
+            var _dlSvg = typeof _ATTACH_DL_SVG !== "undefined" ? _ATTACH_DL_SVG : '<svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>'
+            // #638: lets the viewer download the SAME text Klavity sends to external trackers (buildLogAttachmentText)
+            // as a .txt file — sits inline on the summary row (right side) instead of its own row, so
+            // opening the panel doesn't waste a whole line on just the button. wireConsoleLogs() stops
+            // its click from also toggling the <details> open/closed.
+            var dlHref = "/api/feedback/" + encodeURIComponent(String(t.id || "")) + "/console-logs.txt"
+            return '<details class="tkt-notes tkt-clog">'
+              + '<summary>'
+              + '<span class="tkt-clog-summary-label">' + kicon('monitor', { size: 12 }) + ' Console logs <span class="tkt-attach-count">' + (errs.length + fails.length) + '</span></span>'
+              + '<a class="btn btn-ghost btn-sm tkt-clog-dl" href="' + esc(dlHref) + '" download target="_blank" rel="noopener">' + _dlSvg + ' Download .txt</a>'
+              + '</summary>'
+              + '<div class="tkt-notes-body tkt-clog-body">'
+              + (errRows ? '<div class="tkt-clog-group"><div class="tkt-clog-h">Console (' + errs.length + ')</div>' + errRows + '</div>' : '')
+              + (failRows ? '<div class="tkt-clog-group"><div class="tkt-clog-h">Network failures (' + fails.length + ')</div>' + failRows + '</div>' : '')
+              + '</div></details>'
+          }
+          // Keeps the Download .txt link from also toggling the Console logs <details> open/closed
+          // (a click inside <summary> bubbles to it by default).
+          function wireConsoleLogs(detailEl) {
+            var dl = detailEl.querySelector(".tkt-clog-dl")
+            if (dl) dl.addEventListener("click", function (ev) { ev.stopPropagation() })
+          }
           // Wires the "+ Add attachment" control rendered by buildAttachmentsHtml — file picker → multipart
           // POST /api/feedback/:id/attachments → appendFeedbackAttachments (server) → re-render the list.
           function wireAttachments(detailEl, t, ticketId) {
@@ -27908,15 +28025,18 @@
       </div>`
               // KD-158: existing attachments + "+ Add attachment" — a reusable fragment, same as _recHtml.
               const _attachHtml = buildAttachmentsHtml(t)
+              const _clogHtml = buildConsoleLogsHtml(t)
               // 2-column layout: Main column (context, desc tools, recordings, attachments, occurrence mount, activity mount) + Properties column
-              const _mid = `<div class="t3-col t3-mid">${_contextHtml}${_descTools}${_recHtml}${_attachHtml}<div class="t3-occ-mount"></div><hr class="t3-hr"><div class="t3-activity-mount"></div></div>`
+              const _mid = `<div class="t3-col t3-mid">${_contextHtml}${_descTools}${_recHtml}${_attachHtml}${_clogHtml}<div class="t3-occ-mount"></div><hr class="t3-hr"><div class="t3-activity-mount"></div></div>`
               const _right = `<div class="t3-col t3-right"><div class="t3-colh">Properties</div>${_bodyHtml}</div>`
               detailEl.innerHTML = `<div class="t3-cols">${_mid}<div class="t3-gutter" data-g="1" aria-hidden="true"></div>${_right}</div>`
             } else {
               const _attachHtml = buildAttachmentsHtml(t)
-              detailEl.innerHTML = `${_contextHtml}${_recHtml}${_attachHtml}${_bodyHtml}`
+              const _clogHtml = buildConsoleLogsHtml(t)
+              detailEl.innerHTML = `${_contextHtml}${_recHtml}${_attachHtml}${_clogHtml}${_bodyHtml}`
             }
             wireAttachments(detailEl, t, ticketId)
+            wireConsoleLogs(detailEl)
             wireRecordingSeek(detailEl)
             wireRecordingVideos(detailEl)
             if (_pageThreeCol) wireT3Resize(detailEl)
