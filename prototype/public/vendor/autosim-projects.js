@@ -22,14 +22,18 @@
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's') }
 
   // ── Test case parameters: named values the steps use as {{name}}. A constant, or generated fresh on every run
-  // (timestamp / random number) so each run can create a unique record. Mirrors lib/test-params.ts.
-  var PARAM_TYPES = [['constant', 'Constant'], ['timestamp', 'Timestamp (new each run)'], ['random', 'Random number (new each run)']]
+  // from a plain description ("random email id", "random 10 digit phone number") so each run can create a unique record.
+  // The server (lib/test-params.ts) validates the description and generates the values.
+  var PARAM_TYPES = [['constant', 'Constant'], ['generate', 'Generate each run']]
+  var PARAM_PH = { constant: 'value, e.g. 9848022338', generate: 'describe it, e.g. random 10 digit phone number' }
   function paramRowHtml(p) {
     p = p || { name: '', type: 'constant', value: '' }
+    if (p.type === 'timestamp') p = { name: p.name, type: 'generate', value: 'timestamp' }   // saved before descriptions existed
+    if (p.type === 'random') p = { name: p.name, type: 'generate', value: 'random 6 digit number' }
     return '<div class="prm-row" data-prm-row>' +
       '<input data-prm-name maxlength="40" placeholder="name, e.g. phone_number" aria-label="Parameter name" value="' + esc(p.name) + '" autocomplete="off">' +
       '<select data-prm-type aria-label="Parameter type">' + PARAM_TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === p.type ? ' selected' : '') + '>' + t[1] + '</option>' }).join('') + '</select>' +
-      '<input data-prm-value maxlength="200" placeholder="value" aria-label="Parameter value" value="' + esc(p.value) + '"' + (p.type === 'constant' ? '' : ' style="visibility:hidden"') + '>' +
+      '<input data-prm-value maxlength="200" placeholder="' + esc(PARAM_PH[p.type] || PARAM_PH.constant) + '" aria-label="Value or description" value="' + esc(p.value) + '">' +
       '<button type="button" class="prm-del" data-prm-del aria-label="Remove parameter" title="Remove">&times;</button></div>'
   }
   function paramsEditorHtml(id, params) {
@@ -44,17 +48,17 @@
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i], n = r.querySelector('[data-prm-name]'), t = r.querySelector('[data-prm-type]').value, v = r.querySelector('[data-prm-value]')
       var name = n.value.trim(), value = v.value.trim()
-      if (!name && !value && t === 'constant') continue   // an untouched empty row is ignored
+      if (!name && !value) continue   // an untouched empty row is ignored
       if (!/^[A-Za-z_]\w{0,39}$/.test(name)) return { error: 'Parameter name "' + name + '" must start with a letter or _ and use only letters, digits and _.', el: n }
       if (seen[name.toLowerCase()]) return { error: 'Parameter "' + name + '" is defined twice.', el: n }
-      if (t === 'constant' && !value) return { error: 'Enter a value for the constant parameter "' + name + '".', el: v }
+      if (!value) return { error: t === 'constant' ? 'Enter a value for the constant parameter "' + name + '".' : 'Describe what to generate for "' + name + '", e.g. random email id, random 10 digit phone number, random 5 digit number.', el: v }
       seen[name.toLowerCase()] = true
-      out.push({ name: name, type: t, value: t === 'constant' ? value : '' })
+      out.push({ name: name, type: t, value: value })
     }
     return { params: out }
   }
   function paramsSummary(params) {
-    return (params || []).map(function (p) { return '<code>{{' + esc(p.name) + '}}</code> ' + (p.type === 'constant' ? '= ' + esc(p.value) : '<span class="muted">' + (p.type === 'timestamp' ? 'timestamp' : 'random number') + ', new each run</span>') }).join('<br>')
+    return (params || []).map(function (p) { return '<code>{{' + esc(p.name) + '}}</code> ' + (p.type === 'constant' ? '= ' + esc(p.value) : esc(p.value) + ' <span class="muted">(new each run)</span>') }).join('<br>')
   }
   document.addEventListener('click', function (e) {
     var add = e.target.closest && e.target.closest('[data-prm-add]')
@@ -64,7 +68,7 @@
   })
   document.addEventListener('change', function (e) {
     if (!e.target.matches || !e.target.matches('[data-prm-type]')) return
-    e.target.closest('[data-prm-row]').querySelector('[data-prm-value]').style.visibility = e.target.value === 'constant' ? '' : 'hidden'
+    e.target.closest('[data-prm-row]').querySelector('[data-prm-value]').placeholder = PARAM_PH[e.target.value] || PARAM_PH.constant
   })
   function pid() {
     try { return (window.klavCurProjId && window.klavCurProjId()) || new URLSearchParams(location.search).get('project') || '' } catch (e) { return '' }
@@ -233,7 +237,7 @@
     '#aspModWiz .mw-pweye{position:absolute;top:0;right:0;width:40px;height:100%;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;cursor:pointer;color:var(--paper-faint)}',
     '#aspModWiz .mw-pweye:hover{color:var(--paper)}',
     '#aspModWiz .mw-hint{font-size:12px;color:var(--paper-faint);margin-top:5px}',
-    '.prm-row{display:grid;grid-template-columns:1fr 1.1fr 1fr 32px;gap:6px;margin-bottom:6px;align-items:center}',
+    '.prm-row{display:grid;grid-template-columns:0.9fr 0.9fr 1.6fr 32px;gap:6px;margin-bottom:6px;align-items:center}',
     '.prm-row input,.prm-row select{min-width:0}',
     '.prm-del{height:32px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--paper-faint);cursor:pointer;font-size:18px;line-height:1}',
     '.prm-del:hover{color:var(--rose);border-color:var(--rose)}',
@@ -1362,7 +1366,7 @@
       '<div class="mw-f"><label for="mwTcName">Test case name *</label><input id="mwTcName" maxlength="120" value="' + esc(tc.name) + '" autocomplete="off"></div>' +
       '<div class="mw-f"><label for="mwTcUrl">Start URL *</label><input id="mwTcUrl" type="url" maxlength="500" placeholder="https://app.example.com/login" value="' + esc(tc.url) + '"><div class="mw-hint">Where the AutoSim opens the browser.</div></div>' +
       '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective. Use {{name}} to insert a parameter.</div></div>' +
-      '<div class="mw-f"><label>Parameters</label>' + paramsEditorHtml('mwTcParams', tc.params) + '<div class="mw-hint">Values the steps use as {{name}}. A constant, or generated fresh on every run (timestamp / random number) so each run creates a unique record.</div></div>' +
+      '<div class="mw-f"><label>Parameters</label>' + paramsEditorHtml('mwTcParams', tc.params) + '<div class="mw-hint">Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.</div></div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
       opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
       // KD-3155: always selectable. After "Edit execution steps" on a module created without a login, the login form is
@@ -1622,7 +1626,7 @@
         },
         {
           key: 'params', label: 'Parameters', type: 'params', value: tc && tc.params,
-          hint: 'Values the steps use as {{name}}. A constant, or generated fresh on every run (timestamp / random number) so each run creates a unique record.'
+          hint: 'Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.'
         },
         {
           key: 'preconditions', label: 'Preconditions', type: 'textarea', max: 1000, value: tc && tc.preconditions,
