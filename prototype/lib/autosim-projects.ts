@@ -10,6 +10,7 @@
 import { db } from "./db"
 import { RECORDING_PENDING_TTL_MS } from "./trails-recording"
 import { groupByUserStep, overallFromGroups, parseUserSteps, type UserStepResult } from "./user-step-groups"
+import { paramsFromJson, type TestParam } from "./test-params"
 
 export type TestCaseStatus = "active" | "draft" | "archived"
 export const TEST_CASE_STATUSES: TestCaseStatus[] = ["active", "draft", "archived"]
@@ -54,6 +55,8 @@ export interface TestCase {
   /** F-01: requirement (autosim_requirements.id) this test case verifies, if it came from a requirements document. */
   requirementId: string | null
   category: TestCaseCategory
+  /** Named values the steps use as {{name}} (constant, or generated per run). */
+  params: TestParam[]
 }
 export interface LinkedTrail { id: string; name: string; status: string; baseUrl: string; testCaseId: string | null; updatedAt: number }
 
@@ -86,6 +89,7 @@ const rowToTestCase = (r: any): TestCase => ({
   preconditions: s(r.preconditions), expectedResult: s(r.expected_result),
   requirementId: r.requirement_id ? s(r.requirement_id) : null,
   category: (TEST_CASE_CATEGORIES.includes(r.category) ? r.category : "functional") as TestCaseCategory,
+  params: paramsFromJson(r.params_json),
 })
 const rowToTrail = (r: any): LinkedTrail => ({
   id: s(r.id), name: s(r.name), status: s(r.status), baseUrl: s(r.base_url),
@@ -190,18 +194,18 @@ export async function getTestCase(projectId: string, id: string): Promise<TestCa
   return r.rows.length ? rowToTestCase(r.rows[0]) : null
 }
 
-export async function createTestCase(projectId: string, apId: string, input: { name: string; description?: string; groupId?: string | null; status?: TestCaseStatus; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; requirementId?: string | null; category?: TestCaseCategory; createdBy?: string }): Promise<string> {
+export async function createTestCase(projectId: string, apId: string, input: { name: string; description?: string; groupId?: string | null; status?: TestCaseStatus; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; requirementId?: string | null; category?: TestCaseCategory; params?: TestParam[]; createdBy?: string }): Promise<string> {
   const id = "atc_" + crypto.randomUUID(); const t = now()
   await db!.execute({
-    sql: `INSERT INTO autosim_test_cases (id,project_id,autosim_project_id,group_id,name,description,status,test_account_id,start_url,preconditions,expected_result,requirement_id,category,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    args: [id, projectId, apId, input.groupId ?? null, input.name, input.description ?? "", input.status ?? "active", input.testAccountId ?? null, input.startUrl ?? null, input.preconditions ?? "", input.expectedResult ?? "", input.requirementId ?? null, input.category ?? "functional", input.createdBy ?? null, t, t],
+    sql: `INSERT INTO autosim_test_cases (id,project_id,autosim_project_id,group_id,name,description,status,test_account_id,start_url,preconditions,expected_result,requirement_id,category,params_json,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    args: [id, projectId, apId, input.groupId ?? null, input.name, input.description ?? "", input.status ?? "active", input.testAccountId ?? null, input.startUrl ?? null, input.preconditions ?? "", input.expectedResult ?? "", input.requirementId ?? null, input.category ?? "functional", input.params?.length ? JSON.stringify(input.params) : null, input.createdBy ?? null, t, t],
   })
   await touchProject(projectId, apId)
   return id
 }
 
 /** groupId: undefined = leave as-is, null = ungroup. Moving groups never touches linked Trails. */
-export async function updateTestCase(projectId: string, apId: string, id: string, patch: { name?: string; description?: string; status?: TestCaseStatus; groupId?: string | null; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; category?: TestCaseCategory }): Promise<boolean> {
+export async function updateTestCase(projectId: string, apId: string, id: string, patch: { name?: string; description?: string; status?: TestCaseStatus; groupId?: string | null; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; category?: TestCaseCategory; params?: TestParam[] }): Promise<boolean> {
   const sets = ["updated_at=?"]; const args: any[] = [now()]
   if (patch.name !== undefined) { sets.push("name=?"); args.push(patch.name) }
   if (patch.description !== undefined) { sets.push("description=?"); args.push(patch.description) }
@@ -212,6 +216,7 @@ export async function updateTestCase(projectId: string, apId: string, id: string
   if (patch.startUrl !== undefined) { sets.push("start_url=?"); args.push(patch.startUrl) }
   if (patch.preconditions !== undefined) { sets.push("preconditions=?"); args.push(patch.preconditions) }
   if (patch.expectedResult !== undefined) { sets.push("expected_result=?"); args.push(patch.expectedResult) }
+  if (patch.params !== undefined) { sets.push("params_json=?"); args.push(patch.params.length ? JSON.stringify(patch.params) : null) }
   const r = await db!.execute({ sql: `UPDATE autosim_test_cases SET ${sets.join(",")} WHERE project_id=? AND autosim_project_id=? AND id=?`, args: [...args, projectId, apId, id] })
   if (r.rowsAffected) await touchProject(projectId, apId)
   return r.rowsAffected > 0
