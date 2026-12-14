@@ -10,7 +10,7 @@
 import { db } from "./db"
 import { RECORDING_PENDING_TTL_MS } from "./trails-recording"
 import { groupByUserStep, overallFromGroups, parseUserSteps, type UserStepResult } from "./user-step-groups"
-import { paramsFromJson, type TestParam } from "./test-params"
+import { paramsFromJson, runSwapFromJson, swapValues, type TestParam } from "./test-params"
 
 export type TestCaseStatus = "active" | "draft" | "archived"
 export const TEST_CASE_STATUSES: TestCaseStatus[] = ["active", "draft", "archived"]
@@ -438,7 +438,7 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
   })
   if (!own.rows.length) return null
   const r = await db!.execute({
-    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, ts.user_step, rs.verdict, rs.healed, rs.diagnosis
+    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, ts.user_step, rs.verdict, rs.healed, rs.diagnosis, tr.param_swap_json
           FROM trail_runs tr
           JOIN trail_steps ts ON ts.trail_id=tr.trail_id AND ts.project_id=tr.project_id
           LEFT JOIN run_steps rs ON rs.run_id=tr.id AND rs.step_id=ts.id AND rs.project_id=tr.project_id
@@ -446,7 +446,9 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
     args: [projectId, runId],
   })
   const parse = (j: any) => { try { return j ? JSON.parse(String(j)) : null } catch { return null } }
-  return r.rows.map((x: any) => {
+  // A replay typed fresh parameter values: show those, not the ones the script was recorded with.
+  const swap = runSwapFromJson((r.rows[0] as any)?.param_swap_json)
+  return swapValues(r.rows.map((x: any) => {
     const t = parse(x.target_json), c = parse(x.checkpoint_json)
     return {
       idx: Number(x.idx), action: s(x.action), value: x.action_value == null ? null : s(x.action_value),
@@ -455,17 +457,18 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
       verdict: x.verdict == null ? null : s(x.verdict), healed: Number(x.healed) === 1, diagnosis: x.diagnosis == null ? null : s(x.diagnosis),
       userStep: x.user_step == null ? null : Number(x.user_step),
     }
-  })
+  }), swap)
 }
 
 /** KD-3155: a run's results by the test case's own numbered steps (null when the recording has no step tags). */
 export async function testCaseRunUserSteps(projectId: string, runId: string, actions: RunStepRow[]): Promise<UserStepResult[] | null> {
   if (!actions.some((a) => a.userStep != null)) return null
   const t = await db!.execute({
-    sql: `SELECT t.intent FROM trail_runs tr JOIN trails t ON t.id=tr.trail_id AND t.project_id=tr.project_id WHERE tr.project_id=? AND tr.id=?`,
+    sql: `SELECT t.intent, tr.param_swap_json FROM trail_runs tr JOIN trails t ON t.id=tr.trail_id AND t.project_id=tr.project_id WHERE tr.project_id=? AND tr.id=?`,
     args: [projectId, runId],
   })
-  return groupByUserStep(actions, parseUserSteps(t.rows.length ? s((t.rows[0] as any).intent) : ""))
+  const row: any = t.rows[0]
+  return groupByUserStep(actions, parseUserSteps(row ? swapValues(s(row.intent), runSwapFromJson(row.param_swap_json)) : ""))
 }
 
 /** The Playwright script a Trail replays (from its steps + cached selectors). Credentials appear as
