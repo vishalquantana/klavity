@@ -405,13 +405,20 @@
     clearTimeout(toast._t); toast._t = setTimeout(function () { t.className = 'tg-toast' }, 3200)
   }
 
+  // KD-3266: a failed fetch() (offline, DNS, server unreachable) throws the browser's bare "Failed to fetch" /
+  // "NetworkError…" / "Load failed". Say what happened instead; e.network lets callers tell it from a server error.
+  var NET_MSG = 'Connection lost. Klavity could not be reached, so this run could not be followed. Check your internet connection, then reopen the test case to see whether the run finished.'
+  function netError() { var e = new Error(NET_MSG); e.network = true; return e }
   async function api(method, path, body) {
     var p = pid(), sep = path.indexOf('?') >= 0 ? '&' : '?'
-    var r = await fetch(path + (p ? sep + 'project=' + encodeURIComponent(p) : ''), {
-      method: method, credentials: 'include',
-      headers: body ? { 'content-type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    })
+    var r
+    try {
+      r = await fetch(path + (p ? sep + 'project=' + encodeURIComponent(p) : ''), {
+        method: method, credentials: 'include',
+        headers: body ? { 'content-type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    } catch (err) { throw netError() }
     if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash); throw new Error('Signed out') }
     var d = await r.json().catch(function () { return {} })
     if (!r.ok) { var e = new Error(d.error || ('Request failed (' + r.status + ')')); e.status = r.status; throw e }
@@ -903,7 +910,7 @@
         wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
         if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
         wizRender4()
-      } catch (err) { if (++fails >= 5) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
+      } catch (err) { if (++fails >= (err.network ? 10 : 5)) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
   }
   // The finished recording's verification run is a real run of the test case: fetch its row (result, steps,
