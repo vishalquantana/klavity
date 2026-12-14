@@ -2644,7 +2644,10 @@
           uxBtn('back', 'Back', false, { back: true }), uxBtn('run', sel.length ? uxAddLabel(sel.length) : 'Select test cases', true, { disabled: !sel.length }))
         break
       case 'details':
-        var sh = ux.shared || { url: uxStartUrl() || '', exec: '', cred: '', group: '', status: 'active' }
+        // KD: defaulted to "No group" even when the user opened Upload & Extract from a specific group's
+        // filtered Test Cases list — same fix as openTestCaseWizard()'s "+ New test case" (which already
+        // gets this right): default to the group currently filtered on, not always blank.
+        var sh = ux.shared || { url: uxStartUrl() || '', exec: '', cred: '', group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), status: 'active' }
         var accs = cur.accounts || [], needLogin = sel.filter(function (s) { return s.needsLogin }).length
         if (!sh.exec) sh.exec = needLogin && accs.length ? 'creds' : 'none'
         if (!sh.cred && accs[0]) sh.cred = accs[0].id
