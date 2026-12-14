@@ -1,75 +1,63 @@
-// Test case parameters: an optional "Parameters:" block at the top of a test case's steps, so each run can
-// create unique records. Each line is key=value, where value is {{generate_time_stamp}},
-// {{generate_random_value}} or a constant. Steps (and preconditions / expected result) use {{key}}.
-//
-//   Parameters:
-//   time_stamp={{generate_time_stamp}}
-//   phone_number=1234567890
-//
-//   Execution Steps:
-//   1. First Name: Test{{time_stamp}}
-//
-// Values are generated once per run, so the same {{key}} gives the same value in every step of that run.
-// {{cred:...}} placeholders are untouched (keys are plain words, no colon).
+// Test case parameters: named values a test case's steps use as {{name}}, so each run can create unique records.
+// Each one is a constant, or generated fresh per run (timestamp / random number). Values are generated once per run,
+// so the same {{name}} gives the same value in every step of that run. {{cred:...}} placeholders are untouched
+// (parameter names are plain words, no colon).
 
-const HEADER = /^\s*parameters\s*:?\s*$/i
-const STEPS_HEADER = /^\s*execution\s+steps\s*:?\s*$/i
-const LINE = /^\s*([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/
+export const PARAM_TYPES = ["constant", "timestamp", "random"] as const
+export type ParamType = typeof PARAM_TYPES[number]
+export interface TestParam { name: string; type: ParamType; value: string }
+
+export const PARAM_NAME_RE = /^[A-Za-z_]\w{0,39}$/
+export const MAX_PARAMS = 20
 const REF = /\{\{\s*([A-Za-z_]\w*)\s*\}\}/g
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0")
-
-/** Built-in generators: the {{...}} values a parameter line may use. */
-const GENERATORS: Record<string, () => string> = {
+const GENERATORS: Record<Exclude<ParamType, "constant">, () => string> = {
   // YYYYMMDDHHmmss + 3-digit ms: readable and unique for runs at least 1 ms apart.
-  generate_time_stamp: () => { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}${pad(d.getMilliseconds(), 3)}` },
-  generate_random_value: () => String(100000 + Math.floor(Math.random() * 900000)),
+  timestamp: () => { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}${pad(d.getMilliseconds(), 3)}` },
+  random: () => String(100000 + Math.floor(Math.random() * 900000)),
 }
 
-/** Split a test case description into its parameter definitions and the steps. No "Parameters:" block → no params. */
-export function parseParams(description: string): { params: Record<string, string>; steps: string } {
-  const lines = description.split(/\r?\n/)
-  const start = lines.findIndex((l) => l.trim() !== "")
-  if (start < 0 || !HEADER.test(lines[start])) return { params: {}, steps: description }
-  const params: Record<string, string> = {}
-  let i = start + 1
-  for (; i < lines.length; i++) {
-    if (STEPS_HEADER.test(lines[i])) { i++; break }
-    const m = LINE.exec(lines[i])
-    if (m) params[m[1]] = m[2]
-    else if (lines[i].trim()) break // first non key=value line: the steps start here (no "Execution Steps:" header)
-  }
-  return { params, steps: lines.slice(i).join("\n").trim() }
-}
-
-/** Fresh values for one run. A value that names a generator is generated; anything else is a constant. */
-export function generateValues(params: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(params)) {
-    const gen = /^\{\{\s*(\w+)\s*\}\}$/.exec(v)?.[1]
-    out[k] = gen && GENERATORS[gen] ? GENERATORS[gen]() : v
+/** Validate untrusted input (API body / stored JSON) into a clean list, or an error message. */
+export function parseParams(input: unknown): TestParam[] | { error: string } {
+  if (input == null || input === "") return []
+  if (!Array.isArray(input)) return { error: "params must be a list" }
+  if (input.length > MAX_PARAMS) return { error: `at most ${MAX_PARAMS} parameters` }
+  const out: TestParam[] = [], seen = new Set<string>()
+  for (const p of input) {
+    const name = String(p?.name ?? "").trim(), type = String(p?.type ?? "") as ParamType, value = String(p?.value ?? "").trim()
+    if (!PARAM_NAME_RE.test(name)) return { error: `parameter name "${name}" must start with a letter or _ and use only letters, digits and _ (max 40)` }
+    if (seen.has(name.toLowerCase())) return { error: `parameter "${name}" is defined twice` }
+    if (!PARAM_TYPES.includes(type)) return { error: `parameter "${name}": type must be one of ${PARAM_TYPES.join(", ")}` }
+    if (type === "constant" && !value) return { error: `parameter "${name}": a constant needs a value` }
+    if (value.length > 200) return { error: `parameter "${name}": value is longer than 200 characters` }
+    seen.add(name.toLowerCase())
+    out.push({ name, type, value: type === "constant" ? value : "" })
   }
   return out
 }
 
-/** Replace {{key}} with its value. Unknown keys stay as written so they show up in the run evidence. */
+/** Stored params_json → list. Bad/legacy data reads as no parameters rather than failing the test case. */
+export function paramsFromJson(json: unknown): TestParam[] {
+  if (!json) return []
+  try { const r = parseParams(JSON.parse(String(json))); return Array.isArray(r) ? r : [] } catch { return [] }
+}
+
+/** Fresh values for one run. */
+export function generateValues(params: TestParam[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const p of params) out[p.name] = p.type === "constant" ? p.value : GENERATORS[p.type]()
+  return out
+}
+
+/** Replace {{name}} with its value. Unknown names stay as written so they show up in the run evidence. */
 export function applyValues(text: string, values: Record<string, string>): string {
   return text.replace(REF, (m, k) => (k in values ? values[k] : m))
 }
 
-/** Resolve an AutoSim objective's Parameters block (if any) to this run's values. No block → returned unchanged. */
-export function resolveObjectiveParams(objective: string): string {
-  const { params, steps } = parseParams(objective)
-  return Object.keys(params).length ? applyValues(steps, generateValues(params)) : objective
-}
-
-/**
- * Resolve a test case for one run: strip the Parameters block and fill {{key}} in steps, preconditions and
- * expected result with this run's values. `parameterized` is true when the test case declared parameters.
- */
-export function resolveTestCaseParams<T extends { description: string; preconditions: string; expectedResult: string }>(tc: T): { tc: T; parameterized: boolean } {
-  const { params, steps } = parseParams(tc.description)
-  if (!Object.keys(params).length) return { tc, parameterized: false }
-  const v = generateValues(params)
-  return { tc: { ...tc, description: applyValues(steps, v), preconditions: applyValues(tc.preconditions, v), expectedResult: applyValues(tc.expectedResult, v) }, parameterized: true }
+/** Resolve a test case for one run: fill {{name}} in steps, preconditions and expected result with this run's values. */
+export function resolveTestCaseParams<T extends { description: string; preconditions: string; expectedResult: string; params?: TestParam[] }>(tc: T): { tc: T; parameterized: boolean } {
+  if (!tc.params?.length) return { tc, parameterized: false }
+  const v = generateValues(tc.params)
+  return { tc: { ...tc, description: applyValues(tc.description, v), preconditions: applyValues(tc.preconditions, v), expectedResult: applyValues(tc.expectedResult, v) }, parameterized: true }
 }

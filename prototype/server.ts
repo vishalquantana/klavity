@@ -88,6 +88,7 @@ import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
 import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName } from "./lib/test-accounts"
 import { adoptObjectiveOtpCode } from "./lib/trails-creds"
 import * as asp from "./lib/autosim-projects"
+import { parseParams as parseTestParams, generateValues as generateParamValues, applyValues as applyParamValues } from "./lib/test-params"
 import * as reqExtract from "./lib/requirements-extract"
 import * as reqStore from "./lib/requirements-store"
 import * as reqRuns from "./lib/requirement-runs"
@@ -11565,6 +11566,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           if (isErr(t)) return json(t, 400)
           v[key] = t ?? ""
         }
+        // Parameters: [{name, type: constant|timestamp|random, value}] — the steps use them as {{name}}.
+        if ("params" in body) {
+          const pr = parseTestParams(body.params)
+          if (!Array.isArray(pr)) return json({ error: pr.error }, 400)
+          v.params = pr
+        }
         // Execution mode: test_account_id null/"" = run WITHOUT credentials; otherwise the credential
         // (reference name picked in the UI) must be in this Klavity project and either belong to this
         // AutoSim project or be shared.
@@ -12125,13 +12132,16 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // KD-3155: `without_credentials: true` = the user chose "Execute without credentials"; no account question then.
       const pre = await runRoutePreflight({ objective, testAccount, hasAttachments: !!attachments, clarifications: (body as any).clarifications, withoutCredentials: (body as any).without_credentials === true }, { listAccountNames: async () => (await listTestAccounts(projectId)).map((a) => a.name) })
       if (!pre.ok) return json(pre.payload, 422)
-      const authoredObjective = pre.objective
+      let authoredObjective = pre.objective
       testAccount = pre.testAccount
       // KD-2255: optional test case to file the new AutoSim under. Looked up scoped to THIS project, so
       // a test case id from another project is simply "unknown" (no cross-project association).
       const testCaseId = body.test_case_id ? String(body.test_case_id) : null
       const authorTc = testCaseId ? await asp.getTestCase(projectId, testCaseId) : null
       if (testCaseId && !authorTc) return json({ error: "unknown test case" }, 400)
+      // Test case parameters → this run's values (unique records per run). Filled before the session stores the
+      // objective, so a resume reuses the same values.
+      if (authorTc?.params.length) authoredObjective = applyParamValues(authoredObjective, generateParamValues(authorTc.params))
       // One AutoSim per test case: once recorded, it is RUN (deterministic replay), not re-generated.
       // Re-recording must be explicit ({replace:true}); the old AutoSim is archived only when the new
       // recording succeeds (lib/autosim-projects.ts stampTrailFromAuthorSession).

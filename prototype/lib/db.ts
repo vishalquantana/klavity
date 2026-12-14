@@ -1571,7 +1571,7 @@ export async function applySchema(c: Client) {
   if (needCol("autosim_projects", "setup_steps")) await c.execute("ALTER TABLE autosim_projects ADD COLUMN setup_steps TEXT").catch((e: any) =>
     console.warn("autosim_projects.setup_steps ALTER skipped:", e?.message || e))
   // F-01: test cases carry their own preconditions + expected result and the requirement they verify.
-  for (const col of ["preconditions", "expected_result", "requirement_id"]) {
+  for (const col of ["preconditions", "expected_result", "requirement_id", "params_json"]) {
     if (needCol("autosim_test_cases", col)) await c.execute(`ALTER TABLE autosim_test_cases ADD COLUMN ${col} TEXT`).catch((e: any) =>
       console.warn(`autosim_test_cases.${col} ALTER skipped:`, e?.message || e))
   }
