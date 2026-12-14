@@ -114,7 +114,7 @@ test("updateDocStep: records and persists which wizard screen a document's revie
 })
 
 test("DOC_STEPS: the resumable screens, in the order the wizard moves through them", () => {
-  expect(store.DOC_STEPS).toEqual(["review", "generated", "scenarios", "details"])
+  expect(store.DOC_STEPS).toEqual(["review", "scenarios", "details"])
 })
 
 test("generated test cases are auto-categorized from their own text (no extra AI call)", async () => {

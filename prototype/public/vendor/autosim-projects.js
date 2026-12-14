@@ -265,34 +265,51 @@
     // test cases the whole dialog hit max-height and scrolled as one, so the Back/Generate/Add button row at
     // the bottom scrolled out of view along with everything else. Now only the body between the (fixed) title
     // and the (fixed) action row scrolls, so the primary button is always visible without scrolling to find it.
-    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow:hidden;padding:22px 24px;display:flex;flex-direction:column}',
+    // KD-3249: every step of this wizard shares one fixed size (not a small card that jumps to a big one
+    // partway through) — a real `height`, not just a cap, so a short step (e.g. Document Uploaded) is
+    // exactly as tall as the busiest one (Review Test Cases) instead of shrinking to fit its own content.
+    '#aspUxBg .asp-ux{max-width:920px;width:100%;height:85vh;overflow:hidden;padding:22px 24px;display:flex;flex-direction:column}',
+    '@media (max-width:980px){#aspUxBg .asp-ux{max-width:94vw}}',
+    // "Complete Test Case Details" is a plain form, not a long list — keep it at its original width.
+    '#aspUxBg .asp-ux.ux-narrow{max-width:520px}',
     // #aspUxBody is a static wrapper (only its innerHTML is replaced per step) sitting between .asp-ux and
     // .ux-head/.ux-body/.ux-acts — display:contents removes it from the box tree so those three are direct
     // flex children of .asp-ux, instead of all being squashed into one unflexed, clipped child box.
     '#aspUxBg #aspUxBody{display:contents}',
     '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
-    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto}',
+    // KD-3249: the body itself no longer scrolls — only the row list inside it does (.ux-list/.ux-form
+    // below, both flex-grow to fill whatever's left here). One scrollbar per screen, not a nested pair.
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
-    '#aspUxBg .ux-stepper{display:flex;align-items:center;justify-content:center;gap:0;margin:6px auto 6px;max-width:260px}',
-    '#aspUxBg .ux-dot{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:600 12px var(--body);border:1.5px solid var(--line);color:var(--paper-faint);background:var(--ink-2);flex-shrink:0}',
+    // KD-3249: sized for the now much bigger card — bigger dots and a thicker, more visible connecting
+    // line, instead of a small 260px-wide stepper floating lost in all the extra width.
+    // KD-3249: needs an explicit width, not just max-width — .ux-body is now a flex column (for the
+    // single-scrollbar fix above), and a flex item with auto side margins but no definite width shrinks
+    // to fit its content instead of stretching, which starved the connecting lines (flex:1) of any room
+    // to grow and made them disappear. width:100% (capped by max-width) keeps it a definite size so the
+    // auto margins just center it, same as it did back when .ux-body was plain block flow.
+    '#aspUxBg .ux-stepper{display:flex;align-items:center;justify-content:center;gap:0;width:100%;max-width:320px;margin:16px auto 16px}',
+    '#aspUxBg .ux-dot{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:600 13px var(--body);border:1.5px solid var(--line);color:var(--paper-faint);background:var(--ink-2);flex-shrink:0}',
     '#aspUxBg .ux-dot.on{background:var(--indigo);border-color:var(--indigo);color:#fff}',
     '#aspUxBg .ux-dot.done{border-color:var(--green);color:var(--green);background:rgba(15,157,107,.08)}',
-    '#aspUxBg .ux-line{flex:1;height:1.5px;background:var(--line);margin:0 6px}#aspUxBg .ux-line.done{background:var(--green)}',
-    '#aspUxBg .ux-steplbl{text-align:center;font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:14px}',
+    '#aspUxBg .ux-line{flex:1;height:2.5px;background:var(--line);margin:0 8px}#aspUxBg .ux-line.done{background:var(--green)}',
+    '#aspUxBg .ux-steplbl{text-align:center;font:600 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:18px}',
     '#aspUxBg .ux-lead{color:var(--paper-dim);font-size:13.5px;margin:0 0 12px}',
-    '#aspUxBg .ux-drop{border:1.5px dashed var(--line);border-radius:14px;padding:26px 16px;text-align:center;color:var(--paper-dim);cursor:pointer;display:grid;gap:6px;justify-items:center;font-size:13.5px;transition:border-color .15s,background .15s}',
+    // KD-3249: bigger dropzone/file card so "Upload Requirements"/"Document Uploaded" (no big list to
+    // grow into) actually fill the shared card size instead of sitting as a small island in empty space.
+    '#aspUxBg .ux-drop{border:1.5px dashed var(--line);border-radius:14px;padding:56px 24px;text-align:center;color:var(--paper-dim);cursor:pointer;display:grid;gap:10px;justify-items:center;font-size:15px;transition:border-color .15s,background .15s}',
     '#aspUxBg .ux-drop:hover,#aspUxBg .ux-drop.over,#aspUxBg .ux-drop:focus-visible{border-color:var(--indigo);background:rgba(99,102,241,.05);outline:none}',
     '#aspUxBg .ux-drop svg{color:var(--paper-faint)}#aspUxBg .ux-linktxt{color:var(--indigo);font-weight:600}',
-    '#aspUxBg .ux-hint{font-size:12px;color:var(--paper-faint)}',
-    '#aspUxBg .ux-file{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:11px 14px;margin-bottom:12px;background:var(--ink-2)}',
-    '#aspUxBg .ux-fic{width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:rgba(219,39,119,.1);color:var(--rose);flex-shrink:0}',
-    '#aspUxBg .ux-fmeta{display:grid;flex:1;min-width:0}#aspUxBg .ux-fmeta b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#aspUxBg .ux-fmeta span{font-size:12px;color:var(--paper-faint)}',
+    '#aspUxBg .ux-hint{font-size:13px;color:var(--paper-faint)}',
+    '#aspUxBg .ux-file{display:flex;align-items:center;gap:16px;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px;background:var(--ink-2)}',
+    '#aspUxBg .ux-fic{width:46px;height:46px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;background:rgba(219,39,119,.1);color:var(--rose);flex-shrink:0}',
+    '#aspUxBg .ux-fmeta{display:grid;flex:1;min-width:0}#aspUxBg .ux-fmeta b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#aspUxBg .ux-fmeta span{font-size:13px;color:var(--paper-faint)}',
     '#aspUxBg .ux-fok{width:20px;height:20px;border-radius:50%;background:var(--green);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}',
     '#aspUxBg .ux-link{background:none;border:0;color:var(--indigo);font:600 12.5px var(--body);cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:0}',
     '#aspUxBg .ux-remove{margin:-4px 0 6px}',
-    '#aspUxBg .ux-note{display:flex;gap:9px;align-items:flex-start;background:rgba(99,102,241,.07);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--paper-dim);margin:4px 0}#aspUxBg .ux-note svg{color:var(--indigo);flex-shrink:0;margin-top:1px}',
+    '#aspUxBg .ux-note{display:flex;gap:12px;align-items:flex-start;background:rgba(99,102,241,.07);border-radius:10px;padding:16px 18px;font-size:14.5px;color:var(--paper-dim);margin:4px 0}#aspUxBg .ux-note svg{color:var(--indigo);flex-shrink:0;margin-top:1px}',
     '#aspUxBg .ux-center{text-align:center;padding:6px 0 4px;color:var(--paper-dim);font-size:13.5px}',
     '#aspUxBg .ux-hero{position:relative;width:70px;height:70px;border-radius:18px;margin:4px auto 10px;display:flex;align-items:center;justify-content:center;background:rgba(99,102,241,.08);color:var(--indigo)}',
     '#aspUxBg .ux-spark{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;background:var(--indigo);color:#fff;display:flex;align-items:center;justify-content:center;animation:uxPulse 1.4s ease-in-out infinite}',
@@ -304,8 +321,14 @@
     '#aspUxBg .ux-tile{border-radius:12px;padding:12px;background:var(--ink-3);text-align:center;display:grid;justify-items:center;gap:2px}',
     '#aspUxBg .ux-tic{color:var(--indigo)}#aspUxBg .ux-tn{font:600 20px var(--display)}#aspUxBg .ux-tk{font-size:11.5px;color:var(--paper-dim)}',
     '#aspUxBg .ux-tile.green .ux-tic{color:var(--green)}#aspUxBg .ux-tile.warn{background:rgba(217,131,36,.12)}#aspUxBg .ux-tile.warn .ux-tic{color:var(--amber)}',
+    // Summary tiles double as filters on "Review Test Cases" — same look, just clickable/toggleable.
+    '#aspUxBg .ux-tile-btn{appearance:none;-webkit-appearance:none;border:1.5px solid transparent;cursor:pointer;font:inherit;color:inherit;width:100%}',
+    '#aspUxBg .ux-tile-btn:hover{border-color:var(--paper-faint)}#aspUxBg .ux-tile-btn:focus-visible{outline:2px solid var(--indigo);outline-offset:1px}',
+    '#aspUxBg .ux-tile-btn.active{border-color:var(--indigo)}#aspUxBg .ux-tile-btn.warn.active{border-color:var(--amber)}',
     '#aspUxBg .ux-clar{font-size:13px;color:var(--paper-dim);margin-bottom:6px}#aspUxBg .ux-clar summary{cursor:pointer;color:var(--amber);font-weight:600}#aspUxBg .ux-clar ul{margin:6px 0 0 18px;display:grid;gap:4px}',
-    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
+    // Grows to fill whatever's left in .ux-body (or .ux-form on "Complete Test Case Details") instead of
+    // a fixed max-height — so it's the ONLY thing that scrolls, right where the rows are.
+    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
     // KLAVITYKLA: every scrollable panel in this file (Upload & Extract, the run wizard, the project tabs/
     // table) was relying on scrollbar-width alone — Firefox-only, and with no track/thumb colors — so WebKit/
     // Blink (Chrome, Edge) fell back to the bulky native arrowed scrollbar seen in the review screenshots.
@@ -329,7 +352,9 @@
     '#aspUxBg .ux-steps{white-space:pre-wrap;font-size:12.5px;color:var(--paper-dim);background:var(--ink-3);border-radius:8px;padding:8px 10px}',
     '#aspUxBg .ux-miss{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;color:var(--amber)}#aspUxBg .ux-miss svg{flex-shrink:0;margin-top:2px}',
     '#aspUxBg .ux-allready{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-top:10px}#aspUxBg .ux-allready input{width:16px;height:16px;accent-color:var(--indigo)}',
-    '#aspUxBg .ux-form{display:grid;gap:6px}',
+    // Flex column (not grid) so its own .ux-list (the selected test cases, last in the form) can flex-grow
+    // and fill the remaining height, same trick as .ux-body — every other field just keeps its own size.
+    '#aspUxBg .ux-form{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-height:0}',
     '#aspUxBg .ux-fl{font-size:12.5px;font-weight:600;margin-top:6px;display:flex;align-items:center;gap:6px}',
     '#aspUxBg .ux-tag{font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:5px;background:rgba(99,102,241,.1);color:var(--indigo)}#aspUxBg .ux-tag.warn{background:rgba(217,131,36,.15);color:var(--amber)}',
     '#aspUxBg input[type=url],#aspUxBg .ux-name,#aspUxBg select,#aspUxBg textarea{font:13.5px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}',
@@ -343,7 +368,7 @@
     '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px;flex-shrink:0}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
     // Figma look for every card of this popup: black primary buttons (cream in dark theme), compact
     // white secondary buttons, bold sans titles, black active step, neutral selected radios.
-    '#aspUxBg .asp-ux{max-width:520px;border-radius:16px;padding:20px 22px}',
+    '#aspUxBg .asp-ux{border-radius:16px;padding:20px 22px}',
     '#aspUxBg h2{font:700 19px var(--body);letter-spacing:-.01em}',
     '#aspUxBg .ux-eyebrow{font:700 10px var(--body);letter-spacing:.06em;color:var(--paper-dim)}',
     '#aspUxBg .ux-acts .btn{font-size:13px;padding:8px 16px;border-radius:8px;box-shadow:none}',
@@ -351,8 +376,8 @@
     '#aspUxBg .ux-acts .btn-indigo:disabled{opacity:.4;cursor:not-allowed}',
     '#aspUxBg .ux-acts .btn-ghost{background:var(--ink-2);border:1px solid var(--line);color:var(--paper)}#aspUxBg .ux-acts .btn-ghost:hover{background:var(--ink-3)}',
     '#aspUxBg .ux-acts .btn-ghost svg{vertical-align:-2px}',
-    '#aspUxBg .ux-dot{width:24px;height:24px;font-size:11px}#aspUxBg .ux-dot.on{background:var(--paper);border-color:var(--paper);color:var(--ink-2)}',
-    '#aspUxBg .ux-steplbl{font:700 10px var(--body);letter-spacing:.06em}',
+    '#aspUxBg .ux-dot.on{background:var(--paper);border-color:var(--paper);color:var(--ink-2)}',
+    '#aspUxBg .ux-steplbl{font:700 11.5px var(--body);letter-spacing:.06em}',
     '#aspUxBg .ux-lead{font-size:13px}',
     '#aspUxBg .ux-radio{border-radius:10px;padding:10px 12px}#aspUxBg .ux-radio:has(input:checked){border-color:var(--paper);background:var(--ink-3)}',
     '#aspUxBg .ux-radio input,#aspUxBg .ux-rhead input[type=checkbox],#aspUxBg .ux-allready input{accent-color:var(--paper)}',
@@ -1590,12 +1615,13 @@
     }
     pending.forEach(function (s) { ux.selected[s.ref] = true })
     $('aspUxBg').classList.add('show')
+    document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop
     uxDraw()
   }
   // Persists which screen this document's review last reached, so a draft closed here and reopened via
   // uxResumeDraft() picks the SAME screen back up instead of always restarting from one fixed step.
   function uxSaveStep(step) {
-    if (['review', 'generated', 'scenarios', 'details'].indexOf(step) < 0) return
+    if (['review', 'scenarios', 'details'].indexOf(step) < 0) return
     ux.docs.forEach(function (d) {
       api('PATCH', reqBase() + '/requirement-docs/' + encodeURIComponent(d.docId), { last_step: step }).catch(function () { })
     })
@@ -2068,6 +2094,7 @@
     ensureUx()
     ux = { step: 'upload', files: [], docs: [], err: '', selected: {}, open: {}, edits: {}, shared: null, progress: 0 }
     $('aspUxBg').classList.add('show')
+    document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop
     uxDraw()
   }
   function ensureUx() {
@@ -2116,7 +2143,7 @@
     }
     // Extraction already saved this document's requirements + scenarios to the DB — closing here loses
     // nothing, it just parks the document under Drafts, resumable via uxResumeDraft() on this same screen.
-    if (ux.docs.length && ['review', 'generated', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
+    if (ux.docs.length && ['review', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
       uxClose()
       toast('Saved as a draft — continue it anytime from Drafts.')
       if (cur) renderProject(cur.project.id, currentTab())
@@ -2129,6 +2156,7 @@
     var touched = ux && ux.created && ux.created.length
     ux = null
     var bg = $('aspUxBg'); if (bg) bg.classList.remove('show')
+    document.body.style.overflow = ''   // #539: restore background scroll
     if (!touched || !cur) return
     // The new test cases (and their run results) are listed under Test Cases.
     if (currentTab() === 'test-cases') refreshTab('test-cases'); else go({ asp: cur.project.id, tab: 'test-cases' })
@@ -2364,18 +2392,19 @@
       return
     }
     if (a === 'toggle') { var id = el.getAttribute('data-id'); ux.open[id] = !ux.open[id]; return uxDraw() }
+    if (a === 'filter') { ux.filter = el.getAttribute('data-filter'); return uxDraw() }
     if (a === 'runone') return uxRunOne(el.getAttribute('data-id'))
     if (a === 'run') { ux.step = 'details'; ux.err = ''; uxSaveStep('details'); return uxDraw() }
     if (a === 'create') return uxCreate()
     if (a === 'finish') return uxClose()
-    var NEXT = { generate: 'generated', scenarios: 'scenarios' }
+    var NEXT = { generate: 'scenarios' }
     if (NEXT[a]) { ux.step = NEXT[a]; ux.err = ''; uxSaveStep(NEXT[a]); return uxDraw() }
     if (a === 'back') {
       if (ux.step === 'details') uxReadShared()
       // A resumed draft has no upload/review history behind it (no files queued) — Back from its first
       // screen (Review Extracted Requirements) just leaves it parked instead of walking into that.
       if (ux.resumed && ux.step === 'review') return uxRequestClose()
-      ux.step = { uploaded: 'upload', review: 'uploaded', generated: 'review', scenarios: 'generated', details: 'scenarios' }[ux.step] || 'upload'
+      ux.step = { uploaded: 'upload', review: 'uploaded', scenarios: 'review', details: 'scenarios' }[ux.step] || 'upload'
       ux.err = ''; uxSaveStep(ux.step); return uxDraw()
     }
   }
@@ -2423,15 +2452,21 @@
   // view the original) / done (uploaded checkmark) — each needs its own data-idx for its action.
   function uxFileCard(file, opts) {
     opts = opts || {}
-    return '<div class="ux-file"><span class="ux-fic">' + ui('doc', 18) + '</span><div class="ux-fmeta"><b>' + esc(file.name) + '</b><span>' + esc(uxSize(file.size)) + '</span></div>' +
+    return '<div class="ux-file"><span class="ux-fic">' + ui('doc', 22) + '</span><div class="ux-fmeta"><b>' + esc(file.name) + '</b><span>' + esc(uxSize(file.size)) + '</span></div>' +
       (opts.source ? '<button type="button" class="ux-link" data-ux="source" data-idx="' + opts.idx + '">View source ' + ui('ext', 12) + '</button>' : '') +
       (opts.remove ? '<button type="button" class="ux-link" data-ux="removefile" data-idx="' + opts.idx + '" aria-label="Remove ' + esc(file.name) + '">' + ui('x', 14) + '</button>' : '') +
       (opts.done ? '<span class="ux-fok" aria-label="Uploaded">' + ui('check', 12) + '</span>' : '') + '</div>'
   }
-  function uxTile(icon, n, label, cls) {
-    return '<div class="ux-tile ' + (cls || '') + '"><span class="ux-tic">' + ui(icon, 17) + '</span><div class="ux-tn">' + esc(n) + '</div><div class="ux-tk">' + esc(label) + '</div></div>'
+  // Plain summary tile (icon + number + label). Pass filterKey/activeFilter to make it a toggle button
+  // that filters the test case list below instead (used on the combined "Review Test Cases" screen).
+  function uxTile(icon, n, label, cls, filterKey, activeFilter) {
+    var inner = '<span class="ux-tic">' + ui(icon, 17) + '</span><div class="ux-tn">' + esc(n) + '</div><div class="ux-tk">' + esc(label) + '</div>'
+    if (filterKey == null) return '<div class="ux-tile ' + (cls || '') + '">' + inner + '</div>'
+    var active = (activeFilter || 'all') === filterKey
+    return '<button type="button" class="ux-tile ux-tile-btn' + (active ? ' active' : '') + ' ' + (cls || '') +
+      '" data-ux="filter" data-filter="' + filterKey + '" aria-pressed="' + active + '">' + inner + '</button>'
   }
-  function uxNote(text) { return '<div class="ux-note">' + ui('info', 15) + '<span>' + text + '</span></div>' }
+  function uxNote(text) { return '<div class="ux-note">' + ui('info', 18) + '<span>' + text + '</span></div>' }
   function uxErr() { return ux.err ? '<div class="ux-err" role="alert">' + esc(ux.err) + '</div>' : '' }
   function uxFrame(title, inner, left, right) {
     // KLAVITYKLA: only the body scrolls (see .ux-body/.asp-ux) — the title and the action row (with the
@@ -2500,7 +2535,7 @@
           '<p class="ux-lead">Upload the functional requirement document(s) to generate test scenarios.</p>' +
           (ux.files.length ? ux.files.map(function (f, i) { return uxFileCard(f, { remove: true, idx: i }) }).join('') +
             '<button type="button" class="ux-link" data-ux="browse">+ Add more files</button>'
-            : '<div class="ux-drop" id="uxDrop" data-ux="browse" role="button" tabindex="0">' + ui('cloud', 30) +
+            : '<div class="ux-drop" id="uxDrop" data-ux="browse" role="button" tabindex="0">' + ui('cloud', 44) +
             '<div><b>Drag &amp; drop files here</b>, or <span class="ux-linktxt">browse</span></div><div class="ux-hint">PDF, DOCX, TXT, MD · Max 25 MB each</div></div>') +
           '<input type="file" id="uxFile" accept=".pdf,.docx,.txt,.md" multiple hidden>',
           '', uxBtn('cancel', 'Cancel') + uxBtn('upload', 'Upload', true, { disabled: !ux.files.length }))
@@ -2551,18 +2586,20 @@
           }).join(''),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('generate', 'Generate Test Scenarios', true))
         break
-      case 'generated':
-        h = uxFrame('Test Scenarios Generated', uxStepper(4) +
-          '<div class="ux-tiles three">' + uxTile('list', sc.length, 'Test Scenarios', 'blue') + uxTile('check', ready.length, 'Ready', 'green') +
-          uxTile('alert', sc.length - ready.length, 'Incomplete', sc.length - ready.length ? 'warn' : '') + '</div>' +
-          uxNote('All of them will be added to Test Cases. Each one is linked to the requirement it verifies.' + (sc.length - ready.length ? ' Incomplete ones are missing details you can fill in before adding them.' : '')),
-          uxBtn('back', 'Back', false, { back: true }), uxBtn('scenarios', 'Review Test Cases', true))
-        break
       case 'scenarios':
-        var allSel = sc.length > 0 && sel.length === sc.length
+        // KD-3249: "Test Scenarios Generated" (summary only) and "Review Test Cases" (the actual edit/
+        // select list) used to be two separate popups, forcing an extra click just to get to the list.
+        // One combined screen now: the summary tiles double as filters over the same list below, so the
+        // whole review happens without leaving this screen. Filter is remembered in ux.filter ('all' by
+        // default) and only affects which rows are SHOWN — selection/edits still cover every test case.
+        var allSel = sc.length > 0 && sel.length === sc.length, filt = ux.filter || 'all'
+        var shown = sc.filter(function (s) { return filt === 'ready' ? uxReady(s) : filt === 'incomplete' ? !uxReady(s) : true })
         h = uxFrame('Review Test Cases',
+          '<div class="ux-tiles three">' + uxTile('list', sc.length, 'Test Scenarios', 'blue', 'all', filt) + uxTile('check', ready.length, 'Ready', 'green', 'ready', filt) +
+          uxTile('alert', sc.length - ready.length, 'Incomplete', sc.length - ready.length ? 'warn' : '', 'incomplete', filt) + '</div>' +
+          uxNote('All of them will be added to Test Cases. Each one is linked to the requirement it verifies.' + (sc.length - ready.length ? ' Incomplete ones are missing details you can fill in before adding them.' : '')) +
           '<p class="ux-lead">Every test case extracted from <b>' + esc(uxFileNamesLabel()) + '</b> is selected and will be added to Test Cases. Open one to edit its steps; untick any you don&#39;t want. Start URL and login are set on the next step.</p>' +
-          (sc.length ? '<div class="ux-list">' + sc.map(function (s) { return uxRow(s, true) }).join('') + '</div>' +
+          (sc.length ? '<div class="ux-list">' + (shown.length ? shown.map(function (s) { return uxRow(s, true) }).join('') : '<div class="empty">No test cases match this filter.</div>') + '</div>' +
             '<label class="ux-allready"><input type="checkbox" id="uxAllReady"' + (allSel ? ' checked' : '') + '> <span id="uxAllCount">' + esc(uxAllLabel()) + '</span></label>'
             : '<div class="empty">No test cases were found in this document.</div>'),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('run', sel.length ? uxAddLabel(sel.length) : 'Select test cases', true, { disabled: !sel.length }))
@@ -2613,6 +2650,9 @@
     }
     // Keep scroll positions across redraws on the same step (expanding a scenario redraws the dialog).
     var modal = box.parentNode, oldList = box.querySelector('.ux-list')
+    // "Complete Test Case Details" is a plain form (no big list to use the extra width) — keep it at its
+    // original, narrower width while every other step uses the wider shared card.
+    modal.classList.toggle('ux-narrow', ux.step === 'details')
     var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0 } : null
     ux.lastStep = ux.step
     box.innerHTML = h
