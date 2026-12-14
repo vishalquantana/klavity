@@ -22,6 +22,7 @@ import {
   startWalk, startWalkOwned, addRunStep, mergeRunStepEvidence, finishWalk, recordFinding,
   resolveEnvironmentUrl, pauseWalk, resumeWalk, getWalk, resetWalkForRetry,
 } from "./trails"
+import { generateValues, makeParamSwap, paramsFromJson, swapValues, type ParamSwap } from "./test-params"
 import { touchWalkHeartbeat, db, incrementUsageMeter, accountIdForAiCall, accountPlan, getProjectA11yEnabled } from "./db"
 import { runA11yScan, a11yUrlKey, AXE_SCAN_BUDGET_MS } from "./trails-a11y"
 import { reserveCredits } from "./credits"
@@ -58,6 +59,8 @@ export interface WalkOptions {
   /** R8 Step B: the ownership token of THIS execution (minted by startWalkOwned). Used for the owner-fenced heartbeat / finish / retry re-arm. Never logged. */
   _ownerId?: string | null
   _resolvedCreds?: Set<string>
+  /** Test case parameters: recorded value → this walk's fresh value (fwd) and back (rev). Set by walkTrail. */
+  _paramSwap?: ParamSwap | null
   /** Concrete URL to walk against (overrides the trail's baseUrl). file:// or http(s)://. */
   fixtureUrl: string
   headless?: boolean
@@ -794,6 +797,24 @@ export async function walkTrailWithBrowserRetry(
   return await walkFn(projectId, trailId, { ...opts, _priorAttempt: prior })
 }
 
+/** The recording's parameter values vs fresh ones for this walk, from the Trail and its test case's parameter definitions. */
+async function loadParamSwap(projectId: string, trailId: string): Promise<ParamSwap | null> {
+  try {
+    const r = await db!.execute({
+      sql: `SELECT t.param_values_json, c.params_json FROM trails t LEFT JOIN autosim_test_cases c ON c.project_id=t.project_id AND c.id=t.test_case_id WHERE t.project_id=? AND t.id=?`,
+      args: [projectId, trailId],
+    })
+    const row: any = r.rows[0]
+    if (!row?.param_values_json) return null
+    const recorded = JSON.parse(String(row.param_values_json)) as Record<string, string>
+    // Only parameters the test case still defines: a removed one keeps its recorded value; a changed constant takes the new value.
+    return makeParamSwap(recorded, generateValues(paramsFromJson(row.params_json).filter((p) => p.name in recorded)))
+  } catch (e) {
+    console.warn("[trails-runner] parameter values not refreshed:", String((e as any)?.message ?? e).slice(0, 160))
+    return null
+  }
+}
+
 export async function walkTrail(projectId: string, trailId: string, opts: WalkOptions): Promise<WalkSummary> {
   const trail = await getTrail(projectId, trailId)
   if (!trail) throw new Error(`trail ${trailId} not found in project ${projectId}`)
@@ -815,7 +836,11 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
   // KLA-106: expand callModule steps inline before walking. Pure DB read, backward-compatible:
   // a trail with no callModule steps is returned unchanged by expandModuleSteps.
   const rawSteps = await listTrailSteps(projectId, trailId)
-  const steps = await expandModuleSteps(projectId, rawSteps)
+  // Test case parameters: the script holds the values typed when it was recorded; this walk swaps in fresh ones
+  // (typed values, text checks, element fingerprints) so each run creates a unique record.
+  const paramSwap = opts._paramSwap !== undefined ? opts._paramSwap : await loadParamSwap(projectId, trailId)
+  opts = { ...opts, _paramSwap: paramSwap }
+  const steps = swapValues(await expandModuleSteps(projectId, rawSteps), paramSwap?.fwd)
 
   // Adopt a pre-created Walk row (Plan G trigger) so run_steps/replay/verdict share the caller's runId;
   // otherwise mint our own as before (every existing caller). No behavior change when runId is absent.
@@ -1119,7 +1144,7 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
       // Evaluated even when an EARLIER chain already failed (walkVerdict red): a failure elsewhere must never cause a completed chain to be repeated.
       const chainPlan = precheckByFirst.get(step.id)
       if (chainPlan) {
-        const d = await decideReplayPrecheck(page, chainPlan, steps as any, async (s) => (await getCacheForStep(projectId, s.id))?.resolvedSelector ?? null)
+        const d = await decideReplayPrecheck(page, chainPlan, steps as any, async (s) => swapValues((await getCacheForStep(projectId, s.id))?.resolvedSelector ?? null, opts._paramSwap?.fwd))
         if (d.decision === "skip") { for (const id of chainPlan.chainStepIds) precheckSkip.set(id, d.reason) }
         else if (d.decision === "stop") {
           precheckStopMessage = d.reason
@@ -1533,7 +1558,7 @@ async function runOneStep(
 
   // The cached selector is the single source of truth (lives in locator_cache, not step.target).
 
-  const cacheRow = await getCacheForStep(projectId, step.id)
+  const cacheRow = swapValues(await getCacheForStep(projectId, step.id), opts._paramSwap?.fwd)
   const cachedSelector = cacheRow?.resolvedSelector ?? null
   // Fingerprint signals for Tier 1: prefer the cache row's, fall back to the step's stored target.
   const fp: Fingerprint | null = cacheRow?.fingerprint ?? step.target ?? null
@@ -1844,8 +1869,8 @@ async function runOneStep(
       trailId,
       stepId: step.id,
       cacheKey: cKey,
-      resolvedSelector: resolved.selector,
-      fingerprint: fp ?? undefined,
+      resolvedSelector: swapValues(resolved.selector, opts._paramSwap?.rev),
+      fingerprint: swapValues(fp, opts._paramSwap?.rev) ?? undefined,
       confidence: resolved.confidence,
       source: "heal",
     })
@@ -2071,8 +2096,8 @@ async function runVisionTier2(
           const cacheRow = await getCacheForStep(projectId, step.id)
           const cKey = cacheRow?.cacheKey ?? (await stepCacheKey(projectId, trailId, step, persistSelector))
           await upsertLocatorCache(projectId, {
-            trailId, stepId: step.id, cacheKey: cKey, resolvedSelector: persistSelector,
-            fingerprint: fp ?? undefined, confidence: decision.confidence, source: "heal",
+            trailId, stepId: step.id, cacheKey: cKey, resolvedSelector: swapValues(persistSelector, opts._paramSwap?.rev),
+            fingerprint: swapValues(fp, opts._paramSwap?.rev) ?? undefined, confidence: decision.confidence, source: "heal",
           })
         }
         // evidence.toSelector: use the stable selector when available; otherwise a descriptive

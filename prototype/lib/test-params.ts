@@ -17,6 +17,9 @@ const pad = (n: number, w = 2) => String(n).padStart(w, "0")
 const timestamp = () => { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}${pad(d.getMilliseconds(), 3)}` }
 const pick = (chars: string) => chars[Math.floor(Math.random() * chars.length)]
 const digits = (n: number) => pick("123456789") + Array.from({ length: n - 1 }, () => pick("0123456789")).join("")   // no leading 0
+// A numeric prefix is part of the requested length: "10 digit phone starting with 9" = 9 + 9 more digits.
+const numberWithPrefix = (prefix: string, n: number) =>
+  (/^\d+$/.test(prefix) && prefix.length < n ? prefix + Array.from({ length: n - prefix.length }, () => pick("0123456789")).join("") : prefix + digits(n))
 const letters = (n: number) => Array.from({ length: n }, () => pick("abcdefghijklmnopqrstuvwxyz")).join("")
 
 export const GENERATE_EXAMPLES = ["random email id", "random 10 digit phone number", "random 5 digit number", "random 8 letter text", "timestamp", "uuid"]
@@ -40,8 +43,8 @@ export function generateFromDescription(desc: string): string | null {
   else if (/time\s*stamp|date\s*time/.test(d)) v = timestamp()
   else if (/(letter|char|text|string|word)/.test(d)) v = letters(n > 0 && n <= 40 ? n : 8)
   else if (/name/.test(d)) { const l = letters(n > 0 && n <= 40 ? n : 6); v = l[0].toUpperCase() + l.slice(1) }
-  else if (/phone|mobile/.test(d)) v = digits(n >= 4 && n <= 15 ? n : 10)
-  else if (/digit|number|numeric/.test(d)) v = digits(n > 0 && n <= 18 ? n : 6)
+  else if (/phone|mobile/.test(d)) return numberWithPrefix(prefix, n >= 4 && n <= 15 ? n : 10)
+  else if (/digit|number|numeric/.test(d)) return numberWithPrefix(prefix, n > 0 && n <= 18 ? n : 6)
   return v == null ? null : prefix + v
 }
 
@@ -87,9 +90,36 @@ export function applyValues(text: string, values: Record<string, string>): strin
   return text.replace(REF, (m, k) => (k in values ? values[k] : m))
 }
 
-/** Resolve a test case for one run: fill {{name}} in steps, preconditions and expected result with this run's values. */
-export function resolveTestCaseParams<T extends { description: string; preconditions: string; expectedResult: string; params?: TestParam[] }>(tc: T): { tc: T; parameterized: boolean } {
-  if (!tc.params?.length) return { tc, parameterized: false }
+/** Resolve a test case for one run: fill {{name}} in steps, preconditions and expected result with this run's values (returned too). */
+export function resolveTestCaseParams<T extends { description: string; preconditions: string; expectedResult: string; params?: TestParam[] }>(tc: T): { tc: T; values: Record<string, string> | null } {
+  if (!tc.params?.length) return { tc, values: null }
   const v = generateValues(tc.params)
-  return { tc: { ...tc, description: applyValues(tc.description, v), preconditions: applyValues(tc.preconditions, v), expectedResult: applyValues(tc.expectedResult, v) }, parameterized: true }
+  return { tc: { ...tc, description: applyValues(tc.description, v), preconditions: applyValues(tc.preconditions, v), expectedResult: applyValues(tc.expectedResult, v) }, values: v }
+}
+
+/**
+ * Swap a recording's parameter values for this run's (fwd) and back (rev). Used when a recorded AutoSim script is
+ * replayed: its steps, checks and element fingerprints hold the values typed when it was recorded. Values that did
+ * not change (constants) or are too short to replace safely (< 4 chars) are left alone.
+ */
+export interface ParamSwap { fwd: Record<string, string>; rev: Record<string, string> }
+export function makeParamSwap(recorded: Record<string, string>, fresh: Record<string, string>): ParamSwap | null {
+  const fwd: Record<string, string> = {}, rev: Record<string, string> = {}
+  for (const [k, old] of Object.entries(recorded)) {
+    const nu = fresh[k]
+    if (typeof old !== "string" || typeof nu !== "string" || old === nu || old.length < 4) continue
+    fwd[old] = nu; rev[nu] = old
+  }
+  return Object.keys(fwd).length ? { fwd, rev } : null
+}
+/** Replace every occurrence of each map key anywhere inside `v` (strings, nested objects/arrays). One pass, longest key first. */
+export function swapValues<T>(v: T, map: Record<string, string> | null | undefined): T {
+  if (v == null || !map) return v
+  const keys = Object.keys(map).sort((a, b) => b.length - a.length)
+  if (!keys.length) return v
+  const enc = (x: string) => JSON.stringify(x).slice(1, -1)
+  const re = new RegExp(keys.map((k) => enc(k).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g")
+  const byEnc: Record<string, string> = {}
+  for (const k of keys) byEnc[enc(k)] = enc(map[k])
+  return JSON.parse(JSON.stringify(v).replace(re, (m) => byEnc[m]))
 }
