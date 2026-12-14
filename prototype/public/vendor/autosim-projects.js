@@ -967,15 +967,27 @@
     if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) { patch.group_id = tc.group || null; patch.category = tc.category || 'functional' } }
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
+  // KD-3214: confirm once, then cancel at once. The popup flips to "cancelled" immediately; the stop request goes to the
+  // server in the background (it ends the in-flight AI call at once). If the request fails the run is shown running again.
   async function wizCancelRun() {
-    // Ask first; the run keeps going unless the user confirms.
-    var ok = typeof window.klavConfirm === 'function'
-      ? await window.klavConfirm({ title: 'Cancel this run?', message: 'The run will stop now and cannot be resumed.', confirmText: 'Yes, cancel run', cancelText: 'Keep running' })
-      : window.confirm('Cancel this run?\n\nThe run will stop now and cannot be resumed.')
-    if (!ok || !wiz.run || wiz.run.status !== 'running') return
-    wiz.run.cancelling = true   // the poll loop checks every 400ms instead of 2s until the run ends
-    var b = $('mwRunCancel'); if (b) { b.disabled = true; b.textContent = 'Cancelling…' }
-    api('POST', '/api/trails/author/' + encodeURIComponent(wiz.run.sid) + '/cancel').catch(function () { wiz.run.cancelling = false; var b2 = $('mwRunCancel'); if (b2) { b2.disabled = false; b2.textContent = 'Cancel run' } })
+    var r = wiz.run
+    if (!r || r.status !== 'running' || r.cancelAsking) return
+    r.cancelAsking = true
+    var ok
+    try {
+      ok = typeof window.klavConfirm === 'function'
+        ? await window.klavConfirm({ title: 'Cancel this run?', message: 'The run will stop now and cannot be resumed.', confirmText: 'Yes, cancel run', cancelText: 'Keep running' })
+        : window.confirm('Cancel this run?\n\nThe run will stop now and cannot be resumed.')
+    } finally { r.cancelAsking = false }
+    if (!ok || wiz.run !== r || r.status !== 'running') return
+    var sid = r.sid, gen = wiz.gen
+    r.status = 'failed'; r.stall = 'cancelled by user'; r.canResume = false; r.endedAt = Date.now()
+    wizRender4()
+    api('POST', '/api/trails/author/' + encodeURIComponent(sid) + '/cancel').catch(function (e) {
+      if (e && e.status === 409) return   // already finished on its own
+      if (wiz.run !== r || r.sid !== sid) return
+      r.status = 'running'; r.stall = ''; r.endedAt = null; wizRender4(); wizPoll(gen)
+    })
   }
   function wizTick() {
     var el = $('mwElapsed'); if (!el || !wiz.run) return
