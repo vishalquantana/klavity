@@ -494,9 +494,9 @@
   }
   // cancelLabel: the dismiss button's text (default "Cancel") — pass one when the action itself is a "cancel"
   // so the two buttons can't be confused ("Cancel" vs "Cancel run").
-  async function confirmDanger(title, message, okLabel, fn, cancelLabel) {
+  async function confirmDanger(title, message, okLabel, fn, cancelLabel, icon) {
     var ok = typeof window.klavConfirm === 'function'
-      ? await window.klavConfirm({ title: title, message: message, confirmText: okLabel, cancelText: cancelLabel || 'Cancel' })
+      ? await window.klavConfirm({ title: title, message: message, confirmText: okLabel, cancelText: cancelLabel || 'Cancel', icon: icon })
       : window.confirm(title + '\n\n' + message)
     if (!ok) return
     try { await fn() } catch (e) { toast(e.message, true) }
@@ -1862,7 +1862,7 @@
         var b = this
         confirmDanger('Re-record "' + tc.name + '"?',
           'The AI walks the current execution steps again and saves a new script. The current AutoSim is replaced only if the new recording succeeds. Past results are kept.',
-          'Re-record', function () { return record(b, true) })
+          'Re-record', function () { return record(b, true) }, null, 'refresh-cw')   // KD-3275: a re-record is not a delete: refresh icon, not the trash can
       }
       if ($('aspActivate')) $('aspActivate').onclick = async function () {
         this.disabled = true
