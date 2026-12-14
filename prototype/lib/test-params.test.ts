@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
-import { parseParams, resolveTestCaseParams, type TestParam } from "./test-params"
+import { generateFromDescription, parseParams, resolveTestCaseParams, type TestParam } from "./test-params"
 
 const params: TestParam[] = [
-  { name: "time_stamp", type: "timestamp", value: "" },
-  { name: "random_number", type: "random", value: "" },
+  { name: "time_stamp", type: "generate", value: "timestamp" },
+  { name: "random_number", type: "generate", value: "random 6 digit number" },
   { name: "phone_number", type: "constant", value: "1234567890" },
 ]
 const description = `1.Log in with {{cred:qa:email}}.
@@ -35,7 +35,24 @@ test("parseParams validates API input", () => {
   expect(parseParams(null)).toEqual([])
   expect(parseParams([{ name: "1bad", type: "constant", value: "x" }])).toHaveProperty("error")
   expect(parseParams([{ name: "a", type: "constant", value: "" }])).toHaveProperty("error")           // constant needs a value
-  expect(parseParams([{ name: "a", type: "random", value: "" }, { name: "A", type: "timestamp", value: "" }])).toHaveProperty("error") // duplicate
-  expect(parseParams([{ name: "a", type: "uuid", value: "" }])).toHaveProperty("error")
-  expect(parseParams([{ name: "a", type: "random", value: "ignored" }])).toEqual([{ name: "a", type: "random", value: "" }])
+  expect(parseParams([{ name: "a", type: "generate", value: "" }])).toHaveProperty("error")           // generate needs a description
+  expect(parseParams([{ name: "a", type: "generate", value: "something magical" }])).toHaveProperty("error") // not understood
+  expect(parseParams([{ name: "a", type: "generate", value: "uuid" }, { name: "A", type: "constant", value: "x" }])).toHaveProperty("error") // duplicate
+  expect(parseParams([{ name: "a", type: "timestamp", value: "" }])).toEqual([{ name: "a", type: "generate", value: "timestamp" }]) // earlier saved type
+})
+
+test("descriptions generate the described value", () => {
+  const g = (d: string) => generateFromDescription(d)!
+  expect(g("generate random email id")).toMatch(/^test\d{20}@example\.com$/)
+  expect(g("random email id @companyname.com")).toMatch(/@companyname\.com$/)
+  expect(g("random email with domain qa.px4.in starting with karthik")).toMatch(/^karthik\d{20}@qa\.px4\.in$/)
+  expect(g("generate random 10 digit phone number")).toMatch(/^[1-9]\d{9}$/)
+  expect(g("mobile number")).toMatch(/^[1-9]\d{9}$/)
+  expect(g("generate random 5 digit number")).toMatch(/^[1-9]\d{4}$/)
+  expect(g("random 8 letter text")).toMatch(/^[a-z]{8}$/)
+  expect(g("first name")).toMatch(/^[A-Z][a-z]{5}$/)
+  expect(g("timestamp")).toMatch(/^\d{17}$/)
+  expect(g("uuid")).toMatch(/^[0-9a-f-]{36}$/)
+  expect(g("number starting with TS")).toMatch(/^TS[1-9]\d{5}$/)
+  expect(generateFromDescription("something magical")).toBeNull()
 })

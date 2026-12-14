@@ -1,9 +1,10 @@
 // Test case parameters: named values a test case's steps use as {{name}}, so each run can create unique records.
-// Each one is a constant, or generated fresh per run (timestamp / random number). Values are generated once per run,
+// Each one is a constant, or generated fresh per run from a plain description ("random email id", "random 10 digit
+// phone number", "random 5 digit number", "timestamp"). Values are generated once per run,
 // so the same {{name}} gives the same value in every step of that run. {{cred:...}} placeholders are untouched
 // (parameter names are plain words, no colon).
 
-export const PARAM_TYPES = ["constant", "timestamp", "random"] as const
+export const PARAM_TYPES = ["constant", "generate"] as const
 export type ParamType = typeof PARAM_TYPES[number]
 export interface TestParam { name: string; type: ParamType; value: string }
 
@@ -12,10 +13,36 @@ export const MAX_PARAMS = 20
 const REF = /\{\{\s*([A-Za-z_]\w*)\s*\}\}/g
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0")
-const GENERATORS: Record<Exclude<ParamType, "constant">, () => string> = {
-  // YYYYMMDDHHmmss + 3-digit ms: readable and unique for runs at least 1 ms apart.
-  timestamp: () => { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}${pad(d.getMilliseconds(), 3)}` },
-  random: () => String(100000 + Math.floor(Math.random() * 900000)),
+// YYYYMMDDHHmmss + 3-digit ms: readable and unique for runs at least 1 ms apart.
+const timestamp = () => { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}${pad(d.getMilliseconds(), 3)}` }
+const pick = (chars: string) => chars[Math.floor(Math.random() * chars.length)]
+const digits = (n: number) => pick("123456789") + Array.from({ length: n - 1 }, () => pick("0123456789")).join("")   // no leading 0
+const letters = (n: number) => Array.from({ length: n }, () => pick("abcdefghijklmnopqrstuvwxyz")).join("")
+
+export const GENERATE_EXAMPLES = ["random email id", "random 10 digit phone number", "random 5 digit number", "random 8 letter text", "timestamp", "uuid"]
+
+/**
+ * Turn a plain description into a fresh value, or null when it isn't understood.
+ * ponytail: keyword rules, not an LLM — deterministic, free, and really new each run. Add a rule when a description is refused.
+ * Understood: email (optional "@domain.com" / "domain x.com"), phone/mobile, "N digit" number, "N letter/character" text,
+ * name, timestamp / date time, uuid / guid. Optional "starting with X" / "prefix X" goes in front.
+ */
+export function generateFromDescription(desc: string): string | null {
+  const d = desc.toLowerCase()
+  const n = Number(/(\d{1,2})\s*-?\s*(digit|letter|char)/.exec(d)?.[1] ?? 0)
+  const prefix = /(?:starting with|starts with|prefix(?:ed with)?)\s+["']?([A-Za-z0-9_.-]+)/i.exec(desc)?.[1] ?? ""
+  let v: string | null = null
+  if (/e-?mail/.test(d)) {
+    const domain = /@([a-z0-9.-]+\.[a-z]{2,})/.exec(d)?.[1] ?? /domain\s+([a-z0-9.-]+\.[a-z]{2,})/.exec(d)?.[1] ?? "example.com"
+    v = `${prefix ? "" : "test"}${timestamp()}${digits(3)}@${domain}`
+  }
+  else if (/uuid|guid/.test(d)) v = crypto.randomUUID()
+  else if (/time\s*stamp|date\s*time/.test(d)) v = timestamp()
+  else if (/(letter|char|text|string|word)/.test(d)) v = letters(n > 0 && n <= 40 ? n : 8)
+  else if (/name/.test(d)) { const l = letters(n > 0 && n <= 40 ? n : 6); v = l[0].toUpperCase() + l.slice(1) }
+  else if (/phone|mobile/.test(d)) v = digits(n >= 4 && n <= 15 ? n : 10)
+  else if (/digit|number|numeric/.test(d)) v = digits(n > 0 && n <= 18 ? n : 6)
+  return v == null ? null : prefix + v
 }
 
 /** Validate untrusted input (API body / stored JSON) into a clean list, or an error message. */
@@ -25,14 +52,19 @@ export function parseParams(input: unknown): TestParam[] | { error: string } {
   if (input.length > MAX_PARAMS) return { error: `at most ${MAX_PARAMS} parameters` }
   const out: TestParam[] = [], seen = new Set<string>()
   for (const p of input) {
-    const name = String(p?.name ?? "").trim(), type = String(p?.type ?? "") as ParamType, value = String(p?.value ?? "").trim()
+    const name = String(p?.name ?? "").trim()
+    let type = String(p?.type ?? "") as ParamType, value = String(p?.value ?? "").trim()
+    // Earlier fixed types (saved before descriptions existed) read as the equivalent description.
+    if ((type as string) === "timestamp") { type = "generate"; value = "timestamp" }
+    if ((type as string) === "random") { type = "generate"; value = "random 6 digit number" }
     if (!PARAM_NAME_RE.test(name)) return { error: `parameter name "${name}" must start with a letter or _ and use only letters, digits and _ (max 40)` }
     if (seen.has(name.toLowerCase())) return { error: `parameter "${name}" is defined twice` }
     if (!PARAM_TYPES.includes(type)) return { error: `parameter "${name}": type must be one of ${PARAM_TYPES.join(", ")}` }
-    if (type === "constant" && !value) return { error: `parameter "${name}": a constant needs a value` }
+    if (!value) return { error: type === "constant" ? `parameter "${name}": a constant needs a value` : `parameter "${name}": describe what to generate, e.g. ${GENERATE_EXAMPLES.slice(0, 3).join(", ")}` }
     if (value.length > 200) return { error: `parameter "${name}": value is longer than 200 characters` }
+    if (type === "generate" && generateFromDescription(value) == null) return { error: `parameter "${name}": couldn't understand "${value}". Try e.g. ${GENERATE_EXAMPLES.join(", ")}` }
     seen.add(name.toLowerCase())
-    out.push({ name, type, value: type === "constant" ? value : "" })
+    out.push({ name, type, value })
   }
   return out
 }
@@ -46,7 +78,7 @@ export function paramsFromJson(json: unknown): TestParam[] {
 /** Fresh values for one run. */
 export function generateValues(params: TestParam[]): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const p of params) out[p.name] = p.type === "constant" ? p.value : GENERATORS[p.type]()
+  for (const p of params) out[p.name] = p.type === "constant" ? p.value : (generateFromDescription(p.value) ?? p.value)
   return out
 }
 
