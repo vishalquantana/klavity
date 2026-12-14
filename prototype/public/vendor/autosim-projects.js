@@ -727,6 +727,10 @@
     if (wiz.step === 4) { wizRender4(); return }
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
     if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
+      if ($('mwTcGroup')) $('mwTcGroup').onchange = function () {
+        var on = this.value === WIZ_NEW_GROUP; $('mwNewGroupWrap').style.display = on ? '' : 'none'
+        if (on) $('mwTcNewGroup').focus()
+      }
       if ($('mwCredShape')) $('mwCredShape').onchange = function () { $('mwCredPwWrap').style.display = this.value === 'otp' ? 'none' : '' }
       if ($('mwCredPwEye')) $('mwCredPwEye').onclick = function () {
         var inp = $('mwCredPw'), show = inp.type === 'password'
@@ -783,6 +787,7 @@
   }
   // Creates the module, the chosen group and the test case once (Save & Close and Run share it).
   async function wizCreate() {
+    await wizResolveGroup()
     await wizSaveNewCred()
     if (wiz.created) { if (wiz.dirty) await wizSaveEdits(); return wiz.created }
     var tc = wiz.tc
@@ -846,13 +851,14 @@
     wiz.tc.newCred = { name: $('mwCredName').value.trim(), email: $('mwCredEmail').value.trim(), shape: $('mwCredShape').value, password: $('mwCredPw').value }
   }
   function wizReadTc() {
-    if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), category: $('mwTcCategory') ? $('mwTcCategory').value : (wiz.tc && wiz.tc.category), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
+    if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), newGroup: $('mwTcNewGroup') ? $('mwTcNewGroup').value.trim() : (wiz.tc && wiz.tc.newGroup), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), category: $('mwTcCategory') ? $('mwTcCategory').value : (wiz.tc && wiz.tc.category), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
     wizReadCred()
     return wiz.tc
   }
   function wizTcError(tc) {
     if (!tc.name) return { msg: 'Test case name is required.', id: 'mwTcName' }
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
+    if (tc.group === WIZ_NEW_GROUP && !tc.newGroup) return { msg: 'Enter a name for the new group.', id: 'mwTcNewGroup' }
     if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
       // Free text — any charset. The server derives the a-z0-9_- {{cred:...}} lookup key from whatever's typed here.
@@ -1252,6 +1258,30 @@
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
   }
+  var WIZ_NEW_GROUP = '__new_group__'
+  // Group options: the module's groups (or the wizard's presets), "No group", and "+ Add group" last.
+  function wizGroupOptions(tc) {
+    var base = wiz.standalone
+      ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] }))
+      : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']]
+    // The wizard keeps a group typed earlier as a plain name; keep it selectable after the form is redrawn.
+    if (!wiz.standalone && tc.group && tc.group !== WIZ_NEW_GROUP && !base.some(function (o) { return o[0] === tc.group })) base.splice(base.length - 1, 0, [tc.group, tc.group])
+    return base.concat([[WIZ_NEW_GROUP, '+ Add group']])
+  }
+  // Turns "+ Add group" + the typed name into a real group choice. Module already open: create the group now and select it.
+  // New module wizard: the group is created together with the module, so the typed name becomes the choice.
+  async function wizResolveGroup() {
+    var tc = wiz.tc
+    if (tc.group !== WIZ_NEW_GROUP) return
+    var name = (tc.newGroup || '').trim()
+    if (!wiz.standalone) { tc.group = name; tc.newGroup = ''; return }
+    var same = cur.groups.find(function (g) { return g.name.toLowerCase() === name.toLowerCase() })
+    if (!same) {
+      var made = await api('POST', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/groups', { name: name })
+      same = made.group; cur.groups.push(same)
+    }
+    tc.group = same.id; tc.newGroup = ''
+  }
   function wizStep3() {
     var tc = wiz.tc = wiz.tc || { name: '', url: '', steps: '', exec: 'none', group: 'Regression', status: 'active', category: 'functional' }
     var opt = function (v, t, hint, dis) {
@@ -1271,7 +1301,9 @@
       opt('creds', 'Execute with credentials', 'For flows with a login form: the AutoSim types this email/username and password.') + '</div></div>' +
       (wizNeedsNewCred() ? wizNewCredHtml(tc) : '') +
       (wiz.standalone && wizAccs().length ? '<div class="mw-f" id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><label for="mwTcCred">Credentials (reference name)</label><select id="mwTcCred">' + wizAccs().map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === (tc.cred || wizAccs()[0].id) ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select></div>' : '') +
-      (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wiz.standalone ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] })) : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']], tc.group) +
+      (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wizGroupOptions(tc), tc.group) +
+        // KD-3212: "+ Add group" in the dropdown reveals this input; the group is created when the test case is saved.
+        '<div class="mw-f" id="mwNewGroupWrap"' + (tc.group === WIZ_NEW_GROUP ? '' : ' style="display:none"') + '><label for="mwTcNewGroup">New group name *</label><input id="mwTcNewGroup" maxlength="80" autocomplete="off" placeholder="e.g. Checkout" value="' + esc(tc.newGroup || '') + '"></div>' +
         sel('mwTcStatus', 'Status', [['active', 'Active'], ['draft', 'Draft']], tc.status)) +
       // Categorization (Functional/Smoke/Regression/API Testing): only in the standalone Test Cases
       // wizard, which is what KD's "no categorization" report was about — the New-module wizard already
