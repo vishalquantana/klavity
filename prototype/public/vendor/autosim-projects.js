@@ -20,6 +20,56 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] }) }
   function fmtDate(ms) { try { return ms ? new Date(Number(ms)).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '' } catch (e) { return '' } }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's') }
+
+  // ── Test case parameters: named values the steps use as {{name}}. A constant, or generated fresh on every run
+  // from a plain description ("random email id", "random 10 digit phone number") so each run can create a unique record.
+  // The server (lib/test-params.ts) validates the description and generates the values.
+  var PARAM_TYPES = [['constant', 'Constant'], ['generate', 'Generate each run']]
+  var PARAM_PH = { constant: 'value, e.g. 9848022338', generate: 'describe it, e.g. random 10 digit phone number' }
+  function paramRowHtml(p) {
+    p = p || { name: '', type: 'constant', value: '' }
+    if (p.type === 'timestamp') p = { name: p.name, type: 'generate', value: 'timestamp' }   // saved before descriptions existed
+    if (p.type === 'random') p = { name: p.name, type: 'generate', value: 'random 6 digit number' }
+    return '<div class="prm-row" data-prm-row>' +
+      '<input data-prm-name maxlength="40" placeholder="name, e.g. phone_number" aria-label="Parameter name" value="' + esc(p.name) + '" autocomplete="off">' +
+      '<select data-prm-type aria-label="Parameter type">' + PARAM_TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === p.type ? ' selected' : '') + '>' + t[1] + '</option>' }).join('') + '</select>' +
+      '<input data-prm-value maxlength="200" placeholder="' + esc(PARAM_PH[p.type] || PARAM_PH.constant) + '" aria-label="Value or description" value="' + esc(p.value) + '">' +
+      '<button type="button" class="prm-del" data-prm-del aria-label="Remove parameter" title="Remove">&times;</button></div>'
+  }
+  function paramsEditorHtml(id, params) {
+    return '<div id="' + id + '" class="prm"><div data-prm-rows>' + (params || []).map(paramRowHtml).join('') + '</div>' +
+      '<button type="button" class="prm-add" data-prm-add>+ Add parameter</button></div>'
+  }
+  // Reads + validates an editor: { params } or { error, el } (el = the input to focus).
+  function readParamsEditor(id) {
+    var box = $(id), out = [], seen = {}
+    if (!box) return { params: [] }
+    var rows = box.querySelectorAll('[data-prm-row]')
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], n = r.querySelector('[data-prm-name]'), t = r.querySelector('[data-prm-type]').value, v = r.querySelector('[data-prm-value]')
+      var name = n.value.trim(), value = v.value.trim()
+      if (!name && !value) continue   // an untouched empty row is ignored
+      if (!/^[A-Za-z_]\w{0,39}$/.test(name)) return { error: 'Parameter name "' + name + '" must start with a letter or _ and use only letters, digits and _.', el: n }
+      if (seen[name.toLowerCase()]) return { error: 'Parameter "' + name + '" is defined twice.', el: n }
+      if (!value) return { error: t === 'constant' ? 'Enter a value for the constant parameter "' + name + '".' : 'Describe what to generate for "' + name + '", e.g. random email id, random 10 digit phone number, random 5 digit number.', el: v }
+      seen[name.toLowerCase()] = true
+      out.push({ name: name, type: t, value: value })
+    }
+    return { params: out }
+  }
+  function paramsSummary(params) {
+    return (params || []).map(function (p) { return '<code>{{' + esc(p.name) + '}}</code> ' + (p.type === 'constant' ? '= ' + esc(p.value) : esc(p.value) + ' <span class="muted">(new each run)</span>') }).join('<br>')
+  }
+  document.addEventListener('click', function (e) {
+    var add = e.target.closest && e.target.closest('[data-prm-add]')
+    if (add) { var rows = add.parentNode.querySelector('[data-prm-rows]'); rows.insertAdjacentHTML('beforeend', paramRowHtml()); rows.lastChild.querySelector('[data-prm-name]').focus(); return }
+    var del = e.target.closest && e.target.closest('[data-prm-del]')
+    if (del) del.closest('[data-prm-row]').remove()
+  })
+  document.addEventListener('change', function (e) {
+    if (!e.target.matches || !e.target.matches('[data-prm-type]')) return
+    e.target.closest('[data-prm-row]').querySelector('[data-prm-value]').placeholder = PARAM_PH[e.target.value] || PARAM_PH.constant
+  })
   function pid() {
     try { return (window.klavCurProjId && window.klavCurProjId()) || new URLSearchParams(location.search).get('project') || '' } catch (e) { return '' }
   }
@@ -187,6 +237,11 @@
     '#aspModWiz .mw-pweye{position:absolute;top:0;right:0;width:40px;height:100%;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;cursor:pointer;color:var(--paper-faint)}',
     '#aspModWiz .mw-pweye:hover{color:var(--paper)}',
     '#aspModWiz .mw-hint{font-size:12px;color:var(--paper-faint);margin-top:5px}',
+    '.prm-row{display:grid;grid-template-columns:0.9fr 0.9fr 1.6fr 32px;gap:6px;margin-bottom:6px;align-items:center}',
+    '.prm-row input,.prm-row select{min-width:0}',
+    '.prm-del{height:32px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--paper-faint);cursor:pointer;font-size:18px;line-height:1}',
+    '.prm-del:hover{color:var(--rose);border-color:var(--rose)}',
+    '.prm-add{border:1px dashed var(--line);border-radius:8px;background:none;color:var(--indigo);cursor:pointer;padding:6px 12px;font:600 13px var(--body)}',
     '#aspModWiz .mw-opts{display:grid;gap:8px}',
     '#aspModWiz .mw-opt{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer;background:var(--ink-2)}',
     '#aspModWiz .mw-opt.sel{border-color:var(--indigo);background:rgba(99,102,241,.08)}#aspModWiz .mw-opt.dis{opacity:.7;cursor:not-allowed}',
@@ -463,6 +518,7 @@
           return '<label class="radio"><input type="radio" name="' + id + '" value="' + esc(o.value) + '"' + (String(o.value) === String(v) ? ' checked' : '') + (o.disabled ? ' disabled' : '') + '><span><b>' + esc(o.label) + '</b>' + (o.hint ? '<span class="muted">' + esc(o.hint) + '</span>' : '') + '</span></label>'
         }).join('') + '</div>'
         else if (f.type === 'textarea') ctl = '<textarea id="' + id + '" maxlength="' + (f.max || 4000) + '"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>' + esc(v) + '</textarea>'
+        else if (f.type === 'params') ctl = paramsEditorHtml(id, f.value)
         else if (f.type === 'select') ctl = '<select id="' + id + '">' + f.options.map(function (o) { return '<option value="' + esc(o.value) + '"' + (String(o.value) === String(v) ? ' selected' : '') + '>' + esc(o.label) + '</option>' }).join('') + '</select>'
         else ctl = '<input id="' + id + '" type="' + (f.type || 'text') + '" value="' + esc(v) + '" maxlength="' + (f.max || 200) + '"' + (f.type === 'password' ? ' autocomplete="new-password"' : '') + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>'
         return '<div class="field" id="fld_' + f.key + '"><label for="' + id + '">' + esc(f.label) + (f.required ? ' *' : '') + '</label>' + ctl + (f.hint ? '<div class="muted">' + esc(f.hint) + '</div>' : '') + '</div>'
@@ -479,6 +535,7 @@
         var f = opts.fields[i], el = $('mf_' + f.key)
         if (!shown(f)) continue
         if (f.type === 'radio') { vals[f.key] = radioVal(f.key); continue }
+        if (f.type === 'params') { var pr = readParamsEditor('mf_' + f.key); if (pr.error) { $('aspModalErr').textContent = pr.error; pr.el.focus(); return } vals[f.key] = pr.params; continue }
         var v = f.type === 'password' ? el.value : el.value.trim()
         if (f.required && !v) { $('aspModalErr').textContent = f.label + ' is required.'; el.focus(); return }
         if (f.pattern && v && !f.pattern.test(v)) { $('aspModalErr').textContent = f.patternMsg; el.focus(); return }
@@ -748,7 +805,7 @@
     }
     // Step 3: Save & Close creates the module, the chosen group and the test case.
     var tc = wizReadTc()
-    var bad = wizTcError(tc); if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    var bad = wizTcError(tc); if (bad) { $('mwErr').textContent = bad.msg; (bad.el || $(bad.id)).focus(); return }
     var btn = $('mwNext'); btn.disabled = true; $('mwRun').disabled = true
     try {
       var made = await wizCreate()
@@ -759,11 +816,17 @@
   // Creates the module, the chosen group and the test case once (Save & Close and Run share it).
   async function wizCreate() {
     await wizSaveNewCred()
-    if (wiz.created) { if (wiz.dirty) await wizSaveEdits(); return wiz.created }
+    if (wiz.created) {
+      if (wiz.dirty) await wizSaveEdits()
+      // The server fills {{name}} from the SAVED parameters, so save them when they changed here (e.g. in Create AutoSim).
+      else if (JSON.stringify(wiz.tc.params || []) !== JSON.stringify(wiz.origParams || [])) await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(wiz.created.apId) + '/test-cases/' + encodeURIComponent(wiz.created.tcId), { params: wiz.tc.params || [] })
+      wiz.origParams = wiz.tc.params || []
+      return wiz.created
+    }
     var tc = wiz.tc
     if (wiz.standalone) {   // New test case inside the module that is already open
       var sb = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
-      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status, category: tc.category || 'functional' })
+      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status, category: tc.category || 'functional' })
       wiz.created = { apId: cur.project.id, tcId: st.testCase.id }
       return wiz.created
     }
@@ -778,7 +841,7 @@
       try { accId = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', cb)).account.id }
       catch (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) }
     }
-    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: gid, test_account_id: accId, status: tc.status })
+    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: gid, test_account_id: accId, status: tc.status })
     wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId }
     return wiz.created
   }
@@ -822,11 +885,13 @@
   function wizReadTc() {
     if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), category: $('mwTcCategory') ? $('mwTcCategory').value : (wiz.tc && wiz.tc.category), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
     wizReadCred()
+    if ($('mwTcParams')) { var pr = readParamsEditor('mwTcParams'); wiz.tc.params = pr.params || wiz.tc.params || []; wiz.tc.paramsErr = pr.error ? pr : null }
     return wiz.tc
   }
   function wizTcError(tc) {
     if (!tc.name) return { msg: 'Test case name is required.', id: 'mwTcName' }
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
+    if (tc.paramsErr) return { msg: tc.paramsErr.error, el: tc.paramsErr.el }
     if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
       // Free text — any charset. The server derives the a-z0-9_- {{cred:...}} lookup key from whatever's typed here.
@@ -841,7 +906,7 @@
   async function wizRunStub() {
     var tc = wizReadTc(), bad = wizTcError(tc)
     if (!bad && tc.steps.length < 10) bad = { msg: 'Describe the execution steps (at least 10 characters) before running.', id: 'mwTcSteps' }
-    if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    if (bad) { $('mwErr').textContent = bad.msg; (bad.el || $(bad.id)).focus(); return }
     $('mwErr').textContent = ''
     $('mwRun').disabled = true; $('mwNext').disabled = true
     try { await wizStartRun(await wizCreate()) }
@@ -963,7 +1028,7 @@
   // Saves what was edited in the left panel to the test case this popup already created.
   async function wizSaveEdits() {
     var tc = wiz.tc, c = wiz.created
-    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
+    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
     if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) { patch.group_id = tc.group || null; patch.category = tc.category || 'functional' } }
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
@@ -1218,7 +1283,8 @@
     return '<form id="mwForm" novalidate class="mw-split"><div class="mw-left"><div><div class="mw-eyebrow">' + (wiz.autosim ? esc(cur.project.name) + ' &middot; AutoSim' : wiz.standalone ? esc(cur.project.name) + ' &middot; Test cases' : 'Create a module &middot; Step 3 of 3') + '</div><h2 id="aspModWizTitle" class="mw-h3" style="margin-top:6px">' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h2></div>' +
       '<div class="mw-f"><label for="mwTcName">Test case name *</label><input id="mwTcName" maxlength="120" value="' + esc(tc.name) + '" autocomplete="off"></div>' +
       '<div class="mw-f"><label for="mwTcUrl">Start URL *</label><input id="mwTcUrl" type="url" maxlength="500" placeholder="https://app.example.com/login" value="' + esc(tc.url) + '"><div class="mw-hint">Where the AutoSim opens the browser.</div></div>' +
-      '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div></div>' +
+      '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective. Use {{name}} to insert a parameter.</div></div>' +
+      '<div class="mw-f"><label>Parameters</label>' + paramsEditorHtml('mwTcParams', tc.params) + '<div class="mw-hint">Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.</div></div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
       opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
       // KD-3155: always selectable. After "Edit execution steps" on a module created without a login, the login form is
@@ -1259,9 +1325,9 @@
   function openAutosimWizard(tc, fullObjective) {
     var bg = ensureWiz(), base = String(tc.description || '').trim(), full = String(fullObjective || '')
     wiz = {
-      step: 3, standalone: true, autosim: true, created: { apId: cur.project.id, tcId: tc.id },
+      step: 3, standalone: true, autosim: true, created: { apId: cur.project.id, tcId: tc.id }, origParams: tc.params || [],
       extra: base && full.indexOf(base) === 0 ? full.slice(base.length).trim() : '',
-      tc: { name: tc.name || '', url: tc.startUrl || '', steps: base, exec: tc.testAccountId ? 'creds' : 'none', cred: tc.testAccountId || '', group: tc.groupId || '', status: tc.status || 'active' }
+      tc: { name: tc.name || '', url: tc.startUrl || '', steps: base, params: tc.params || [], exec: tc.testAccountId ? 'creds' : 'none', cred: tc.testAccountId || '', group: tc.groupId || '', status: tc.status || 'active' }
     }
     wizRender(); bg.classList.add('show')
   }
@@ -1472,7 +1538,11 @@
         {
           key: 'description', label: 'Execution steps', type: 'textarea', max: 4000, value: tc && tc.description,
           placeholder: '1. Log in\n2. Choose the "PX4 Softwares" company\n3. Open Reports and check the totals load',
-          hint: 'What the AutoSim should do and check, in plain words. Used as the AutoSim objective.'
+          hint: 'What the AutoSim should do and check, in plain words. Used as the AutoSim objective. Use {{name}} to insert a parameter.'
+        },
+        {
+          key: 'params', label: 'Parameters', type: 'params', value: tc && tc.params,
+          hint: 'Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.'
         },
         {
           key: 'preconditions', label: 'Preconditions', type: 'textarea', max: 1000, value: tc && tc.preconditions,
@@ -1798,6 +1868,7 @@
       '<dt>Start URL</dt><dd>' + (tc.startUrl ? '<a href="' + esc(tc.startUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--indigo)">' + esc(tc.startUrl) + '</a>' : '<span style="color:var(--amber)">Not set. Edit the test case to add where it starts.</span>') + '</dd>' +
       (tc.preconditions ? '<dt>Preconditions</dt><dd><div class="steps">' + esc(tc.preconditions) + '</div></dd>' : '') +
       '<dt>Execution steps</dt><dd>' + (tc.description ? '<div class="steps">' + esc(tc.description) + '</div>' : '<span class="muted">None yet. Edit the test case to describe what the AutoSim should do.</span>') + '</dd>' +
+      (tc.params && tc.params.length ? '<dt>Parameters</dt><dd>' + paramsSummary(tc.params) + '</dd>' : '') +
       '<dt>Expected result</dt><dd>' + (tc.expectedResult ? '<div class="steps">' + esc(tc.expectedResult) + '</div>' : '<span class="muted">Not set. Add one so runs are validated against it.</span>') + '</dd>' +
       (tc.requirementId ? '<dt>Requirement</dt><dd id="aspTcReq"><span class="muted">Loading…</span></dd>' : '') +
       '<dt>Execution</dt><dd>' + (cred
