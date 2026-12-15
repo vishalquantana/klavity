@@ -3,7 +3,6 @@
 import type { Trail, Walk, RunStep, Finding, WalkJudgment } from "./trails-types"
 import { resolveBranding, brandingFooterHtml, type ResolvedBranding } from "./trails-branding"
 import { SCREENSHOT_WITHHELD_NOTICE } from "./data-masking"
-import { groupByUserStep, parseUserSteps } from "./user-step-groups"
 
 // ---------------------------------------------------------------------------
 // Exported types
@@ -23,35 +22,6 @@ export interface WalkReportData {
   replayUrl?: string
   /** Per-project agency branding (KLAVITYKLA-223). Resolved to render-ready defaults; unbranded projects render as before. */
   branding?: ResolvedBranding
-  /**
-   * The test case's own numbered steps, each with the recorded actions that carry it out ("Type "x" into "First Name"").
-   * `step` = index into `steps` of that action's result, or null when the run never reached it. Absent when the
-   * recording has no step tags; the report then lists the run's actions as before.
-   */
-  userSteps?: ReportUserStep[]
-}
-export interface ReportUserStep { n: number; text: string | null; verdict: string | null; actions: { label: string; step: number | null }[] }
-
-// Same wording as the AutoSims test case results (public/vendor/autosim-projects.js stepText).
-function actionLabel(action: string, value: string | null, target: any, checkpoint: any): string {
-  const v = String(value ?? "").replace(/\{\{cred:([^:}]+):([^}]+)\}\}/g, (_m, n, f) => `[${n}'s ${f}]`)
-  const tn = target ? (target.accessibleName || target.text || target.testId || (target.inputType ? target.inputType + " field" : null) || target.role || null) : null
-  const t = tn ? `"${tn}"` : "the element"
-  switch (action) {
-    case "navigate": return `Open ${v}`
-    case "click": return `Click ${t}`
-    case "type": return `Type ${v ? `"${v}" ` : ""}into ${t}`
-    case "select": return `Select "${v}" in ${t}`
-    case "assert": return `Check: ${checkpoint?.description || v || t}`
-    case "wait": return `Wait ${v ? v + " ms" : ""}`
-    case "waitForSelector": return `Wait for ${t}`
-    case "hover": return `Hover ${t}`
-    case "keyPress": return `Press ${v}`
-    case "clearField": return `Clear ${t}`
-    case "upload": return `Upload ${v} to ${t}`
-    case "pauseForSecret": return `Ask for ${v || "a code"}`
-    default: return `${action}${v ? " " + v : ""}`
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -72,12 +42,7 @@ export async function gatherWalkReport(
   const trail = await getTrail(projectId, walk.trailId)
   if (!trail) return null
 
-  // A replay typed fresh parameter values: name its steps with those, not the recorded ones.
-  const { db } = await import("./db")
-  const { runSwapFromJson, swapValues } = await import("./test-params")
-  const swapRow: any = (await db!.execute({ sql: `SELECT param_swap_json FROM trail_runs WHERE project_id=? AND id=?`, args: [projectId, runId] }).catch(() => null))?.rows[0]
-  const runSwap = runSwapFromJson(swapRow?.param_swap_json)
-  const rawSteps = swapValues(await listRunSteps(projectId, runId), runSwap)
+  const rawSteps = await listRunSteps(projectId, runId)
 
   const steps: ReportStep[] = await Promise.all(rawSteps.map(async (rs) => {
     const ev = rs.evidence as Record<string, unknown> | null
@@ -116,23 +81,7 @@ export async function gatherWalkReport(
   const { getProjectBranding } = await import("./trails-branding")
   const branding = await getProjectBranding(projectId).catch(() => resolveBranding(null))
 
-  const intent = runSwap ? swapValues(trail.intent, runSwap) : trail.intent
-  // The test case's numbered steps with their actions, in the script's order (actions this run never reached included).
-  let userSteps: ReportUserStep[] | undefined
-  try {
-    const ts = await db!.execute({ sql: `SELECT id, action, action_value, target_json, checkpoint_json, user_step FROM trail_steps WHERE project_id=? AND trail_id=? ORDER BY idx`, args: [projectId, walk.trailId] })
-    const pj = (j: unknown) => { try { return j ? JSON.parse(String(j)) : null } catch { return null } }
-    const rows = swapValues(ts.rows.map((r: any) => ({
-      id: String(r.id), userStep: r.user_step == null ? null : Number(r.user_step),
-      label: actionLabel(String(r.action), r.action_value == null ? null : String(r.action_value), pj(r.target_json), pj(r.checkpoint_json)),
-    })), runSwap)
-    const at = new Map(steps.map((s, i) => [s.stepId, i]))
-    const acts = rows.map((r) => { const i = at.get(r.id); const rs = i == null ? null : steps[i]; return { ...r, step: i ?? null, verdict: rs ? String(rs.verdict) : null, healed: !!rs?.healed } })
-    const groups = groupByUserStep(acts, parseUserSteps(intent))
-    if (groups) userSteps = groups.map((g) => ({ n: g.n, text: g.text, verdict: g.verdict, actions: g.actionIdx.map((i) => ({ label: acts[i].label, step: acts[i].step })) }))
-  } catch { /* best-effort: the per-action list below still renders */ }
-
-  return { trail: { ...trail, intent: intent.replace(/\s*\(Progress tagging:[\s\S]*$/, "") }, walk, steps, findings, judgment, projectName, replayUrl: opts?.replayUrl, branding, userSteps }
+  return { trail, walk, steps, findings, judgment, projectName, replayUrl: opts?.replayUrl, branding }
 }
 
 async function resolveReportScreenshot(
@@ -248,7 +197,7 @@ export function renderWalkReportHtml(
 </svg>`
 
   // Step rows
-  const stepRowHtml = (s: ReportStep, num: string, label?: string) => {
+  const stepRows = steps.map((s) => {
     const ev = s.evidence as Record<string, unknown> | null
     const sVerdict = (s.verdict as string) in verdictColor ? (s.verdict as string) : "skip"
     const sColor = verdictColor[sVerdict] ?? "#9ca3af"
@@ -287,9 +236,9 @@ export function renderWalkReportHtml(
 
     return `
     <tr style="border-bottom:1px solid #f3f4f6">
-      <td style="padding:12px 8px;font-family:monospace;font-size:12px;color:#9ca3af;white-space:nowrap;vertical-align:top">${esc(num)}</td>
+      <td style="padding:12px 8px;font-family:monospace;font-size:12px;color:#9ca3af;white-space:nowrap;vertical-align:top">${s.idx + 1}</td>
       <td style="padding:12px 8px;vertical-align:top">
-        <div style="font-family:monospace;font-size:12px;font-weight:600;color:#111">${esc(label ?? (ev?.action as string) ?? "—")}</div>
+        <div style="font-family:monospace;font-size:12px;font-weight:600;color:#111">${esc(ev?.action as string ?? "—")}</div>
         ${selector ? `<code style="display:block;margin-top:4px;font-size:11px;color:#6366f1;background:#f0f0ff;padding:2px 5px;border-radius:4px;word-break:break-all">${esc(selector)}</code>` : ""}
         ${checkpointHtml}
         ${rationaleHtml}
@@ -304,30 +253,7 @@ export function renderWalkReportHtml(
         ${s.healed ? '<span style="margin-left:4px;font-size:10px;color:#f59e0b">(healed)</span>' : ""}
       </td>
     </tr>`
-  }
-  // The test case's own numbered steps (as the user wrote them, with this run's values), each followed by its actions.
-  const pill = (v: string | null) => {
-    const k = v && v in verdictColor ? v : "skip"
-    return `<span style="display:inline-block;font-family:monospace;font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:12px;background:${esc(verdictBg[k])};color:${esc(verdictColor[k])}">${esc(v ?? "not run")}</span>`
-  }
-  const userSteps = data.userSteps ?? null
-  const stepRows = userSteps
-    ? userSteps.map((g) => `
-    <tr style="background:#f9fafb;border-top:2px solid #e5e7eb">
-      <td style="padding:10px 8px;font-family:monospace;font-size:12px;color:#111;font-weight:700;vertical-align:top">${g.n}</td>
-      <td colspan="2" style="padding:10px 8px;font-size:13px;font-weight:600;color:#111">${esc(g.text ?? `Step ${g.n}`)}${g.actions.length ? "" : ' <span style="font-weight:400;color:#9ca3af">(no browser action needed)</span>'}</td>
-      <td style="padding:10px 8px;white-space:nowrap;vertical-align:top">${pill(g.verdict)}</td>
-    </tr>` + g.actions.map((a, k) => {
-        const num = `${g.n}${String.fromCharCode(97 + (k % 26))}`
-        if (a.step != null && steps[a.step]) return stepRowHtml(steps[a.step], num, a.label)
-        return `
-    <tr style="border-bottom:1px solid #f3f4f6">
-      <td style="padding:12px 8px;font-family:monospace;font-size:12px;color:#9ca3af;vertical-align:top">${esc(num)}</td>
-      <td colspan="2" style="padding:12px 8px;font-family:monospace;font-size:12px;color:#9ca3af">${esc(a.label)}</td>
-      <td style="padding:12px 8px;white-space:nowrap;vertical-align:top">${pill(null)}</td>
-    </tr>`
-      }).join("")).join("")
-    : steps.map((s) => stepRowHtml(s, String(s.idx + 1))).join("")
+  }).join("")
 
   // Findings section
   const findingKindColor: Record<string, string> = {

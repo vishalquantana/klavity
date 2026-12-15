@@ -1571,7 +1571,7 @@ export async function applySchema(c: Client) {
   if (needCol("autosim_projects", "setup_steps")) await c.execute("ALTER TABLE autosim_projects ADD COLUMN setup_steps TEXT").catch((e: any) =>
     console.warn("autosim_projects.setup_steps ALTER skipped:", e?.message || e))
   // F-01: test cases carry their own preconditions + expected result and the requirement they verify.
-  for (const col of ["preconditions", "expected_result", "requirement_id", "params_json"]) {
+  for (const col of ["preconditions", "expected_result", "requirement_id"]) {
     if (needCol("autosim_test_cases", col)) await c.execute(`ALTER TABLE autosim_test_cases ADD COLUMN ${col} TEXT`).catch((e: any) =>
       console.warn(`autosim_test_cases.${col} ALTER skipped:`, e?.message || e))
   }
@@ -1968,14 +1968,6 @@ export async function applySchema(c: Client) {
   // crystallized Trail. (Relocated to the end of applySchema per the append-only migration rule.)
   if (needCol("author_sessions", "judge_persona_id")) await c.execute("ALTER TABLE author_sessions ADD COLUMN judge_persona_id TEXT")
     .catch((e: any) => console.warn("author_sessions.judge_persona_id ALTER skipped:", e?.message || e))
-  // Test case parameter values a recording typed ({name: value}); the crystallized Trail keeps them so a replay can swap in fresh ones.
-  for (const t of ["author_sessions", "trails"]) {
-    if (needCol(t, "param_values_json")) await c.execute(`ALTER TABLE ${t} ADD COLUMN param_values_json TEXT`)
-      .catch((e: any) => console.warn(`${t}.param_values_json ALTER skipped:`, e?.message || e))
-  }
-  // A replay's swap {recorded value: this run's value}, so its results / PDF name steps with the values it really typed.
-  if (needCol("trail_runs", "param_swap_json")) await c.execute("ALTER TABLE trail_runs ADD COLUMN param_swap_json TEXT")
-    .catch((e: any) => console.warn("trail_runs.param_swap_json ALTER skipped:", e?.message || e))
   // KLAVITYKLA-116: plain-language diagnosis (cause + remedy) attached to a RED verification walk.
   if (needCol("author_sessions", "red_cause_json")) await c.execute("ALTER TABLE author_sessions ADD COLUMN red_cause_json TEXT")
     .catch((e: any) => console.warn("author_sessions.red_cause_json ALTER skipped:", e?.message || e))
