@@ -122,6 +122,59 @@ test("common setup steps go in front of a test case's steps, renumbered, and are
   expect(setupFns.withSetupSteps("", "1. Only this")).toBe("1. Only this")  // no setup → unchanged
 })
 
+// The extracting bar used to be pure animation: it eased to 90% in a fixed ~21s and waited there, so a
+// long analysis read as a freeze and a finished file showed nothing. Two of the three things it could
+// show ARE knowable, and both are now used — bytes actually sent (per file, the upload share) and files
+// actually finished (each owns an equal band). Only the server's analysis, which reports nothing until
+// it answers, is still eased.
+const UX_UPLOAD_PCT = Number(js.match(/var UX_UPLOAD_PCT = (\d+)/)![1])
+
+test("the extract bar's real signals: bytes sent and files finished", () => {
+  // Upload is sent over XHR precisely because fetch() cannot report bytes sent.
+  expect(js).toContain("xhr.upload.onprogress = function (e) { if (e && e.lengthComputable && e.total) onProgress(e.loaded / e.total) }")
+  expect(js).toContain("ux.filePct = Math.max(ux.filePct, frac * UX_UPLOAD_PCT)")   // real fraction, monotonic
+  // Each file owns an equal band; finishing one snaps to that band's end, pass or fail.
+  expect(js).toContain("ux.progress = Math.min(100, ux.fileIdx * band + (ux.filePct / 100) * band)")
+  expect(js).toContain("if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; uxPaint() }")
+  // Easing is confined to the analysis stretch — never over the upload, never past the band's 90% mark.
+  expect(js).toContain("if (ux.filePct < UX_UPLOAD_PCT || ux.filePct >= 90) return")
+  // The multipart boundary must come from the browser, so no Content-Type is set by hand.
+  expect(js).not.toMatch(/setRequestHeader\(\s*['"]Content-Type/i)
+})
+
+// Position within a file maps into that file's band, so the overall number only ever moves forward.
+test("band arithmetic: real upload fraction and real file completions, no overshoot", () => {
+  const overall = (total: number, fileIdx: number, filePct: number) => {
+    const band = 100 / total
+    return Math.min(100, fileIdx * band + (filePct / 100) * band)
+  }
+  // One file: the upload owns the first quarter, a finished file is 100%.
+  expect(overall(1, 0, UX_UPLOAD_PCT)).toBeCloseTo(25, 5)       // bytes all sent
+  expect(overall(1, 1, 0)).toBe(100)                            // done
+  // Three files: each band is a third, and finishing file 2 really is two thirds.
+  expect(overall(3, 1, 0)).toBeCloseTo(33.33, 1)
+  expect(overall(3, 2, 0)).toBeCloseTo(66.67, 1)
+  expect(overall(3, 3, 0)).toBe(100)
+  // Mid-file never spills past its own band, and the last file never exceeds 100.
+  expect(overall(3, 0, 90)).toBeLessThan(33.34)
+  expect(overall(3, 2, 90)).toBeLessThan(100)
+})
+
+const phaseLabel = (state: any) => new Function("ux",
+  `var UX_UPLOAD_PCT = ${UX_UPLOAD_PCT}
+   ${helper("uxPhaseLabel")}
+   return uxPhaseLabel()`)(state) as string
+
+test("the line above the bar names the real phase, and which document when several were queued", () => {
+  expect(phaseLabel({ files: [1], fileIdx: 0, filePct: 0 })).toBe("Uploading document…")
+  expect(phaseLabel({ files: [1], fileIdx: 0, filePct: UX_UPLOAD_PCT })).toBe("Analyzing document…")
+  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 1, filePct: 40 })).toBe("Analyzing document 2 of 3…")
+  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 0, filePct: 0 })).toBe("Uploading document 1 of 3…")
+  // Between the last file finishing and the step changing, fileIdx is already past the end — don't say "4 of 3".
+  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 3, filePct: 0 })).toBe("Uploading document 3 of 3…")
+  expect(phaseLabel(null)).toBe("Analyzing document…")   // never throws mid-teardown
+})
+
 test("setup steps are not on the project form; the details step asks PX4 vs other application", () => {
   expect(js).not.toContain("{ key: 'setup_steps'")
   expect(js).toContain('name="uxApp" value="px4"')

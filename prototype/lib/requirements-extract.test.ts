@@ -178,3 +178,26 @@ test("extractRequirements: validation and failure modes are friendly ExtractErro
   delete process.env.OPENROUTER_API_KEY
   await expect(run({})).rejects.toMatchObject({ status: 503 })
 })
+
+// An upstream that accepted the connection and then never answered had nothing to stop it: the only
+// signal reaching the call was the user's own cancel, so the request hung and the wizard's progress bar
+// sat at its 90% ceiling indefinitely. It now gives up on its own and says so; a cancel still reads as
+// a cancel, and a normal (fast) extraction is untouched by the backstop.
+test("extractRequirements: a stalled analysis gives up instead of hanging, and says why", async () => {
+  const doc = { ...base, bytes: new TextEncoder().encode("The user logs in and sees the dashboard."), filename: "req.txt" }
+  // Accepts the request, then never resolves — only an abort can end it.
+  const stalls: any = (_u: any, init: any) => new Promise((_ok, rej) =>
+    init?.signal?.addEventListener("abort", () => rej(init.signal.reason ?? new Error("aborted"))))
+
+  const started = Date.now()
+  await expect(extractRequirements({ ...doc, fetchImpl: stalls, timeoutMs: 120 })).rejects.toMatchObject({ status: 504 })
+  expect(Date.now() - started).toBeLessThan(5_000)   // bounded, not hanging
+  await expect(extractRequirements({ ...doc, fetchImpl: stalls, timeoutMs: 120 })).rejects.toThrow("took too long")
+
+  // The user's own cancel is still reported as a cancel, not as the backstop firing.
+  const ac = new AbortController(); setTimeout(() => ac.abort(), 10)
+  await expect(extractRequirements({ ...doc, fetchImpl: stalls, timeoutMs: 5_000, signal: ac.signal })).rejects.toMatchObject({ status: 499 })
+
+  // A normal, fast extraction is unaffected by the backstop.
+  await expect(extractRequirements({ ...doc, fetchImpl: fakeFetch(GOOD), timeoutMs: 5_000 })).resolves.toBeTruthy()
+})
