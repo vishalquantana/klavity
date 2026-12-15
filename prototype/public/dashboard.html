@@ -550,6 +550,11 @@
     #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { padding: 18px 10px; background: #f5f3ee; }
     [data-theme="dark"] #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { background: #0c0a08; }
     #simDetailFrame[src^="/sim/"] { height: calc(100vh - 184px); }
+    /* Sim Runs (/sim-runs) in the shell: same framing as the Sim detail page; its own bar/back link are hidden via html.embed */
+    /* no card chrome around the frame: the page inside already has its own run cards + details card, so a second box here reads as nested containers */
+    #simDetailCard:has(#simDetailFrame[src^="/sim-runs"]) { padding: 18px 22px; } /* the standard single .card, like the other pages */
+    #simDetailFrame[src^="/sim-runs"] { height: calc(100vh - 226px); }
+    #simDetailCard:has(#simDetailFrame[src^="/sim-runs"]) #simBackBtn { display: inline-flex; margin: 0 0 10px 0; }
     #simDetailCard #simBackBtn { display: none; }
     #simDetailCard:has(#simDetailFrame[src^="/sim/"]) #simBackBtn { display: inline-flex; margin: 0 0 8px 14px; }
     /* view switching — show only blocks tagged for the active view */
@@ -18807,7 +18812,7 @@
       var tktPage = h.indexOf('tickets/') === 0 && h.length > 8 || !!document.querySelector('meta[name="klav-boot-ticket"]');
       if (tktPage) v = 'tickets';
       // /sim/<id> (Sim profile) and /app (Sims Studio) are shown inside the shell on the Sims view: paint the detail panel from the first frame
-      if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { v = 'sims'; b.classList.add('sim-detail-open'); if (!h) { try { history.replaceState(null, '', location.pathname + location.search + '#sims'); } catch (e) { } } }   // #sims so the boot routing below also lands on the Sims view
+      if (/^\/(?:sim\/(?!new\/?$)[^/]+|app|sim-runs)\/?$/.test(location.pathname)) { v = 'sims'; b.classList.add('sim-detail-open'); if (!h) { try { history.replaceState(null, '', location.pathname + location.search + '#sims'); } catch (e) { } } }   // #sims so the boot routing below also lands on the Sims view
       if (V.indexOf(v) < 0 || v === 'overview') return;
       b.setAttribute('data-view', v); b.setAttribute('data-view-preset', '1');
       if (tktPage) b.classList.add('tkt-page-open');   // the ticket page, not the board behind it
@@ -19857,7 +19862,7 @@
           <!-- back to the Sims list (the profile page's own "< Sims" bar is hidden inside the shell); same look as "All Tickets" -->
           <button class="tkt-back-link" id="simBackBtn" type="button" aria-label="Back to all Sims" onclick="setView('sims')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg> All Sims</button>
           <iframe id="simDetailFrame" title="Sim detail"></iframe>
-          <script>try { if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { var _sdf = document.getElementById('simDetailFrame'), _sdq = new URLSearchParams(location.search); _sdq.set('embed', '1'); _sdf.setAttribute('src', location.pathname + '?' + _sdq.toString()); } } catch (e) { }</script>
+          <script>try { if (/^\/(?:sim\/(?!new\/?$)[^/]+|app|sim-runs)\/?$/.test(location.pathname)) { var _sdf = document.getElementById('simDetailFrame'), _sdq = new URLSearchParams(location.search); _sdq.set('embed', '1'); _sdf.setAttribute('src', location.pathname + '?' + _sdq.toString()); } } catch (e) { }</script>
         </div>
 
         <!-- Sims tab: each Sim with the feedback they have given (primary Sims view) -->
@@ -23907,6 +23912,13 @@
               document.title = (editing ? "Sims Edit" : "Sims Studio") + " · Klavity"
               if (studioExt) { studioExt.style.display = "flex"; initStudioExt() }
               const studioTour = $("studioTourBtn"); if (studioTour && !studioTour.firstChild) studioTour.innerHTML = kicon("footprints", { size: 16 })
+              return
+            }
+            // KD-3274: Sim Runs shown inside the shell is titled as itself, not as the Sims list.
+            if (v === "sims" && document.body.classList.contains("sim-detail-open") && /^\/sim-runs\/?$/.test(location.pathname)) {
+              hello.textContent = "Sim Runs"
+              lead.textContent = "Browse the history of past simulation runs for this project."
+              document.title = "Sim Runs · Klavity"
               return
             }
             if (v && v !== "overview" && VIEW_TITLES[v]) {
@@ -37606,8 +37618,8 @@
               (function () {
                 var FRAME_ID = 'simDetailFrame';
                 // /sim/<id> (a Sim's profile) and /app (the Sims Studio) are both shown inside the shell
-                function detailId() { var m = location.pathname.match(/^\/(?:sim\/([^/]+)|(app))\/?$/); return m && m[1] !== 'new' ? (m[1] || m[2]) : null; }
-                function isDetailHref(h) { try { var p = new URL(h, location.href).pathname; return /^\/app\/?$/.test(p) || (/^\/sim\/[^/]+\/?$/.test(p) && !/^\/sim\/new\/?$/.test(p)); } catch (e) { return false; } }
+                function detailId() { var m = location.pathname.match(/^\/(?:sim\/([^/]+)|(app)|(sim-runs))\/?$/); return m && m[1] !== 'new' ? (m[1] || m[2] || m[3]) : null; }
+                function isDetailHref(h) { try { var p = new URL(h, location.href).pathname; return /^\/app\/?$/.test(p) || /^\/sim-runs\/?$/.test(p) || (/^\/sim\/[^/]+\/?$/.test(p) && !/^\/sim\/new\/?$/.test(p)); } catch (e) { return false; } }
                 function isOpen() { return document.body.classList.contains('sim-detail-open'); }
                 function open(href, push) {
                   var u = new URL(href, location.href), frame = document.getElementById(FRAME_ID);
@@ -37645,7 +37657,7 @@
                 // Clicking a Sim in the list opens its detail in place (modified clicks keep the normal new-tab behaviour).
                 document.addEventListener('click', function (ev) {
                   if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-                  var a = ev.target && ev.target.closest ? ev.target.closest('a[href^="/sim/"], a[href^="/app"]') : null;
+                  var a = ev.target && ev.target.closest ? ev.target.closest('a[href^="/sim/"], a[href^="/app"], a[href^="/sim-runs"]') : null;
                   if (!a || a.target === '_blank' || !isDetailHref(a.getAttribute('href'))) return;
                   ev.preventDefault();
                   open(a.getAttribute('href'), true);

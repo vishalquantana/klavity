@@ -9400,7 +9400,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     const tab = url.searchParams.get("tab"); if (tab) q.set("asp_tab", tab)
     return new Response(null, { status: 302, headers: { Location: "/dashboard?" + q + "#autosims" } })
   }
-  if (req.method === "GET" && path === "/sim-runs") return me ? htmlPage(PUB + "/sim-runs.html") : loginGate(path, url.search)
+  // KD-3274: top-level /sim-runs opens inside the dashboard shell (sidebar + top bar); the shell loads this same route with ?embed=1 in its frame.
+  if (req.method === "GET" && path === "/sim-runs") return me ? (url.searchParams.get("embed") === "1" || req.headers.get("sec-fetch-dest") === "iframe" ? htmlPage(PUB + "/sim-runs.html") : await dashboardPage(req, me)) : loginGate(path, url.search)
   // KLAVITYKLA-201: cross-project inbox — the agency's "morning screen"
   if (req.method === "GET" && path === "/inbox") return me ? htmlPage(PUB + "/inbox.html") : loginGate(path, url.search)
 
