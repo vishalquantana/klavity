@@ -279,7 +279,20 @@
     '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
     // KD-3249: the body itself no longer scrolls — only the row list inside it does (.ux-list/.ux-form
     // below, both flex-grow to fill whatever's left here). One scrollbar per screen, not a nested pair.
-    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}',
+    // Still true for the steps that hold exactly one list, which absorbs the overflow so this never needs
+    // its own scrollbar. But it must not CLIP either: "Review Extracted Requirements" stacks a card, an
+    // issues block and a list PER document, and with overflow:hidden none of that could be reached. Worse,
+    // centering overflowing flex content pushes it out of both ends at once and the top end cannot be
+    // scrolled back to — which is why that screen's first file card was sliced off along its top edge.
+    // `safe center` keeps short steps centered but falls back to flush-top the moment content overflows.
+    // The bar itself is hidden (asked for): the content is visibly cut mid-row, which is the cue that
+    // there is more, and wheel / trackpad / keyboard / touch all still scroll it normally.
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;scrollbar-width:none}',
+    '#aspUxBg .ux-body::-webkit-scrollbar{width:0;height:0}',
+    // Review stacks several sections, so the BODY is the one scroll region and each list sits at its
+    // natural height inside it — otherwise every document's list would grow a scrollbar of its own.
+    '#aspUxBg .ux-body-flow{justify-content:flex-start}',
+    '#aspUxBg .ux-body-flow>.ux-list{flex:0 0 auto;overflow:visible}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
@@ -2597,7 +2610,7 @@
     // primary button) stay outside it so they're never pushed out of view by a long requirements/test-case list.
     return '<div class="ux-head"><div><div class="ux-eyebrow">Upload &amp; Extract</div><h2 id="aspUxTitle">' + esc(title) + '</h2></div>' +
       '<button type="button" class="ux-x" data-ux="close" aria-label="Close"' + (ux.step === 'creating' ? ' disabled' : '') + '>' + ui('x', 18) + '</button></div>' +
-      '<div class="ux-body">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
+      '<div class="ux-body' + (ux.step === 'review' ? ' ux-body-flow' : '') + '">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
   }
 
   // One extracted test case: header (name + Needs Info/Ready pill) and, when opened, its edit form.
@@ -2780,14 +2793,20 @@
         break
     }
     // Keep scroll positions across redraws on the same step (expanding a scenario redraws the dialog).
-    var modal = box.parentNode, oldList = box.querySelector('.ux-list')
+    // .ux-body is kept too: on "Review Extracted Requirements" IT is the scroller, so without this,
+    // opening a requirement half way down the list threw the view back to the top of the dialog.
+    var modal = box.parentNode, oldList = box.querySelector('.ux-list'), oldBody = box.querySelector('.ux-body')
     // "Complete Test Case Details" is a plain form (no big list to use the extra width) — keep it at its
     // original, narrower width while every other step uses the wider shared card.
     modal.classList.toggle('ux-narrow', ux.step === 'details')
-    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0 } : null
+    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0, b: oldBody ? oldBody.scrollTop : 0 } : null
     ux.lastStep = ux.step
     box.innerHTML = h
-    if (keep) { modal.scrollTop = keep.m; var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l }
+    if (keep) {
+      modal.scrollTop = keep.m
+      var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l
+      var nb = box.querySelector('.ux-body'); if (nb) nb.scrollTop = keep.b
+    }
     if (ux.step === 'upload') {
       var drop = $('uxDrop')
       if (drop) {

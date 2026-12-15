@@ -71,6 +71,40 @@ test("multi-file upload: the picker accepts several files, and extraction + crea
   expect(js).toContain("byDoc[sc._docId].push(sc)")
 })
 
+// "Review Extracted Requirements" stacks a file card, an issues block and a requirements list PER
+// document. The body it sits in was overflow:hidden with justify-content:center — so with more than one
+// document nothing could be scrolled to: each list grew its own cramped scrollbar, and once the cards
+// and issue text alone outgrew the body, centering pushed the content out of BOTH ends with the top end
+// unreachable (scrollTop cannot go negative). That is why the first file card was sliced along its top.
+test("the review body scrolls as one region instead of clipping its top", () => {
+  const body = js.match(/#aspUxBg \.ux-body\{[^}]*\}/)![0]
+  expect(body).toContain("overflow-y:auto")          // the body itself can scroll
+  expect(body).not.toContain("overflow:hidden")      // ...which it could not before
+  // Centering overflowing flex content is what made the top unreachable; `safe` falls back to flush-top.
+  expect(body).toContain("justify-content:safe center")
+  expect(body).not.toMatch(/justify-content:center/)
+  // Review stacks several sections, so its lists sit at natural height and the body is the only scroller.
+  expect(js).toContain("#aspUxBg .ux-body-flow{justify-content:flex-start}")
+  expect(js).toContain("#aspUxBg .ux-body-flow>.ux-list{flex:0 0 auto;overflow:visible}")
+  // Applied to the review step only — every other step keeps KD-3249's single inner scroller.
+  expect(js).toContain(`'<div class="ux-body' + (ux.step === 'review' ? ' ux-body-flow' : '') + '">'`)
+  // The bar is hidden by request; wheel/trackpad/keyboard still scroll, and the content is visibly cut
+  // mid-row, which is the cue that there is more.
+  expect(body).toContain("scrollbar-width:none")
+  expect(js).toContain("#aspUxBg .ux-body::-webkit-scrollbar{width:0;height:0}")
+})
+
+// Opening a requirement re-renders the whole dialog (box.innerHTML = h), which resets scrollTop to 0.
+// .ux-list was already preserved across that; .ux-body was not — and on review the BODY is the scroller,
+// so expanding a row half way down threw the view back to the top of the dialog.
+test("expanding a row keeps the review list where it was, rather than jumping to the top", () => {
+  expect(js).toContain("var modal = box.parentNode, oldList = box.querySelector('.ux-list'), oldBody = box.querySelector('.ux-body')")
+  expect(js).toContain("{ m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0, b: oldBody ? oldBody.scrollTop : 0 }")
+  expect(js).toContain("var nb = box.querySelector('.ux-body'); if (nb) nb.scrollTop = keep.b")
+  // Only across redraws of the SAME step — moving to another step should still start at the top.
+  expect(js).toContain("var keep = ux.lastStep === ux.step ?")
+})
+
 test("no backdrop close; closing after extraction parks it as a draft instead of discarding it", () => {
   expect(js).not.toMatch(/aspUxBg[^\n]*addEventListener\('click'/)
   // Extraction already saved the document's requirements/scenarios to the DB — closing here doesn't
@@ -358,8 +392,14 @@ test("KD-3249 follow-up: \"Complete Test Case Details\" keeps its original (narr
 // whatever's left under the fixed head/tiles/lead text, instead of also carrying its own max-height —
 // so it's the only thing that scrolls, not a second ux-body scrollbar nested around it.
 test("KD-3249: a single scroll region per screen — the row list flex-grows to fill the body, not a nested pair of scrollbars", () => {
-  expect(js).toContain("'#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}'")
-  expect(js).not.toContain("'#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto}'")
+  // KD-3249 achieved this by stopping the body from scrolling AT ALL (overflow:hidden), which held only
+  // while a screen contained exactly one list to absorb the height. "Review Extracted Requirements"
+  // stacks a card, an issues block and a list PER document, and there that rule left its content
+  // unreachable. The body now scrolls when it genuinely overflows, and on review the lists sit at natural
+  // height so the body is the single scroller — still one region per screen, never a nested pair.
+  expect(js).toContain("#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto")
+  expect(js).toContain("#aspUxBg .ux-body-flow>.ux-list{flex:0 0 auto;overflow:visible}")
+  // On every other step the list still flex-grows to fill the body, so no body scrollbar appears there.
   expect(js).toContain("'#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;flex:1 1 auto;min-height:0;overflow-y:auto")
   expect(js).not.toContain("max-height:480px")
   expect(js).not.toContain("max-height:340px")
