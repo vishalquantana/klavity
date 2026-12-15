@@ -90,3 +90,14 @@ test("the full run is still available on demand for the detail pane", async () =
   expect(run.reactions.length).toBe(3)
   expect(run.reactions[0].observations.length).toBe(6)
 })
+
+// KD-3274: /sim-runs opens inside the dashboard shell (sidebar + top bar); the shell's frame loads it with ?embed=1.
+test("/sim-runs serves the dashboard shell top-level and the bare page when embedded", async () => {
+  const hdr = { headers: { Cookie: `klav_session=${SID}` } }
+  const shell = await (await fetch(`${BASE}/sim-runs?project=${PROJ}`, hdr)).text()
+  expect(shell).toContain('aria-label="Dashboard sections"')
+  expect(shell).toContain("simDetailFrame")
+  const embedded = await (await fetch(`${BASE}/sim-runs?project=${PROJ}&embed=1`, hdr)).text()
+  expect(embedded).toContain("Browse the history of past simulation runs")
+  expect(embedded).not.toContain('aria-label="Dashboard sections"')
+})
