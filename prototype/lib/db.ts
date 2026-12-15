@@ -9342,6 +9342,34 @@ export async function agencyClientOutcomes(
   })
 }
 
+/** Every distinct reporter on a project's tickets, for the "Reported by" filter's option list.
+ *
+ *  The dashboard used to derive this from whichever tickets happened to be loaded, so the dropdown
+ *  started as a short list (the payload's truncated preview) and silently grew to the full set once the
+ *  board's own 200-row fetch landed — it looked like the filter had reset itself to "everyone".
+ *  Answered here instead, from the whole project, so the list is the same whatever is on screen.
+ *
+ *  Matches listTicketsPaginated's own reporter expression and visibility rules, so it offers exactly the
+ *  people that filter can match. `status != 'new'` is deliberately NOT applied: that is only the board's
+ *  DEFAULT, and a reporter whose tickets are all un-triaged must still be selectable when the status
+ *  filter asks for them. Anonymous reports have no email and are covered by the static "Anonymous" option.
+ */
+export async function listProjectReporters(projectId: string): Promise<string[]> {
+  if (!db) return []
+  const r = await db.execute({
+    sql: `SELECT DISTINCT LOWER(TRIM(COALESCE(f.contact_email, f.actor_email))) AS email
+            FROM feedback f
+           WHERE f.project_id=?
+             AND f.merged_into IS NULL
+             AND NOT (f.status = 'new' AND f.sim_id IS NOT NULL)
+             AND TRIM(COALESCE(f.contact_email, f.actor_email, '')) != ''
+           ORDER BY email
+           LIMIT 500`,
+    args: [projectId],
+  })
+  return r.rows.map((x: any) => String(x.email || "")).filter(Boolean)
+}
+
 // Paginated, filterable ticket list for the /tickets view (KLA-169).
 // Returns triaged tickets (status != 'new') with optional filters.
 export async function listTicketsPaginated(
@@ -9426,8 +9454,12 @@ export async function listTicketsPaginated(
     const rParts: string[] = []
     if (hasAnon) rParts.push(`(${REPORTER_EXPR} IS NULL OR ${REPORTER_EXPR}='')`)
     if (named.length) {
-      rParts.push(`${REPORTER_EXPR} IN (${named.map(() => "?").join(",")})`)
-      args.push(...named)
+      // Compared case/whitespace-insensitively, the same way listProjectReporters normalizes the options
+      // it offers. Emails are stored verbatim (setFeedbackContactEmail does not normalize), so an exact
+      // match silently dropped a reporter's own tickets whenever a row was filed as "Alice@Example.com "
+      // and the dropdown offered the normalized "alice@example.com".
+      rParts.push(`LOWER(TRIM(${REPORTER_EXPR})) IN (${named.map(() => "?").join(",")})`)
+      args.push(...named.map(r => String(r).trim().toLowerCase()))
     }
     if (rParts.length) conditions.push(`(${rParts.join(" OR ")})`)
   } else if (opts.reporter !== undefined) {
