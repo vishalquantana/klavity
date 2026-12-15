@@ -16,6 +16,7 @@
 // Runs are persisted, so the queue survives a restart (resumeRequirementRuns re-queues interrupted items).
 import { db, recordAiCall } from "./db"
 import type { TestCase } from "./autosim-projects"
+import { resolveTestCaseParams } from "./test-params"
 
 const s = (v: any) => (v == null ? "" : String(v))
 const pj = <T>(v: any, d: T): T => { try { return v ? JSON.parse(String(v)) : d } catch { return d } }
@@ -327,20 +328,23 @@ async function finish(projectId: string, item: RunItem, v: Validation, evidence:
 
 async function runItem(projectId: string, runId: string, item: RunItem, actor: string | null, d: RunnerDeps): Promise<void> {
   await setItem(projectId, item.id, { status: "running", started_at: d.now(), observed: "", reason: "" })
-  const tc = await d.getTestCase(projectId, item.testCaseId)
-  if (!tc) return finish(projectId, item, { status: "error", observed: "", reason: "This test case was deleted." }, null, d)
+  const raw = await d.getTestCase(projectId, item.testCaseId)
+  if (!raw) return finish(projectId, item, { status: "error", observed: "", reason: "This test case was deleted." }, null, d)
+  // Fresh {{param}} values for this run (unique records each time).
+  const { tc, values: paramValues } = resolveTestCaseParams(raw)
   await setItem(projectId, item.id, { expected_result: tc.expectedResult })
   try {
+    // A replay swaps fresh parameter values into the recorded script itself (trails-runner walkTrail).
     const trailId = await d.currentTrailId(projectId, tc.id)
     if (trailId) return await replayItem(projectId, runId, item, tc, trailId, actor, d)
-    return await recordItem(projectId, runId, item, tc, actor, d)
+    return await recordItem(projectId, runId, item, tc, actor, d, paramValues)
   } catch (e: any) {
     console.warn(`[requirement-runs] item ${item.id}: ${e?.message || e}`)
     return finish(projectId, item, { status: "error", observed: "", reason: String(e?.message || e).slice(0, 300) }, null, d)
   }
 }
 
-async function recordItem(projectId: string, runId: string, item: RunItem, tc: TestCase, actor: string | null, d: RunnerDeps) {
+async function recordItem(projectId: string, runId: string, item: RunItem, tc: TestCase, actor: string | null, d: RunnerDeps, paramValues: Record<string, string> | null = null) {
   await setItem(projectId, item.id, { mode: "record" })
   const blocked = (reason: string) => finish(projectId, item, { status: "blocked", observed: "", reason }, null, d)
   if (!tc.startUrl) return blocked("The test case has no Start URL.")
@@ -356,7 +360,7 @@ async function recordItem(projectId: string, runId: string, item: RunItem, tc: T
   const req = await d.requirementFor(projectId, tc)
   const started = await acquire(projectId, runId, () => d.runAuthor(projectId, {
     name: tc.name.slice(0, 80), objective: buildObjective(tc, req), baseUrl: tc.startUrl,
-    testAccountName, createdBy: actor ?? undefined, testCaseId: tc.id,
+    testAccountName, createdBy: actor ?? undefined, testCaseId: tc.id, paramValues,
   }), d)
   if (started === "cancelled") return finish(projectId, item, { status: "cancelled", observed: "", reason: "Run cancelled while waiting for another AutoSim to finish." }, null, d)
   if (started === "timeout") return finish(projectId, item, { status: "error", observed: "", reason: "Another AutoSim kept the recorder busy for too long." }, null, d)
