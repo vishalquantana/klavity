@@ -9719,12 +9719,18 @@ export async function getSimRun(id: string): Promise<SimRunRow | null> {
   return r.rows.length ? rowToSimRun(r.rows[0]) : null
 }
 
-export async function listSimRuns(projectId: string, limit = 20): Promise<SimRunRow[]> {
+export async function listSimRuns(projectId: string, limit = 20, offset = 0): Promise<SimRunRow[]> {
   const r = await db!.execute({
-    sql: "SELECT * FROM sim_runs WHERE project_id=? ORDER BY created_at DESC LIMIT ?",
-    args: [projectId, limit],
+    // id tiebreak keeps page boundaries stable when several runs share a created_at.
+    sql: "SELECT * FROM sim_runs WHERE project_id=? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+    args: [projectId, limit, offset],
   })
   return r.rows.map(rowToSimRun)
+}
+
+export async function countSimRuns(projectId: string): Promise<number> {
+  const r = await db!.execute({ sql: "SELECT COUNT(*) AS n FROM sim_runs WHERE project_id=?", args: [projectId] })
+  return Number((r.rows[0] as any)?.n || 0)
 }
 
 // The most recent 'done' run of the SAME url in this project that finished BEFORE the given
