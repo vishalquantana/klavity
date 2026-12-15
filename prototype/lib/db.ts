@@ -3649,23 +3649,11 @@ export async function countRecentFeedback(projectId: string, sinceMs: number): P
 
 // §2.3 effective role: max(account_role, project_role); account owner/admin ⇒ implicit project-admin.
 export async function projectAccess(email: string, projectId: string): Promise<'admin' | 'member' | null> {
-  const proj = await projectById(projectId)
-  if (!proj) return null
-  const acctRole = await accountRole(proj.accountId, email)
-  if (acctRole === "owner" || acctRole === "admin") return "admin"
-  const r = await db!.execute({ sql: "SELECT project_role FROM project_members WHERE project_id=? AND email=?", args: [projectId, email] })
-  if (r.rows.length) {
-    const role = String((r.rows[0] as any).project_role)
-    if (role === "admin") return "admin"
-    // A 'viewer' row (shared-ticket onboarding) is NOT member access — viewers never mutate.
-    if (role === "viewer") return null
-    return "member"
-  }
-  if (acctRole === "member") return null // account member with no explicit project row sees nothing
-  return null
+  // KD-3279: one round trip instead of three — this runs on almost every project-scoped request.
+  return (await projectAccessWithRow(email, projectId)).access
 }
 
-// Same decision as projectAccess() — keep in lockstep — in ONE round trip instead of three: the project row, the caller's account role and
+// The decision behind projectAccess(), in ONE round trip instead of three: the project row, the caller's account role and
 // the caller's project role come back from a single SELECT (scalar sub-selects on the same indexed keys projectAccess reads one by one),
 // and the row is returned so a hot path (POST /api/feedback) can reuse it for the dedupe flag / screenshot settings instead of re-reading it.
 export async function projectAccessWithRow(email: string, projectId: string): Promise<{ proj: ProjectRow | null; access: 'admin' | 'member' | null }> {
@@ -3695,9 +3683,11 @@ export async function projectAccessWithRow(email: string, projectId: string): Pr
 // projectById round-trip; the accountRole + project_members checks below are identical to projectAccess().
 // Keep in lockstep with projectAccess().
 export async function projectAccessForRow(email: string, proj: ProjectRow): Promise<'admin' | 'member' | null> {
-  const acctRole = await accountRole(proj.accountId, email)
+  const [acctRole, r] = await Promise.all([
+    accountRole(proj.accountId, email),
+    db!.execute({ sql: "SELECT project_role FROM project_members WHERE project_id=? AND email=?", args: [proj.id, email] }),
+  ])
   if (acctRole === "owner" || acctRole === "admin") return "admin"
-  const r = await db!.execute({ sql: "SELECT project_role FROM project_members WHERE project_id=? AND email=?", args: [proj.id, email] })
   if (r.rows.length) {
     const role = String((r.rows[0] as any).project_role)
     if (role === "admin") return "admin"
@@ -8625,6 +8615,21 @@ export async function resolveWorkspaceTicket(slug: string, ref: string): Promise
   const seqCol = isSimRef ? "sim_seq_num" : "seq_num"
   const seq = Number(m[3])
   if (!Number.isSafeInteger(seq) || seq < 1) return null
+
+  // KD-3279: the everyday link (current slug + current key, ticket not merged away) in ONE round trip instead of four. Anything
+  // else — stale alias, merged ticket, Sim ref, unknown — falls through to the step-by-step resolution below, unchanged.
+  if (!isSimRef) {
+    const hit = await db!.execute({
+      sql: `SELECT f.id AS id, f.project_id AS project_id, f.merged_into AS merged_into
+              FROM accounts a
+              JOIN projects p ON p.account_id = a.id AND p.ticket_key = ?
+              JOIN feedback f ON f.project_id = p.id AND f.seq_num = ?
+             WHERE a.slug = ? LIMIT 1`,
+      args: [key, seq, rawSlug],
+    })
+    const row = hit.rows[0] as any
+    if (row && String(row.merged_into ?? "").trim() === "") return { kind: "pretty", id: String(row.id), projectId: String(row.project_id) }
+  }
 
   // 1) Account: current slug, else a historical slug alias → the ORIGINAL owner (never another tenant).
   const current = await accountBySlug(rawSlug)

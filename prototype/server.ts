@@ -111,6 +111,8 @@ import { publishRegressionEvent, listRegressionEvents, acknowledgeRegressionEven
 import { buildAssertUserPrompt } from "./lib/assertion-spec"
 import { judgeWalk } from "./lib/trails-judge"
 import { normalizeGeneratedCore } from "./lib/persona-core"
+import { contentHash, extractInlineAssets, IMMUTABLE, type PageAsset } from "./lib/page-assets"
+import { attachmentThumb } from "./lib/attachment-thumb"
 import { WEEK_MS as TRUST_REPORT_WEEK_MS, sendTrustReport, type TrustReportDeps } from "./lib/trust-report"
 import type { TrailStatus } from "./lib/trails-types"
 import type { RecurrenceMemory } from "./lib/recurrence-memory"
@@ -1558,6 +1560,11 @@ function file(path: string) { return new Response(Bun.file(path)) }
 // so we never hardcode it. Read+patched once and cached; the prod box restarts on deploy,
 // so the cached value refreshes once per release.
 let DASHBOARD_HTML: string | null = null
+// KD-3279: the big inline CSS/JS blocks of the dashboard, served as immutable content-hashed files (lib/page-assets.ts).
+let DASHBOARD_ASSETS = new Map<string, PageAsset>()
+// Re-read pages from disk on every request only while developing or testing. Production does not set NODE_ENV, so the old
+// `!== "production"` test rebuilt the ~2 MB dashboard on every page view there.
+const PAGES_LIVE = /^(local|development|test|ci)$/i.test((process.env.KLAV_ENV || process.env.NODE_ENV || "").trim()) || process.env.NODE_ENV === "test"
 // #657: memoise the FULLY-BUILT shell (POSTHOG_REPLAY + Founding placeholders substituted) so the
 // ~930KB body isn't re-generated from the template on every /dashboard poll. Keyed by the only two
 // inputs that vary within a release; carries a content-hash ETag so the browser can revalidate with
@@ -1567,13 +1574,19 @@ let _dashRendered: { key: string; body: string; etag: string } | null = null
 // reload of the in-dashboard full ticket page keeps the dashboard shell instead of the standalone
 // ticket.html. The ticket/project ids ride in a <meta> the client reads on boot.
 async function dashboardPage(req?: Request, me?: string | null, bootTicket?: { id: string; projectId: string }): Promise<Response> {
-  if (DASHBOARD_HTML === null || process.env.NODE_ENV !== "production") {
+  if (DASHBOARD_HTML === null || PAGES_LIVE) {
     let version = ""
     try { version = String((await Bun.file(import.meta.dir + "/../package.json").json())?.version || "") } catch { /* fall back to empty */ }
     const raw = await Bun.file(PUB + "/dashboard.html").text()
     // Keep the __POSTHOG_REPLAY__ placeholder in the cached template — it's substituted
     // per-response below so the session-replay gate re-evaluates as the user count grows.
-    DASHBOARD_HTML = raw.replaceAll("__APP_VERSION__", version).replaceAll("__POSTHOG_KEY__", _PH_KEY)
+    let html = raw.replaceAll("__APP_VERSION__", version).replaceAll("__POSTHOG_KEY__", _PH_KEY)
+    if (!PAGES_LIVE) {   // keep the readable single file while developing
+      const built = extractInlineAssets(html, "dash")
+      DASHBOARD_ASSETS = built.assets
+      html = await versionStaticUrls(built.html)
+    }
+    DASHBOARD_HTML = html
   }
   const replay = await posthogReplayFlag()
   // Founding placeholders vary only with the (≤60s-cached) spot count. Fold both varying inputs into
@@ -1581,7 +1594,7 @@ async function dashboardPage(req?: Request, me?: string | null, bootTicket?: { i
   const hasFounding = DASHBOARD_HTML.includes("__FOUNDING_STATE__")
   const spots = hasFounding ? await getFoundingSpots(countFoundingAccounts) : null
   const key = replay + "|" + (spots ? `${spots.known}:${spots.taken}:${spots.remaining}:${spots.soldOut}` : "-")
-  if (!_dashRendered || _dashRendered.key !== key || process.env.NODE_ENV !== "production") {
+  if (!_dashRendered || _dashRendered.key !== key || PAGES_LIVE) {
     let body = DASHBOARD_HTML.replaceAll("__POSTHOG_REPLAY__", replay)
     // KLAVITYKLA-366: the in-app Founding ribbon must respect the same sold-out state as the website
     // — the app may never keep promoting an offer we have publicly closed.
@@ -1607,16 +1620,37 @@ async function dashboardPage(req?: Request, me?: string | null, bootTicket?: { i
     return h
   }
   if (bootTicket) {
-    // Per-ticket body → never the shared ETag/304 (that validator belongs to the plain shell).
+    // Per-ticket body → its own ETag (the shell's + the two ids that differ), never the plain shell's. KD-3279: this was no-store,
+    // which re-downloaded the page on every ticket view and barred it from the Back/Forward Cache. The body holds no ticket data,
+    // only ids, and every load still revalidates here, after the access check.
+    const tEtag = `W/"${Bun.hash(etag + bootTicket.id + "|" + bootTicket.projectId).toString(36)}"`
+    const tHeaders = { ...cacheHeaders, "etag": tEtag, "x-robots-tag": "noindex, nofollow" }
+    if (req && req.headers.get("if-none-match") === tEtag) return new Response(null, { status: 304, headers: withUid(tHeaders) })
     const meta = `<meta name="klav-boot-ticket" data-id="${escapeHtml(bootTicket.id)}" data-project="${escapeHtml(bootTicket.projectId)}">`
     return new Response(body.replace("<head>", "<head>\n  " + meta), {
-      headers: withUid({ "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "vary": "Cookie", "x-robots-tag": "noindex, nofollow" }),
+      headers: withUid({ "content-type": "text/html; charset=utf-8", ...tHeaders }),
     })
   }
   if (req && req.headers.get("if-none-match") === etag) {
     return new Response(null, { status: 304, headers: withUid(cacheHeaders) })
   }
   return new Response(body, { headers: withUid({ "content-type": "text/html; charset=utf-8", ...cacheHeaders }) })
+}
+// KD-3279: the static files the dashboard links. The page asks for them as ?v=<content hash>, so a matching request can be cached
+// for a year and a deploy that changes a file changes its URL. Without ?v= (other pages) each route keeps its old cache policy.
+const VERSIONED_STATIC: Record<string, string> = {
+  "/project-history.js": PUB, "/autosim-clarify.js": PUB, "/icons.generated.js": PUB, "/fonts/fonts.css": SITE,
+  "/vendor/driver.css": PUB, "/vendor/driver.min.js": PUB, "/vendor/autosims-copy.js": PUB, "/vendor/autosim-projects.js": PUB,
+}
+const _staticHash = new Map<string, string>()
+async function staticHash(path: string): Promise<string> {
+  let h = _staticHash.get(path)
+  if (!h || PAGES_LIVE) _staticHash.set(path, (h = contentHash(await Bun.file(VERSIONED_STATIC[path] + path).arrayBuffer())))
+  return h
+}
+async function versionStaticUrls(html: string): Promise<string> {
+  for (const path of Object.keys(VERSIONED_STATIC)) html = html.replaceAll(`"${path}"`, `"${path}?v=${await staticHash(path)}"`)
+  return html
 }
 // Serve HTML pages with __POSTHOG_KEY__ substituted from KLAV_POSTHOG_KEY env var and
 // __CAL_BOOKING_URL__ from CAL_BOOKING_URL (KLAVITYKLA-331 — founder booking CTA).
@@ -3555,6 +3589,16 @@ function withSecurityHeaders(res: Response): Response {
   return res
 }
 
+// KD-3279: a static file requested with its current content hash can be cached for good. A stale hash (an old page during a deploy)
+// keeps the route's normal policy, so new bytes are never pinned under an old URL.
+async function withVersionedCache(req: Request, res: Response): Promise<Response> {
+  const i = req.url.indexOf("?v=")
+  if (i < 0 || res.status !== 200) return res
+  const u = new URL(req.url)
+  if (VERSIONED_STATIC[u.pathname] && u.searchParams.get("v") === await staticHash(u.pathname)) res.headers.set("cache-control", IMMUTABLE)
+  return res
+}
+
 async function handle(req: Request, server: { requestIP?: (r: Request) => { address?: string } | null }): Promise<Response> {
   const url = new URL(req.url)
   const path = url.pathname
@@ -4355,6 +4399,16 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   }
   if (req.method === "GET" && path === "/robots.txt") return new Response(Bun.file(SITE + "/robots.txt"), { headers: { "content-type": "text/plain; charset=utf-8" } })
   if (req.method === "GET" && path === "/klavity-sim.js") return file(PUB + "/klavity-sim.js")
+  // KD-3279: the dashboard's extracted CSS/JS. An unknown hash is a page from another release mid-deploy: give it this release's
+  // file for the same block, uncached, rather than a broken page.
+  if (req.method === "GET" && path.startsWith("/assets/dash-")) {
+    if (!DASHBOARD_ASSETS.size && !PAGES_LIVE) await dashboardPage()
+    const exact = DASHBOARD_ASSETS.get(path)
+    const slot = path.split(".")[0] + ".", ext = path.slice(path.lastIndexOf("."))
+    const asset = exact || [...DASHBOARD_ASSETS].find(([p]) => p.startsWith(slot) && p.endsWith(ext))?.[1]
+    if (!asset) return new Response("Not found", { status: 404 })
+    return new Response(asset.body, { headers: { "content-type": asset.type, "cache-control": exact ? IMMUTABLE : "no-store" } })
+  }
   // Unified OTP-input helper (window.KlavityOTP), shared by login.html + widget-connect.html.
   // Built from packages/core/src/otp-input.global.ts. No generic static handler → explicit route.
   if (req.method === "GET" && path === "/otp-input.js") return new Response(Bun.file(PUB + "/otp-input.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" } })
@@ -9352,6 +9406,16 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   }
 
   // ── everything below requires a session ──
+  // KD-3279: a ticket permalink is looked up while the session is being read (two independent round trips). The lookup decides
+  // nothing: it is rate-limited here, and the ticket route below applies its access check to the result.
+  const prettyTicketMatch =
+    path.match(/^\/([a-z0-9][a-z0-9-]{1,39})\/t\/([A-Za-z0-9_-]{1,80})$/) ||
+    // KD-1074: also <KEY>-SIM-<n> — a Sim Report's own number (separate sequence from tickets).
+    path.match(/^\/([a-z0-9][a-z0-9-]{1,39})\/([A-Za-z][A-Za-z0-9]{1,9}-(?:[Ss][Ii][Mm]-)?\d+)$/)
+  const isPrettyTicket = req.method === "GET" && !!prettyTicketMatch && !isReservedSlug(prettyTicketMatch[1])
+  const prettyTicketAllowed = !isPrettyTicket || rlAllow("ticket:page:" + clientIp(req, server), 120, 60_000)
+  const prettyTicket = isPrettyTicket && prettyTicketAllowed && db
+    ? resolveWorkspaceTicket(prettyTicketMatch![1], prettyTicketMatch![2]).catch(() => null) : null
   const me = await sessionEmail(req)
   // KLAVITYKLA-229: GET gates remember the intended destination via ?next= so verify can resume it.
   const needLogin = () => (req.method === "GET" ? loginGate(path, url.search) : json({ error: "Sign in to continue." }, 401))
@@ -9721,13 +9785,10 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   // strict key shape ^[A-Za-z][A-Za-z0-9]{1,9}-\d+$ (SIM-1520, KLAV-94). Any other /<slug>/<something>
   // (settings, static, real routes) can NEVER be captured as a ticket. Placed AFTER every real route +
   // gated on !isReservedSlug, so a page/route is never shadowed; a non-existent key-shaped path 404s.
-  const prettyTicketMatch =
-    path.match(/^\/([a-z0-9][a-z0-9-]{1,39})\/t\/([A-Za-z0-9_-]{1,80})$/) ||
-    // KD-1074: also <KEY>-SIM-<n> — a Sim Report's own number (separate sequence from tickets).
-    path.match(/^\/([a-z0-9][a-z0-9-]{1,39})\/([A-Za-z][A-Za-z0-9]{1,9}-(?:[Ss][Ii][Mm]-)?\d+)$/)
-  if (req.method === "GET" && prettyTicketMatch && !isReservedSlug(prettyTicketMatch[1])) {
-    if (!rlAllow("ticket:page:" + clientIp(req, server), 120, 60_000)) return new Response("Rate limited", { status: 429 })
-    const res = await resolveWorkspaceTicket(prettyTicketMatch[1], prettyTicketMatch[2]).catch(() => null)
+  // (matched, rate-limited and looked up next to the session read above — KD-3279)
+  if (isPrettyTicket) {
+    if (!prettyTicketAllowed) return new Response("Rate limited", { status: 429 })
+    const res = await prettyTicket
     if (!res) return await ticketUnavailablePage(404)
     if (res.kind === "pretty") {
       // STRICT member-only gate — enumerable key path. No teaser, ever.
@@ -12821,7 +12882,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // Everything below depends only on the resolved project id (+ isAdmin/me), so it runs as ONE
         // parallel wave (each is an indexed query). Only replay/exports need the ticket ids and follow.
         const knownProj = allProjects.find(p => p.id === projectId)
-        const [activeProj, rawMembers, personas, feedbackTicketsRes, activityRows, simObservations, aliasInfo, widgetPing, counts, insights, simObsPerSim] = await Promise.all([
+        const [activeProj, rawMembers, personas, feedbackTicketsRes, activityRows, simObservations, aliasInfo, widgetPing, counts, insights, simObsPerSim, rawContacts] = await Promise.all([
           // projects / active — REAL projects from the projects table (fallback read if not in the list).
           knownProj ? Promise.resolve(knownProj) : projectById(projectId),
           // members — project roster (project_members), mapped to legacy admin|user for the UI.
@@ -12856,6 +12917,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // KD-2875: per-Sim newest observations + true totals for the Sims page cards (the 36-row query above is project-wide, so it
           // starved any Sim whose reports weren't among the project's newest 36).
           listSimObservationsPerSim(projectId, 3),
+          listProjectContacts(projectId),
         ])
         const feedbackTickets = feedbackTicketsRes.rows
         const projectName = activeProj?.name || "Default Project"
@@ -12866,7 +12928,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // QPQ-31: project CONTACTS ride alongside members so the board can show, @mention and assign a
         // reporter who typed a new address in the composer. These carry NO access - they are not members
         // and are kept in a separate array so nothing mistakes one for a teammate.
-        const contacts = (await listProjectContacts(projectId)).map(c => ({ email: c.email, name: c.name, source: c.source, createdAt: c.createdAt }))
+        const contacts = rawContacts.map(c => ({ email: c.email, name: c.name, source: c.source, createdAt: c.createdAt }))
 
         // Index personas for name/role/accent lookups by sim_id.
         const personaById = new Map(personas.map(p => [p.id, p]))
@@ -13443,14 +13505,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     if (req.method === "GET" && path === "/api/account/plan") {
       const ms = await membershipsFor(me); const active = ms[0]
       if (!active) return json({ error: "No account." }, 400)
-      const billing = await accountBillingState(active.workspaceId)
+      const [billing, unlimited] = await Promise.all([accountBillingState(active.workspaceId), isAccountUnlimited(active.workspaceId)])
       // KLA-547: the plan's price (cents) for the current interval, so the checkout-success page
       // can fire a client-side GA4/PostHog `purchase` with the right value + a dedup-matched
       // transaction_id (billing.stripeSubscriptionId). null for free / uncatalogued plans.
       const planPriceCents = (STRIPE_PRICE_CATALOG as any)?.[billing.plan]?.[billing.billingInterval ?? "month"]?.unitAmount ?? null
       return json({
         plan: billing.plan,
-        unlimited: await isAccountUnlimited(active.workspaceId),
+        unlimited,
         billing,
         priceCents: planPriceCents,
         // KLAVITYKLA-313: past_due grace-degrade state (banner + days-remaining live here). Benign
@@ -13468,21 +13530,21 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       const ms = await membershipsFor(me); const active = ms[0]
       if (!active) return json({ error: "No account." }, 400)
       const period = url.searchParams.get("period") || usagePeriod()
-      const metrics = await getAccountUsage(active.workspaceId, { period })
-      const usage: Record<string, number> = { sim_review: 0, autosim_walk: 0 }
-      for (const m of metrics) usage[m.metric] = m.count
-      // KLAVITYKLA-309: attach the current plan + per-metric display meters (used/limit/pct) so the
-      // billing drawer can render usage-vs-allowance progress bars from this single call.
-      const billing = await accountBillingState(active.workspaceId)
-      const meters = buildUsageMeters(billing.plan, usage)
-      // KLAVITYKLA-276: customer-facing cost + per-project breakdown. Attribute the metered usage
-      // (this period) and AI spend (today) to each project, and surface the account plan quotas +
-      // the tenant daily AI budget so the drawer can show "which project spent what, vs allowance".
-      const [projUsageRows, projSpendRows, budget] = await Promise.all([
+      const [metrics, billing, projUsageRows, projSpendRows, budget] = await Promise.all([
+        getAccountUsage(active.workspaceId, { period }),
+        accountBillingState(active.workspaceId),
         getAccountUsageByProject(active.workspaceId, { period }),
         tenantTodaySpendByProject(active.workspaceId),
         tenantBudgetRemaining(active.workspaceId),
       ])
+      const usage: Record<string, number> = { sim_review: 0, autosim_walk: 0 }
+      for (const m of metrics) usage[m.metric] = m.count
+      // KLAVITYKLA-309: attach the current plan + per-metric display meters (used/limit/pct) so the
+      // billing drawer can render usage-vs-allowance progress bars from this single call.
+      const meters = buildUsageMeters(billing.plan, usage)
+      // KLAVITYKLA-276: customer-facing cost + per-project breakdown. Attribute the metered usage
+      // (this period) and AI spend (today) to each project, and surface the account plan quotas +
+      // the tenant daily AI budget so the drawer can show "which project spent what, vs allowance".
       const projects = buildProjectUsage(projUsageRows, projSpendRows)
       const quotas = PLAN_QUOTAS[normalizePlan(billing.plan)]
       const cost = {
@@ -13928,6 +13990,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         let ct = String(found.contentType || "application/octet-stream")
         if ((!ct || ct === "application/octet-stream") && videoMimeFromName(filename)) {
           ct = videoMimeFromName(filename)
+        }
+        // KD-3279: ?thumb=1 → a small WebP for the ~100px preview tiles, which used to download the full-size original.
+        if (url.searchParams.get("thumb") === "1" && /^image\//.test(ct)) {
+          const thumb = await attachmentThumb(found.key, Number(found.size) || 0).catch(() => null)
+          if (thumb) return new Response(thumb, { headers: { "content-type": "image/webp", "cache-control": "private, max-age=86400, immutable" } })
         }
         const isDownload = url.searchParams.get("download") === "1"
         const cd = isDownload
@@ -17192,7 +17259,7 @@ Bun.serve({
     // KD-2878: an error no route caught (e.g. the DB socket dropped mid-request) must not fall through to Bun's raw
     // error page — log it and answer with a proper 503 (a self-retrying page for browsers, JSON for API calls).
     try {
-      return await reqCtx.run({}, async () => withWidgetCors(req, withSecurityHeaders(await handle(req, server))))
+      return await reqCtx.run({}, async () => withWidgetCors(req, withSecurityHeaders(await withVersionedCache(req, await handle(req, server)))))
     } catch (e) {
       const { id } = oops(e, "unhandled")
       return withWidgetCors(req, withSecurityHeaders(unhandledErrorResponse(req, id)))

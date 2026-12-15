@@ -1,0 +1,23 @@
+// KD-3279: work that used to run on every dashboard load/render and must not come back.
+import { test, expect } from "bun:test"
+import { join } from "node:path"
+const HTML = (await Bun.file(join(import.meta.dir, "public", "dashboard.html")).text()).replace(/\r\n/g, "\n")
+
+test("the ticket detail panel is built only by the single-ticket view, not per card/row", () => {
+  expect(HTML.match(/= buildTktDetail\(/g)?.length).toBe(1)
+})
+test("the board DOM is skipped while hidden, after its data is merged", () => {
+  const fn = HTML.slice(HTML.indexOf("function renderTicketsKanban(boardTickets) {"))
+  const skip = fn.indexOf('if (document.body.classList.contains("tkt-page-open")')
+  expect(skip).toBeGreaterThan(fn.indexOf("refreshAssigneeOptions()"))
+  expect(skip).toBeLessThan(fn.indexOf('boardEl.className = "kanban"'))
+})
+test("a render repaints the plan pill without fetching plan/usage", () => {
+  const render = HTML.slice(HTML.indexOf("if (want([\"overview\"])) safeRender(\"stats\""), HTML.indexOf("window.klavRerenderActiveView = function"))
+  expect(render).toContain("window.repaintPlanPill()")
+  expect(render).not.toContain("refreshPlan()")
+})
+test("heavy bundles and analytics are not requested while the page opens", () => {
+  expect(HTML).not.toMatch(/<script src="\/vendor\/(klv-view\.min|autosim-projects)\.js"/)
+  expect(HTML.match(/klavAfterLoad\(function/g)?.length).toBe(2)
+})
