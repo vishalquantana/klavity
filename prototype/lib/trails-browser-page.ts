@@ -891,6 +891,8 @@ export interface BrowserPage {
    * dismissed (cancel) to preserve the prior safe default (never auto-confirm a destructive prompt).
    */
   drainDialogs(): { type: string; message: string }[]
+  /** KD-3264: CDP screencast on this page; each frame is handed to onFrame as a data: URL. Optional: the real drivers implement it. */
+  startScreencast?(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>>
   /**
    * KLA-111: Install network mocks before navigating. Subsequent requests whose URL matches a mock
    * rule are either stubbed with a canned response or aborted (blocked). Call before goto() so
@@ -951,6 +953,7 @@ class PlaywrightPage implements BrowserPage {
     })
   }
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
+  startScreencast(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>> { return startCdpScreencast(this.page, (f) => onFrame(f.dataUrl)) }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await gotoPastRedirect(this.page, url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
   async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
@@ -1164,6 +1167,7 @@ export class PuppeteerPage implements BrowserPage {
     })
   }
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
+  startScreencast(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>> { return startCdpScreencast(this.page, (f) => onFrame(f.dataUrl)) }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
   async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
@@ -1631,7 +1635,11 @@ export async function startCdpScreencast(
   onFrame: (frame: CdpScreencastFrame) => void,
   opts: CdpScreencastOptions = {},
 ): Promise<() => Promise<void>> {
-  const session = await page.context().newCDPSession(page)
+  // Playwright pages open the session from their context; the authoring drive's Steel pages (Puppeteer-style) open it from the page.
+  const anyPage = page as any
+  const session: any = typeof anyPage.context === "function"
+    ? await anyPage.context().newCDPSession(page)
+    : await anyPage.createCDPSession()
   const format = opts.format ?? "jpeg"
   const handler = (ev: any) => {
     const sessionId = Number(ev?.sessionId)

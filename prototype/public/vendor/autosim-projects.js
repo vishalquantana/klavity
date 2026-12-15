@@ -20,6 +20,56 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] }) }
   function fmtDate(ms) { try { return ms ? new Date(Number(ms)).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '' } catch (e) { return '' } }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's') }
+
+  // ── Test case parameters: named values the steps use as {{name}}. A constant, or generated fresh on every run
+  // from a plain description ("random email id", "random 10 digit phone number") so each run can create a unique record.
+  // The server (lib/test-params.ts) validates the description and generates the values.
+  var PARAM_TYPES = [['constant', 'Constant'], ['generate', 'Generate each run']]
+  var PARAM_PH = { constant: 'value, e.g. 9848022338', generate: 'describe it, e.g. random 10 digit phone number' }
+  function paramRowHtml(p) {
+    p = p || { name: '', type: 'constant', value: '' }
+    if (p.type === 'timestamp') p = { name: p.name, type: 'generate', value: 'timestamp' }   // saved before descriptions existed
+    if (p.type === 'random') p = { name: p.name, type: 'generate', value: 'random 6 digit number' }
+    return '<div class="prm-row" data-prm-row>' +
+      '<input data-prm-name maxlength="40" placeholder="name, e.g. phone_number" aria-label="Parameter name" value="' + esc(p.name) + '" autocomplete="off">' +
+      '<select data-prm-type aria-label="Parameter type">' + PARAM_TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === p.type ? ' selected' : '') + '>' + t[1] + '</option>' }).join('') + '</select>' +
+      '<input data-prm-value maxlength="200" placeholder="' + esc(PARAM_PH[p.type] || PARAM_PH.constant) + '" aria-label="Value or description" value="' + esc(p.value) + '">' +
+      '<button type="button" class="prm-del" data-prm-del aria-label="Remove parameter" title="Remove">&times;</button></div>'
+  }
+  function paramsEditorHtml(id, params) {
+    return '<div id="' + id + '" class="prm"><div data-prm-rows>' + (params || []).map(paramRowHtml).join('') + '</div>' +
+      '<button type="button" class="prm-add" data-prm-add>+ Add parameter</button></div>'
+  }
+  // Reads + validates an editor: { params } or { error, el } (el = the input to focus).
+  function readParamsEditor(id) {
+    var box = $(id), out = [], seen = {}
+    if (!box) return { params: [] }
+    var rows = box.querySelectorAll('[data-prm-row]')
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], n = r.querySelector('[data-prm-name]'), t = r.querySelector('[data-prm-type]').value, v = r.querySelector('[data-prm-value]')
+      var name = n.value.trim(), value = v.value.trim()
+      if (!name && !value) continue   // an untouched empty row is ignored
+      if (!/^[A-Za-z_]\w{0,39}$/.test(name)) return { error: 'Parameter name "' + name + '" must start with a letter or _ and use only letters, digits and _.', el: n }
+      if (seen[name.toLowerCase()]) return { error: 'Parameter "' + name + '" is defined twice.', el: n }
+      if (!value) return { error: t === 'constant' ? 'Enter a value for the constant parameter "' + name + '".' : 'Describe what to generate for "' + name + '", e.g. random email id, random 10 digit phone number, random 5 digit number.', el: v }
+      seen[name.toLowerCase()] = true
+      out.push({ name: name, type: t, value: value })
+    }
+    return { params: out }
+  }
+  function paramsSummary(params) {
+    return (params || []).map(function (p) { return '<code>{{' + esc(p.name) + '}}</code> ' + (p.type === 'constant' ? '= ' + esc(p.value) : esc(p.value) + ' <span class="muted">(new each run)</span>') }).join('<br>')
+  }
+  document.addEventListener('click', function (e) {
+    var add = e.target.closest && e.target.closest('[data-prm-add]')
+    if (add) { var rows = add.parentNode.querySelector('[data-prm-rows]'); rows.insertAdjacentHTML('beforeend', paramRowHtml()); rows.lastChild.querySelector('[data-prm-name]').focus(); return }
+    var del = e.target.closest && e.target.closest('[data-prm-del]')
+    if (del) del.closest('[data-prm-row]').remove()
+  })
+  document.addEventListener('change', function (e) {
+    if (!e.target.matches || !e.target.matches('[data-prm-type]')) return
+    e.target.closest('[data-prm-row]').querySelector('[data-prm-value]').placeholder = PARAM_PH[e.target.value] || PARAM_PH.constant
+  })
   function pid() {
     try { return (window.klavCurProjId && window.klavCurProjId()) || new URLSearchParams(location.search).get('project') || '' } catch (e) { return '' }
   }
@@ -187,6 +237,11 @@
     '#aspModWiz .mw-pweye{position:absolute;top:0;right:0;width:40px;height:100%;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;cursor:pointer;color:var(--paper-faint)}',
     '#aspModWiz .mw-pweye:hover{color:var(--paper)}',
     '#aspModWiz .mw-hint{font-size:12px;color:var(--paper-faint);margin-top:5px}',
+    '.prm-row{display:grid;grid-template-columns:0.9fr 0.9fr 1.6fr 32px;gap:6px;margin-bottom:6px;align-items:center}',
+    '.prm-row input,.prm-row select{min-width:0}',
+    '.prm-del{height:32px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--paper-faint);cursor:pointer;font-size:18px;line-height:1}',
+    '.prm-del:hover{color:var(--rose);border-color:var(--rose)}',
+    '.prm-add{border:1px dashed var(--line);border-radius:8px;background:none;color:var(--indigo);cursor:pointer;padding:6px 12px;font:600 13px var(--body)}',
     '#aspModWiz .mw-opts{display:grid;gap:8px}',
     '#aspModWiz .mw-opt{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer;background:var(--ink-2)}',
     '#aspModWiz .mw-opt.sel{border-color:var(--indigo);background:rgba(99,102,241,.08)}#aspModWiz .mw-opt.dis{opacity:.7;cursor:not-allowed}',
@@ -279,7 +334,20 @@
     '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
     // KD-3249: the body itself no longer scrolls — only the row list inside it does (.ux-list/.ux-form
     // below, both flex-grow to fill whatever's left here). One scrollbar per screen, not a nested pair.
-    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}',
+    // Still true for the steps that hold exactly one list, which absorbs the overflow so this never needs
+    // its own scrollbar. But it must not CLIP either: "Review Extracted Requirements" stacks a card, an
+    // issues block and a list PER document, and with overflow:hidden none of that could be reached. Worse,
+    // centering overflowing flex content pushes it out of both ends at once and the top end cannot be
+    // scrolled back to — which is why that screen's first file card was sliced off along its top edge.
+    // `safe center` keeps short steps centered but falls back to flush-top the moment content overflows.
+    // The bar itself is hidden (asked for): the content is visibly cut mid-row, which is the cue that
+    // there is more, and wheel / trackpad / keyboard / touch all still scroll it normally.
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;scrollbar-width:none}',
+    '#aspUxBg .ux-body::-webkit-scrollbar{width:0;height:0}',
+    // Review stacks several sections, so the BODY is the one scroll region and each list sits at its
+    // natural height inside it — otherwise every document's list would grow a scrollbar of its own.
+    '#aspUxBg .ux-body-flow{justify-content:flex-start}',
+    '#aspUxBg .ux-body-flow>.ux-list{flex:0 0 auto;overflow:visible}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
@@ -495,6 +563,7 @@
           return '<label class="radio"><input type="radio" name="' + id + '" value="' + esc(o.value) + '"' + (String(o.value) === String(v) ? ' checked' : '') + (o.disabled ? ' disabled' : '') + '><span><b>' + esc(o.label) + '</b>' + (o.hint ? '<span class="muted">' + esc(o.hint) + '</span>' : '') + '</span></label>'
         }).join('') + '</div>'
         else if (f.type === 'textarea') ctl = '<textarea id="' + id + '" maxlength="' + (f.max || 4000) + '"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>' + esc(v) + '</textarea>'
+        else if (f.type === 'params') ctl = paramsEditorHtml(id, f.value)
         else if (f.type === 'select') ctl = '<select id="' + id + '">' + f.options.map(function (o) { return '<option value="' + esc(o.value) + '"' + (String(o.value) === String(v) ? ' selected' : '') + '>' + esc(o.label) + '</option>' }).join('') + '</select>'
         else ctl = '<input id="' + id + '" type="' + (f.type || 'text') + '" value="' + esc(v) + '" maxlength="' + (f.max || 200) + '"' + (f.type === 'password' ? ' autocomplete="new-password"' : '') + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>'
         return '<div class="field" id="fld_' + f.key + '"><label for="' + id + '">' + esc(f.label) + (f.required ? ' *' : '') + '</label>' + ctl + (f.hint ? '<div class="muted">' + esc(f.hint) + '</div>' : '') + '</div>'
@@ -511,6 +580,7 @@
         var f = opts.fields[i], el = $('mf_' + f.key)
         if (!shown(f)) continue
         if (f.type === 'radio') { vals[f.key] = radioVal(f.key); continue }
+        if (f.type === 'params') { var pr = readParamsEditor('mf_' + f.key); if (pr.error) { $('aspModalErr').textContent = pr.error; pr.el.focus(); return } vals[f.key] = pr.params; continue }
         var v = f.type === 'password' ? el.value : el.value.trim()
         if (f.required && !v) { $('aspModalErr').textContent = f.label + ' is required.'; el.focus(); return }
         if (f.pattern && v && !f.pattern.test(v)) { $('aspModalErr').textContent = f.patternMsg; el.focus(); return }
@@ -784,7 +854,7 @@
     }
     // Step 3: Save & Close creates the module, the chosen group and the test case.
     var tc = wizReadTc()
-    var bad = wizTcError(tc); if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    var bad = wizTcError(tc); if (bad) { $('mwErr').textContent = bad.msg; (bad.el || $(bad.id)).focus(); return }
     var btn = $('mwNext'); btn.disabled = true; $('mwRun').disabled = true
     try {
       var made = await wizCreate()
@@ -796,11 +866,17 @@
   async function wizCreate() {
     await wizResolveGroup()
     await wizSaveNewCred()
-    if (wiz.created) { if (wiz.dirty) await wizSaveEdits(); return wiz.created }
+    if (wiz.created) {
+      if (wiz.dirty) await wizSaveEdits()
+      // The server fills {{name}} from the SAVED parameters, so save them when they changed here (e.g. in Create AutoSim).
+      else if (JSON.stringify(wiz.tc.params || []) !== JSON.stringify(wiz.origParams || [])) await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(wiz.created.apId) + '/test-cases/' + encodeURIComponent(wiz.created.tcId), { params: wiz.tc.params || [] })
+      wiz.origParams = wiz.tc.params || []
+      return wiz.created
+    }
     var tc = wiz.tc
     if (wiz.standalone) {   // New test case inside the module that is already open
       var sb = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
-      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status, category: tc.category || 'functional' })
+      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status, category: tc.category || 'functional' })
       wiz.created = { apId: cur.project.id, tcId: st.testCase.id }
       return wiz.created
     }
@@ -816,7 +892,7 @@
         .then(function (a) { accId = a.account.id }, function (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) })
     }
     await Promise.all([mkGroup, mkAcc])
-    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: gid, test_account_id: accId, status: tc.status })
+    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: gid, test_account_id: accId, status: tc.status })
     wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId }
     return wiz.created
   }
@@ -860,12 +936,14 @@
   function wizReadTc() {
     if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), newGroup: $('mwTcNewGroup') ? $('mwTcNewGroup').value.trim() : (wiz.tc && wiz.tc.newGroup), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), category: $('mwTcCategory') ? $('mwTcCategory').value : (wiz.tc && wiz.tc.category), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
     wizReadCred()
+    if ($('mwTcParams')) { var pr = readParamsEditor('mwTcParams'); wiz.tc.params = pr.params || wiz.tc.params || []; wiz.tc.paramsErr = pr.error ? pr : null }
     return wiz.tc
   }
   function wizTcError(tc) {
     if (!tc.name) return { msg: 'Test case name is required.', id: 'mwTcName' }
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
     if (tc.group === WIZ_NEW_GROUP && !tc.newGroup) return { msg: 'Enter a name for the new group.', id: 'mwTcNewGroup' }
+    if (tc.paramsErr) return { msg: tc.paramsErr.error, el: tc.paramsErr.el }
     if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
       // Free text — any charset. The server derives the a-z0-9_- {{cred:...}} lookup key from whatever's typed here.
@@ -880,7 +958,7 @@
   async function wizRunStub() {
     var tc = wizReadTc(), bad = wizTcError(tc)
     if (!bad && tc.steps.length < 10) bad = { msg: 'Describe the execution steps (at least 10 characters) before running.', id: 'mwTcSteps' }
-    if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    if (bad) { $('mwErr').textContent = bad.msg; (bad.el || $(bad.id)).focus(); return }
     $('mwErr').textContent = ''
     $('mwRun').disabled = true; $('mwNext').disabled = true
     // KD-3207: switch to the run view immediately; the module / test case are saved while it shows "starting".
@@ -1009,7 +1087,7 @@
   // Saves what was edited in the left panel to the test case this popup already created.
   async function wizSaveEdits() {
     var tc = wiz.tc, c = wiz.created
-    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
+    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
     if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) { patch.group_id = tc.group || null; patch.category = tc.category || 'functional' } }
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
@@ -1300,7 +1378,8 @@
     return '<form id="mwForm" novalidate class="mw-split"><div class="mw-left"><div><div class="mw-eyebrow">' + (wiz.autosim ? esc(cur.project.name) + ' &middot; AutoSim' : wiz.standalone ? esc(cur.project.name) + ' &middot; Test cases' : 'Create a module &middot; Step 3 of 3') + '</div><h2 id="aspModWizTitle" class="mw-h3" style="margin-top:6px">' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h2></div>' +
       '<div class="mw-f"><label for="mwTcName">Test case name *</label><input id="mwTcName" maxlength="120" value="' + esc(tc.name) + '" autocomplete="off"></div>' +
       '<div class="mw-f"><label for="mwTcUrl">Start URL *</label><input id="mwTcUrl" type="url" maxlength="500" placeholder="https://app.example.com/login" value="' + esc(tc.url) + '"><div class="mw-hint">Where the AutoSim opens the browser.</div></div>' +
-      '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div></div>' +
+      '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective. Use {{name}} to insert a parameter.</div></div>' +
+      '<div class="mw-f"><label>Parameters</label>' + paramsEditorHtml('mwTcParams', tc.params) + '<div class="mw-hint">Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.</div></div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
       opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
       // KD-3155: always selectable. After "Edit execution steps" on a module created without a login, the login form is
@@ -1343,9 +1422,9 @@
   function openAutosimWizard(tc, fullObjective) {
     var bg = ensureWiz(), base = String(tc.description || '').trim(), full = String(fullObjective || '')
     wiz = {
-      step: 3, standalone: true, autosim: true, created: { apId: cur.project.id, tcId: tc.id },
+      step: 3, standalone: true, autosim: true, created: { apId: cur.project.id, tcId: tc.id }, origParams: tc.params || [],
       extra: base && full.indexOf(base) === 0 ? full.slice(base.length).trim() : '',
-      tc: { name: tc.name || '', url: tc.startUrl || '', steps: base, exec: tc.testAccountId ? 'creds' : 'none', cred: tc.testAccountId || '', group: tc.groupId || '', status: tc.status || 'active' }
+      tc: { name: tc.name || '', url: tc.startUrl || '', steps: base, params: tc.params || [], exec: tc.testAccountId ? 'creds' : 'none', cred: tc.testAccountId || '', group: tc.groupId || '', status: tc.status || 'active' }
     }
     wizRender(); bg.classList.add('show')
   }
@@ -1556,7 +1635,11 @@
         {
           key: 'description', label: 'Execution steps', type: 'textarea', max: 4000, value: tc && tc.description,
           placeholder: '1. Log in\n2. Choose the "PX4 Softwares" company\n3. Open Reports and check the totals load',
-          hint: 'What the AutoSim should do and check, in plain words. Used as the AutoSim objective.'
+          hint: 'What the AutoSim should do and check, in plain words. Used as the AutoSim objective. Use {{name}} to insert a parameter.'
+        },
+        {
+          key: 'params', label: 'Parameters', type: 'params', value: tc && tc.params,
+          hint: 'Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.'
         },
         {
           key: 'preconditions', label: 'Preconditions', type: 'textarea', max: 1000, value: tc && tc.preconditions,
@@ -1891,6 +1974,7 @@
       '<dt>Start URL</dt><dd>' + (tc.startUrl ? '<a href="' + esc(tc.startUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--indigo)">' + esc(tc.startUrl) + '</a>' : '<span style="color:var(--amber)">Not set. Edit the test case to add where it starts.</span>') + '</dd>' +
       (tc.preconditions ? '<dt>Preconditions</dt><dd><div class="steps">' + esc(tc.preconditions) + '</div></dd>' : '') +
       '<dt>Execution steps</dt><dd>' + (tc.description ? '<div class="steps">' + esc(tc.description) + '</div>' : '<span class="muted">None yet. Edit the test case to describe what the AutoSim should do.</span>') + '</dd>' +
+      (tc.params && tc.params.length ? '<dt>Parameters</dt><dd>' + paramsSummary(tc.params) + '</dd>' : '') +
       '<dt>Expected result</dt><dd>' + (tc.expectedResult ? '<div class="steps">' + esc(tc.expectedResult) + '</div>' : '<span class="muted">Not set. Add one so runs are validated against it.</span>') + '</dd>' +
       (tc.requirementId ? '<dt>Requirement</dt><dd id="aspTcReq"><span class="muted">Loading…</span></dd>' : '') +
       '<dt>Execution</dt><dd>' + (cred
@@ -2313,6 +2397,59 @@
       setup: cur.project.setupSteps || PX4_SETUP,   // PX4 steps (not shown to the user)
     }
   }
+  // The progress bar deliberately eases to 90% and waits there for the server's answer, so a request
+  // that never comes back looks exactly like a frozen UI. The server now gives up on a stalled analysis
+  // on its own; this is the belt-and-braces bound for the case where the answer never reaches us at all
+  // (dropped connection, sleeping laptop, a proxy quietly closing the socket). Kept above the server's
+  // own limit so its clearer, more specific message wins whenever it is the one that fires.
+  var UX_EXTRACT_TIMEOUT_MS = 330000
+  // Share of a file's band given to its upload — the one stretch whose progress is really measurable.
+  var UX_UPLOAD_PCT = 25
+  // Which phase the bar is in, for the line above it. Read by both the initial render and uxPaint().
+  function uxPhaseLabel() {
+    if (!ux) return 'Analyzing document…'
+    var total = (ux.files && ux.files.length) || 1
+    var which = total > 1 ? ' ' + Math.min((ux.fileIdx || 0) + 1, total) + ' of ' + total : ''
+    return ((ux.filePct || 0) < UX_UPLOAD_PCT ? 'Uploading' : 'Analyzing') + ' document' + which + '…'
+  }
+  var UX_SLOW_MSG = 'This document is taking longer than expected to analyse. Try again, or split it into smaller documents.'
+  function uxExtractSignal(cancelSignal) {
+    try {
+      if (AbortSignal.any && AbortSignal.timeout) return AbortSignal.any([cancelSignal, AbortSignal.timeout(UX_EXTRACT_TIMEOUT_MS)])
+    } catch (e) { /* older browser: fall back to cancel-only, exactly as before */ }
+    return cancelSignal
+  }
+  // POSTs the file over XHR rather than fetch(), for one reason: fetch cannot report how many bytes have
+  // actually gone out, and the upload is the one part of this wait whose progress is genuinely knowable.
+  // onProgress receives a real 0..1 fraction of bytes sent. Rejects with the abort signal's own reason, so
+  // the caller still tells a user cancel (AbortError) from the timeout backstop (TimeoutError) exactly as
+  // it did with fetch. Resolves with the response either way — HTTP errors are the caller's to read.
+  function uxUpload(url, fd, signal, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest(), done = false
+      function fail(e) { if (!done) { done = true; reject(e) } }
+      if (signal && signal.aborted) return fail(signal.reason || new Error('aborted'))
+      xhr.open('POST', url)
+      xhr.withCredentials = true   // same as fetch's credentials: 'include'
+      if (xhr.upload) {
+        xhr.upload.onprogress = function (e) { if (e && e.lengthComputable && e.total) onProgress(e.loaded / e.total) }
+        // Every byte is out; from here the wait is the server's analysis, which reports nothing.
+        xhr.upload.onload = function () { onProgress(1) }
+      } else { onProgress(1) }   // no upload events to be had: treat the send as done so the bar moves on
+      xhr.onload = function () {
+        if (done) return
+        done = true
+        var d = {}
+        try { d = JSON.parse(xhr.responseText || '{}') } catch (e) { /* non-JSON body: leave it empty */ }
+        resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, data: d })
+      }
+      xhr.onerror = function () { fail(new Error('Network error')) }
+      xhr.onabort = function () { fail((signal && signal.reason) || new Error('aborted')) }
+      if (signal) signal.addEventListener('abort', function () { try { xhr.abort() } catch (e) { } })
+      // No Content-Type header: the browser must set it, so the multipart boundary is correct.
+      xhr.send(fd)
+    })
+  }
   // Extracts every queued file in turn (one /extract call per file — the server's extraction and the
   // test-case-creation endpoint are both scoped to a single document). A file that fails doesn't stop
   // the rest; its error is collected and shown once review is reached (or, if every file failed, the
@@ -2320,25 +2457,50 @@
   // file whenever more than one document is involved, so two documents' "TS-001" never collide once
   // their scenarios are merged into one selection/edit list below.
   async function uxExtract() {
-    ux.step = 'extracting'; ux.err = ''; ux.progress = 4; ux.docs = []; uxDraw()
-    // The server answers each file in one go; ease the bar toward 90% meanwhile so the wait is visible.
-    ux.timer = setInterval(function () {
-      if (!ux || ux.step !== 'extracting') return
-      ux.progress = Math.min(90, ux.progress + (90 - ux.progress) * 0.05 + 0.3)
-      var bar = $('uxBar'), pct = $('uxPct'); if (bar) bar.style.width = ux.progress + '%'; if (pct) pct.textContent = Math.round(ux.progress) + '%'
-    }, 400)
+    ux.step = 'extracting'; ux.err = ''; ux.progress = 0; ux.docs = []
     var mine = ux, p = pid(), total = ux.files.length, failed = []
+    // Two of the three things this bar could show are genuinely knowable, and both are now used:
+    // every file owns an equal band of the bar (finishing one is REAL progress — bytes of the job done),
+    // and inside a band the upload share is the REAL fraction of bytes sent. Only the middle part — the
+    // server's analysis, which reports nothing at all until it answers — is still eased, and it is the
+    // only part that is. ux.filePct is position within the current file, 0..100.
+    ux.fileIdx = 0; ux.filePct = 0
+    function uxPaint() {
+      if (!ux || ux !== mine) return
+      var band = 100 / total
+      ux.progress = Math.min(100, ux.fileIdx * band + (ux.filePct / 100) * band)
+      var bar = $('uxBar'), pct = $('uxPct'), ph = $('uxPhase')
+      if (bar) bar.style.width = ux.progress + '%'
+      if (pct) pct.textContent = Math.round(ux.progress) + '%'
+      if (ph) ph.textContent = uxPhaseLabel()
+    }
+    uxDraw()
+    // Only the analysis stretch is animated, easing toward the 90% mark of the CURRENT file's band —
+    // normalized per file, so the pace is the same whether one document was queued or five. ~35s to
+    // ease that stretch: at the old 0.05/0.3 it arrived in ~21s, back when an extraction was quick,
+    // and finishing the climb long before the work reads as a freeze. (Same curve, 6:1 ratio kept.)
+    ux.timer = setInterval(function () {
+      if (!ux || ux !== mine || ux.step !== 'extracting') return
+      if (ux.filePct < UX_UPLOAD_PCT || ux.filePct >= 90) return   // uploading, or already at the ceiling
+      ux.filePct = Math.min(90, ux.filePct + (90 - ux.filePct) * 0.031 + 0.186)
+      uxPaint()
+    }, 400)
     ux.ctrl = new AbortController()
     for (var i = 0; i < total; i++) {
       var f = ux.files[i]
       try {
         var fd = new FormData()
         fd.append('file', f, f.name)
-        var r = await fetch('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
-          { method: 'POST', body: fd, credentials: 'include', signal: ux.ctrl.signal })
+        var r = await uxUpload('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
+          fd, uxExtractSignal(ux.ctrl.signal), function (frac) {
+            // Real bytes-sent fraction, mapped into this file's upload share. Monotonic: never walks back.
+            if (ux !== mine) return
+            ux.filePct = Math.max(ux.filePct, frac * UX_UPLOAD_PCT)
+            uxPaint()
+          })
         if (ux !== mine) return
         if (r.status === 401) { location.href = '/login'; return }
-        var d = await r.json().catch(function () { return {} })
+        var d = r.data
         if (!r.ok) { failed.push(f.name + ': ' + (d.error || ('Extraction failed (' + r.status + ')'))); continue }
         if (total > 1) {
           var tag = (i + 1) + '.'
@@ -2348,10 +2510,22 @@
         d.scenarios.forEach(function (s) { ux.selected[s.id] = true })   // all extracted test cases are created by default
         ux.docs.push({ docId: d.docId, fileName: f.name, fileSize: f.size, srcFile: f, srcUrl: null, result: d })
       } catch (e) {
+        // AbortError is the user's own Cancel/X — the dialog is already closing, nothing to report.
+        // TimeoutError is uxExtractSignal's backstop: the answer never came, so say that plainly
+        // instead of leaving the bar parked at its 90% ceiling.
         if (ux !== mine || e.name === 'AbortError') return
-        // Same connection wording as the add step — this is a raw fetch(), so an offline/unreachable
-        // failure arrives here as the browser's own "Failed to fetch".
-        failed.push(f.name + ': ' + (e.network || uxIsNetworkFail(e.message) ? UX_NET_TEXT : e.message))
+        // Two different failures land here, and they want different words. The backstop firing means the
+        // analysis was still running and we gave up waiting; anything else that reaches this raw fetch()
+        // is the connection itself (it arrives as the browser's own "Failed to fetch"). Most specific
+        // first, so a timeout is never mislabelled as a lost connection.
+        failed.push(f.name + ': ' + (
+          e.name === 'TimeoutError' ? UX_SLOW_MSG
+            : (e.network || uxIsNetworkFail(e.message)) ? UX_NET_TEXT
+              : e.message))
+      } finally {
+        // Worked or failed, this file is finished with — snap to the end of its band. Unlike the easing
+        // above, this step is real: that much of the queue is genuinely done.
+        if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; uxPaint() }
       }
     }
     if (ux !== mine) return
@@ -2591,7 +2765,7 @@
     // primary button) stay outside it so they're never pushed out of view by a long requirements/test-case list.
     return '<div class="ux-head"><div><div class="ux-eyebrow">Upload &amp; Extract</div><h2 id="aspUxTitle">' + esc(title) + '</h2></div>' +
       '<button type="button" class="ux-x" data-ux="close" aria-label="Close"' + (ux.step === 'creating' ? ' disabled' : '') + '>' + ui('x', 18) + '</button></div>' +
-      '<div class="ux-body">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
+      '<div class="ux-body' + (ux.step === 'review' ? ' ux-body-flow' : '') + '">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
   }
 
   // One extracted test case: header (name + Needs Info/Ready pill) and, when opened, its edit form.
@@ -2667,8 +2841,12 @@
       case 'extracting':
         h = uxFrame('Extracting Requirements', uxStepper(3) +
           '<div class="ux-center"><div class="ux-hero">' + ui('doc', 34) + '<span class="ux-spark">' + ui('spark', 14) + '</span></div>' +
-          '<p>Analyzing document' + (ux.files.length > 1 ? 's' : '') + ' and extracting details…</p>' +
-          '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div></div>',
+          // Named so uxPaint() can keep it in step with the bar: "Uploading" while bytes are still going
+          // out (a real measurement), then "Analyzing", and which document when several were queued.
+          '<p id="uxPhase">' + esc(uxPhaseLabel()) + '</p>' +
+          '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div>' +
+          // The bar holds at 90% until the server answers; without this the wait reads as a freeze.
+          '<p class="ux-hint">A long document can take a few minutes. You can cancel and try a smaller one.</p></div>',
           '', uxBtn('cancel', 'Cancel'))
         break
       case 'review':
@@ -2783,14 +2961,20 @@
         break
     }
     // Keep scroll positions across redraws on the same step (expanding a scenario redraws the dialog).
-    var modal = box.parentNode, oldList = box.querySelector('.ux-list')
+    // .ux-body is kept too: on "Review Extracted Requirements" IT is the scroller, so without this,
+    // opening a requirement half way down the list threw the view back to the top of the dialog.
+    var modal = box.parentNode, oldList = box.querySelector('.ux-list'), oldBody = box.querySelector('.ux-body')
     // "Complete Test Case Details" is a plain form (no big list to use the extra width) — keep it at its
     // original, narrower width while every other step uses the wider shared card.
     modal.classList.toggle('ux-narrow', ux.step === 'details')
-    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0 } : null
+    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0, b: oldBody ? oldBody.scrollTop : 0 } : null
     ux.lastStep = ux.step
     box.innerHTML = h
-    if (keep) { modal.scrollTop = keep.m; var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l }
+    if (keep) {
+      modal.scrollTop = keep.m
+      var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l
+      var nb = box.querySelector('.ux-body'); if (nb) nb.scrollTop = keep.b
+    }
     if (ux.step === 'upload') {
       var drop = $('uxDrop')
       if (drop) {

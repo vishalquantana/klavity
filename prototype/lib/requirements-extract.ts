@@ -31,6 +31,13 @@ const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 // Sim reactions) — not a "lite"/mini-tier model, same bracket as the original gemini-2.5-flash.
 const MODEL = process.env.KLAV_REQ_EXTRACT_MODEL || "anthropic/claude-haiku-4.5"
 
+// The OpenRouter call had no time bound of its own — only the caller's AbortSignal, which fires solely
+// when the USER cancels. An upstream that accepted the connection and then stalled left the request
+// hanging forever, and with it the wizard's progress bar parked at its 90% ceiling with no way forward.
+// Generous on purpose: a long document legitimately spends minutes producing max_tokens worth of JSON,
+// so this is a backstop against a stall, not a cap on normal work.
+export const EXTRACT_TIMEOUT_MS = Number(process.env.KLAV_REQ_EXTRACT_TIMEOUT_MS) || 300_000
+
 export class ExtractError extends Error {
   constructor(msg: string, public status = 400) { super(msg); this.name = "ExtractError" }
 }
@@ -318,6 +325,8 @@ export async function extractRequirements(opts: {
   // AbortSignal through here and into the OpenRouter call means a client cancel now actually cancels
   // the work, not just the UI's wait for it.
   signal?: AbortSignal
+  /** Overrides EXTRACT_TIMEOUT_MS for this call. */
+  timeoutMs?: number
 }): Promise<ExtractResult> {
   const { bytes, filename } = opts
   if (!bytes.length) throw new ExtractError("The file is empty.")
@@ -341,6 +350,10 @@ export async function extractRequirements(opts: {
   }
 
   let ok = true, inputTokens: number | null = null, outputTokens: number | null = null
+  // Whichever comes first: the user cancelling, or the call outliving its time budget.
+  const timeoutMs = opts.timeoutMs ?? EXTRACT_TIMEOUT_MS
+  const timeout = AbortSignal.timeout(timeoutMs)
+  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout
   try {
     const resp = await (opts.fetchImpl ?? fetch)(ENDPOINT, {
       method: "POST",
@@ -356,7 +369,7 @@ export async function extractRequirements(opts: {
         // with a wide margin under this model's own completion-token ceiling (65,536).
         max_tokens: 32000,
       }),
-      signal: opts.signal,
+      signal,
     })
     if (!resp.ok) {
       ok = false
@@ -396,9 +409,16 @@ export async function extractRequirements(opts: {
     // KD: the caller (the /extract route) already stops on an aborted signal without reading this
     // message — the client disconnected, so nothing is listening. Skip the scary-looking warn log for
     // what's actually just the user clicking Cancel.
-    const aborted = (e as any)?.name === "AbortError" || !!opts.signal?.aborted
-    if (!aborted) console.warn(`[requirements-extract] ${String((e as any)?.message || e).slice(0, 300)}`)
-    throw new ExtractError(aborted ? "Extraction cancelled." : "Couldn't analyse the document right now. Please try again.", aborted ? 499 : 502)
+    const cancelled = !!opts.signal?.aborted || ((e as any)?.name === "AbortError" && !timeout.aborted)
+    // Said plainly rather than as the generic failure: the analysis was still running when the backstop
+    // fired, so "try again" alone would send the user straight back into the same long wait.
+    const timedOut = !cancelled && timeout.aborted
+    if (!cancelled && !timedOut) console.warn(`[requirements-extract] ${String((e as any)?.message || e).slice(0, 300)}`)
+    if (timedOut) {
+      console.warn(`[requirements-extract] gave up after ${timeoutMs}ms: ${filename}`)
+      throw new ExtractError("The document took too long to analyse. Try a shorter document, or split it into parts.", 504)
+    }
+    throw new ExtractError(cancelled ? "Extraction cancelled." : "Couldn't analyse the document right now. Please try again.", cancelled ? 499 : 502)
   } finally {
     recordAiCall({
       type: "requirements-extract", feature: "requirements-extract", model: MODEL,
