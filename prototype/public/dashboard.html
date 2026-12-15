@@ -26345,7 +26345,14 @@
           // "Reported by" filter: who filed the ticket (t.reporterEmail), not who it's assigned to.
           // Read-only and never changes locally, so this only needs refreshing when the ticket set itself changes.
           function projectReporterEmails() {
-            return [...new Set(((state && state.tickets) || []).map(t => t.reporterEmail).filter(Boolean).map(e => String(e).trim().toLowerCase()).filter(Boolean))].sort()
+            const norm = list => [...new Set((list || []).filter(Boolean).map(e => String(e).trim().toLowerCase()).filter(Boolean))].sort()
+            // The server answers this for the WHOLE project (/api/dashboard → reporters). Deriving it from
+            // state.tickets instead meant the list was only ever as complete as whatever was loaded: it
+            // started at the payload's truncated preview and jumped to everyone once the board's own
+            // 200-row fetch merged in, which read as the filter resetting itself after a selection.
+            if (Array.isArray(state && state.reporters)) return norm(state.reporters)
+            // Older server (or payload not in yet): fall back to the loaded tickets rather than nothing.
+            return norm(((state && state.tickets) || []).map(t => t.reporterEmail))
           }
           function refreshReporterOptions() {
             const emails = projectReporterEmails()

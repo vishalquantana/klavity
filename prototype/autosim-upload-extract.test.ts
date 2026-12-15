@@ -71,6 +71,40 @@ test("multi-file upload: the picker accepts several files, and extraction + crea
   expect(js).toContain("byDoc[sc._docId].push(sc)")
 })
 
+// "Review Extracted Requirements" stacks a file card, an issues block and a requirements list PER
+// document. The body it sits in was overflow:hidden with justify-content:center — so with more than one
+// document nothing could be scrolled to: each list grew its own cramped scrollbar, and once the cards
+// and issue text alone outgrew the body, centering pushed the content out of BOTH ends with the top end
+// unreachable (scrollTop cannot go negative). That is why the first file card was sliced along its top.
+test("the review body scrolls as one region instead of clipping its top", () => {
+  const body = js.match(/#aspUxBg \.ux-body\{[^}]*\}/)![0]
+  expect(body).toContain("overflow-y:auto")          // the body itself can scroll
+  expect(body).not.toContain("overflow:hidden")      // ...which it could not before
+  // Centering overflowing flex content is what made the top unreachable; `safe` falls back to flush-top.
+  expect(body).toContain("justify-content:safe center")
+  expect(body).not.toMatch(/justify-content:center/)
+  // Review stacks several sections, so its lists sit at natural height and the body is the only scroller.
+  expect(js).toContain("#aspUxBg .ux-body-flow{justify-content:flex-start}")
+  expect(js).toContain("#aspUxBg .ux-body-flow>.ux-list{flex:0 0 auto;overflow:visible}")
+  // Applied to the review step only — every other step keeps KD-3249's single inner scroller.
+  expect(js).toContain(`'<div class="ux-body' + (ux.step === 'review' ? ' ux-body-flow' : '') + '">'`)
+  // The bar is hidden by request; wheel/trackpad/keyboard still scroll, and the content is visibly cut
+  // mid-row, which is the cue that there is more.
+  expect(body).toContain("scrollbar-width:none")
+  expect(js).toContain("#aspUxBg .ux-body::-webkit-scrollbar{width:0;height:0}")
+})
+
+// Opening a requirement re-renders the whole dialog (box.innerHTML = h), which resets scrollTop to 0.
+// .ux-list was already preserved across that; .ux-body was not — and on review the BODY is the scroller,
+// so expanding a row half way down threw the view back to the top of the dialog.
+test("expanding a row keeps the review list where it was, rather than jumping to the top", () => {
+  expect(js).toContain("var modal = box.parentNode, oldList = box.querySelector('.ux-list'), oldBody = box.querySelector('.ux-body')")
+  expect(js).toContain("{ m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0, b: oldBody ? oldBody.scrollTop : 0 }")
+  expect(js).toContain("var nb = box.querySelector('.ux-body'); if (nb) nb.scrollTop = keep.b")
+  // Only across redraws of the SAME step — moving to another step should still start at the top.
+  expect(js).toContain("var keep = ux.lastStep === ux.step ?")
+})
+
 test("no backdrop close; closing after extraction parks it as a draft instead of discarding it", () => {
   expect(js).not.toMatch(/aspUxBg[^\n]*addEventListener\('click'/)
   // Extraction already saved the document's requirements/scenarios to the DB — closing here doesn't
@@ -120,6 +154,59 @@ test("common setup steps go in front of a test case's steps, renumbered, and are
   expect(setupFns.hasSetupSteps(PX4, out)).toBe(true)
   expect(setupFns.withSetupSteps(PX4, out)).toBe(out)                       // idempotent
   expect(setupFns.withSetupSteps("", "1. Only this")).toBe("1. Only this")  // no setup → unchanged
+})
+
+// The extracting bar used to be pure animation: it eased to 90% in a fixed ~21s and waited there, so a
+// long analysis read as a freeze and a finished file showed nothing. Two of the three things it could
+// show ARE knowable, and both are now used — bytes actually sent (per file, the upload share) and files
+// actually finished (each owns an equal band). Only the server's analysis, which reports nothing until
+// it answers, is still eased.
+const UX_UPLOAD_PCT = Number(js.match(/var UX_UPLOAD_PCT = (\d+)/)![1])
+
+test("the extract bar's real signals: bytes sent and files finished", () => {
+  // Upload is sent over XHR precisely because fetch() cannot report bytes sent.
+  expect(js).toContain("xhr.upload.onprogress = function (e) { if (e && e.lengthComputable && e.total) onProgress(e.loaded / e.total) }")
+  expect(js).toContain("ux.filePct = Math.max(ux.filePct, frac * UX_UPLOAD_PCT)")   // real fraction, monotonic
+  // Each file owns an equal band; finishing one snaps to that band's end, pass or fail.
+  expect(js).toContain("ux.progress = Math.min(100, ux.fileIdx * band + (ux.filePct / 100) * band)")
+  expect(js).toContain("if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; uxPaint() }")
+  // Easing is confined to the analysis stretch — never over the upload, never past the band's 90% mark.
+  expect(js).toContain("if (ux.filePct < UX_UPLOAD_PCT || ux.filePct >= 90) return")
+  // The multipart boundary must come from the browser, so no Content-Type is set by hand.
+  expect(js).not.toMatch(/setRequestHeader\(\s*['"]Content-Type/i)
+})
+
+// Position within a file maps into that file's band, so the overall number only ever moves forward.
+test("band arithmetic: real upload fraction and real file completions, no overshoot", () => {
+  const overall = (total: number, fileIdx: number, filePct: number) => {
+    const band = 100 / total
+    return Math.min(100, fileIdx * band + (filePct / 100) * band)
+  }
+  // One file: the upload owns the first quarter, a finished file is 100%.
+  expect(overall(1, 0, UX_UPLOAD_PCT)).toBeCloseTo(25, 5)       // bytes all sent
+  expect(overall(1, 1, 0)).toBe(100)                            // done
+  // Three files: each band is a third, and finishing file 2 really is two thirds.
+  expect(overall(3, 1, 0)).toBeCloseTo(33.33, 1)
+  expect(overall(3, 2, 0)).toBeCloseTo(66.67, 1)
+  expect(overall(3, 3, 0)).toBe(100)
+  // Mid-file never spills past its own band, and the last file never exceeds 100.
+  expect(overall(3, 0, 90)).toBeLessThan(33.34)
+  expect(overall(3, 2, 90)).toBeLessThan(100)
+})
+
+const phaseLabel = (state: any) => new Function("ux",
+  `var UX_UPLOAD_PCT = ${UX_UPLOAD_PCT}
+   ${helper("uxPhaseLabel")}
+   return uxPhaseLabel()`)(state) as string
+
+test("the line above the bar names the real phase, and which document when several were queued", () => {
+  expect(phaseLabel({ files: [1], fileIdx: 0, filePct: 0 })).toBe("Uploading document…")
+  expect(phaseLabel({ files: [1], fileIdx: 0, filePct: UX_UPLOAD_PCT })).toBe("Analyzing document…")
+  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 1, filePct: 40 })).toBe("Analyzing document 2 of 3…")
+  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 0, filePct: 0 })).toBe("Uploading document 1 of 3…")
+  // Between the last file finishing and the step changing, fileIdx is already past the end — don't say "4 of 3".
+  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 3, filePct: 0 })).toBe("Uploading document 3 of 3…")
+  expect(phaseLabel(null)).toBe("Analyzing document…")   // never throws mid-teardown
 })
 
 test("setup steps are not on the project form; the details step asks PX4 vs other application", () => {
@@ -305,8 +392,14 @@ test("KD-3249 follow-up: \"Complete Test Case Details\" keeps its original (narr
 // whatever's left under the fixed head/tiles/lead text, instead of also carrying its own max-height —
 // so it's the only thing that scrolls, not a second ux-body scrollbar nested around it.
 test("KD-3249: a single scroll region per screen — the row list flex-grows to fill the body, not a nested pair of scrollbars", () => {
-  expect(js).toContain("'#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}'")
-  expect(js).not.toContain("'#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto}'")
+  // KD-3249 achieved this by stopping the body from scrolling AT ALL (overflow:hidden), which held only
+  // while a screen contained exactly one list to absorb the height. "Review Extracted Requirements"
+  // stacks a card, an issues block and a list PER document, and there that rule left its content
+  // unreachable. The body now scrolls when it genuinely overflows, and on review the lists sit at natural
+  // height so the body is the single scroller — still one region per screen, never a nested pair.
+  expect(js).toContain("#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto")
+  expect(js).toContain("#aspUxBg .ux-body-flow>.ux-list{flex:0 0 auto;overflow:visible}")
+  // On every other step the list still flex-grows to fill the body, so no body scrollbar appears there.
   expect(js).toContain("'#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;flex:1 1 auto;min-height:0;overflow-y:auto")
   expect(js).not.toContain("max-height:480px")
   expect(js).not.toContain("max-height:340px")

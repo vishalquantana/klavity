@@ -751,10 +751,72 @@ function renderSwitcher() {
   };
 }
 
+// Pagination: numbered pages of RUNS_PAGE_SIZE runs each; runsPage is 0-based, runsTotal comes from the API.
+const RUNS_PAGE_SIZE = 20;
+let runsPage = 0, runsTotal = 0;
+
+// Mount the Klavity report widget (same loader the dashboard uses) once the active project is known.
+function mountReportWidget(pid) {
+  // Inside the dashboard shell (?embed=1) the shell already mounts the widget; a second one in the frame would double it.
+  if (!pid || window.__klavReportWidgetMounted || document.documentElement.classList.contains("embed")) return;
+  window.__klavReportWidgetMounted = true;
+  const s = document.createElement("script");
+  s.src = "/widget.js"; s.defer = true; s.dataset.project = pid;
+  document.body.appendChild(s);
+}
+
+function goToRunsPage(n) {
+  const pages = Math.max(1, Math.ceil(runsTotal / RUNS_PAGE_SIZE));
+  n = Math.max(0, Math.min(n, pages - 1));
+  if (n === runsPage) return;
+  runsPage = n;
+  state.selectedRunId = null; // the selected run lives on another page; select the first of the new one
+  fetchRuns(state.active && state.active.id);
+  const l = $("runsList"); if (l) l.scrollTop = 0;
+}
+
+// 1 … 4 5 [6] 7 8 … 20 — always first, last and a window around the current page.
+function pageItems(cur, pages) {
+  const out = [], add = v => { if (out[out.length - 1] !== v) out.push(v); };
+  for (let i = 0; i < pages; i++) {
+    if (i === 0 || i === pages - 1 || Math.abs(i - cur) <= 1) add(i);
+    else add("…");
+  }
+  return out;
+}
+
+function renderPager() {
+  const pages = Math.ceil(runsTotal / RUNS_PAGE_SIZE);
+  if (pages <= 1) return null;
+  const nav = document.createElement("div");
+  nav.className = "runs-pager";
+  nav.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:10px 0 4px";
+  const btn = (label, page, opts) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "run-rerun-btn"; b.textContent = label;
+    b.style.minWidth = "32px";
+    if (opts && opts.current) { b.disabled = true; b.setAttribute("aria-current", "page"); b.style.fontWeight = "700"; }
+    else if (opts && opts.disabled) b.disabled = true;
+    else b.onclick = () => goToRunsPage(page);
+    return b;
+  };
+  nav.appendChild(btn("‹ Prev", runsPage - 1, { disabled: runsPage === 0 }));
+  pageItems(runsPage, pages).forEach(it => {
+    if (it === "…") { const sp = document.createElement("span"); sp.textContent = "…"; sp.style.color = "var(--paper-faint)"; nav.appendChild(sp); }
+    else nav.appendChild(btn(String(it + 1), it, { current: it === runsPage }));
+  });
+  nav.appendChild(btn("Next ›", runsPage + 1, { disabled: runsPage >= pages - 1 }));
+  const info = document.createElement("div");
+  info.style.cssText = "width:100%;text-align:center;font-size:11px;color:var(--paper-faint);font-family:var(--mono)";
+  info.textContent = (runsPage * RUNS_PAGE_SIZE + 1) + "–" + Math.min((runsPage + 1) * RUNS_PAGE_SIZE, runsTotal) + " of " + runsTotal + " runs";
+  nav.appendChild(info);
+  return nav;
+}
+
 async function fetchRuns(projectId) {
   try {
     // slim=1: the list only needs an issue count + Sim avatars per run; a run's full reactions load when it is selected.
-    const r = await timedFetch("/api/sims/runs?" + (projectId ? "project=" + encodeURIComponent(projectId) + "&" : "") + "limit=20&slim=1");
+    const r = await timedFetch("/api/sims/runs?" + (projectId ? "project=" + encodeURIComponent(projectId) + "&" : "") + "limit=" + RUNS_PAGE_SIZE + "&offset=" + (runsPage * RUNS_PAGE_SIZE) + "&slim=1");
     if (r.status === 401) { location.href = "/login"; return; }
     if (r.status === 404) {
       $("runsList").innerHTML = '<div class="empty-state"><p>No active project found.</p></div>';
@@ -767,7 +829,10 @@ async function fetchRuns(projectId) {
     }
     const d = await r.json();
     state.runs = d.runs || [];
-    if (d.projectId) { state.active = { id: d.projectId }; setSimsBack(d.projectId); renderSwitcher(); }
+    runsTotal = Number(d.total) || state.runs.length;
+    // a page past the end (runs deleted meanwhile) falls back to the last real page
+    if (!state.runs.length && runsPage > 0) { runsPage = Math.max(0, Math.ceil(runsTotal / RUNS_PAGE_SIZE) - 1); return fetchRuns(projectId); }
+    if (d.projectId) { state.active = { id: d.projectId }; setSimsBack(d.projectId); renderSwitcher(); mountReportWidget(d.projectId); }
     renderRuns();
   } catch (e) {
     renderLoadError(e && e.name === "AbortError" ? "This is taking longer than expected." : "Network error loading page.");
@@ -808,6 +873,7 @@ function renderRuns() {
     return;
   }
 
+  const prevScroll = listEl.scrollTop;
   listEl.innerHTML = "";
   state.runs.forEach(run => {
     const card = document.createElement("div");
@@ -860,6 +926,10 @@ function renderRuns() {
 
     listEl.appendChild(card);
   });
+
+  const pager = renderPager();
+  if (pager) listEl.appendChild(pager);
+  listEl.scrollTop = prevScroll;
 
   if (!state.selectedRunId && state.runs.length > 0) {
     // Coming back from a report ("Back to Sim run") lands on the run you were looking at.
@@ -1087,7 +1157,7 @@ async function reRun(run) {
     }
     if (msg) { msg.style.color = "var(--green)"; msg.textContent = "Done — new run recorded."; }
     // Refresh the list and select the newest run (the one we just created).
-    state.selectedRunId = null;
+    state.selectedRunId = null; runsPage = 0;
     await fetchRuns(run.projectId);
   } catch (e) {
     if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "Network error during re-run."; }
