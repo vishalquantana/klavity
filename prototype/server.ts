@@ -1,5 +1,5 @@
 // Klavity app server (Bun). Marketing on /, demo + dashboard behind email-OTP login.
-import { insertSimRun, getSimRun, listSimRuns } from "./lib/db"
+import { insertSimRun, getSimRun, listSimRuns, countSimRuns } from "./lib/db"
 import { slimSimRun } from "./lib/sim-run-list"
 import { reserveCredits, runMonthlyGrantReset } from "./lib/credits"
 import { setProjectPlanOverride } from "./lib/db"
@@ -8161,10 +8161,15 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (!projR) return json({ error: "No accessible project." }, 404)
       const limitRaw = Number(url.searchParams.get("limit") || "20")
       const limit = Math.max(1, Math.min(limitRaw, 100))
-      const runs = await listSimRuns(projR.id, limit)
+      const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset") || "0")) || 0)
+      // Fetch one extra row so the page can tell whether another page exists (hasMore) without a COUNT query.
+      const fetched = await listSimRuns(projR.id, limit + 1, offset)
+      const hasMore = fetched.length > limit
+      const total = await countSimRuns(projR.id)
+      const runs = hasMore ? fetched.slice(0, limit) : fetched
       // KD-2877: ?slim=1 → per run only the issue count + Sim avatars (the list view), not every Sim's full reactions; the full run is
       // fetched on demand via GET /api/sims/runs/:id. `projectId` lets the page skip /api/dashboard just to learn the active project.
-      return json({ runs: url.searchParams.get("slim") === "1" ? runs.map(slimSimRun) : runs, projectId: projR.id })
+      return json({ runs: url.searchParams.get("slim") === "1" ? runs.map(slimSimRun) : runs, projectId: projR.id, hasMore, total })
     }
   }
 
