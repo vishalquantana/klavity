@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI test data generation: a generator producing edge-case records that flow into a browser form, passing some checks and exposing one bug">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="690" cy="60" r="150" fill="#6366f1" opacity="0.07"/>
+  <line x1="0" y1="340" x2="800" y2="340" stroke="#f5f0e8" stroke-width="1" opacity="0.07"/>
+
+  <!-- generator block -->
+  <rect x="56" y="140" width="132" height="132" rx="18" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <circle cx="92" cy="176" r="7" fill="#6366f1"/>
+  <circle cx="152" cy="176" r="7" fill="#6366f1" opacity="0.55"/>
+  <circle cx="122" cy="212" r="10" fill="#6366f1"/>
+  <circle cx="92" cy="240" r="7" fill="#6366f1" opacity="0.55"/>
+  <circle cx="152" cy="240" r="7" fill="#6366f1" opacity="0.8"/>
+  <path d="M92 176 L122 212 L152 176 M92 240 L122 212 L152 240" stroke="#6366f1" stroke-width="1.6" fill="none" opacity="0.75"/>
+  <rect x="80" y="112" width="84" height="12" rx="6" fill="#f5f0e8" opacity="0.22"/>
+
+  <!-- flow arrows out of generator -->
+  <polyline points="196,206 254,206" stroke="#6366f1" stroke-width="2" fill="none"/>
+  <path d="M248 199 L258 206 L248 213 Z" fill="#6366f1"/>
+
+  <!-- generated record rows -->
+  <rect x="270" y="130" width="196" height="30" rx="7" fill="#f5f0e8" opacity="0.1"/>
+  <circle cx="288" cy="145" r="5" fill="#4ade80"/>
+  <rect x="304" y="140" width="110" height="9" rx="4.5" fill="#f5f0e8" opacity="0.4"/>
+
+  <rect x="270" y="172" width="196" height="30" rx="7" fill="#f5f0e8" opacity="0.1"/>
+  <circle cx="288" cy="187" r="5" fill="#4ade80"/>
+  <rect x="304" y="182" width="86" height="9" rx="4.5" fill="#f5f0e8" opacity="0.4"/>
+
+  <rect x="270" y="214" width="196" height="30" rx="7" fill="#f87171" opacity="0.14"/>
+  <circle cx="288" cy="229" r="5" fill="#f87171"/>
+  <rect x="304" y="224" width="134" height="9" rx="4.5" fill="#f87171" opacity="0.6"/>
+
+  <rect x="270" y="256" width="196" height="30" rx="7" fill="#f5f0e8" opacity="0.1"/>
+  <circle cx="288" cy="271" r="5" fill="#4ade80"/>
+  <rect x="304" y="266" width="64" height="9" rx="4.5" fill="#f5f0e8" opacity="0.4"/>
+
+  <!-- flow into browser -->
+  <polyline points="476,206 528,206" stroke="#6366f1" stroke-width="2" fill="none"/>
+  <path d="M522 199 L532 206 L522 213 Z" fill="#6366f1"/>
+
+  <!-- browser window under test -->
+  <rect x="544" y="110" width="200" height="196" rx="12" fill="none" stroke="#f5f0e8" stroke-width="1.6" opacity="0.5"/>
+  <line x1="544" y1="140" x2="744" y2="140" stroke="#f5f0e8" stroke-width="1.6" opacity="0.35"/>
+  <circle cx="560" cy="125" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="574" cy="125" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="566" y="162" width="156" height="26" rx="6" fill="none" stroke="#4ade80" stroke-width="1.5"/>
+  <path d="M694 171 L699 178 L710 167" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <rect x="566" y="200" width="156" height="26" rx="6" fill="none" stroke="#4ade80" stroke-width="1.5"/>
+  <path d="M694 209 L699 216 L710 205" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <rect x="566" y="238" width="156" height="26" rx="6" fill="none" stroke="#f87171" stroke-width="1.8"/>
+  <path d="M697 245 L710 258 M710 245 L697 258" stroke="#f87171" stroke-width="2"/>
+  <rect x="566" y="276" width="70" height="16" rx="8" fill="#6366f1" opacity="0.8"/>
+</svg>

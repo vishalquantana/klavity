@@ -1279,5 +1279,12 @@
     "excerpt": "Date and timezone bugs in vibe-coded apps come from storing timestamps without a zone, converting in the view layer, and millisecond maths.",
     "category": "Guides",
     "date": "2026-12-14"
+  },
+  {
+    "slug": "ai-test-data-generation",
+    "title": "AI Test Data Generation: How to Build Safe Test Data",
+    "excerpt": "AI test data generation produces realistic records and edge-case inputs for tests, instead of hand-written fixtures or a risky production dump.",
+    "category": "Guides",
+    "date": "2026-12-15"
   }
 ]

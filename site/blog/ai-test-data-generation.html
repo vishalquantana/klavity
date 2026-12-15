@@ -1,0 +1,212 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Test Data Generation: How to Build Safe Test Data · Klavity</title>
+<meta name="description" content="AI test data generation produces realistic records and edge-case inputs for tests, instead of hand-written fixtures or a risky production dump.">
+<link rel="canonical" href="https://klavity.in/blog/ai-test-data-generation">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="AI Test Data Generation: How to Build Safe Test Data"><meta property="og:description" content="AI test data generation produces realistic records and edge-case inputs for tests, instead of hand-written fixtures or a risky production dump.">
+<meta property="og:url" content="https://klavity.in/blog/ai-test-data-generation"><meta property="og:image" content="https://klavity.in/blog/ai-test-data-generation.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AI Test Data Generation: How to Build Safe Test Data"><meta name="twitter:description" content="AI test data generation produces realistic records and edge-case inputs for tests, instead of hand-written fixtures or a risky production dump."><meta name="twitter:image" content="https://klavity.in/blog/ai-test-data-generation.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"AI Test Data Generation: How to Build Safe Test Data","description":"AI test data generation produces realistic records and edge-case inputs for tests, instead of hand-written fixtures or a risky production dump.","datePublished":"2026-12-15","dateModified":"2026-12-15","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ai-test-data-generation.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ai-test-data-generation","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"AI Test Data Generation: How to Build Safe Test Data","item":"https://klavity.in/blog/ai-test-data-generation"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ai-test-data-generation"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is AI test data generation?","acceptedAnswer":{"@type":"Answer","text":"It is using an AI model to produce the inputs a test runs against — customer records, edge-case strings, bulk rows for pagination, form payloads — rather than hand-writing each fixture. It sits one layer below test case generation, which decides what to check; data generation decides which values to check it with."}},{"@type":"Question","name":"Is AI-generated test data better than a copy of production data?","acceptedAnswer":{"@type":"Answer","text":"For most teams, yes. A production dump in staging is still personal data under GDPR, India's DPDP Act and similar regimes, and masking it in place tends to break referential integrity between users, invoices and audit logs. Generated data is correct by construction and carries no disclosure risk."}},{"@type":"Question","name":"Does random test data make tests flaky?","acceptedAnswer":{"@type":"Answer","text":"It does if you assert on specific generated values. Fix the generator's random seed so every run produces identical data, assert on invariants such as the order total equalling the sum of its line items rather than a literal amount, and namespace generated emails per run so parallel CI jobs do not collide on unique constraints."}},{"@type":"Question","name":"What edge cases should AI test data always include?","acceptedAnswer":{"@type":"Answer","text":"Names with apostrophes, right-to-left scripts and four-byte emoji; emails with plus-addressing, uppercase and a pasted trailing space; zero, negative and overflowing numbers; 29 February and daylight-saving boundaries; empty, whitespace-only and over-length text; and zero-byte or misnamed file uploads."}},{"@type":"Question","name":"What can AI not generate reliably?","acceptedAnswer":{"@type":"Answer","text":"Domain and business rules. Asked for realistic tax bands, pricing tiers or SKU logic, a model will confidently invent something plausible and wrong. That data has to come from the client's real specification."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-15</div>
+    <h1>AI Test Data Generation: How to Build Safe Test Data</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI test data generation: a generator producing edge-case records that flow into a browser form, passing some checks and exposing one bug">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="690" cy="60" r="150" fill="#6366f1" opacity="0.07"/>
+  <line x1="0" y1="340" x2="800" y2="340" stroke="#f5f0e8" stroke-width="1" opacity="0.07"/>
+
+  <!-- generator block -->
+  <rect x="56" y="140" width="132" height="132" rx="18" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <circle cx="92" cy="176" r="7" fill="#6366f1"/>
+  <circle cx="152" cy="176" r="7" fill="#6366f1" opacity="0.55"/>
+  <circle cx="122" cy="212" r="10" fill="#6366f1"/>
+  <circle cx="92" cy="240" r="7" fill="#6366f1" opacity="0.55"/>
+  <circle cx="152" cy="240" r="7" fill="#6366f1" opacity="0.8"/>
+  <path d="M92 176 L122 212 L152 176 M92 240 L122 212 L152 240" stroke="#6366f1" stroke-width="1.6" fill="none" opacity="0.75"/>
+  <rect x="80" y="112" width="84" height="12" rx="6" fill="#f5f0e8" opacity="0.22"/>
+
+  <!-- flow arrows out of generator -->
+  <polyline points="196,206 254,206" stroke="#6366f1" stroke-width="2" fill="none"/>
+  <path d="M248 199 L258 206 L248 213 Z" fill="#6366f1"/>
+
+  <!-- generated record rows -->
+  <rect x="270" y="130" width="196" height="30" rx="7" fill="#f5f0e8" opacity="0.1"/>
+  <circle cx="288" cy="145" r="5" fill="#4ade80"/>
+  <rect x="304" y="140" width="110" height="9" rx="4.5" fill="#f5f0e8" opacity="0.4"/>
+
+  <rect x="270" y="172" width="196" height="30" rx="7" fill="#f5f0e8" opacity="0.1"/>
+  <circle cx="288" cy="187" r="5" fill="#4ade80"/>
+  <rect x="304" y="182" width="86" height="9" rx="4.5" fill="#f5f0e8" opacity="0.4"/>
+
+  <rect x="270" y="214" width="196" height="30" rx="7" fill="#f87171" opacity="0.14"/>
+  <circle cx="288" cy="229" r="5" fill="#f87171"/>
+  <rect x="304" y="224" width="134" height="9" rx="4.5" fill="#f87171" opacity="0.6"/>
+
+  <rect x="270" y="256" width="196" height="30" rx="7" fill="#f5f0e8" opacity="0.1"/>
+  <circle cx="288" cy="271" r="5" fill="#4ade80"/>
+  <rect x="304" y="266" width="64" height="9" rx="4.5" fill="#f5f0e8" opacity="0.4"/>
+
+  <!-- flow into browser -->
+  <polyline points="476,206 528,206" stroke="#6366f1" stroke-width="2" fill="none"/>
+  <path d="M522 199 L532 206 L522 213 Z" fill="#6366f1"/>
+
+  <!-- browser window under test -->
+  <rect x="544" y="110" width="200" height="196" rx="12" fill="none" stroke="#f5f0e8" stroke-width="1.6" opacity="0.5"/>
+  <line x1="544" y1="140" x2="744" y2="140" stroke="#f5f0e8" stroke-width="1.6" opacity="0.35"/>
+  <circle cx="560" cy="125" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="574" cy="125" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="566" y="162" width="156" height="26" rx="6" fill="none" stroke="#4ade80" stroke-width="1.5"/>
+  <path d="M694 171 L699 178 L710 167" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <rect x="566" y="200" width="156" height="26" rx="6" fill="none" stroke="#4ade80" stroke-width="1.5"/>
+  <path d="M694 209 L699 216 L710 205" stroke="#4ade80" stroke-width="2" fill="none"/>
+  <rect x="566" y="238" width="156" height="26" rx="6" fill="none" stroke="#f87171" stroke-width="1.8"/>
+  <path d="M697 245 L710 258 M710 245 L697 258" stroke="#f87171" stroke-width="2"/>
+  <rect x="566" y="276" width="70" height="16" rx="8" fill="#6366f1" opacity="0.8"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI test data generation uses a model to produce the inputs a test needs — realistic records, edge-case strings, seeded rows — instead of hand-written fixtures or a copy of production. It finds bugs because models produce the awkward inputs humans skip, and it stays trustworthy only when the generator uses a fixed seed and the data is correct by construction rather than masked from real customer records.</div>
+    <div class="prose"><p><strong>AI test data generation</strong> is the practice of using an AI model to produce the inputs a test needs — realistic customer records, awkward edge-case strings, seeded database rows, form payloads — instead of hand-writing fixtures one at a time or copying a slice of production. It works because a model will cheerfully produce the inputs humans skip: a name with an apostrophe, an emoji in a display field, a 254-character email, a date that lands on a daylight-saving boundary. It stops working the moment that data is non-reproducible, referentially invalid, or quietly modelled on real customer records.</p>
+
+<h2>What is AI test data generation, exactly?</h2>
+<p>It sits one layer below test case generation. <a href="/blog/ai-test-case-generation">AI test case generation</a> decides <em>what</em> to check — "a logged-out user cannot reach the billing page." Test data generation decides <em>what values to check it with</em> — which email, which cart, which locale, which file upload.</p>
+<p>In practice it takes three forms, and they are not equally reliable:</p>
+<ul>
+<li><strong>Inline generation</strong> — asking a model for 50 realistic signup records, pasting them into a seed script. Fast, fine for a prototype, impossible to reproduce exactly.</li>
+<li><strong>Generator code</strong> — asking the model to write a seeding script with a fixed random seed. Slower to set up, reproducible forever. This is the one worth doing.</li>
+<li><strong>Runtime generation</strong> — an agent that invents its own plausible inputs while driving the real UI, which is how <a href="/sims">Sims</a> personas behave.</li>
+</ul>
+
+<h2>Why does hand-written test data stop finding bugs?</h2>
+<p>Because developers write test data that matches the code they just wrote. The fixture file fills with <em>test@example.com</em>, <em>John Smith</em>, quantity <em>1</em>, and a price of <em>100</em>. Every one of those values sits comfortably in the middle of the valid range, so the suite goes green while the validator, the database column and the currency formatter all stay untested at their edges.</p>
+<p>This gets sharper with AI-assisted code. A model asked for a signup form produces a validator that handles the cases in its prompt and the happy path it has seen a million times; it rarely volunteers a test for a name field that must survive a four-byte emoji. The result is the pattern described in <a href="/blog/testing-ai-generated-code">testing AI-generated code</a> — plausible, well-structured code that has never met a hostile input.</p>
+
+<h2>What kinds of test data can AI actually generate well?</h2>
+<p>Be honest about where the model is strong and where it will invent something plausible and wrong:</p>
+<table>
+<thead><tr><th>Data type</th><th>How well AI does it</th><th>What still needs a human</th></tr></thead>
+<tbody>
+<tr><td>Personal records (names, addresses, phone formats)</td><td>Strong — varied and locale-aware</td><td>Checking the formats pass the validator you actually ship</td></tr>
+<tr><td>Edge-case strings</td><td>Excellent — produces inputs nobody on the team would think of</td><td>Deciding which should be accepted vs. cleanly rejected</td></tr>
+<tr><td>Bulk volume (10k rows for pagination and perf)</td><td>Good, via a generator script</td><td>Realistic distribution — most carts hold one to three items, not fifty</td></tr>
+<tr><td>Relational fixtures (order → line items → payment)</td><td>Workable if you give it the schema and the invariants</td><td>Verifying foreign keys and business invariants hold</td></tr>
+<tr><td>Domain rules (tax bands, pricing tiers, SKU logic)</td><td>Weak — it will confidently invent rules</td><td>Must come from the client's real specification</td></tr>
+</tbody>
+</table>
+<p>That last row is the one that bites agencies. A model asked to generate "realistic Indian GST invoice data" will produce something that looks like an invoice and is not one. Business data comes from the client, always.</p>
+
+<h2>Which edge cases should AI test data always cover?</h2>
+<p>If you only prompt for one thing, prompt for these. Each row is a real class of production bug, not a hypothetical:</p>
+<ul>
+<li><strong>Names:</strong> apostrophes (<em>O'Brien</em>) that break naive escaping, hyphens, single-character names, non-Latin scripts, right-to-left text, and four-byte emoji — the classic MySQL <em>utf8</em>-vs-<em>utf8mb4</em> truncation bug lives here.</li>
+<li><strong>Emails:</strong> plus-addressing, subdomains, a very long local part, uppercase, and the trailing space a user pastes in from their password manager.</li>
+<li><strong>Money and numbers:</strong> zero, negative, decimals where the UI assumed integers, very large values that overflow a column, and comma-as-decimal-separator locales.</li>
+<li><strong>Dates:</strong> 29 February, a daylight-saving transition, the last day of the month, and a client in a different timezone from the server — see <a href="/blog/vibe-coded-app-date-timezone-bugs">date and timezone bugs</a> for how these surface.</li>
+<li><strong>Free text:</strong> empty, whitespace-only, exactly at the max length, one character over, HTML and script tags, and a newline pasted into a single-line field.</li>
+<li><strong>Files:</strong> zero-byte, wrong extension with the right MIME type, oversized, and a filename containing spaces or Unicode.</li>
+</ul>
+
+<h2>Is it safe to copy production data into a test environment?</h2>
+<p>Usually not, and this is where AI generation earns its place. A production dump in staging means real customer records sitting in an environment with weaker access control, looser logging and more people holding credentials. Under GDPR, India's DPDP Act and comparable regimes, that copy is still personal data and still your responsibility.</p>
+<p>Three practical points:</p>
+<ol>
+<li><strong>Masking is harder than it looks.</strong> Scrambling names and emails in place tends to break referential integrity — the user row no longer matches the audit log, the invoice no longer matches the customer. Generated data that is correct by construction avoids the whole problem.</li>
+<li><strong>Outbound email is the classic leak.</strong> A staging environment seeded with real addresses will send real people test notifications. Route all non-production mail to a catch-all inbox before you seed anything.</li>
+<li><strong>Pseudonymised is not anonymised.</strong> If the mapping back to real identities exists anywhere, you are still processing personal data.</li>
+</ol>
+
+<h2>How do you keep generated test data from making tests flaky?</h2>
+<p>Random data plus assertions on specific values equals a suite that fails on Tuesdays. Four rules keep it stable:</p>
+<ol>
+<li><strong>Fix the seed.</strong> A generator with a hard-coded seed produces identical data on every run, so a failure is reproducible on a teammate's machine and in CI.</li>
+<li><strong>Assert on invariants, not values.</strong> Don't assert the total is <em>₹4,200</em>; assert the total equals the sum of the line items. The assertion then survives a change of fixture.</li>
+<li><strong>Namespace per run.</strong> Prefix generated emails and slugs with a run identifier so parallel CI jobs don't collide on unique constraints.</li>
+<li><strong>Keep the awkward cases as named fixtures.</strong> Once a weird input causes a real bug, promote it out of the random pool into a permanent regression fixture with a comment explaining what it broke.</li>
+</ol>
+
+<h2>How does Klavity handle test data for you?</h2>
+<p>Klavity approaches the problem from the running application rather than the fixture file. <a href="/sims">Sims</a> sends AI personas through your real site, and each persona fills forms with inputs consistent with who it is pretending to be — a hurried mobile shopper pastes a phone number with spaces in it, an international customer enters an address that doesn't fit a five-digit postcode field. <a href="/autosim">AutoSim</a> turns the paths those personas walk into self-healing E2E tests, so the data that found a bug once keeps being exercised. And when a human or a persona hits something, <a href="/snap">Snap</a> captures the exact input alongside the console and network state, so the ticket arrives with its reproduction data attached instead of "doesn't work."</p>
+<p>For the wider picture of where data generation fits among the other automated checks, the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a> walks the full pipeline.</p>
+
+<h2>What should you check before a client launch?</h2>
+<ul>
+<li>Every form submitted once with a name containing an apostrophe and once with an emoji.</li>
+<li>One list view seeded past its pagination boundary, and one seeded empty.</li>
+<li>Non-production outbound email confirmed as routed to a catch-all.</li>
+<li>No production dump present in staging, and no real customer address in any seed file.</li>
+<li>Seeding script committed with a fixed seed, so the next developer can reproduce the dataset.</li>
+</ul>
+
+<h2>Try it on your next build</h2>
+<p>Generated test data only pays off when something is actually driving it through the application. Klavity's personas do that on a schedule, on real client sites, before the client gets there first.</p>
+<p><a href="/onboarding"><strong>Scan your next client site free →</strong></a></p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Generate test data with a seeded script, not pasted one-off fixtures</li><li>Assert on invariants, never on specific generated values</li><li>Keep production data out of staging and route non-prod email to a catch-all</li><li>Promote any input that caused a real bug into a permanent fixture</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is AI test data generation?</summary><p>It is using an AI model to produce the inputs a test runs against — customer records, edge-case strings, bulk rows for pagination, form payloads — rather than hand-writing each fixture. It sits one layer below test case generation, which decides what to check; data generation decides which values to check it with.</p></details><details><summary>Is AI-generated test data better than a copy of production data?</summary><p>For most teams, yes. A production dump in staging is still personal data under GDPR, India's DPDP Act and similar regimes, and masking it in place tends to break referential integrity between users, invoices and audit logs. Generated data is correct by construction and carries no disclosure risk.</p></details><details><summary>Does random test data make tests flaky?</summary><p>It does if you assert on specific generated values. Fix the generator's random seed so every run produces identical data, assert on invariants such as the order total equalling the sum of its line items rather than a literal amount, and namespace generated emails per run so parallel CI jobs do not collide on unique constraints.</p></details><details><summary>What edge cases should AI test data always include?</summary><p>Names with apostrophes, right-to-left scripts and four-byte emoji; emails with plus-addressing, uppercase and a pasted trailing space; zero, negative and overflowing numbers; 29 February and daylight-saving boundaries; empty, whitespace-only and over-length text; and zero-byte or misnamed file uploads.</p></details><details><summary>What can AI not generate reliably?</summary><p>Domain and business rules. Asked for realistic tax bands, pricing tiers or SKU logic, a model will confidently invent something plausible and wrong. That data has to come from the client's real specification.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
