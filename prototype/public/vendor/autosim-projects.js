@@ -1714,7 +1714,15 @@
   // no re-upload, no re-extraction, nothing re-typed. Only scenarios not yet turned into test cases are
   // offered again.
   async function uxResumeDraft(docId) {
-    var detail = await api('GET', reqBase() + '/requirement-docs/' + encodeURIComponent(docId))
+    // Reopening a draft starts with this fetch. It used to be unguarded, and the click handler below
+    // calls this without a .catch — so losing the connection here rejected into nothing: the dialog
+    // simply never opened and the user was left clicking Resume with no explanation at all.
+    var detail
+    try {
+      detail = await api('GET', reqBase() + '/requirement-docs/' + encodeURIComponent(docId))
+    } catch (e) {
+      return uxShowNetLost(e, function () { uxResumeDraft(docId) }, 'Your draft is safe — nothing has been lost. Try opening it again.')
+    }
     var doc = detail.doc, pending = (detail.scenarios || []).filter(function (s) { return !s.testCaseId })
     if (!pending.length) { toast('All test cases from this document have already been added.'); return renderProject(cur.project.id, 'drafts') }
     // requirementIds (DB ids) → their human-readable refs (REQ-001…), for the "Verifies …" line.
@@ -2506,7 +2514,14 @@
         // TimeoutError is uxExtractSignal's backstop: the answer never came, so say that plainly
         // instead of leaving the bar parked at its 90% ceiling.
         if (ux !== mine || e.name === 'AbortError') return
-        failed.push(f.name + ': ' + (e.name === 'TimeoutError' ? UX_SLOW_MSG : e.message))
+        // Two different failures land here, and they want different words. The backstop firing means the
+        // analysis was still running and we gave up waiting; anything else that reaches this raw fetch()
+        // is the connection itself (it arrives as the browser's own "Failed to fetch"). Most specific
+        // first, so a timeout is never mislabelled as a lost connection.
+        failed.push(f.name + ': ' + (
+          e.name === 'TimeoutError' ? UX_SLOW_MSG
+            : (e.network || uxIsNetworkFail(e.message)) ? UX_NET_TEXT
+              : e.message))
       } finally {
         // Worked or failed, this file is finished with — snap to the end of its band. Unlike the easing
         // above, this step is real: that much of the queue is genuinely done.
@@ -2550,7 +2565,7 @@
       if (!byDoc[sc._docId]) { byDoc[sc._docId] = []; docOrder.push(sc._docId) }
       byDoc[sc._docId].push(sc)
     })
-    var created = [], failed = []
+    var created = [], failed = [], netLost = false
     for (var di = 0; di < docOrder.length; di++) {
       var docId = docOrder[di], items = byDoc[docId]
       try {
@@ -2566,14 +2581,24 @@
         })
         if (ux !== mine) return
         created = created.concat(out.created.map(function (c) { return Object.assign({ testCaseId: c.testCaseId }, byDb[c.scenarioId]) }))
-        failed = failed.concat(out.failed.map(function (f) { return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error } }))
+        failed = failed.concat(out.failed.map(function (f) {
+          // The SERVER lost its connection mid-create, so this is its side, not the user's.
+          if (uxIsNetworkFail(f.error)) netLost = true
+          return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error }
+        }))
       } catch (e) {
         if (ux !== mine) return
+        // Covers both ends: the request never leaving (e.network), and the server answering 502/503/504
+        // because it could not complete — a database blip mid-create arrives as the latter.
+        if (uxIsRetryable(e)) netLost = true
         failed = failed.concat(items.map(function (sc) { return { s: sc, msg: e.message } }))
       }
     }
     if (ux !== mine) return
     ux.created = created; ux.failed = failed
+    // A connection problem is ONE problem with one answer — try again — not N separate per-test-case
+    // failures. Answer it once, instead of repeating the driver's wording against every row.
+    if (netLost) { ux.step = 'netlost'; return uxDraw() }
     if (ux.failed.length) { ux.step = 'done'; return uxDraw() }
     var n = ux.created.length
     uxClose()   // → Test Cases tab, refreshed with the new test cases
@@ -2585,6 +2610,25 @@
     if (a === 'removefile') { ux.files.splice(Number(el.getAttribute('data-idx')), 1); return uxDraw() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
+    if (a === 'retryadd') {
+      // Opened by uxShowNetLost (e.g. a draft that would not reopen): retry means re-run THAT, not the
+      // add step — there are no test cases in flight to re-add.
+      if (typeof ux.netRetry === 'function') { var again = ux.netRetry; ux.netRetry = null; uxClose(); return again() }
+      // Drop whatever DID get created before the connection went, so a retry adds only what is missing
+      // (the server would refuse a second one with "already created from this scenario" anyway — this
+      // just keeps that out of the user's face). If the drop happened after everything was created,
+      // there is nothing left to retry: close out as a normal success.
+      var done = ux.created || []
+      done.forEach(function (s) { if (s && s.id) delete ux.selected[s.id] })
+      ux.failed = []
+      if (!uxSel().length) {
+        var added = done.length
+        uxClose()
+        return toast(plural(added, 'test case') + ' added to Test Cases')
+      }
+      ux.created = []
+      return uxCreate()
+    }
     if (a === 'source') {
       var doc = ux.docs[Number(el.getAttribute('data-idx'))]
       if (!doc) return
@@ -2650,6 +2694,46 @@
     }
     return h + '</div>' + (active <= 3 ? '<div class="ux-steplbl">Step ' + active + ' of 3</div>' : '')
   }
+  // A dropped/flaky connection reaches this wizard as whatever raw string the failing layer produced —
+  // the browser's own "Failed to fetch" / "Load failed" when OUR request never left, or the server
+  // handing back its database driver's wording ("fetch failed", ECONNRESET…) once per test case when
+  // ITS connection went instead. Both are the same thing to the person waiting, and both used to be
+  // listed verbatim against every row. Recognised here so they can be answered once, with a retry.
+  // "Temporary connection problem…" is the SERVER's own catch-all wording (lib/error-response.ts) when a
+  // request dies mid-flight — typically its database connection dropping. It reads fine once, but it was
+  // being repeated against all 16 test cases, which is the thing being complained about.
+  var UX_NET_RE = /failed to fetch|fetch failed|networkerror|load failed|unable to connect|econnreset|econnrefused|enotfound|etimedout|socket connection was closed|network ?error|connection (?:problem|lost)/i
+  function uxIsNetworkFail(msg) { return UX_NET_RE.test(String(msg == null ? '' : msg)) }
+  // Whether a whole-request failure is the "nothing is wrong with your data, try again" kind. Status beats
+  // wording: api() stamps e.status from the response, and 502/503/504 all mean the server could not answer
+  // (its own catch-all answers 503), so they get the retry screen without depending on any message text.
+  // Shows the connection warning on its own, for the places that fail BEFORE the wizard has any state —
+  // reopening a draft fetches the document before anything is on screen. `retry` re-runs whatever failed,
+  // so Try Again means "open my draft again" there, not "re-add test cases". A failure that is NOT a
+  // connection problem keeps its own message as a toast: a popup offering a pointless retry would be worse.
+  function uxShowNetLost(e, retry, note) {
+    if (!uxIsRetryable(e)) { toast((e && e.message) || 'Something went wrong. Please try again.', true); return }
+    ensureUx()
+    ux = {
+      step: 'netlost', files: [], docs: [], err: '', selected: {}, open: {}, edits: {}, shared: null,
+      created: [], failed: [], progress: 0,
+      netNote: note || '', netRetry: retry,
+    }
+    $('aspUxBg').classList.add('show')
+    document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop
+    uxDraw()
+  }
+  function uxIsRetryable(e) {
+    if (!e) return false
+    if (e.network) return true
+    if (e.status === 502 || e.status === 503 || e.status === 504) return true
+    return uxIsNetworkFail(e.message)
+  }
+  // One wording for every connection failure in this wizard, whichever side dropped — this is the exact
+  // sentence the bug report specifies, so what the user is told matches what was asked for. (NET_MSG
+  // above belongs to AutoSim run polling, "…this run could not be followed", and reads as a non-sequitur
+  // here.)
+  var UX_NET_TEXT = 'Network connection lost. Please check your internet connection and try again.'
   function uxBtn(act, label, primary, opts) {
     opts = opts || {}
     return '<button type="button" class="btn ' + (primary ? 'btn-indigo' : 'btn-ghost') + '" data-ux="' + act + '"' + (opts.disabled ? ' disabled' : '') + '>' +
@@ -2854,6 +2938,19 @@
           '<div class="ux-center"><div class="ux-hero">' + ui('list', 32) + '</div><p>Adding ' + plural(sel.length, 'test case') + ' and linking them to their requirements…</p>' +
           '<div class="ux-progress"><div class="ux-bar ux-indet"><span></span></div></div></div>',
           '', '')
+        break
+      case 'netlost':
+        // The connection dropped while adding. One plain message and a retry, rather than the driver's
+        // "Failed to fetch" repeated against every test case. Nothing is lost: the extraction is already
+        // saved server-side, and anything that DID get created is skipped on retry (see 'retryadd').
+        h = uxFrame('Connection Problem',
+          '<div class="ux-center"><div class="ux-hero">' + ui('alert', 32) + '</div>' +
+          '<p>' + esc(UX_NET_TEXT) + '</p>' +
+          uxNote(ux.netNote || (ux.created.length
+            ? plural(ux.created.length, 'test case') + ' ' + (ux.created.length === 1 ? 'was' : 'were') + ' added before the connection dropped. Trying again adds only the rest.'
+            : 'No test cases were added. Nothing is lost — your extracted test cases are saved as a draft.')) +
+          '</div>',
+          uxBtn('finish', 'Close'), uxBtn('retryadd', 'Try Again', true))
         break
       case 'done':   // only shown when some test cases could not be added
         h = uxFrame('Some Test Cases Were Not Added',
