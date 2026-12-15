@@ -13,7 +13,7 @@ import { projectEntitlement } from "./lib/entitlement"
 import { logAudit, queryAuditLog, auditRowsToCsv, type AuditAction } from "./lib/audit-log"
 import { buildMemberExport, membersToCsv, MEMBER_EXPORT_FIELDS } from "./lib/member-export"
 import { isMaskingEnabled, maskMemberExportRow, maskDeep, maskWalkReportData } from "./lib/data-masking"
-import { initDb, db, createOtp, verifyOtp, upsertUser, createSession, getSession, deleteSession, ensureAccount, setAccountDomain, markAccountOnboarded, isAccountOnboarded, membershipsFor, hasAnyMembership, membersOf, roleIn, listPersonas, listPersonasForProject, setPersonaGlobal, setPersonaActive, upsertPersona, deletePersona, insertPersonaEdit, listPersonaEdits, insertScreenshot, insertFeedback, updateFeedbackReportGeo, insertActivity, notifyAssigneeOfTicketUpdate, listNotifications, countUnreadNotifications, markNotificationsRead, updateFeedbackTracker, advanceFeedbackToOpenIfNew, listActivity, listFeedback, dashboardCounts, projectAccess, listProjects, createProject, renameProject, renameAccount, projectById, membersOfProject, addProjectMember, removeProjectMember, upsertTicketAssignmentInvite, hasPendingTicketAssignmentInvite, acceptPendingTicketAssignmentInvites, insertTranscript, listTranscripts, listTraits, listTraitEvents, insertTrait, updateTrait, insertTraitEvent, logTraitEdit, hasReconcileRun, markReconcileRun, rebuildInsightsJson, ensureTraitsSeeded, listMonitoredUrls, addMonitoredUrl, setMonitoredUrlEnabled, setMonitoredUrlPattern, removeMonitoredUrl, getExtensionTokenEmail, getExtensionTokenInfo, issueExtensionToken, issueCIToken, issueCITokenNamed, listCITokens, revokeCITokenById, matchMonitored, getConsent, setConsent, getReviewMode, setReviewMode, tryConsumeReviewBudget, reviewGate, reviewDedupeKey, reviewDay, screenshotById, recordAiCall, opsTotals, opsDaily, opsByProject, opsByTypeModel, opsReplayCogs, opsRecentCalls, opsTodaySpend, opsTenantCostSummary, getModelWeights, setModelWeights, listConnectors, getConnectorById, createConnector, updateConnector, removeConnector, listAutoCopyConnectors, touchConnectorHeartbeat, updateFeedbackMeta, feedbackById, feedbackByPageUrl, distinctReportedPages, publicReportStatus, resolveFeedbackRef, resolveWorkspaceTicket, isReservedSlug, prettyTicketPath, projectAliasInfo, type PublicReportStatus, addTicketExport, listTicketExports, exportsForFeedbackIds, findExportByExternalKey, findPriorSuccessfulExport, getExportPolicy, setExportPolicy, normalizeExportPolicy, getProjectLabelRules, setProjectLabelRules, EXPORT_POLICIES, getSnapRouting, setSnapRouting, normalizeSnapRouting, SNAP_ROUTINGS, normalizeShareMode, createExportRequest, getExportRequestById, listPendingExportRequests, resolveExportRequest, recordConnectorPendingMappings, clearConnectorPendingMapping, enqueueExportOutbox, listDueExportOutbox, listExportOutboxForProject, markExportOutboxDone, bumpExportOutboxAttempt, markExportOutboxInFlight, listStaleInFlightExportOutbox, markExportOutboxNeedsReview, requeueExportOutbox, pauseExportOutbox, resumePausedExportOutbox, insertTicketComment, listTicketComments, updateTicketComment, deleteTicketComment, ticketActivityTimeline, getRecentlyResolvedTraits, type RecentlyResolvedTrait, transcriptById, sourceTranscriptsForSim, originAllowedForProject, findFeedbackByIssueKey, listRecentFeedbackForDedup, bumpFeedbackRecurrence, insertFeedbackOccurrence, listFeedbackOccurrences, mergeFeedbackClusters, splitOccurrenceToNewTicket, addDedupExclusion, excludedDedupIds, DEFAULT_AI_CALL_EST_USD, tryReserveDailySpend, reconcileDailySpend, tryReserveFreeToolSpend, reconcileFreeToolSpend, getProjectModalConfig, setProjectModalConfig, setProjectInstructions, isAccountPro, setAccountPlan, accountPlan, isAccountUnlimited, getWidgetConfig, getWidgetNotifyEmail, setWidgetConfig, getBugNotifyConfig, setBugNotifyConfig, getProjectDedupEnabled, setProjectDedupEnabled, recordWidgetPing, latestWidgetPing, setFeedbackContactEmail, upsertProjectContact, listProjectContacts, exportUserData, eraseUser, computeDashboardInsights, listTriageFeedback, listFeedbackForSim, simAcceptRate, recordSimDismissEvents, listTicketsPaginated, resolveAutosimAuthSetupToken, registerAutosimAuthConfig, getAutosimAuthConfigEncrypted, createAutosimAuthSetupToken, previousSimRunForUrl, usagePeriod, getAccountUsage, accountBillingState, updateAccountBillingState, accountIdForStripeCustomer, accountIdForStripeSubscription, accountIdForOwnerEmail, insertPendingSimMatch, listPendingSimMatches, getPendingSimMatch, confirmPendingSimMatch, rejectPendingSimMatch, insertPendingTranscript, getPendingTranscript, deletePendingTranscript, listInboxForProjects, setProjectTrailsAutofile, setUserAttribution, recordPartnerCodeRedemption, listPartnerCodeRedemptions, countPartnerCodeRedemptions, accountIdForAiCall, getAccountUsageByProject, tenantTodaySpendByProject, agencyClientOutcomes, accountIdForProject, countAccountAutosimFlows, setFeedbackWalkthroughSummary, appendFeedbackAttachments, renameFeedbackTitle, appendObservationIfUnchanged, accountRole, accountMembersRaw, issueManagementTokenNamed, listManagementTokens, revokeManagementTokenById, listProjectsForAccount, accountMembersRaw } from "./lib/db"
+import { initDb, db, createOtp, verifyOtp, upsertUser, createSession, getSession, deleteSession, ensureAccount, setAccountDomain, markAccountOnboarded, isAccountOnboarded, membershipsFor, hasAnyMembership, membersOf, roleIn, listPersonas, listPersonasForProject, setPersonaGlobal, setPersonaActive, upsertPersona, deletePersona, insertPersonaEdit, listPersonaEdits, insertScreenshot, insertFeedback, updateFeedbackReportGeo, insertActivity, notifyAssigneeOfTicketUpdate, listNotifications, countUnreadNotifications, markNotificationsRead, updateFeedbackTracker, advanceFeedbackToOpenIfNew, listActivity, listFeedback, dashboardCounts, projectAccess, listProjects, createProject, renameProject, renameAccount, projectById, membersOfProject, addProjectMember, removeProjectMember, upsertTicketAssignmentInvite, hasPendingTicketAssignmentInvite, acceptPendingTicketAssignmentInvites, insertTranscript, listTranscripts, listTraits, listTraitEvents, insertTrait, updateTrait, insertTraitEvent, logTraitEdit, hasReconcileRun, markReconcileRun, rebuildInsightsJson, ensureTraitsSeeded, listMonitoredUrls, addMonitoredUrl, setMonitoredUrlEnabled, setMonitoredUrlPattern, removeMonitoredUrl, getExtensionTokenEmail, getExtensionTokenInfo, issueExtensionToken, issueCIToken, issueCITokenNamed, listCITokens, revokeCITokenById, matchMonitored, getConsent, setConsent, getReviewMode, setReviewMode, tryConsumeReviewBudget, reviewGate, reviewDedupeKey, reviewDay, screenshotById, recordAiCall, opsTotals, opsDaily, opsByProject, opsByTypeModel, opsReplayCogs, opsRecentCalls, opsTodaySpend, opsTenantCostSummary, getModelWeights, setModelWeights, listConnectors, getConnectorById, createConnector, updateConnector, removeConnector, listAutoCopyConnectors, touchConnectorHeartbeat, updateFeedbackMeta, feedbackById, feedbackByIdUnchecked, feedbackByPageUrl, distinctReportedPages, publicReportStatus, resolveFeedbackRef, resolveWorkspaceTicket, isReservedSlug, prettyTicketPath, projectAliasInfo, type PublicReportStatus, addTicketExport, listTicketExports, exportsForFeedbackIds, findExportByExternalKey, findPriorSuccessfulExport, getExportPolicy, setExportPolicy, normalizeExportPolicy, getProjectLabelRules, setProjectLabelRules, EXPORT_POLICIES, getSnapRouting, setSnapRouting, normalizeSnapRouting, SNAP_ROUTINGS, normalizeShareMode, createExportRequest, getExportRequestById, listPendingExportRequests, resolveExportRequest, recordConnectorPendingMappings, clearConnectorPendingMapping, enqueueExportOutbox, listDueExportOutbox, listExportOutboxForProject, markExportOutboxDone, bumpExportOutboxAttempt, markExportOutboxInFlight, listStaleInFlightExportOutbox, markExportOutboxNeedsReview, requeueExportOutbox, pauseExportOutbox, resumePausedExportOutbox, insertTicketComment, listTicketComments, updateTicketComment, deleteTicketComment, ticketActivityTimeline, getRecentlyResolvedTraits, type RecentlyResolvedTrait, transcriptById, sourceTranscriptsForSim, originAllowedForProject, findFeedbackByIssueKey, listRecentFeedbackForDedup, bumpFeedbackRecurrence, insertFeedbackOccurrence, listFeedbackOccurrences, mergeFeedbackClusters, splitOccurrenceToNewTicket, addDedupExclusion, excludedDedupIds, DEFAULT_AI_CALL_EST_USD, tryReserveDailySpend, reconcileDailySpend, tryReserveFreeToolSpend, reconcileFreeToolSpend, getProjectModalConfig, setProjectModalConfig, setProjectInstructions, isAccountPro, setAccountPlan, accountPlan, isAccountUnlimited, getWidgetConfig, getWidgetNotifyEmail, setWidgetConfig, getBugNotifyConfig, setBugNotifyConfig, getProjectDedupEnabled, setProjectDedupEnabled, recordWidgetPing, latestWidgetPing, setFeedbackContactEmail, upsertProjectContact, listProjectContacts, exportUserData, eraseUser, computeDashboardInsights, listTriageFeedback, listFeedbackForSim, simAcceptRate, recordSimDismissEvents, listTicketsPaginated, resolveAutosimAuthSetupToken, registerAutosimAuthConfig, getAutosimAuthConfigEncrypted, createAutosimAuthSetupToken, previousSimRunForUrl, usagePeriod, getAccountUsage, accountBillingState, updateAccountBillingState, accountIdForStripeCustomer, accountIdForStripeSubscription, accountIdForOwnerEmail, insertPendingSimMatch, listPendingSimMatches, getPendingSimMatch, confirmPendingSimMatch, rejectPendingSimMatch, insertPendingTranscript, getPendingTranscript, deletePendingTranscript, listInboxForProjects, setProjectTrailsAutofile, setUserAttribution, recordPartnerCodeRedemption, listPartnerCodeRedemptions, countPartnerCodeRedemptions, accountIdForAiCall, getAccountUsageByProject, tenantTodaySpendByProject, agencyClientOutcomes, accountIdForProject, countAccountAutosimFlows, setFeedbackWalkthroughSummary, appendFeedbackAttachments, renameFeedbackTitle, appendObservationIfUnchanged, accountRole, accountMembersRaw, issueManagementTokenNamed, listManagementTokens, revokeManagementTokenById, listProjectsForAccount, accountMembersRaw } from "./lib/db"
 import { countFoundingAccounts, liveFeedbackId, deleteTicketsBulk, invalidateDashboardCache, notifyTicketsDeleted } from "./lib/db"
 import { listDeletedTickets, restoreDeletedTicket, RETENTION_DAYS as DELETED_TICKETS_RETENTION_DAYS } from "./lib/deleted-tickets"
 import { projectAccessAndRow } from "./lib/db" // KLA-833: access + project row in one DB round-trip (hot /api/projects/:id/* block)
@@ -113,6 +113,7 @@ import { judgeWalk } from "./lib/trails-judge"
 import { normalizeGeneratedCore } from "./lib/persona-core"
 import { contentHash, extractInlineAssets, IMMUTABLE, type PageAsset } from "./lib/page-assets"
 import { attachmentThumb } from "./lib/attachment-thumb"
+import { readCacheEnabled } from "./lib/read-cache"
 import { WEEK_MS as TRUST_REPORT_WEEK_MS, sendTrustReport, type TrustReportDeps } from "./lib/trust-report"
 import type { TrailStatus } from "./lib/trails-types"
 import type { RecurrenceMemory } from "./lib/recurrence-memory"
@@ -1573,7 +1574,18 @@ let _dashRendered: { key: string; body: string; etag: string } | null = null
 // KD-229: `bootTicket` serves the dashboard AT a ticket permalink (/<slug>/<KEY>-<n> or /t/<id>) so a
 // reload of the in-dashboard full ticket page keeps the dashboard shell instead of the standalone
 // ticket.html. The ticket/project ids ride in a <meta> the client reads on boot.
+// KD-3279: the page's first API calls all start with these reads. Starting them while the HTML is on its way to the browser means
+// they are normally already in the read cache (lib/read-cache.ts) when those calls arrive. Best-effort; nothing waits for it.
+function warmIdentityReads(me: string, projectId?: string | null) {
+  if (!db || !readCacheEnabled(process.env.TURSO_DATABASE_URL)) return
+  void Promise.all([
+    listAccessibleProjects(me),
+    projectId ? projectAccess(me, projectId) : null,
+    membershipsFor(me).then((ms) => Promise.all(ms.slice(0, 5).map((m) => Promise.all([accountPlan(m.workspaceId), accountBillingState(m.workspaceId), accountRole(m.workspaceId, me)])))),
+  ]).catch(() => { })
+}
 async function dashboardPage(req?: Request, me?: string | null, bootTicket?: { id: string; projectId: string }): Promise<Response> {
+  if (me) warmIdentityReads(me, bootTicket?.projectId ?? (req ? new URL(req.url).searchParams.get("project") : null))
   if (DASHBOARD_HTML === null || PAGES_LIVE) {
     let version = ""
     try { version = String((await Bun.file(import.meta.dir + "/../package.json").json())?.version || "") } catch { /* fall back to empty */ }
@@ -13761,14 +13773,15 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       let fbRow: any = null
       let fbAccess: "admin" | "member" | null = null
       {
-        const fbProjRow = await db.execute({ sql: "SELECT project_id FROM feedback WHERE id=?", args: [fid] }).catch(() => null)
-        const ownerProjectId = fbProjRow && fbProjRow.rows[0] ? String((fbProjRow.rows[0] as any).project_id || "") : ""
+        // KD-3279: the row itself comes back with that one query; it is only used once the access check below has passed.
+        const ownedRow = await feedbackByIdUnchecked(fid).catch(() => null)
+        const ownerProjectId = String(ownedRow?.projectId || "")
         if (ownerProjectId) {
           fbAccess = await projectAccess(me, ownerProjectId)
           // Only a project member/admin loads the row here. Non-members (fbAccess === null) leave
           // fbRow null so the shared-ticket-viewer fallback below (isComments only) still runs, and
           // the final `if (!fbRow) return 404` still denies cross-project access to every other subroute.
-          if (fbAccess) fbRow = await feedbackById(ownerProjectId, fid)
+          if (fbAccess) fbRow = ownedRow
         }
       }
       // Shared-ticket viewers: allow the COMMENTS subroute (read+write) for a caller whose access
@@ -14275,9 +14288,15 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const isRegression = fbRow.resolvedAt != null && lastSeen > fbRow.resolvedAt
         // A.8 occurrence timeline: per-report verbatim receipts (description/screenshot/date) so the
         // detail view can render "you said X on Y, then Y2, then Y3" without a second round-trip.
-        const occurrenceMemory = db
-          ? await buildRecurrenceMemory(db, fid, fbRow.projectId).catch(() => null)
-          : null
+        // KD-3279: everything the detail needs is independent, so it is all requested at once.
+        const extras = Promise.all([
+          listTicketExports(fid).catch(() => []),
+          labelsForFeedback(fid),
+          getSuggestedLabels(fid, fbRow.projectId),
+          projectAliasInfo(fbRow.projectId).catch(() => ({ slug: null, ticketKey: null, projectName: null })),
+        ])
+        extras.catch(() => { })   // awaited below; a failure there must not also surface as an unhandled rejection
+        const memoryP = db ? buildRecurrenceMemory(db, fid, fbRow.projectId).catch(() => null) : null
         // B.7: is this ticket auto-filed from a guard-caught (checkpoint-gone) regression, and has a
         // "caught & fixed" receipt already been sent to the original reporter? Drives the one-click
         // receipt offer on close. Best-effort — never blocks the detail read.
@@ -14285,6 +14304,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const receiptRec = db && guardInfo?.guardCaught
           ? await latestReceiptForFeedback(db, fbRow.projectId, fid).catch(() => null)
           : null
+        const occurrenceMemory = await memoryP
+        const [ticketExports, labels, suggestedLabels, alias] = await extras
         const report = {
           id: fbRow.id,
           projectId: fbRow.projectId,
@@ -14345,7 +14366,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // KD-983: tracker links (Jira/Linear/GitHub/…) — same badges as /api/dashboard. Without them a
           // ticket opened before its auto-file finished (or outside the dashboard's cached list) never
           // showed its Jira link, because the open-ticket refresh carried no exports.
-          exports: ticketExportBadges(await listTicketExports(fid).catch(() => [])),
+          exports: ticketExportBadges(ticketExports),
           // KD-983: true while the background export is still running, so the open ticket re-checks.
           exportPending: isExportInflight(fid),
           createdAt: fbRow.createdAt,
@@ -14355,15 +14376,15 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           firstSeen: fbRow.createdAt,
           lastSeen,
           isRegression,
-          labels: await labelsForFeedback(fid),
+          labels,
           // KLA-175: ghost chips — AI-suggested labels not yet attached
-          suggestedLabels: await getSuggestedLabels(fid, fbRow.projectId),
+          suggestedLabels,
           // KLA-200: human-readable sequential number
           seqNum: fbRow.seqNum ?? null,
           simSeqNum: fbRow.simSeqNum ?? null, // KD-1074: Sim Report number (<KEY>-SIM-<n>)
           // #745: workspace slug + project ticket_key so the client can build the pretty
           // /<slug>/<KEY>-<n> permalink (falls back to /t/<fb_id> when un-backfilled). Member-gated.
-          ...(await projectAliasInfo(fbRow.projectId).catch(() => ({ slug: null, ticketKey: null, projectName: null }))),
+          ...alias,
           // KLA-603: server-side "AI summary from walkthrough" (post-transcription enrichment). Null when
           // the report had no transcribed video or the reporter's description was already substantial.
           aiWalkthrough: fbRow.aiWalkthrough ?? null,
@@ -15484,8 +15505,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
 
         // GET /api/projects/:pid/export-requests — list pending, enriched with ticket title + destination.
         if (req.method === "GET" && !reqActionMatch) {
-          const pending = await listPendingExportRequests(pid)
-          const connectors = await listConnectors(pid)
+          const [pending, connectors] = await Promise.all([listPendingExportRequests(pid), listConnectors(pid)])
           const connName = (cid: string) => connectors.find((c) => c.id === cid)?.name ?? null
           const out = []
           for (const r of pending) {
@@ -15985,8 +16005,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const typeParam = (url.searchParams.get("type") || "review_run").trim()
         const types = typeParam === "all" ? undefined : [typeParam]
         const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit")) || 50))
-        const rows = await listActivity(pid, { types, limit })
-        const personas = await listPersonas(pid)
+        const [rows, personas] = await Promise.all([listActivity(pid, { types, limit }), listPersonas(pid)])
         const pById = new Map(personas.map((p) => [p.id, p]))
         const named = proj.observabilityMode !== "aggregate" // founder default 'named'
         const events = rows.map((ev) => {
@@ -16205,6 +16224,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const search = (sp.get("q") ?? "").trim().slice(0, 500) || undefined
         const page = Math.max(1, Number(sp.get("page") || "1"))
         const limit = Math.min(200, Math.max(1, Number(sp.get("limit") || "50")))
+        // KD-3279: read alongside the list. Taken no later than the rows, so a change in between only causes one extra refresh.
+        const revP = db.execute({ sql: "SELECT COUNT(*) AS c, COALESCE(MAX(created_at),0) AS cr, COALESCE(MAX(updated_at),0) AS u FROM feedback WHERE project_id=?", args: [proj.id] }).catch(() => null)
         const result = await listTicketsPaginated(proj.id, { statuses, priorities, assignees, reporters, sources, labels, search, page, limit })
         const ticketIds = result.tickets.map((t: any) => t.id)
         const labelsMap = await labelsForFeedbackBatch(ticketIds)
@@ -16213,7 +16234,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // (fresh fetch OR idle prefetch) records an AUTHORITATIVE baseline. Without this, a board warmed by
         // the prefetch had no rev baseline; boardRevTick's first sample blessed the (possibly already-stale)
         // cache and never revalidated. Same formula → the poll compares like-for-like.
-        const revRow = await db.execute({ sql: "SELECT COUNT(*) AS c, COALESCE(MAX(created_at),0) AS cr, COALESCE(MAX(updated_at),0) AS u FROM feedback WHERE project_id=?", args: [proj.id] }).catch(() => null)
+        const revRow = await revP
         const rr: any = revRow && revRow.rows[0] ? revRow.rows[0] : {}
           ; (result as any).rev = String(rr.c ?? 0) + ":" + String(rr.cr ?? 0) + ":" + String(rr.u ?? 0)
         return json(result)

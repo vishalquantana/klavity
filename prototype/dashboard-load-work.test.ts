@@ -28,3 +28,15 @@ test("image previews use the small variant: uploads and report screenshots", () 
   expect(thumb({ id: "fb_1" }, { screenshotId: "shot_1", url: "/full" })).toBe("/api/screenshots/shot_1?thumb=1&proxy=1")
   expect(thumb({ id: "fb_1" }, { url: "/full" })).toBe("/full")
 })
+test("main data is requested from <head>, handed over once, and only to the matching URL", () => {
+  const src = HTML.slice(HTML.indexOf("<script>") + 8, HTML.indexOf("</script>"))
+  const sent: string[] = [], win: any = {}
+  const meta = { getAttribute: (k: string) => (k === "data-id" ? "fb_1" : "p1") }
+  const run = (search: string, boot: any, last: string | null) => new Function("window", "document", "location", "localStorage", "fetch", src)(
+    win, { querySelector: () => boot, cookie: "" }, { search }, { getItem: () => last }, (u: string) => { sent.push(u); return Promise.resolve(u) })
+  run("", meta, "other"); run("?project=a%20b", null, "other"); run("", null, "last1"); run("", null, null)
+  expect(sent).toEqual(["/api/dashboard?project=p1", "/api/feedback/fb_1", "/api/dashboard?project=a%20b", "/api/dashboard?project=last1", "/api/dashboard"])
+  expect(win.klavEarly("/api/dashboard?project=x")).toBeNull()
+  expect(win.klavEarly("/api/dashboard")).not.toBeNull()
+  expect(win.klavEarly("/api/dashboard")).toBeNull()
+})

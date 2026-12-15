@@ -2,6 +2,22 @@
 <html lang="en">
 
 <head>
+  <script>
+    // KD-3279: ask for the page's main data now, while its scripts are still downloading. klavEarly(url) hands that request over,
+    // once, to the code that would otherwise send it; anything it doesn't recognise is fetched as usual.
+    (function () {
+      var E = {}
+      function go(u) { var p = fetch(u, { signal: AbortSignal.timeout(15000) }); p.catch(function () { }); E[u] = { p: p, t: Date.now() } }
+      window.klavEarly = function (u) { var e = E[u]; delete E[u]; return e && Date.now() - e.t < 15000 ? e.p : null }
+      try {
+        var m = document.querySelector('meta[name="klav-boot-ticket"]'), uid = /(?:^|;\s*)klav_uid=([0-9a-f]{32})(?:;|$)/.exec(document.cookie || "")
+        // Same choice as dashTargetProjId()
+        var pid = new URLSearchParams(location.search).get("project") || (m && m.getAttribute("data-project")) || localStorage.getItem("klav:dash:last:" + (uid ? uid[1] : ""))
+        go("/api/dashboard" + (pid ? "?project=" + encodeURIComponent(pid) : ""))
+        if (m) go("/api/feedback/" + encodeURIComponent(m.getAttribute("data-id")))
+      } catch (e) { }
+    })()
+  </script>
   <script src="/project-history.js"></script>
   <script src="/autosim-clarify.js" defer></script>
   <script>
@@ -21617,6 +21633,8 @@
 
     const DASH_FETCH_TIMEOUT_MS = 15000
     function fetchWithTimeout(url, opts, timeoutMs) {
+      const early = !opts && window.klavEarly && klavEarly(url)   // KD-3279: already requested from <head>
+      if (early) return early
       const ctrl = new AbortController()
       const t = setTimeout(() => ctrl.abort(), timeoutMs || DASH_FETCH_TIMEOUT_MS)
       return fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal })).finally(() => clearTimeout(t))
@@ -22242,7 +22260,8 @@
           // KD-181: the boot already hid the board chrome for the ticket page — if the ticket can't be
           // loaded, fall back to the board instead of leaving an empty page.
           const _bootFail = () => { if (!window.__klavDeepLinkNavAway && window.__klavTktPageOpen && typeof closeSingleTicket === "function") closeSingleTicket() }
-          fetch("/api/feedback/" + encodeURIComponent(ticketId), { credentials: "include" })
+          const tUrl = "/api/feedback/" + encodeURIComponent(ticketId)
+          ;((window.klavEarly && klavEarly(tUrl)) || fetch(tUrl, { credentials: "include" }))
             .then(r => r.ok ? r.json() : null).then(d => {
               if (!d || !d.report) { _bootFail(); return }
               // If the user has clicked away to another view while we fetched, do NOT yank them back.
@@ -24193,7 +24212,9 @@
               $("kmaDrawer").classList.toggle("hide", false)
               $("kmaAdmin").classList.toggle("hide", !admin)
               $("kmaUser").classList.toggle("hide", admin)
-              if (admin && typeof kmaRender === "function") kmaRender()
+              // KD-3279: fetched when the drawer is opened, not on every dashboard render.
+              $("kmaDrawer").ontoggle = function () { if (this.open && admin && typeof kmaRender === "function") kmaRender() }
+              if ($("kmaDrawer").open) $("kmaDrawer").ontoggle()
             }
 
             // AutoSim Filing drawer: admin-only (KLAVITYKLA-248)
@@ -30324,7 +30345,8 @@
             _renderSingleTicket(id)
             const fetchStart = Date.now()   // #532: a local edit (e.g. priority) saved after this fetch began must win below
             try {
-              const r = await fetch("/api/feedback/" + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : undefined)
+              const r = await ((window.klavEarly && klavEarly("/api/feedback/" + encodeURIComponent(id)))
+                || fetch("/api/feedback/" + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : undefined))
               if (!r.ok) return
               const d = await r.json().catch(() => null)
               const fresh = d && d.report
