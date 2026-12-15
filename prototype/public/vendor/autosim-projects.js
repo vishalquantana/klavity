@@ -2140,13 +2140,20 @@
       }, 3000)
     }
   }
+  // KD-3277: a readable download name, e.g. "PX4 TEST-14122026 1420.webm". Characters Windows forbids are replaced; falls back to the run id.
+  function recordingFileName(name, whenMs, runId) {
+    var base = String(name || '').replace(/[\\\/:*?"<>|\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || ('walk-' + runId)
+    if (!whenMs) return base + '.webm'
+    var d = new Date(whenMs), p = function (n) { return (n < 10 ? '0' : '') + n }
+    return base + '-' + p(d.getDate()) + p(d.getMonth() + 1) + d.getFullYear() + p(d.getHours()) + p(d.getMinutes()) + '.webm'
+  }
   // The inline recording player shown under a run row (the same endpoint the report page plays).
   function recordingRow(r, P) {
     var src = '/api/trails/walks/' + encodeURIComponent(r.runId) + '/recording/video?project=' + P
     return '<tr class="asp-video-row"><td colspan="7"><div class="asp-video" style="padding:6px 0">' +
       '<video data-run-video="' + esc(r.runId) + '" controls preload="metadata" playsinline src="' + esc(src) + '" style="width:100%;max-width:880px;border-radius:12px;background:#111;display:block"></video>' +
       '<div class="muted" data-video-error style="display:none;color:var(--rose);margin-top:6px">This recording couldn’t play here. Download it to view.</div>' +
-      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download="walk-' + esc(r.runId) + '.webm">Download recording</a></div>' +
+      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download="' + esc(recordingFileName(r.trailName, r.startedAt, r.runId)) + '">Download recording</a></div>' +
       '</div></td></tr>'
   }
 
