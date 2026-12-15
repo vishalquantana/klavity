@@ -21,3 +21,10 @@ test("heavy bundles and analytics are not requested while the page opens", () =>
   expect(HTML).not.toMatch(/<script src="\/vendor\/(klv-view\.min|autosim-projects)\.js"/)
   expect(HTML.match(/klavAfterLoad\(function/g)?.length).toBe(2)
 })
+test("image previews use the small variant: uploads and report screenshots", () => {
+  const at = HTML.indexOf("function attachThumbUrl(")
+  const thumb = new Function(HTML.slice(at, HTML.indexOf("function triggerAttachmentDownload(", at)) + "; return attachThumbUrl")()
+  expect(thumb({ id: "fb_1" }, { key: "a b", url: "/full" })).toBe("/api/feedback/fb_1/attachments?key=a%20b&thumb=1")
+  expect(thumb({ id: "fb_1" }, { screenshotId: "shot_1", url: "/full" })).toBe("/api/screenshots/shot_1?thumb=1&proxy=1")
+  expect(thumb({ id: "fb_1" }, { url: "/full" })).toBe("/full")
+})

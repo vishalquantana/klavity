@@ -26792,7 +26792,8 @@
           const _ATTACH_DL_SVG = '<svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>'
           // KD-3279: small preview of an image attachment (the server falls back to the original when it can't make one).
           function attachThumbUrl(t, a) {
-            return a.key && t.id ? "/api/feedback/" + encodeURIComponent(t.id) + "/attachments?key=" + encodeURIComponent(a.key) + "&thumb=1" : a.url
+            return a.key && t.id ? "/api/feedback/" + encodeURIComponent(t.id) + "/attachments?key=" + encodeURIComponent(a.key) + "&thumb=1"
+              : a.screenshotId ? "/api/screenshots/" + encodeURIComponent(String(a.screenshotId)) + "?thumb=1&proxy=1" : a.url
           }
           function triggerAttachmentDownload(url, filename, key, ticketId, screenshotId) {
             const safeName = filename || "attachment"
