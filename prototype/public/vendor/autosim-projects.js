@@ -334,7 +334,20 @@
     '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
     // KD-3249: the body itself no longer scrolls — only the row list inside it does (.ux-list/.ux-form
     // below, both flex-grow to fill whatever's left here). One scrollbar per screen, not a nested pair.
-    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}',
+    // Still true for the steps that hold exactly one list, which absorbs the overflow so this never needs
+    // its own scrollbar. But it must not CLIP either: "Review Extracted Requirements" stacks a card, an
+    // issues block and a list PER document, and with overflow:hidden none of that could be reached. Worse,
+    // centering overflowing flex content pushes it out of both ends at once and the top end cannot be
+    // scrolled back to — which is why that screen's first file card was sliced off along its top edge.
+    // `safe center` keeps short steps centered but falls back to flush-top the moment content overflows.
+    // The bar itself is hidden (asked for): the content is visibly cut mid-row, which is the cue that
+    // there is more, and wheel / trackpad / keyboard / touch all still scroll it normally.
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;scrollbar-width:none}',
+    '#aspUxBg .ux-body::-webkit-scrollbar{width:0;height:0}',
+    // Review stacks several sections, so the BODY is the one scroll region and each list sits at its
+    // natural height inside it — otherwise every document's list would grow a scrollbar of its own.
+    '#aspUxBg .ux-body-flow{justify-content:flex-start}',
+    '#aspUxBg .ux-body-flow>.ux-list{flex:0 0 auto;overflow:visible}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
@@ -2376,6 +2389,59 @@
       setup: cur.project.setupSteps || PX4_SETUP,   // PX4 steps (not shown to the user)
     }
   }
+  // The progress bar deliberately eases to 90% and waits there for the server's answer, so a request
+  // that never comes back looks exactly like a frozen UI. The server now gives up on a stalled analysis
+  // on its own; this is the belt-and-braces bound for the case where the answer never reaches us at all
+  // (dropped connection, sleeping laptop, a proxy quietly closing the socket). Kept above the server's
+  // own limit so its clearer, more specific message wins whenever it is the one that fires.
+  var UX_EXTRACT_TIMEOUT_MS = 330000
+  // Share of a file's band given to its upload — the one stretch whose progress is really measurable.
+  var UX_UPLOAD_PCT = 25
+  // Which phase the bar is in, for the line above it. Read by both the initial render and uxPaint().
+  function uxPhaseLabel() {
+    if (!ux) return 'Analyzing document…'
+    var total = (ux.files && ux.files.length) || 1
+    var which = total > 1 ? ' ' + Math.min((ux.fileIdx || 0) + 1, total) + ' of ' + total : ''
+    return ((ux.filePct || 0) < UX_UPLOAD_PCT ? 'Uploading' : 'Analyzing') + ' document' + which + '…'
+  }
+  var UX_SLOW_MSG = 'This document is taking longer than expected to analyse. Try again, or split it into smaller documents.'
+  function uxExtractSignal(cancelSignal) {
+    try {
+      if (AbortSignal.any && AbortSignal.timeout) return AbortSignal.any([cancelSignal, AbortSignal.timeout(UX_EXTRACT_TIMEOUT_MS)])
+    } catch (e) { /* older browser: fall back to cancel-only, exactly as before */ }
+    return cancelSignal
+  }
+  // POSTs the file over XHR rather than fetch(), for one reason: fetch cannot report how many bytes have
+  // actually gone out, and the upload is the one part of this wait whose progress is genuinely knowable.
+  // onProgress receives a real 0..1 fraction of bytes sent. Rejects with the abort signal's own reason, so
+  // the caller still tells a user cancel (AbortError) from the timeout backstop (TimeoutError) exactly as
+  // it did with fetch. Resolves with the response either way — HTTP errors are the caller's to read.
+  function uxUpload(url, fd, signal, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest(), done = false
+      function fail(e) { if (!done) { done = true; reject(e) } }
+      if (signal && signal.aborted) return fail(signal.reason || new Error('aborted'))
+      xhr.open('POST', url)
+      xhr.withCredentials = true   // same as fetch's credentials: 'include'
+      if (xhr.upload) {
+        xhr.upload.onprogress = function (e) { if (e && e.lengthComputable && e.total) onProgress(e.loaded / e.total) }
+        // Every byte is out; from here the wait is the server's analysis, which reports nothing.
+        xhr.upload.onload = function () { onProgress(1) }
+      } else { onProgress(1) }   // no upload events to be had: treat the send as done so the bar moves on
+      xhr.onload = function () {
+        if (done) return
+        done = true
+        var d = {}
+        try { d = JSON.parse(xhr.responseText || '{}') } catch (e) { /* non-JSON body: leave it empty */ }
+        resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, data: d })
+      }
+      xhr.onerror = function () { fail(new Error('Network error')) }
+      xhr.onabort = function () { fail((signal && signal.reason) || new Error('aborted')) }
+      if (signal) signal.addEventListener('abort', function () { try { xhr.abort() } catch (e) { } })
+      // No Content-Type header: the browser must set it, so the multipart boundary is correct.
+      xhr.send(fd)
+    })
+  }
   // Extracts every queued file in turn (one /extract call per file — the server's extraction and the
   // test-case-creation endpoint are both scoped to a single document). A file that fails doesn't stop
   // the rest; its error is collected and shown once review is reached (or, if every file failed, the
@@ -2383,25 +2449,50 @@
   // file whenever more than one document is involved, so two documents' "TS-001" never collide once
   // their scenarios are merged into one selection/edit list below.
   async function uxExtract() {
-    ux.step = 'extracting'; ux.err = ''; ux.progress = 4; ux.docs = []; uxDraw()
-    // The server answers each file in one go; ease the bar toward 90% meanwhile so the wait is visible.
-    ux.timer = setInterval(function () {
-      if (!ux || ux.step !== 'extracting') return
-      ux.progress = Math.min(90, ux.progress + (90 - ux.progress) * 0.05 + 0.3)
-      var bar = $('uxBar'), pct = $('uxPct'); if (bar) bar.style.width = ux.progress + '%'; if (pct) pct.textContent = Math.round(ux.progress) + '%'
-    }, 400)
+    ux.step = 'extracting'; ux.err = ''; ux.progress = 0; ux.docs = []
     var mine = ux, p = pid(), total = ux.files.length, failed = []
+    // Two of the three things this bar could show are genuinely knowable, and both are now used:
+    // every file owns an equal band of the bar (finishing one is REAL progress — bytes of the job done),
+    // and inside a band the upload share is the REAL fraction of bytes sent. Only the middle part — the
+    // server's analysis, which reports nothing at all until it answers — is still eased, and it is the
+    // only part that is. ux.filePct is position within the current file, 0..100.
+    ux.fileIdx = 0; ux.filePct = 0
+    function uxPaint() {
+      if (!ux || ux !== mine) return
+      var band = 100 / total
+      ux.progress = Math.min(100, ux.fileIdx * band + (ux.filePct / 100) * band)
+      var bar = $('uxBar'), pct = $('uxPct'), ph = $('uxPhase')
+      if (bar) bar.style.width = ux.progress + '%'
+      if (pct) pct.textContent = Math.round(ux.progress) + '%'
+      if (ph) ph.textContent = uxPhaseLabel()
+    }
+    uxDraw()
+    // Only the analysis stretch is animated, easing toward the 90% mark of the CURRENT file's band —
+    // normalized per file, so the pace is the same whether one document was queued or five. ~35s to
+    // ease that stretch: at the old 0.05/0.3 it arrived in ~21s, back when an extraction was quick,
+    // and finishing the climb long before the work reads as a freeze. (Same curve, 6:1 ratio kept.)
+    ux.timer = setInterval(function () {
+      if (!ux || ux !== mine || ux.step !== 'extracting') return
+      if (ux.filePct < UX_UPLOAD_PCT || ux.filePct >= 90) return   // uploading, or already at the ceiling
+      ux.filePct = Math.min(90, ux.filePct + (90 - ux.filePct) * 0.031 + 0.186)
+      uxPaint()
+    }, 400)
     ux.ctrl = new AbortController()
     for (var i = 0; i < total; i++) {
       var f = ux.files[i]
       try {
         var fd = new FormData()
         fd.append('file', f, f.name)
-        var r = await fetch('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
-          { method: 'POST', body: fd, credentials: 'include', signal: ux.ctrl.signal })
+        var r = await uxUpload('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
+          fd, uxExtractSignal(ux.ctrl.signal), function (frac) {
+            // Real bytes-sent fraction, mapped into this file's upload share. Monotonic: never walks back.
+            if (ux !== mine) return
+            ux.filePct = Math.max(ux.filePct, frac * UX_UPLOAD_PCT)
+            uxPaint()
+          })
         if (ux !== mine) return
         if (r.status === 401) { location.href = '/login'; return }
-        var d = await r.json().catch(function () { return {} })
+        var d = r.data
         if (!r.ok) { failed.push(f.name + ': ' + (d.error || ('Extraction failed (' + r.status + ')'))); continue }
         if (total > 1) {
           var tag = (i + 1) + '.'
@@ -2411,8 +2502,15 @@
         d.scenarios.forEach(function (s) { ux.selected[s.id] = true })   // all extracted test cases are created by default
         ux.docs.push({ docId: d.docId, fileName: f.name, fileSize: f.size, srcFile: f, srcUrl: null, result: d })
       } catch (e) {
+        // AbortError is the user's own Cancel/X — the dialog is already closing, nothing to report.
+        // TimeoutError is uxExtractSignal's backstop: the answer never came, so say that plainly
+        // instead of leaving the bar parked at its 90% ceiling.
         if (ux !== mine || e.name === 'AbortError') return
-        failed.push(f.name + ': ' + e.message)
+        failed.push(f.name + ': ' + (e.name === 'TimeoutError' ? UX_SLOW_MSG : e.message))
+      } finally {
+        // Worked or failed, this file is finished with — snap to the end of its band. Unlike the easing
+        // above, this step is real: that much of the queue is genuinely done.
+        if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; uxPaint() }
       }
     }
     if (ux !== mine) return
@@ -2583,7 +2681,7 @@
     // primary button) stay outside it so they're never pushed out of view by a long requirements/test-case list.
     return '<div class="ux-head"><div><div class="ux-eyebrow">Upload &amp; Extract</div><h2 id="aspUxTitle">' + esc(title) + '</h2></div>' +
       '<button type="button" class="ux-x" data-ux="close" aria-label="Close"' + (ux.step === 'creating' ? ' disabled' : '') + '>' + ui('x', 18) + '</button></div>' +
-      '<div class="ux-body">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
+      '<div class="ux-body' + (ux.step === 'review' ? ' ux-body-flow' : '') + '">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
   }
 
   // One extracted test case: header (name + Needs Info/Ready pill) and, when opened, its edit form.
@@ -2659,8 +2757,12 @@
       case 'extracting':
         h = uxFrame('Extracting Requirements', uxStepper(3) +
           '<div class="ux-center"><div class="ux-hero">' + ui('doc', 34) + '<span class="ux-spark">' + ui('spark', 14) + '</span></div>' +
-          '<p>Analyzing document' + (ux.files.length > 1 ? 's' : '') + ' and extracting details…</p>' +
-          '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div></div>',
+          // Named so uxPaint() can keep it in step with the bar: "Uploading" while bytes are still going
+          // out (a real measurement), then "Analyzing", and which document when several were queued.
+          '<p id="uxPhase">' + esc(uxPhaseLabel()) + '</p>' +
+          '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div>' +
+          // The bar holds at 90% until the server answers; without this the wait reads as a freeze.
+          '<p class="ux-hint">A long document can take a few minutes. You can cancel and try a smaller one.</p></div>',
           '', uxBtn('cancel', 'Cancel'))
         break
       case 'review':
@@ -2762,14 +2864,20 @@
         break
     }
     // Keep scroll positions across redraws on the same step (expanding a scenario redraws the dialog).
-    var modal = box.parentNode, oldList = box.querySelector('.ux-list')
+    // .ux-body is kept too: on "Review Extracted Requirements" IT is the scroller, so without this,
+    // opening a requirement half way down the list threw the view back to the top of the dialog.
+    var modal = box.parentNode, oldList = box.querySelector('.ux-list'), oldBody = box.querySelector('.ux-body')
     // "Complete Test Case Details" is a plain form (no big list to use the extra width) — keep it at its
     // original, narrower width while every other step uses the wider shared card.
     modal.classList.toggle('ux-narrow', ux.step === 'details')
-    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0 } : null
+    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0, b: oldBody ? oldBody.scrollTop : 0 } : null
     ux.lastStep = ux.step
     box.innerHTML = h
-    if (keep) { modal.scrollTop = keep.m; var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l }
+    if (keep) {
+      modal.scrollTop = keep.m
+      var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l
+      var nb = box.querySelector('.ux-body'); if (nb) nb.scrollTop = keep.b
+    }
     if (ux.step === 'upload') {
       var drop = $('uxDrop')
       if (drop) {
