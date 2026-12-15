@@ -18812,7 +18812,7 @@
       var tktPage = h.indexOf('tickets/') === 0 && h.length > 8 || !!document.querySelector('meta[name="klav-boot-ticket"]');
       if (tktPage) v = 'tickets';
       // /sim/<id> (Sim profile) and /app (Sims Studio) are shown inside the shell on the Sims view: paint the detail panel from the first frame
-      if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { v = 'sims'; b.classList.add('sim-detail-open'); if (!h) { try { history.replaceState(null, '', location.pathname + location.search + '#sims'); } catch (e) { } } }   // #sims so the boot routing below also lands on the Sims view
+      if (/^\/(?:sim\/(?!new\/?$)[^/]+|app|sim-runs)\/?$/.test(location.pathname)) { v = 'sims'; b.classList.add('sim-detail-open'); if (!h) { try { history.replaceState(null, '', location.pathname + location.search + '#sims'); } catch (e) { } } }   // #sims so the boot routing below also lands on the Sims view
       if (V.indexOf(v) < 0 || v === 'overview') return;
       b.setAttribute('data-view', v); b.setAttribute('data-view-preset', '1');
       if (tktPage) b.classList.add('tkt-page-open');   // the ticket page, not the board behind it
