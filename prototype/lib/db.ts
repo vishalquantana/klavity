@@ -7,6 +7,7 @@ import type { SanitizedAttr } from "./attr"
 import type { ParsedLine } from "./transcript-parse"
 import { sanitizeLabelRules, type LabelRule } from "./label-rules"
 import { snapshotStatements } from "./deleted-tickets"
+import { readCacheEnabled, withReadCache } from "./read-cache"
 import { normalizeReferer, coarsenUa } from "./shortlinks"
 import { BASELINE_QA_SIM, BASELINE_QA_SOURCE, baselineQaId } from "./baseline-qa"
 import { normalizePersonaKind, parseValidations, canonicalValidations, VALIDATIONS_VERSION, QA_RULES, type PersonaKind, type PersonaValidations } from "./sim-validations"
@@ -62,7 +63,12 @@ export function instrumentClient(c: Client): Client {
   }
   return c
 }
-export let db: Client | null = url ? instrumentClient(createClient({ url, authToken })) : null
+// KD-3279: session/role/project lookups are answered from memory between writes (see lib/read-cache.ts).
+const openClient = (u: string, token?: string): Client => {
+  const c = instrumentClient(createClient({ url: u, authToken: token }))
+  return readCacheEnabled(u) ? withReadCache(c) : c
+}
+export let db: Client | null = url ? openClient(url, authToken) : null
 
 const accountAttributionColumns: Array<[string, string]> = [
   ["first_source", "TEXT"],
@@ -88,7 +94,7 @@ const accountBillingColumns: Array<[string, string]> = [
 // collide on that single DB. Each test file calls reconnectDb(its own file:) in a beforeAll so
 // its tests run against an isolated database. Never called in production.
 export function reconnectDb(dbUrl: string, token?: string): Client {
-  db = instrumentClient(createClient({ url: dbUrl, authToken: token }))
+  db = openClient(dbUrl, token)
   void tuneFileDb(db, dbUrl)
   return db
 }
@@ -3649,23 +3655,11 @@ export async function countRecentFeedback(projectId: string, sinceMs: number): P
 
 // §2.3 effective role: max(account_role, project_role); account owner/admin ⇒ implicit project-admin.
 export async function projectAccess(email: string, projectId: string): Promise<'admin' | 'member' | null> {
-  const proj = await projectById(projectId)
-  if (!proj) return null
-  const acctRole = await accountRole(proj.accountId, email)
-  if (acctRole === "owner" || acctRole === "admin") return "admin"
-  const r = await db!.execute({ sql: "SELECT project_role FROM project_members WHERE project_id=? AND email=?", args: [projectId, email] })
-  if (r.rows.length) {
-    const role = String((r.rows[0] as any).project_role)
-    if (role === "admin") return "admin"
-    // A 'viewer' row (shared-ticket onboarding) is NOT member access — viewers never mutate.
-    if (role === "viewer") return null
-    return "member"
-  }
-  if (acctRole === "member") return null // account member with no explicit project row sees nothing
-  return null
+  // KD-3279: one round trip instead of three — this runs on almost every project-scoped request.
+  return (await projectAccessWithRow(email, projectId)).access
 }
 
-// Same decision as projectAccess() — keep in lockstep — in ONE round trip instead of three: the project row, the caller's account role and
+// The decision behind projectAccess(), in ONE round trip instead of three: the project row, the caller's account role and
 // the caller's project role come back from a single SELECT (scalar sub-selects on the same indexed keys projectAccess reads one by one),
 // and the row is returned so a hot path (POST /api/feedback) can reuse it for the dedupe flag / screenshot settings instead of re-reading it.
 export async function projectAccessWithRow(email: string, projectId: string): Promise<{ proj: ProjectRow | null; access: 'admin' | 'member' | null }> {
@@ -3695,9 +3689,11 @@ export async function projectAccessWithRow(email: string, projectId: string): Pr
 // projectById round-trip; the accountRole + project_members checks below are identical to projectAccess().
 // Keep in lockstep with projectAccess().
 export async function projectAccessForRow(email: string, proj: ProjectRow): Promise<'admin' | 'member' | null> {
-  const acctRole = await accountRole(proj.accountId, email)
+  const [acctRole, r] = await Promise.all([
+    accountRole(proj.accountId, email),
+    db!.execute({ sql: "SELECT project_role FROM project_members WHERE project_id=? AND email=?", args: [proj.id, email] }),
+  ])
   if (acctRole === "owner" || acctRole === "admin") return "admin"
-  const r = await db!.execute({ sql: "SELECT project_role FROM project_members WHERE project_id=? AND email=?", args: [proj.id, email] })
   if (r.rows.length) {
     const role = String((r.rows[0] as any).project_role)
     if (role === "admin") return "admin"
@@ -3718,18 +3714,7 @@ export async function projectAccessAndRow(
   email: string,
   projectId: string,
 ): Promise<{ access: 'admin' | 'member' | null; proj: ProjectRow | null }> {
-  const proj = await projectById(projectId)
-  if (!proj) return { access: null, proj: null }
-  const acctRole = await accountRole(proj.accountId, email)
-  if (acctRole === "owner" || acctRole === "admin") return { access: "admin", proj }
-  const r = await db!.execute({ sql: "SELECT project_role FROM project_members WHERE project_id=? AND email=?", args: [projectId, email] })
-  if (r.rows.length) {
-    const role = String((r.rows[0] as any).project_role)
-    if (role === "admin") return { access: "admin", proj }
-    if (role === "viewer") return { access: null, proj }   // viewer row is NOT member access (mirrors projectAccess)
-    return { access: "member", proj }
-  }
-  return { access: null, proj }   // account member w/ no explicit project row, or no relationship at all
+  return projectAccessWithRow(email, projectId)   // KD-3279: the same decision in one round trip (was three)
 }
 
 // Project roster (project_members). Returns email/role/createdAt for the dashboard team panel.
@@ -7818,8 +7803,14 @@ export async function feedbackById(projectId: string, id: string): Promise<any |
     sql: "SELECT * FROM feedback WHERE project_id=? AND id=?",
     args: [projectId, id],
   })
-  if (!r.rows.length) return null
-  const x = r.rows[0] as any
+  return r.rows.length ? feedbackRowToDetail(r.rows[0]) : null
+}
+// KD-3279: the row by id alone, in one round trip. NOT access-checked: the caller must check row.projectId before using it.
+export async function feedbackByIdUnchecked(id: string): Promise<any | null> {
+  const r = await db!.execute({ sql: "SELECT * FROM feedback WHERE id=?", args: [id] })
+  return r.rows.length ? feedbackRowToDetail(r.rows[0]) : null
+}
+function feedbackRowToDetail(x: any) {
   return {
     id: String(x.id),
     projectId: String(x.project_id),
@@ -8625,6 +8616,21 @@ export async function resolveWorkspaceTicket(slug: string, ref: string): Promise
   const seqCol = isSimRef ? "sim_seq_num" : "seq_num"
   const seq = Number(m[3])
   if (!Number.isSafeInteger(seq) || seq < 1) return null
+
+  // KD-3279: the everyday link (current slug + current key, ticket not merged away) in ONE round trip instead of four. Anything
+  // else — stale alias, merged ticket, Sim ref, unknown — falls through to the step-by-step resolution below, unchanged.
+  if (!isSimRef) {
+    const hit = await db!.execute({
+      sql: `SELECT f.id AS id, f.project_id AS project_id, f.merged_into AS merged_into
+              FROM accounts a
+              JOIN projects p ON p.account_id = a.id AND p.ticket_key = ?
+              JOIN feedback f ON f.project_id = p.id AND f.seq_num = ?
+             WHERE a.slug = ? LIMIT 1`,
+      args: [key, seq, rawSlug],
+    })
+    const row = hit.rows[0] as any
+    if (row && String(row.merged_into ?? "").trim() === "") return { kind: "pretty", id: String(row.id), projectId: String(row.project_id) }
+  }
 
   // 1) Account: current slug, else a historical slug alias → the ORIGINAL owner (never another tenant).
   const current = await accountBySlug(rawSlug)
@@ -9483,25 +9489,23 @@ export async function listTicketsPaginated(
 
   const where = "WHERE " + conditions.join(" AND ")
 
-  const countRow = await db!.execute({
-    sql: `SELECT COUNT(*) AS n FROM feedback f ${where}`,
-    args,
-  })
-  const total = Number((countRow.rows[0] as any).n ?? 0)
-  const totalPages = Math.max(1, Math.ceil(total / limit))
-
   // KLA-833 (recency, issue #2): order by most-recent ACTIVITY, not just cluster-creation time. A
   // brand-new ticket has no last_seen_at → falls back to created_at (so it lands at the top the moment
   // it's filed). A re-reported/deduped ticket bumps last_seen_at to "now" but keeps its original
   // (older) created_at — ordering by created_at alone buried the ticket the reporter JUST re-filed
   // ("where's the report I just submitted?"). COALESCE(last_seen_at, created_at) surfaces both cases;
   // created_at DESC is the stable tiebreak for same-activity rows.
-  const rows = await db!.execute({
-    sql: `SELECT f.*, p.name AS sim_name FROM feedback f
+  const [countRow, rows] = await Promise.all([
+    db!.execute({ sql: `SELECT COUNT(*) AS n FROM feedback f ${where}`, args }),
+    db!.execute({
+      sql: `SELECT f.*, p.name AS sim_name FROM feedback f
           LEFT JOIN personas p ON p.id = f.sim_id
           ${where} ORDER BY COALESCE(f.last_seen_at, f.created_at) DESC, f.created_at DESC LIMIT ? OFFSET ?`,
-    args: [...args, limit, offset],
-  })
+      args: [...args, limit, offset],
+    }),
+  ])
+  const total = Number((countRow.rows[0] as any).n ?? 0)
+  const totalPages = Math.max(1, Math.ceil(total / limit))
 
   const tickets = rows.rows.map((x: any) => {
     let bug: any = null

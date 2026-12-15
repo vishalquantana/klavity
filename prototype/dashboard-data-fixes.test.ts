@@ -110,10 +110,11 @@ test("KLA-779: renderTicketsKanban triggers the full board fetch when the board 
 })
 
 test("KLA-777: a board-card priority edit re-renders the kanban so an active filter evicts it — codex round-2", () => {
-  // The board card builds its detail with a callback that must re-render the board (not just the card),
-  // else a High→Low change while the High filter is active leaves the card lingering.
-  const i = HTML.indexOf('buildTktDetail(t, admin, () => { renderCard(); renderTicketsKanban(_tktBoardTickets) })')
+  // KD-3279: cards no longer build a hidden detail of their own. Priority is edited in the single-ticket view (side panel or page),
+  // whose onChange must re-render the board behind it.
+  const i = HTML.indexOf("const detailEl = buildTktDetail(t, admin, (field, val) => {")
   expect(i).toBeGreaterThan(-1)
+  expect(HTML.slice(i, i + 250)).toContain("renderTicketsKanban()")
 })
 
 // ── KLA-779 (round-3): an EMPTY project's board must not re-fetch on every render — the warm-cache
