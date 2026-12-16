@@ -1,4 +1,4 @@
-import { safeToPng } from './capture'
+import { safeToPng, safeToPngViewport } from './capture'
 import { icon } from '@klavity/core/icons'
 import { safeRemove } from '@klavity/core'
 import type { KlavitySettings, ReportType, SubmitReportPayload, ReportIdentity } from '@klavity/core'
@@ -99,6 +99,10 @@ async function dispatchToIntegration(payload: Partial<SubmitReportPayload> & Pic
 export function openModal(type: ReportType = 'bug') {
   const controller = buildModal(type, {
     onCaptureFull: capturePageDataUrl,
+    // KD-3151: "Report Multiple Issues" as a walkthrough of marked issues — no screen-share or mic prompt. This
+    // host keeps no saved report, so a walkthrough lives within one page.
+    allowWalkthrough: true,
+    onCaptureViewport: () => safeToPngViewport({ filter: (el) => !el.hasAttribute?.('data-klavity-ui') }),
     // #638: render the "Attach console logs" toggle (default OFF). Console errors ride the report only when
     // the reporter opts in (p.attachConsole) — parity with the widget's privacy-preserving default.
     consoleAttachToggle: true,
