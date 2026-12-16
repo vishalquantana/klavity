@@ -120,6 +120,8 @@ describe("full-page live-review capture (KLAVITYKLA-404)", () => {
     setScrollHeight(document.documentElement, 5000)
     setScrollHeight(document.body, 4800)
     ;(domToPng as unknown as ReturnType<typeof vi.fn>).mockClear()
+    // A content-ful render (a tiny PNG now reads as BLANK and triggers the KD-3247 fallback chain).
+    ;(domToPng as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce("data:image/png;base64," + "A".repeat(4000))
     const url = await safeToPngFullPage({ skipFonts: true })
     expect(url.startsWith("data:image/png")).toBe(true)
     const opts = (domToPng as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1] as { width?: number; height?: number }

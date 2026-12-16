@@ -335,10 +335,17 @@ export async function runSimReviews(opts: SimRunOptions): Promise<SimReview[]> {
           projectId, urlPath, issueType: citation.issueType,
           citedTraitIds: citation.citedTraitIds,
           title: String(bug?.title || ""), observation: obsText,
-          // Baseline QA has no traits, so every finding on a page shares one issue key. Without a similarity floor, distinct defects on the
-          // same page (clipped logo / low contrast / typo) all collapsed into the first report — and into another Sim's. Same 0.3 floor the
-          // server.ts copy of this function uses for trait-less Sims. Customer Sims keep the existing behaviour (0).
-          exactMinSim: isBaselineQa((sim as any).simSource) ? 0.3 : 0,
+          // The issue key is project|page|issueType|citedTraitIds. With NO cited traits it collapses to
+          // project+page+issueType, so every finding of that type on a page shares one key — and a floor of
+          // 0 means "merge on key alone", with no wording check. Distinct defects then collapse into the
+          // first report: that is how one ticket reached "reported 295 times" and swallowed a page.
+          //
+          // This was already understood and fixed for Baseline QA, but gated on the SIM SOURCE rather than
+          // on whether the key is actually specific — so every other trait-less Sim kept merging on key
+          // alone. The server.ts copy of this function gates it correctly (citedTraitIds.length > 0 ? 0 :
+          // 0.3); the two had drifted apart. Match it: traits make the key specific enough to merge on,
+          // and without them the wording has to agree.
+          exactMinSim: citation.citedTraitIds.length > 0 ? 0 : 0.3,
         })
         // Page + component + category + wording checks on the Sim findings already filed on this page:
         //   * a broad page-key / loose-text match onto a finding of a DIFFERENT kind (e.g. a typo folded into a contrast report) is
