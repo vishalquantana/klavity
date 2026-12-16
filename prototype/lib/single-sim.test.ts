@@ -14,6 +14,7 @@ const {
   insertTraitEvent,
   transcriptById,
   sourceTranscriptsForSim,
+  markReconcileRun,
 } = await import("./db")
 
 await applySchema(db!)
@@ -106,4 +107,16 @@ test("sourceTranscriptsForSim: distinct trait_event transcripts, newest-first, e
   // newest sourceDate first (t2=300 > t1=100), distinct, no legacy_import
   expect(out.map((t) => t.id)).toEqual([t2, t1])
   expect(out[0].title).toBe("Call B")
+})
+
+test("KD-3244: a transcript reconciled against the sim with zero trait events still lists as a source", async () => {
+  const sim = `sim_kd3244_${RUN}`
+  const t = await insertTranscript({ projectId: P, title: "Added from profile", rawText: "no new traits here", sourceDate: 500, addedBy: "a@x.com" })
+  expect(await sourceTranscriptsForSim(sim, P)).toEqual([])
+  await markReconcileRun(sim, t)
+  const out = await sourceTranscriptsForSim(sim, P)
+  expect(out.map((x) => x.id)).toEqual([t])
+  expect(out[0].title).toBe("Added from profile")
+  // project-scoped: the same run never leaks the transcript into another project's view
+  expect(await sourceTranscriptsForSim(sim, OTHER)).toEqual([])
 })
