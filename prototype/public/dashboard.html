@@ -18528,6 +18528,11 @@
     [data-view="triage"] .tg-row { display: grid; grid-template-columns: auto 160px minmax(0, 1fr) auto; gap: 16px; align-items: start; background: var(--ink-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 12px; box-shadow: none; transform: none; }
     [data-view="triage"] .tg-row .tg-shot { width: 160px; height: 110px; border-radius: 8px; background: var(--ink); overflow: hidden; }
     [data-view="triage"] .tg-row .tg-shot-ph { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--paper-faint); }
+    /* KD-3247: missing/failed thumbnail placeholder — icon over a small "No screenshot" label */
+    [data-view="triage"] .tg-row .tg-shot-ph.tg-shot-none { flex-direction: column; gap: 6px; font: 500 11px var(--body); }
+    .tg-shot.tg-shot-empty { cursor: default; }
+    /* KD-3247: Sim shots are full-page (tall) — show the TOP of the page in the list preview, not its middle */
+    [data-view="triage"] .tg-row .tg-shot img { object-position: top center; }
     [data-view="triage"] .tg-row .tg-b { min-width: 0; }
     [data-view="triage"] .tg-row .fx-t { font: 600 15px/1.4 var(--body); color: var(--paper); margin-top: 2px; }
     [data-view="triage"] .tg-row .fx-q { font: italic 400 12px/1.55 var(--body); color: var(--paper-dim); margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -23460,7 +23465,7 @@
               return `
     <div class="tg-row tg-item ${sevRailClass(t.priority)}${sel ? " tg-selected" : ""}${_tgFocus === id ? " tg-focus" : ""}" data-id="${esc(id)}"${srcKind ? ` data-source="${esc(srcKind)}"` : ""} tabindex="-1">
       <label class="tg-cb-wrap" title="Select for bulk action"><input type="checkbox" class="tg-cb"${sel ? " checked" : ""} aria-label="Select report"></label>
-      ${t.screenshotId ? `<div class="tg-shot" data-shot="${esc(String(t.screenshotId))}" title="Open screenshot"><div class="tg-shot-ph">${kicon('image', { size: 16 })}</div></div>` : `<div class="tg-shot tg-shot-empty"><div class="tg-shot-ph">${kicon('image', { size: 16 })}</div></div>`}
+      ${t.screenshotId ? `<div class="tg-shot" data-shot="${esc(String(t.screenshotId))}"${t.screenshotThumbUrl ? ` data-shot-url="${esc(String(t.screenshotThumbUrl))}"` : ""} title="Open screenshot"><div class="tg-shot-ph">${kicon('image', { size: 16 })}</div></div>` : `<div class="tg-shot tg-shot-empty" title="No screenshot"><div class="tg-shot-ph tg-shot-none">${kicon('image', { size: 16 })}<span>No screenshot</span></div></div>`}
       <div class="tg-b">
         ${(t.seqNum || t.simSeqNum) ? `<div class="fx-id">${esc(seqPillText(t))}</div>` : ""}
         <div class="fx-t">${esc(t.title || "Untitled report")}</div>
@@ -23855,29 +23860,54 @@
             await fetch("/api/projects/" + encodeURIComponent(pid) + "/regression-events/" + encodeURIComponent(id) + "/ack", { method: "POST" }).catch(() => { })
             renderRegressionBanner()
           }
+          // KD-3247: one consistent "No screenshot" placeholder for every failure mode (screenshot row missing → 404,
+          // no access, network error, or the image bytes failing to load). Previously these rendered a bare "—", "!"
+          // or a broken <img>, so the List view looked like thumbnails were "not loading".
+          function tgShotPlaceholder(box, reason) {
+            box.classList.add("tg-shot-empty")
+            box.removeAttribute("data-shot-ok")
+            box.style.cursor = "default"
+            box.title = reason ? "No screenshot: " + reason : "No screenshot"
+            box.innerHTML = `<div class="tg-shot-ph tg-shot-none">${kicon('image', { size: 16 })}<span>No screenshot</span></div>`
+          }
           // Lazy-load each thumbnail via the same short-lived signed link the Tickets view uses; click opens full size.
           function loadTriageShots(host) {
             host.querySelectorAll(".tg-shot[data-shot]").forEach(async box => {
               if (box.getAttribute("data-loaded")) return
               box.setAttribute("data-loaded", "1")
               const id = box.getAttribute("data-shot")
+              const base = "/api/screenshots/" + encodeURIComponent(id)
               try {
-                // List preview → request the lightweight thumbnail variant (server falls back to the full image
-                // when this shot has no thumb). Click opens the full-resolution image, fetched on demand.
-                const r = await fetch("/api/screenshots/" + encodeURIComponent(id) + "?thumb=1")
-                const d = await r.json().catch(() => ({}))
-                if (d.url) {
-                  const img = document.createElement("img"); img.src = d.url; img.alt = "Sim screenshot"; img.loading = "lazy"
-                  box.innerHTML = ""; box.appendChild(img)
-                  box.addEventListener("click", async () => {
-                    try {
-                      const fr = await fetch("/api/screenshots/" + encodeURIComponent(id))
-                      const fd = await fr.json().catch(() => ({}))
-                      window.open(fd.url || d.url, "_blank", "noopener")
-                    } catch { window.open(d.url, "_blank", "noopener") }
-                  })
-                } else { box.innerHTML = `<div class="tg-shot-ph" title="${esc(d.error || "unavailable")}">—</div>`; box.style.cursor = "default" }
-              } catch { box.innerHTML = `<div class="tg-shot-ph">!</div>`; box.style.cursor = "default" }
+                // KD-3247: the /triage list already carries a signed THUMBNAIL link for most rows (data-shot-url) —
+                // use it straight away (no per-row round-trip). Otherwise ask for the lightweight thumbnail variant
+                // (server falls back to the full image when this shot has no thumb). Click opens full resolution.
+                let d = { url: box.getAttribute("data-shot-url") || "" }
+                if (!d.url) {
+                  const r = await fetch(base + "?thumb=1")
+                  d = await r.json().catch(() => ({}))
+                  if (!r.ok || !d.url) { tgShotPlaceholder(box, d.error || "unavailable"); return }
+                }
+                const img = document.createElement("img"); img.alt = "Sim screenshot"; img.loading = "lazy"; img.decoding = "async"
+                // KD-3247: if the signed storage link can't be loaded by the browser (expired, object gone, storage
+                // unreachable from this network), retry ONCE through the same-origin byte proxy (session + membership
+                // gated server-side), then fall back to the placeholder instead of a broken image.
+                let triedProxy = false
+                img.addEventListener("load", () => box.setAttribute("data-shot-ok", "1"))
+                img.addEventListener("error", () => {
+                  if (!triedProxy) { triedProxy = true; img.src = base + "?thumb=1&proxy=1"; return }
+                  tgShotPlaceholder(box, "image failed to load")
+                })
+                img.src = d.url
+                box.innerHTML = ""; box.appendChild(img)
+                box.addEventListener("click", async () => {
+                  if (box.classList.contains("tg-shot-empty")) return
+                  try {
+                    const fr = await fetch(base)
+                    const fd = await fr.json().catch(() => ({}))
+                    window.open(fd.url || d.url, "_blank", "noopener")
+                  } catch { window.open(d.url, "_blank", "noopener") }
+                })
+              } catch { tgShotPlaceholder(box, "network error") }
             })
           }
 

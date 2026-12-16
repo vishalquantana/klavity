@@ -997,7 +997,7 @@ async function Vm(e, t) {
     await vs(e, { ...t, type: "image/png" })
   );
 }
-const Km = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", Xm = 8e3, Gm = 16384, Ic = 4096, Jm = 16e6, Zm = 500, Qm = 1e4, lo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z4kwAAAAASUVORK5CYII=", Zd = 600, eg = 1200, tg = 24, rg = 1024, Kt = 32, ng = 4, Qd = 400, ig = 0.985, sg = 250;
+const Km = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", Xm = 8e3, Gm = 16384, Ic = 4096, Jm = 16e6, Zm = 500, Qm = 1e4, lo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z4kwAAAAASUVORK5CYII=", Zd = 600, eg = 1200, tg = 24, rg = 1024, Kt = 32, ng = 4, Qd = 1500, ig = 0.985, sg = 250;
 function ep(e, t) {
   if (!e || e.startsWith("data:") || e.startsWith("blob:")) return !1;
   try {
