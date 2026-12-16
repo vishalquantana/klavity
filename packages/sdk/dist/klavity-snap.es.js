@@ -3303,16 +3303,22 @@ function Na(e, t) {
   return n == null ? i == null ? "" : r(i) : i == null || i <= n ? r(n) : `${r(n)}–${r(i)}`;
 }
 function Yc(e, t) {
-  const r = String(e.description || "").trim(), n = String(t.reporterNote || "").trim();
-  if (t.primary) return n && n !== r ? `${r}
+  const r = String(e.description || "").trim(), n = String(t.reporterNote || "").trim(), i = Na(e.startSec, e.endSec), s = i ? ` — this issue is at ${i} of the attached recording` : "";
+  if (t.primary) {
+    const c = n && n !== r ? `${r}
 
 Reporter note:
 ${n}` : r;
-  const i = Na(e.startSec, e.endSec), s = t.videoKey ? `${t.videoKey}${t.videoTitle ? ` (“${t.videoTitle}”)` : ""}` : t.videoTitle ? `“${t.videoTitle}”` : "";
+    return s ? `${c}
+
+—
+Split from a Record me walkthrough${s}.` : c;
+  }
+  const a = t.videoKey ? `${t.videoKey}${t.videoTitle ? ` (“${t.videoTitle}”)` : ""}` : t.videoTitle ? `“${t.videoTitle}”` : "";
   return `${r}
 
 —
-Split from a Record me walkthrough${i ? ` — this issue is at ${i} of the attached recording` : ""}.${s ? ` Related: ${s}.` : ""}`;
+Split from a Record me walkthrough${s}.${a ? ` Related: ${a}.` : ""}`;
 }
 function fp(e) {
   const t = [];
