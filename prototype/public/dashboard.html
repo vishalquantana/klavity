@@ -23091,6 +23091,7 @@
       if (!totalReports && !hasPriFilter) {
         _tgSelected.clear(); _tgFocus = null; renderTriageBulkBar()
         host.innerHTML = emptyState(kicon('check-circle', { size: 32 }), "No new reports — you're all caught up.", "")
+        claimTriageDeepLink(items)
         return
       }
 
@@ -23111,16 +23112,26 @@
               renderTriageView()
             })
           }
+          claimTriageDeepLink(items)
           return
         }
         renderTriageList(host, items)
       }
       loadTriageShots(host)
-      // JTBD 3.8: deep-link from a Sim-run observation → open that report in the cockpit (falls back to
-      // scroll+highlight if the row/card is present but the ticket surface isn't reachable).
+      claimTriageDeepLink(items)
+    }
+    // JTBD 3.8: deep-link from a Sim-run observation (#triage/<id>) → open that report in its cockpit,
+    // falling back to scroll+highlight when the row is present but the ticket surface is not reachable.
+    //
+    // Called from EVERY exit of renderTriageItems, including the "all caught up" and "nothing matches this
+    // filter" ones. Those returned before this ran, so a deep link that arrived while the queue was empty
+    // (or filtered to empty) was silently dropped and nothing opened at all.
+    function claimTriageDeepLink(items) {
       if (window._pendingTriageFocus) {
         const fid = window._pendingTriageFocus; window._pendingTriageFocus = null
-        const t = (items).find(x => String(x.id) === String(fid))
+        // Search the WHOLE queue, not the filtered view: a sentiment/priority/Sim filter left from an
+        // earlier visit would otherwise hide the deep-linked report and divert it to the fallback.
+        const t = ((_triageItems && _triageItems.length) ? _triageItems : items).find(x => String(x.id) === String(fid))
         if (t && typeof openSingleTicket === "function") openReportCockpit(String(fid), t)
         else if (!t) openReportOutsideInbox(fid)   // not waiting for triage any more (accepted, dismissed, merged, filed open) — open it where it lives
         else focusTriageRow(fid)
@@ -23561,9 +23572,28 @@
               if (!r.ok) { klavToast((r.status === 403 || r.status === 404) ? "We couldn't find that report in this project." : "Couldn't open that report right now — please try again.", true); return }
               const d = await r.json().catch(() => ({}))
               const st = d && d.report && d.report.status
-              setView("tickets")
-              if (typeof openSingleTicket === "function") openSingleTicket(String(fid))
-              klavToast(st && st !== "new" ? ("That report is already " + String(ticketStatusLabel(st)).toLowerCase() + " — opened in Tickets.") : "Opened in Tickets.")
+              // Where the report actually lives decides where it opens. One still awaiting triage belongs
+              // in Sim Reports — it is deliberately kept OFF the Tickets board until someone accepts it, so
+              // sending it there showed the reader a board that cannot contain it. This path runs whenever
+              // the inbox list itself could not place the report (it had not rendered yet, or failed), which
+              // is why a Sim-run "Open report" link so often ended on Tickets. Only a report that genuinely
+              // moved on (accepted, dismissed, merged, filed straight to open) opens there.
+              const stillInInbox = !st || st === "new"
+              // Seed the fetched report into state.tickets FIRST. _renderSingleTicket looks the record up
+              // there and returns early when it is missing — and a Sim report awaiting triage is kept out of
+              // that list on purpose (the dashboard payload asks for boardOnly). Opening without seeding set
+              // the panel's classes and toasted "Opened the report." while rendering nothing, which is exactly
+              // the empty right-hand side being reported. openReportCockpit seeds for the same reason.
+              const report = d && d.report
+              if (report && report.id) {
+                if (!Array.isArray(state.tickets)) state.tickets = []
+                const ix = state.tickets.findIndex(x => String(x.id) === String(report.id))
+                if (ix >= 0) state.tickets[ix] = { ...state.tickets[ix], ...report }
+                else state.tickets.push(report)
+              }
+              setView(stillInInbox ? "triage" : "tickets")
+              if (typeof openSingleTicket === "function") openSingleTicket(String(fid), "panel", stillInInbox ? "triage" : "tickets")
+              klavToast(stillInInbox ? "Opened the report." : ("That report is already " + String(ticketStatusLabel(st)).toLowerCase() + " — opened in Tickets."))
             } catch (e) { klavToast("Couldn't reach Klavity — check your connection and try again.", true) }
           }
           window.openReportOutsideInbox = openReportOutsideInbox
@@ -24183,6 +24213,14 @@
             if (want(["team"])) safeRender("members", () => renderMembers(admin))
             if (want(["overview", "tickets"])) safeRender("tickets", renderTickets)
             if (want(["overview"])) safeRender("activity", renderActivity)
+            // Sim Reports loads itself when the view is entered — but on a COLD deep link (#triage/<id> from a
+            // Sim run) setView('triage') runs during boot, BEFORE this payload lands, so renderTriage() bailed
+            // on a not-yet-known project id and nothing retried it until the ~25s liveness poll. The queue sat
+            // empty and the linked report never opened. Paint it here once the project IS known; _triagePaintedPid
+            // is set by its own apply, so this costs nothing when the queue is already up.
+            if (_view === "triage" && _triagePaintedPid !== (state.active && state.active.id) && typeof renderTriage === "function") {
+              safeRender("triage", renderTriage)
+            }
             safeRender("linkProjects", linkProjects)                                        // chrome — always
             // Backstop: if any renderer above threw, its skeleton is still up — resolve it gracefully.
             clearStuckSkeletons()
