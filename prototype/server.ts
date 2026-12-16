@@ -1,5 +1,5 @@
 // Klavity app server (Bun). Marketing on /, demo + dashboard behind email-OTP login.
-import { insertSimRun, getSimRun, listSimRuns } from "./lib/db"
+import { insertSimRun, getSimRun, listSimRuns, countSimRuns } from "./lib/db"
 import { slimSimRun } from "./lib/sim-run-list"
 import { reserveCredits, runMonthlyGrantReset } from "./lib/credits"
 import { setProjectPlanOverride } from "./lib/db"
@@ -13,7 +13,7 @@ import { projectEntitlement } from "./lib/entitlement"
 import { logAudit, queryAuditLog, auditRowsToCsv, type AuditAction } from "./lib/audit-log"
 import { buildMemberExport, membersToCsv, MEMBER_EXPORT_FIELDS } from "./lib/member-export"
 import { isMaskingEnabled, maskMemberExportRow, maskDeep, maskWalkReportData } from "./lib/data-masking"
-import { initDb, db, createOtp, verifyOtp, upsertUser, createSession, getSession, deleteSession, ensureAccount, setAccountDomain, markAccountOnboarded, isAccountOnboarded, membershipsFor, hasAnyMembership, membersOf, roleIn, listPersonas, listPersonasForProject, setPersonaGlobal, setPersonaActive, upsertPersona, deletePersona, insertPersonaEdit, listPersonaEdits, insertScreenshot, insertFeedback, updateFeedbackReportGeo, insertActivity, notifyAssigneeOfTicketUpdate, listNotifications, countUnreadNotifications, markNotificationsRead, updateFeedbackTracker, advanceFeedbackToOpenIfNew, listActivity, listFeedback, dashboardCounts, projectAccess, listProjects, createProject, renameProject, renameAccount, projectById, membersOfProject, addProjectMember, removeProjectMember, upsertTicketAssignmentInvite, hasPendingTicketAssignmentInvite, acceptPendingTicketAssignmentInvites, insertTranscript, listTranscripts, listTraits, listTraitEvents, insertTrait, updateTrait, insertTraitEvent, logTraitEdit, hasReconcileRun, markReconcileRun, rebuildInsightsJson, ensureTraitsSeeded, listMonitoredUrls, addMonitoredUrl, setMonitoredUrlEnabled, setMonitoredUrlPattern, removeMonitoredUrl, getExtensionTokenEmail, getExtensionTokenInfo, issueExtensionToken, issueCIToken, issueCITokenNamed, listCITokens, revokeCITokenById, matchMonitored, getConsent, setConsent, getReviewMode, setReviewMode, tryConsumeReviewBudget, reviewGate, reviewDedupeKey, reviewDay, screenshotById, recordAiCall, opsTotals, opsDaily, opsByProject, opsByTypeModel, opsReplayCogs, opsRecentCalls, opsTodaySpend, opsTenantCostSummary, getModelWeights, setModelWeights, listConnectors, getConnectorById, createConnector, updateConnector, removeConnector, listAutoCopyConnectors, touchConnectorHeartbeat, updateFeedbackMeta, feedbackById, feedbackByPageUrl, distinctReportedPages, publicReportStatus, resolveFeedbackRef, resolveWorkspaceTicket, isReservedSlug, prettyTicketPath, projectAliasInfo, type PublicReportStatus, addTicketExport, listTicketExports, exportsForFeedbackIds, findExportByExternalKey, findPriorSuccessfulExport, getExportPolicy, setExportPolicy, normalizeExportPolicy, getProjectLabelRules, setProjectLabelRules, EXPORT_POLICIES, getSnapRouting, setSnapRouting, normalizeSnapRouting, SNAP_ROUTINGS, normalizeShareMode, createExportRequest, getExportRequestById, listPendingExportRequests, resolveExportRequest, recordConnectorPendingMappings, clearConnectorPendingMapping, enqueueExportOutbox, listDueExportOutbox, listExportOutboxForProject, markExportOutboxDone, bumpExportOutboxAttempt, markExportOutboxInFlight, listStaleInFlightExportOutbox, markExportOutboxNeedsReview, requeueExportOutbox, pauseExportOutbox, resumePausedExportOutbox, insertTicketComment, listTicketComments, updateTicketComment, deleteTicketComment, ticketActivityTimeline, getRecentlyResolvedTraits, type RecentlyResolvedTrait, transcriptById, sourceTranscriptsForSim, originAllowedForProject, findFeedbackByIssueKey, listRecentFeedbackForDedup, bumpFeedbackRecurrence, insertFeedbackOccurrence, listFeedbackOccurrences, mergeFeedbackClusters, splitOccurrenceToNewTicket, addDedupExclusion, excludedDedupIds, DEFAULT_AI_CALL_EST_USD, tryReserveDailySpend, reconcileDailySpend, tryReserveFreeToolSpend, reconcileFreeToolSpend, getProjectModalConfig, setProjectModalConfig, setProjectInstructions, isAccountPro, setAccountPlan, accountPlan, isAccountUnlimited, getWidgetConfig, getWidgetNotifyEmail, setWidgetConfig, getBugNotifyConfig, setBugNotifyConfig, getProjectDedupEnabled, setProjectDedupEnabled, recordWidgetPing, latestWidgetPing, setFeedbackContactEmail, upsertProjectContact, listProjectContacts, exportUserData, eraseUser, computeDashboardInsights, listTriageFeedback, listFeedbackForSim, simAcceptRate, recordSimDismissEvents, listTicketsPaginated, resolveAutosimAuthSetupToken, registerAutosimAuthConfig, getAutosimAuthConfigEncrypted, createAutosimAuthSetupToken, previousSimRunForUrl, usagePeriod, getAccountUsage, accountBillingState, updateAccountBillingState, accountIdForStripeCustomer, accountIdForStripeSubscription, accountIdForOwnerEmail, insertPendingSimMatch, listPendingSimMatches, getPendingSimMatch, confirmPendingSimMatch, rejectPendingSimMatch, insertPendingTranscript, getPendingTranscript, deletePendingTranscript, listInboxForProjects, setProjectTrailsAutofile, setUserAttribution, recordPartnerCodeRedemption, listPartnerCodeRedemptions, countPartnerCodeRedemptions, accountIdForAiCall, getAccountUsageByProject, tenantTodaySpendByProject, agencyClientOutcomes, accountIdForProject, countAccountAutosimFlows, setFeedbackWalkthroughSummary, appendFeedbackAttachments, renameFeedbackTitle, appendObservationIfUnchanged, accountRole, accountMembersRaw, issueManagementTokenNamed, listManagementTokens, revokeManagementTokenById, listProjectsForAccount, accountMembersRaw } from "./lib/db"
+import { initDb, db, createOtp, verifyOtp, upsertUser, createSession, getSession, deleteSession, ensureAccount, setAccountDomain, markAccountOnboarded, isAccountOnboarded, membershipsFor, hasAnyMembership, membersOf, roleIn, listPersonas, listPersonasForProject, setPersonaGlobal, setPersonaActive, upsertPersona, deletePersona, insertPersonaEdit, listPersonaEdits, insertScreenshot, insertFeedback, updateFeedbackReportGeo, insertActivity, notifyAssigneeOfTicketUpdate, listNotifications, countUnreadNotifications, markNotificationsRead, updateFeedbackTracker, advanceFeedbackToOpenIfNew, listActivity, listFeedback, dashboardCounts, projectAccess, listProjects, createProject, renameProject, renameAccount, projectById, membersOfProject, addProjectMember, removeProjectMember, upsertTicketAssignmentInvite, hasPendingTicketAssignmentInvite, acceptPendingTicketAssignmentInvites, insertTranscript, listTranscripts, listTraits, listTraitEvents, insertTrait, updateTrait, insertTraitEvent, logTraitEdit, hasReconcileRun, markReconcileRun, rebuildInsightsJson, ensureTraitsSeeded, listMonitoredUrls, addMonitoredUrl, setMonitoredUrlEnabled, setMonitoredUrlPattern, removeMonitoredUrl, getExtensionTokenEmail, getExtensionTokenInfo, issueExtensionToken, issueCIToken, issueCITokenNamed, listCITokens, revokeCITokenById, matchMonitored, getConsent, setConsent, getReviewMode, setReviewMode, tryConsumeReviewBudget, reviewGate, reviewDedupeKey, reviewDay, screenshotById, recordAiCall, opsTotals, opsDaily, opsByProject, opsByTypeModel, opsReplayCogs, opsRecentCalls, opsTodaySpend, opsTenantCostSummary, getModelWeights, setModelWeights, listConnectors, getConnectorById, createConnector, updateConnector, removeConnector, listAutoCopyConnectors, touchConnectorHeartbeat, updateFeedbackMeta, feedbackById, feedbackByPageUrl, distinctReportedPages, publicReportStatus, resolveFeedbackRef, resolveWorkspaceTicket, isReservedSlug, prettyTicketPath, projectAliasInfo, type PublicReportStatus, addTicketExport, listTicketExports, exportsForFeedbackIds, findExportByExternalKey, findPriorSuccessfulExport, getExportPolicy, setExportPolicy, normalizeExportPolicy, getProjectLabelRules, setProjectLabelRules, EXPORT_POLICIES, getSnapRouting, setSnapRouting, normalizeSnapRouting, SNAP_ROUTINGS, normalizeShareMode, createExportRequest, getExportRequestById, listPendingExportRequests, resolveExportRequest, recordConnectorPendingMappings, clearConnectorPendingMapping, enqueueExportOutbox, listDueExportOutbox, listExportOutboxForProject, markExportOutboxDone, bumpExportOutboxAttempt, markExportOutboxInFlight, listStaleInFlightExportOutbox, markExportOutboxNeedsReview, requeueExportOutbox, pauseExportOutbox, resumePausedExportOutbox, insertTicketComment, listTicketComments, updateTicketComment, deleteTicketComment, ticketActivityTimeline, getRecentlyResolvedTraits, type RecentlyResolvedTrait, transcriptById, sourceTranscriptsForSim, originAllowedForProject, findFeedbackByIssueKey, listRecentFeedbackForDedup, bumpFeedbackRecurrence, insertFeedbackOccurrence, listFeedbackOccurrences, mergeFeedbackClusters, splitOccurrenceToNewTicket, addDedupExclusion, excludedDedupIds, DEFAULT_AI_CALL_EST_USD, tryReserveDailySpend, reconcileDailySpend, tryReserveFreeToolSpend, reconcileFreeToolSpend, getProjectModalConfig, setProjectModalConfig, setProjectInstructions, isAccountPro, setAccountPlan, accountPlan, isAccountUnlimited, getWidgetConfig, getWidgetNotifyEmail, setWidgetConfig, getBugNotifyConfig, setBugNotifyConfig, getProjectDedupEnabled, setProjectDedupEnabled, recordWidgetPing, latestWidgetPing, setFeedbackContactEmail, upsertProjectContact, listProjectContacts, exportUserData, eraseUser, computeDashboardInsights, listTriageFeedback, listFeedbackForSim, simAcceptRate, recordSimDismissEvents, listTicketsPaginated, listProjectReporters, resolveAutosimAuthSetupToken, registerAutosimAuthConfig, getAutosimAuthConfigEncrypted, createAutosimAuthSetupToken, previousSimRunForUrl, usagePeriod, getAccountUsage, accountBillingState, updateAccountBillingState, accountIdForStripeCustomer, accountIdForStripeSubscription, accountIdForOwnerEmail, insertPendingSimMatch, listPendingSimMatches, getPendingSimMatch, confirmPendingSimMatch, rejectPendingSimMatch, insertPendingTranscript, getPendingTranscript, deletePendingTranscript, listInboxForProjects, setProjectTrailsAutofile, setUserAttribution, recordPartnerCodeRedemption, listPartnerCodeRedemptions, countPartnerCodeRedemptions, accountIdForAiCall, getAccountUsageByProject, tenantTodaySpendByProject, agencyClientOutcomes, accountIdForProject, countAccountAutosimFlows, setFeedbackWalkthroughSummary, appendFeedbackAttachments, renameFeedbackTitle, appendObservationIfUnchanged, accountRole, accountMembersRaw, issueManagementTokenNamed, listManagementTokens, revokeManagementTokenById, listProjectsForAccount, accountMembersRaw } from "./lib/db"
 import { countFoundingAccounts, liveFeedbackId, deleteTicketsBulk, invalidateDashboardCache, notifyTicketsDeleted } from "./lib/db"
 import { listDeletedTickets, restoreDeletedTicket, RETENTION_DAYS as DELETED_TICKETS_RETENTION_DAYS } from "./lib/deleted-tickets"
 import { projectAccessAndRow } from "./lib/db" // KLA-833: access + project row in one DB round-trip (hot /api/projects/:id/* block)
@@ -88,6 +88,7 @@ import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
 import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName } from "./lib/test-accounts"
 import { adoptObjectiveOtpCode } from "./lib/trails-creds"
 import * as asp from "./lib/autosim-projects"
+import { parseParams as parseTestParams, generateValues as generateParamValues, applyValues as applyParamValues } from "./lib/test-params"
 import * as reqExtract from "./lib/requirements-extract"
 import * as reqStore from "./lib/requirements-store"
 import * as reqRuns from "./lib/requirement-runs"
@@ -133,6 +134,9 @@ import { projectAccessForRow, listFeedbackWithMeta, listSimObservationsPerSim, t
 const reqCtx = new AsyncLocalStorage<{ boundProject?: string | null }>()
 import { ingestSnapOrSim } from "./lib/expectations-ingest"
 import { runSimReviews, decodeDataUrl as decodeDataUrlLib, splitUrl as splitUrlLib, buildSimRunSummary, diffSimRuns, activeReviewIndexes, type SimReview } from "./lib/sim-review"
+import { isBlankPng } from "./lib/blank-png"   // KD-3247: refuse blank Sim screenshots
+import { makePngThumbnail } from "./lib/png-thumb"   // KD-3247: server-side thumbnails for Sim screenshots
+import { screenshotsByIds, setScreenshotThumbKey } from "./lib/db"   // KD-3247: list thumbnails in one query
 import { trailsDashboardData, walkTrends } from "./lib/trails-dashboard"
 import { dashboardTrends, dashboardTrendDrill, TREND_SERIES, type TrendSeries } from "./lib/dashboard-trends"
 import { fileFindingById, dismissFinding, realFiler } from "./lib/trails-findings-gate"
@@ -1118,12 +1122,53 @@ async function extractPersonas(transcript: string, ctx?: { email?: string | null
  * Store a Sim review screenshot for use as finding evidence: upload → verify the object exists → write the ledger row. Returns a
  * screenshot id only when ALL of that succeeded; otherwise null + an explicit failure record (Phase-1 QA evidence integrity).
  */
-function storeSimScreenshot(bytes: Uint8Array, contentType: string, projectId: string, ownerEmail: string | null, expiresAt: number): Promise<StoredScreenshot> {
-  return storeVerifiedScreenshot({
+// KD-3247: Sim screenshots are KEPT (users open old Sim Reports and need the evidence). They used to be hard-coded
+// to expire after 30 days, after which the retention sweep deleted the image and every Sim Report showed
+// "No screenshot". Now they follow the same SCREENSHOT_RETENTION_DAYS setting as widget screenshots (default 0 =
+// keep forever); an operator can still set a retention period explicitly.
+function simShotExpiresAt(now = Date.now()): number | null {
+  return SCREENSHOTS.retentionDays > 0 ? now + SCREENSHOTS.retentionDays * 86400000 : null
+}
+
+async function storeSimScreenshot(bytes: Uint8Array, contentType: string, projectId: string, ownerEmail: string | null, expiresAt: number | null): Promise<StoredScreenshot> {
+  const stored = await storeVerifiedScreenshot({
     upload: (b, ct) => uploadScreenshotMeta(b, ct, "private"),
     exists: (key) => objectExists(key),
     insert: (row) => insertScreenshot({ projectId, s3Key: row.s3Key, bucket: row.bucket, contentType: row.contentType, acl: "private", bytes: row.bytes, ownerEmail, expiresAt }),
   }, bytes, contentType)
+  // KD-3247: Sim captures arrive with no thumbnail, so the Sim Reports list downloaded the full-page image per row.
+  // Build a small one in the background from the bytes we already hold (never delays the review).
+  if (stored.screenshotId && /png/i.test(contentType)) queueSimThumb(stored.screenshotId, async () => bytes)
+  return stored
+}
+
+// KD-3247: background thumbnail builder for Sim screenshots (pure-JS PNG downscale → private object → thumb_key).
+// De-duplicated per screenshot id and bounded to 2 concurrent jobs so a list load can never flood the server.
+const _simThumbInflight = new Set<string>()
+const _simThumbQueue: Array<() => Promise<void>> = []
+let _simThumbActive = 0
+function _pumpSimThumbs() {
+  while (_simThumbActive < 2 && _simThumbQueue.length) {
+    const job = _simThumbQueue.shift()!
+    _simThumbActive++
+    void job().finally(() => { _simThumbActive--; _pumpSimThumbs() })
+  }
+}
+function queueSimThumb(screenshotId: string, getBytes: () => Promise<Uint8Array>): void {
+  if (_simThumbInflight.has(screenshotId) || _simThumbQueue.length > 200) return
+  _simThumbInflight.add(screenshotId)
+  _simThumbQueue.push(async () => {
+    try {
+      const thumb = makePngThumbnail(await getBytes())
+      if (!thumb) return
+      const up = await uploadScreenshotMeta(thumb, "image/png", "private")
+      const attached = await setScreenshotThumbKey(screenshotId, up.key)
+      if (!attached) void deleteObject(up.key).catch(() => { })   // a thumb appeared meanwhile — drop ours
+    } catch (e: any) {
+      console.warn("[sim-thumb] thumbnail not generated (non-fatal):", e?.message || e)
+    } finally { _simThumbInflight.delete(screenshotId) }
+  })
+  _pumpSimThumbs()
 }
 
 async function reactToPage(persona: any, imageB64: string, mediaType: string, pageUrl: string, ctx?: { email?: string | null; projectId?: string | null }, pageMeta?: PageMeta | null) {
@@ -7962,6 +8007,17 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // No sims to review (all gates a–e passed) → return success without consuming a budget slot.
       if (targetSims.length === 0) return wjson({ ok: true, projectId, reviews: [] }, 200)
 
+      // KD-3247: refuse a BLANK screenshot (single colour / fully transparent — the in-page DOM render came back
+      // empty) BEFORE consuming a budget slot. Reviewing it made the Sims report a false "blank page" and stored a
+      // blank image as the report's screenshot. 422 makes the widget's watch loop retry on the next page change.
+      if (screenshotDataUrl) {
+        const early = decodeDataUrlLib(screenshotDataUrl)
+        if (early && /png/i.test(early.contentType) && isBlankPng(early.bytes)) {
+          console.warn(`[review] blocked reason=blankScreenshot path=${urlPath || "/"}`)
+          return wjson({ ok: false, reason: "blankScreenshot", error: "The page screenshot came back blank, so the Sims did not review it. It will be retried when the page changes.", projectId }, 422)
+        }
+      }
+
       // All of a–e passed → atomically consume one budget slot (f).
       const proj = await projectById(projectId)
       const budget = proj?.reviewBudgetDaily ?? 0
@@ -8000,7 +8056,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // Store the screenshot PRIVATE (acl='private') + record the durable ledger row (P0).
       // Non-fatal: if S3 is not configured (e.g. test/dev env), review proceeds with a
       // placeholder screenshotId so the observation pipeline still runs end-to-end.
-      const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000 // private Sim screenshots: 30-day (§6)
+      const expiresAt = simShotExpiresAt() // KD-3247: kept (SCREENSHOT_RETENTION_DAYS, default forever) — was a hard 30-day expiry
       // Evidence integrity: the id is set ONLY when the upload was verified and the ledger row written; on failure it is null and the
       // failure is recorded on every finding (no placeholder id). The review itself still runs.
       const storedShot = await storeSimScreenshot(decoded.bytes, decoded.contentType, projectId, meR, expiresAt)
@@ -8160,10 +8216,15 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       if (!projR) return json({ error: "No accessible project." }, 404)
       const limitRaw = Number(url.searchParams.get("limit") || "20")
       const limit = Math.max(1, Math.min(limitRaw, 100))
-      const runs = await listSimRuns(projR.id, limit)
+      const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset") || "0")) || 0)
+      // Fetch one extra row so the page can tell whether another page exists (hasMore) without a COUNT query.
+      const fetched = await listSimRuns(projR.id, limit + 1, offset)
+      const hasMore = fetched.length > limit
+      const total = await countSimRuns(projR.id)
+      const runs = hasMore ? fetched.slice(0, limit) : fetched
       // KD-2877: ?slim=1 → per run only the issue count + Sim avatars (the list view), not every Sim's full reactions; the full run is
       // fetched on demand via GET /api/sims/runs/:id. `projectId` lets the page skip /api/dashboard just to learn the active project.
-      return json({ runs: url.searchParams.get("slim") === "1" ? runs.map(slimSimRun) : runs, projectId: projR.id })
+      return json({ runs: url.searchParams.get("slim") === "1" ? runs.map(slimSimRun) : runs, projectId: projR.id, hasMore, total })
     }
   }
 
@@ -8220,6 +8281,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (m && "simId" in m) matched.push({ simId: m.simId })
         else if (m && "needsConfirm" in m) needsConfirm.push(m.needsConfirm)
       }
+      // KD-3244: the Sim profile's "Add transcript" names its Sim explicitly — always reconcile
+      // against it (when it belongs to this project) so the transcript is linked to that Sim even if
+      // the persona-name match above didn't pick it.
+      const targetSimId = body.simId ? String(body.simId) : ""
+      if (targetSimId && sims.some((s) => s.id === targetSimId)) matched.unshift({ simId: targetSimId })
       // de-dup matched Sims (two extracted personas could both map to one Sim — reconcile it once).
       const matchedSimIds = [...new Set(matched.map((m) => m.simId))]
 
@@ -9394,7 +9460,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     const tab = url.searchParams.get("tab"); if (tab) q.set("asp_tab", tab)
     return new Response(null, { status: 302, headers: { Location: "/dashboard?" + q + "#autosims" } })
   }
-  if (req.method === "GET" && path === "/sim-runs") return me ? htmlPage(PUB + "/sim-runs.html") : loginGate(path, url.search)
+  // KD-3274: top-level /sim-runs opens inside the dashboard shell (sidebar + top bar); the shell loads this same route with ?embed=1 in its frame.
+  if (req.method === "GET" && path === "/sim-runs") return me ? (url.searchParams.get("embed") === "1" || req.headers.get("sec-fetch-dest") === "iframe" ? htmlPage(PUB + "/sim-runs.html") : await dashboardPage(req, me)) : loginGate(path, url.search)
   // KLAVITYKLA-201: cross-project inbox — the agency's "morning screen"
   if (req.method === "GET" && path === "/inbox") return me ? htmlPage(PUB + "/inbox.html") : loginGate(path, url.search)
 
@@ -11565,6 +11632,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           if (isErr(t)) return json(t, 400)
           v[key] = t ?? ""
         }
+        // Parameters: [{name, type: constant|timestamp|random, value}] — the steps use them as {{name}}.
+        if ("params" in body) {
+          const pr = parseTestParams(body.params)
+          if (!Array.isArray(pr)) return json({ error: pr.error }, 400)
+          v.params = pr
+        }
         // Execution mode: test_account_id null/"" = run WITHOUT credentials; otherwise the credential
         // (reference name picked in the UI) must be in this Klavity project and either belong to this
         // AutoSim project or be shared.
@@ -12125,13 +12198,17 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // KD-3155: `without_credentials: true` = the user chose "Execute without credentials"; no account question then.
       const pre = await runRoutePreflight({ objective, testAccount, hasAttachments: !!attachments, clarifications: (body as any).clarifications, withoutCredentials: (body as any).without_credentials === true }, { listAccountNames: async () => (await listTestAccounts(projectId)).map((a) => a.name) })
       if (!pre.ok) return json(pre.payload, 422)
-      const authoredObjective = pre.objective
+      let authoredObjective = pre.objective
       testAccount = pre.testAccount
       // KD-2255: optional test case to file the new AutoSim under. Looked up scoped to THIS project, so
       // a test case id from another project is simply "unknown" (no cross-project association).
       const testCaseId = body.test_case_id ? String(body.test_case_id) : null
       const authorTc = testCaseId ? await asp.getTestCase(projectId, testCaseId) : null
       if (testCaseId && !authorTc) return json({ error: "unknown test case" }, 400)
+      // Test case parameters → this run's values (unique records per run). Filled before the session stores the
+      // objective, so a resume reuses the same values.
+      const paramValues = authorTc?.params.length ? generateParamValues(authorTc.params) : null
+      if (paramValues) authoredObjective = applyParamValues(authoredObjective, paramValues)
       // One AutoSim per test case: once recorded, it is RUN (deterministic replay), not re-generated.
       // Re-recording must be explicit ({replace:true}); the old AutoSim is archived only when the new
       // recording succeeds (lib/autosim-projects.ts stampTrailFromAuthorSession).
@@ -12161,7 +12238,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         }
       }
       try {
-        const { sessionId } = await runAuthorNow(projectId, { name, objective: authoredObjective, baseUrl, viewport, testAccountName: testAccount, createdBy: meT, judgePersonaId, attachments, testCaseId })
+        const { sessionId } = await runAuthorNow(projectId, { name, objective: authoredObjective, baseUrl, viewport, testAccountName: testAccount, createdBy: meT, judgePersonaId, attachments, testCaseId, paramValues })
         return json({ sessionId }, 202)
       } catch (e) {
         if (e instanceof WalkBusyError) return json({ error: "An AutoSim is already running — try again shortly." }, 409)
@@ -12988,10 +13065,15 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // KLAVITYKLA-301: honest checklist signals.
         // hasTranscriptSim: at least one Sim with simSource='transcript' exists (step 4).
         // hasSimReaction: at least one sim_id IS NOT NULL feedback row exists (step 1).
+        // Whole-project reporter list for the "Reported by" filter — never the loaded page's reporters.
+        const reporters = await listProjectReporters(projectId).catch(() => [])
         const hasTranscriptSim = personas.some(p => p.simSource === "transcript")
         const hasSimReaction = simObservations.length > 0
         return json(
-          { email: me, projects, active: activeOut, members, contacts, sims, saying, simFeedback, tickets, activity, counts, insights, widgetStatus, hasTranscriptSim, hasSimReaction },
+          // `reporters` is the project's COMPLETE set, not the reporters of the `tickets` preview above —
+          // the "Reported by" filter derived its options from whatever tickets were loaded, so the list
+          // grew from a handful to everyone the moment the board's own fetch landed.
+          { email: me, projects, active: activeOut, members, contacts, sims, saying, simFeedback, tickets, reporters, activity, counts, insights, widgetStatus, hasTranscriptSim, hasSimReaction },
           200,
           // KD-3089: no-store — a Back/Forward page load otherwise reused a cached copy (no request), so this Set-Cookie
           // never re-ran and the server-side project could disagree with the page on screen.
@@ -16001,7 +16083,20 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // KD-1074: attach the project key + workspace slug so Sim Reports render as <KEY>-SIM-<n> and link to
         // /<slug>/<KEY>-SIM-<n> (one lookup per request — every item belongs to this project).
         const alias = await projectAliasInfo(proj.id).catch(() => ({ slug: null, ticketKey: null, projectName: null }))
-        return json({ triage: triage.map((t: any) => ({ ...t, slug: t.slug ?? alias.slug, ticketKey: t.ticketKey ?? alias.ticketKey })) })
+        // KD-3247: attach each row's THUMBNAIL link up front (one batched lookup, presigning is local) so the list
+        // paints thumbnails immediately instead of one /api/screenshots/:id round-trip per row. Only small thumbs
+        // are inlined; a row without one keeps the old on-demand path, and we queue a background thumbnail for
+        // Sim PNGs so the next load is fast too.
+        const shots = await screenshotsByIds(proj.id, triage.map((t: any) => t.screenshotId).filter(Boolean)).catch(() => new Map())
+        let queued = 0
+        const thumbUrlFor = (sid: string | null): string | null => {
+          const s = sid ? shots.get(sid) : null
+          if (!s) return null
+          if (s.thumbKey) { try { return presignGet(s.thumbKey, SCREENSHOTS.presignTtlSec) } catch { return null } }
+          if (/png/i.test(s.contentType) && queued < 25) { queued++; queueSimThumb(s.id, async () => (await getObjectBytes(s.s3Key)).bytes) }
+          return null
+        }
+        return json({ triage: triage.map((t: any) => ({ ...t, slug: t.slug ?? alias.slug, ticketKey: t.ticketKey ?? alias.ticketKey, screenshotThumbUrl: thumbUrlFor(t.screenshotId) })) })
       }
 
       // ── KLA-255: needsConfirm / pending sim-match queue ───────────────────────────────────────
@@ -16805,7 +16900,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
 
           // Store the screenshot (non-fatal if S3 not configured).
           // Evidence integrity: verified id or null + a recorded failure (never a placeholder id).
-          const storedShot = await storeSimScreenshot(Buffer.from(shot.imageB64, "base64"), shot.mediaType, authenticatedProjectId, mePv, Date.now() + 30 * 24 * 60 * 60 * 1000)
+          const storedShot = await storeSimScreenshot(Buffer.from(shot.imageB64, "base64"), shot.mediaType, authenticatedProjectId, mePv, simShotExpiresAt())
           if (storedShot.evidence.screenshot === "failed") console.warn("[sim-preview] screenshot evidence NOT stored:", storedShot.evidence.error)
           const screenshotId = storedShot.screenshotId
 
@@ -16964,7 +17059,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (!tickProjects.length) return json({ error: "No projects found for this account." }, 403)
 
         const storeScreenshot = async (bytes: Buffer, mediaType: string, projectId: string) => {
-          const st = await storeSimScreenshot(bytes, mediaType, projectId, meTick, Date.now() + 30 * 24 * 60 * 60 * 1000)
+          const st = await storeSimScreenshot(bytes, mediaType, projectId, meTick, simShotExpiresAt())
           if (!st.screenshotId) throw new Error(st.evidence.error || "screenshot not stored")  // the scheduler records this as the evidence failure
           return st.screenshotId
         }

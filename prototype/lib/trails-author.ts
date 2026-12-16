@@ -15,6 +15,7 @@ import { sha256hex } from "./crypto"
 import { withWalkSlot, withAuthorSlot, CHROMIUM_PROD_ARGS, setCurrentAuthorSessionId, getCurrentAuthorAbortSignal, WalkBusyError } from "./trails-browser"
 import { startLiveWatchRun, publishLiveWatchFrame, publishLiveWatchStatus, endLiveWatchRun } from "./trails-live-watch"
 import { acquireBrowser, type BrowserHandle } from "./trails-browser-page"
+import { createAuthoringRecording, type AuthoringRecordingSeams } from "./authoring-recording"
 import { db, projectById, touchAuthorHeartbeat } from "./db"
 import { stampTrailFromAuthorSession } from "./autosim-projects"
 import { projectEntitlement } from "./entitlement"
@@ -228,7 +229,7 @@ function analysisCheckpointDescription(objective: string): string {
     : "Analysis objective completed"
 }
 
-export interface AuthorRequest { name: string; objective: string; baseUrl: string; viewport?: TrailViewport | string | null; testAccountName?: string; createdBy?: string; /** KLAVITYKLA-149: id of the Sim persona picked as the Trail's judge/reviewer in the wizard's "Who reviews it?" step. */ judgePersonaId?: string | null; /** File-upload fixtures available to `upload` steps: attachment NAME → storage ref. */ attachments?: AttachmentManifest | null; /** KLAVITYKLA-461: source Sim this AutoSim was converted from, stamped onto the crystallized Trail. */ sourceSimId?: string | null; /** KLAVITYKLA-461: recurring schedule (5-field cron) + IANA tz chosen at Convert-to-AutoSim time. */ schedule?: string | null; scheduleTz?: string | null; /** KD-2255: AutoSim test case the crystallized Trail is filed under (validated by the route). */ testCaseId?: string | null }
+export interface AuthorRequest { name: string; objective: string; baseUrl: string; viewport?: TrailViewport | string | null; testAccountName?: string; createdBy?: string; /** KLAVITYKLA-149: id of the Sim persona picked as the Trail's judge/reviewer in the wizard's "Who reviews it?" step. */ judgePersonaId?: string | null; /** File-upload fixtures available to `upload` steps: attachment NAME → storage ref. */ attachments?: AttachmentManifest | null; /** KLAVITYKLA-461: source Sim this AutoSim was converted from, stamped onto the crystallized Trail. */ sourceSimId?: string | null; /** KLAVITYKLA-461: recurring schedule (5-field cron) + IANA tz chosen at Convert-to-AutoSim time. */ schedule?: string | null; scheduleTz?: string | null; /** KD-2255: AutoSim test case the crystallized Trail is filed under (validated by the route). */ testCaseId?: string | null; /** Test case parameter values this run typed ({name: value}); kept on the Trail so replays swap in fresh ones. */ paramValues?: Record<string, string> | null }
 /** What really happened to a step. Older saved sessions have no `outcome`: read them as executed when ok, failed when not. A skipped step was
  *  NOT performed (e.g. a checkbox that was already selected), so it is stored with ok:false - never as a successful execution. */
 export type AuthorStepOutcome = "executed" | "skipped" | "failed"
@@ -429,6 +430,8 @@ export async function authorTrail(
     trustedOrigins?: string[]
     driveDeadlineMs?: number; textFirst?: boolean; verificationVision?: VisionResolver | false
     browserFactory?: typeof acquireBrowser
+    /** KD-3264: video recording of the authoring pass (tests inject fakes). Default: the screencast when recording is enabled. */
+    recordingSeams?: AuthoringRecordingSeams
     /** This run's own session id: when it stops as resumable (stalled / needs_auth) its remote browser is kept open under it, still logged in. */
     keepAliveKey?: string
     /** Resume: the stopped run's session id whose kept browser to reconnect to (falls back to a new browser when it has expired). */
@@ -808,7 +811,11 @@ export async function authorTrail(
     reuseKey: opts.reuseBrowserKey,
     keepAliveHeadroom: !!opts.keepAliveKey,
   })
+  // KD-3264: the screencast is stopped on every exit path, through closeHandle(). Not awaited, so a hung browser cannot
+  // block the cleanup (the stop is idempotent and runs once).
+  const recording = createAuthoringRecording(opts.recordingSeams)
   const closeHandle = async () => {
+    void recording.stop()
     if (wdTimer) { clearInterval(wdTimer); wdTimer = null }
     if (!handle) return
     const h = handle
@@ -864,6 +871,7 @@ export async function authorTrail(
   }
   try {
     const page = await handle!.newPage(viewport, cp ? { keepSession: true } : { startUrl: req.baseUrl })   // resume keeps the stopped run's logged-in session; a new run starts clean
+    await recording.start(page)   // KD-3264: screencast on this same page (no second browser); a failure here never fails the run
     // KLA-184 (AT6): mint_link branch - establish the session cookie by hitting the signed mint link
     // BEFORE the first recorded navigation, then leave that token-bearing URL immediately (below) so
     // it never lands in the trajectory/history/LLM payload (ADR-0001). Re-run on resume too: a fresh
@@ -1819,6 +1827,9 @@ export async function authorTrail(
       })
     }
     await finishWalk(projectId, runId, { status: verdict, llmCalls, summary: { recordedDuringAuthoring: true, ...(objectiveVerified ? {} : { reasons: ["The objective was not confirmed on the page while recording."] }) } }, ownerId)
+    // KD-3264: only a crystallized run gets a video. Persistence is best-effort and never changes this result.
+    await recording.stop()
+    await recording.save({ projectId, runId, stepCount: traj.length, failedStep: null })
     return { status: "crystallized", trailId, verificationRunId: runId, verificationVerdict: verdict, redCause: null, steps: log, stallReason: null, llmCalls, costUsd, objectiveVerified }
   } catch (e: any) {
     // A dropped network connection is not a failed run: stall (checkpoint + partial draft + Resume) instead of throwing the
@@ -1862,13 +1873,15 @@ export interface AuthorSession {
   redCause: RedCauseDiagnosis | null
 }
 
-const AUTHOR_SESSION_INSERT_COLS = "id,project_id,name,objective,base_url,test_account,status,created_by,resumed_from,created_at,updated_at,objective_verified,judge_persona_id,test_case_id"
+const AUTHOR_SESSION_INSERT_COLS = "id,project_id,name,objective,base_url,test_account,status,created_by,resumed_from,created_at,updated_at,objective_verified,judge_persona_id,test_case_id,param_values_json"
 function authorSessionInsertValues(projectId: string, req: AuthorRequest, resumedFrom: string | null, id: string): { values: string; args: any[] } {
   const now = Date.now()
   return {
     // KD-2255: test_case_id - explicit on a fresh drive; a resumed session inherits its parent's.
-    values: `?,?,?,?,?,?,'running',?,?,?,?,0,?,COALESCE(?, (SELECT test_case_id FROM author_sessions WHERE project_id=? AND id=?))`,
-    args: [id, projectId, req.name, req.objective, req.baseUrl, req.testAccountName ?? null, req.createdBy ?? null, resumedFrom, now, now, req.judgePersonaId ?? null, req.testCaseId ?? null, projectId, resumedFrom],
+    // Parameter values the same way: a resumed session keeps typing (and records) its parent's values.
+    values: `?,?,?,?,?,?,'running',?,?,?,?,0,?,COALESCE(?, (SELECT test_case_id FROM author_sessions WHERE project_id=? AND id=?)),COALESCE(?, (SELECT param_values_json FROM author_sessions WHERE project_id=? AND id=?))`,
+    args: [id, projectId, req.name, req.objective, req.baseUrl, req.testAccountName ?? null, req.createdBy ?? null, resumedFrom, now, now, req.judgePersonaId ?? null, req.testCaseId ?? null, projectId, resumedFrom,
+      req.paramValues && Object.keys(req.paramValues).length ? JSON.stringify(req.paramValues) : null, projectId, resumedFrom],
   }
 }
 

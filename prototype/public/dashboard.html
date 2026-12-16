@@ -550,6 +550,11 @@
     #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { padding: 18px 10px; background: #f5f3ee; }
     [data-theme="dark"] #simDetailCard:has(#simDetailFrame[src^="/sim/"]) { background: #0c0a08; }
     #simDetailFrame[src^="/sim/"] { height: calc(100vh - 184px); }
+    /* Sim Runs (/sim-runs) in the shell: same framing as the Sim detail page; its own bar/back link are hidden via html.embed */
+    /* no card chrome around the frame: the page inside already has its own run cards + details card, so a second box here reads as nested containers */
+    #simDetailCard:has(#simDetailFrame[src^="/sim-runs"]) { padding: 18px 22px; } /* the standard single .card, like the other pages */
+    #simDetailFrame[src^="/sim-runs"] { height: calc(100vh - 226px); }
+    #simDetailCard:has(#simDetailFrame[src^="/sim-runs"]) #simBackBtn { display: inline-flex; margin: 0 0 10px 0; }
     #simDetailCard #simBackBtn { display: none; }
     #simDetailCard:has(#simDetailFrame[src^="/sim/"]) #simBackBtn { display: inline-flex; margin: 0 0 8px 14px; }
     /* view switching — show only blocks tagged for the active view */
@@ -18523,6 +18528,11 @@
     [data-view="triage"] .tg-row { display: grid; grid-template-columns: auto 160px minmax(0, 1fr) auto; gap: 16px; align-items: start; background: var(--ink-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 12px; box-shadow: none; transform: none; }
     [data-view="triage"] .tg-row .tg-shot { width: 160px; height: 110px; border-radius: 8px; background: var(--ink); overflow: hidden; }
     [data-view="triage"] .tg-row .tg-shot-ph { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--paper-faint); }
+    /* KD-3247: missing/failed thumbnail placeholder — icon over a small "No screenshot" label */
+    [data-view="triage"] .tg-row .tg-shot-ph.tg-shot-none { flex-direction: column; gap: 6px; font: 500 11px var(--body); }
+    .tg-shot.tg-shot-empty { cursor: default; }
+    /* KD-3247: Sim shots are full-page (tall) — show the TOP of the page in the list preview, not its middle */
+    [data-view="triage"] .tg-row .tg-shot img { object-position: top center; }
     [data-view="triage"] .tg-row .tg-b { min-width: 0; }
     [data-view="triage"] .tg-row .fx-t { font: 600 15px/1.4 var(--body); color: var(--paper); margin-top: 2px; }
     [data-view="triage"] .tg-row .fx-q { font: italic 400 12px/1.55 var(--body); color: var(--paper-dim); margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -18807,7 +18817,7 @@
       var tktPage = h.indexOf('tickets/') === 0 && h.length > 8 || !!document.querySelector('meta[name="klav-boot-ticket"]');
       if (tktPage) v = 'tickets';
       // /sim/<id> (Sim profile) and /app (Sims Studio) are shown inside the shell on the Sims view: paint the detail panel from the first frame
-      if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { v = 'sims'; b.classList.add('sim-detail-open'); if (!h) { try { history.replaceState(null, '', location.pathname + location.search + '#sims'); } catch (e) { } } }   // #sims so the boot routing below also lands on the Sims view
+      if (/^\/(?:sim\/(?!new\/?$)[^/]+|app|sim-runs)\/?$/.test(location.pathname)) { v = 'sims'; b.classList.add('sim-detail-open'); if (!h) { try { history.replaceState(null, '', location.pathname + location.search + '#sims'); } catch (e) { } } }   // #sims so the boot routing below also lands on the Sims view
       if (V.indexOf(v) < 0 || v === 'overview') return;
       b.setAttribute('data-view', v); b.setAttribute('data-view-preset', '1');
       if (tktPage) b.classList.add('tkt-page-open');   // the ticket page, not the board behind it
@@ -19857,7 +19867,7 @@
           <!-- back to the Sims list (the profile page's own "< Sims" bar is hidden inside the shell); same look as "All Tickets" -->
           <button class="tkt-back-link" id="simBackBtn" type="button" aria-label="Back to all Sims" onclick="setView('sims')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg> All Sims</button>
           <iframe id="simDetailFrame" title="Sim detail"></iframe>
-          <script>try { if (/^\/(?:sim\/(?!new\/?$)[^/]+|app)\/?$/.test(location.pathname)) { var _sdf = document.getElementById('simDetailFrame'), _sdq = new URLSearchParams(location.search); _sdq.set('embed', '1'); _sdf.setAttribute('src', location.pathname + '?' + _sdq.toString()); } } catch (e) { }</script>
+          <script>try { if (/^\/(?:sim\/(?!new\/?$)[^/]+|app|sim-runs)\/?$/.test(location.pathname)) { var _sdf = document.getElementById('simDetailFrame'), _sdq = new URLSearchParams(location.search); _sdq.set('embed', '1'); _sdf.setAttribute('src', location.pathname + '?' + _sdq.toString()); } } catch (e) { }</script>
         </div>
 
         <!-- Sims tab: each Sim with the feedback they have given (primary Sims view) -->
@@ -23081,6 +23091,7 @@
       if (!totalReports && !hasPriFilter) {
         _tgSelected.clear(); _tgFocus = null; renderTriageBulkBar()
         host.innerHTML = emptyState(kicon('check-circle', { size: 32 }), "No new reports — you're all caught up.", "")
+        claimTriageDeepLink(items)
         return
       }
 
@@ -23101,16 +23112,26 @@
               renderTriageView()
             })
           }
+          claimTriageDeepLink(items)
           return
         }
         renderTriageList(host, items)
       }
       loadTriageShots(host)
-      // JTBD 3.8: deep-link from a Sim-run observation → open that report in the cockpit (falls back to
-      // scroll+highlight if the row/card is present but the ticket surface isn't reachable).
+      claimTriageDeepLink(items)
+    }
+    // JTBD 3.8: deep-link from a Sim-run observation (#triage/<id>) → open that report in its cockpit,
+    // falling back to scroll+highlight when the row is present but the ticket surface is not reachable.
+    //
+    // Called from EVERY exit of renderTriageItems, including the "all caught up" and "nothing matches this
+    // filter" ones. Those returned before this ran, so a deep link that arrived while the queue was empty
+    // (or filtered to empty) was silently dropped and nothing opened at all.
+    function claimTriageDeepLink(items) {
       if (window._pendingTriageFocus) {
         const fid = window._pendingTriageFocus; window._pendingTriageFocus = null
-        const t = (items).find(x => String(x.id) === String(fid))
+        // Search the WHOLE queue, not the filtered view: a sentiment/priority/Sim filter left from an
+        // earlier visit would otherwise hide the deep-linked report and divert it to the fallback.
+        const t = ((_triageItems && _triageItems.length) ? _triageItems : items).find(x => String(x.id) === String(fid))
         if (t && typeof openSingleTicket === "function") openReportCockpit(String(fid), t)
         else if (!t) openReportOutsideInbox(fid)   // not waiting for triage any more (accepted, dismissed, merged, filed open) — open it where it lives
         else focusTriageRow(fid)
@@ -23455,7 +23476,7 @@
               return `
     <div class="tg-row tg-item ${sevRailClass(t.priority)}${sel ? " tg-selected" : ""}${_tgFocus === id ? " tg-focus" : ""}" data-id="${esc(id)}"${srcKind ? ` data-source="${esc(srcKind)}"` : ""} tabindex="-1">
       <label class="tg-cb-wrap" title="Select for bulk action"><input type="checkbox" class="tg-cb"${sel ? " checked" : ""} aria-label="Select report"></label>
-      ${t.screenshotId ? `<div class="tg-shot" data-shot="${esc(String(t.screenshotId))}" title="Open screenshot"><div class="tg-shot-ph">${kicon('image', { size: 16 })}</div></div>` : `<div class="tg-shot tg-shot-empty"><div class="tg-shot-ph">${kicon('image', { size: 16 })}</div></div>`}
+      ${t.screenshotId ? `<div class="tg-shot" data-shot="${esc(String(t.screenshotId))}"${t.screenshotThumbUrl ? ` data-shot-url="${esc(String(t.screenshotThumbUrl))}"` : ""} title="Open screenshot"><div class="tg-shot-ph">${kicon('image', { size: 16 })}</div></div>` : `<div class="tg-shot tg-shot-empty" title="No screenshot"><div class="tg-shot-ph tg-shot-none">${kicon('image', { size: 16 })}<span>No screenshot</span></div></div>`}
       <div class="tg-b">
         ${(t.seqNum || t.simSeqNum) ? `<div class="fx-id">${esc(seqPillText(t))}</div>` : ""}
         <div class="fx-t">${esc(t.title || "Untitled report")}</div>
@@ -23551,9 +23572,28 @@
               if (!r.ok) { klavToast((r.status === 403 || r.status === 404) ? "We couldn't find that report in this project." : "Couldn't open that report right now — please try again.", true); return }
               const d = await r.json().catch(() => ({}))
               const st = d && d.report && d.report.status
-              setView("tickets")
-              if (typeof openSingleTicket === "function") openSingleTicket(String(fid))
-              klavToast(st && st !== "new" ? ("That report is already " + String(ticketStatusLabel(st)).toLowerCase() + " — opened in Tickets.") : "Opened in Tickets.")
+              // Where the report actually lives decides where it opens. One still awaiting triage belongs
+              // in Sim Reports — it is deliberately kept OFF the Tickets board until someone accepts it, so
+              // sending it there showed the reader a board that cannot contain it. This path runs whenever
+              // the inbox list itself could not place the report (it had not rendered yet, or failed), which
+              // is why a Sim-run "Open report" link so often ended on Tickets. Only a report that genuinely
+              // moved on (accepted, dismissed, merged, filed straight to open) opens there.
+              const stillInInbox = !st || st === "new"
+              // Seed the fetched report into state.tickets FIRST. _renderSingleTicket looks the record up
+              // there and returns early when it is missing — and a Sim report awaiting triage is kept out of
+              // that list on purpose (the dashboard payload asks for boardOnly). Opening without seeding set
+              // the panel's classes and toasted "Opened the report." while rendering nothing, which is exactly
+              // the empty right-hand side being reported. openReportCockpit seeds for the same reason.
+              const report = d && d.report
+              if (report && report.id) {
+                if (!Array.isArray(state.tickets)) state.tickets = []
+                const ix = state.tickets.findIndex(x => String(x.id) === String(report.id))
+                if (ix >= 0) state.tickets[ix] = { ...state.tickets[ix], ...report }
+                else state.tickets.push(report)
+              }
+              setView(stillInInbox ? "triage" : "tickets")
+              if (typeof openSingleTicket === "function") openSingleTicket(String(fid), "panel", stillInInbox ? "triage" : "tickets")
+              klavToast(stillInInbox ? "Opened the report." : ("That report is already " + String(ticketStatusLabel(st)).toLowerCase() + " — opened in Tickets."))
             } catch (e) { klavToast("Couldn't reach Klavity — check your connection and try again.", true) }
           }
           window.openReportOutsideInbox = openReportOutsideInbox
@@ -23850,29 +23890,54 @@
             await fetch("/api/projects/" + encodeURIComponent(pid) + "/regression-events/" + encodeURIComponent(id) + "/ack", { method: "POST" }).catch(() => { })
             renderRegressionBanner()
           }
+          // KD-3247: one consistent "No screenshot" placeholder for every failure mode (screenshot row missing → 404,
+          // no access, network error, or the image bytes failing to load). Previously these rendered a bare "—", "!"
+          // or a broken <img>, so the List view looked like thumbnails were "not loading".
+          function tgShotPlaceholder(box, reason) {
+            box.classList.add("tg-shot-empty")
+            box.removeAttribute("data-shot-ok")
+            box.style.cursor = "default"
+            box.title = reason ? "No screenshot: " + reason : "No screenshot"
+            box.innerHTML = `<div class="tg-shot-ph tg-shot-none">${kicon('image', { size: 16 })}<span>No screenshot</span></div>`
+          }
           // Lazy-load each thumbnail via the same short-lived signed link the Tickets view uses; click opens full size.
           function loadTriageShots(host) {
             host.querySelectorAll(".tg-shot[data-shot]").forEach(async box => {
               if (box.getAttribute("data-loaded")) return
               box.setAttribute("data-loaded", "1")
               const id = box.getAttribute("data-shot")
+              const base = "/api/screenshots/" + encodeURIComponent(id)
               try {
-                // List preview → request the lightweight thumbnail variant (server falls back to the full image
-                // when this shot has no thumb). Click opens the full-resolution image, fetched on demand.
-                const r = await fetch("/api/screenshots/" + encodeURIComponent(id) + "?thumb=1")
-                const d = await r.json().catch(() => ({}))
-                if (d.url) {
-                  const img = document.createElement("img"); img.src = d.url; img.alt = "Sim screenshot"; img.loading = "lazy"
-                  box.innerHTML = ""; box.appendChild(img)
-                  box.addEventListener("click", async () => {
-                    try {
-                      const fr = await fetch("/api/screenshots/" + encodeURIComponent(id))
-                      const fd = await fr.json().catch(() => ({}))
-                      window.open(fd.url || d.url, "_blank", "noopener")
-                    } catch { window.open(d.url, "_blank", "noopener") }
-                  })
-                } else { box.innerHTML = `<div class="tg-shot-ph" title="${esc(d.error || "unavailable")}">—</div>`; box.style.cursor = "default" }
-              } catch { box.innerHTML = `<div class="tg-shot-ph">!</div>`; box.style.cursor = "default" }
+                // KD-3247: the /triage list already carries a signed THUMBNAIL link for most rows (data-shot-url) —
+                // use it straight away (no per-row round-trip). Otherwise ask for the lightweight thumbnail variant
+                // (server falls back to the full image when this shot has no thumb). Click opens full resolution.
+                let d = { url: box.getAttribute("data-shot-url") || "" }
+                if (!d.url) {
+                  const r = await fetch(base + "?thumb=1")
+                  d = await r.json().catch(() => ({}))
+                  if (!r.ok || !d.url) { tgShotPlaceholder(box, d.error || "unavailable"); return }
+                }
+                const img = document.createElement("img"); img.alt = "Sim screenshot"; img.loading = "lazy"; img.decoding = "async"
+                // KD-3247: if the signed storage link can't be loaded by the browser (expired, object gone, storage
+                // unreachable from this network), retry ONCE through the same-origin byte proxy (session + membership
+                // gated server-side), then fall back to the placeholder instead of a broken image.
+                let triedProxy = false
+                img.addEventListener("load", () => box.setAttribute("data-shot-ok", "1"))
+                img.addEventListener("error", () => {
+                  if (!triedProxy) { triedProxy = true; img.src = base + "?thumb=1&proxy=1"; return }
+                  tgShotPlaceholder(box, "image failed to load")
+                })
+                img.src = d.url
+                box.innerHTML = ""; box.appendChild(img)
+                box.addEventListener("click", async () => {
+                  if (box.classList.contains("tg-shot-empty")) return
+                  try {
+                    const fr = await fetch(base)
+                    const fd = await fr.json().catch(() => ({}))
+                    window.open(fd.url || d.url, "_blank", "noopener")
+                  } catch { window.open(d.url, "_blank", "noopener") }
+                })
+              } catch { tgShotPlaceholder(box, "network error") }
             })
           }
 
@@ -23907,6 +23972,13 @@
               document.title = (editing ? "Sims Edit" : "Sims Studio") + " · Klavity"
               if (studioExt) { studioExt.style.display = "flex"; initStudioExt() }
               const studioTour = $("studioTourBtn"); if (studioTour && !studioTour.firstChild) studioTour.innerHTML = kicon("footprints", { size: 16 })
+              return
+            }
+            // KD-3274: Sim Runs shown inside the shell is titled as itself, not as the Sims list.
+            if (v === "sims" && document.body.classList.contains("sim-detail-open") && /^\/sim-runs\/?$/.test(location.pathname)) {
+              hello.textContent = "Sim Runs"
+              lead.textContent = "Browse the history of past simulation runs for this project."
+              document.title = "Sim Runs · Klavity"
               return
             }
             if (v && v !== "overview" && VIEW_TITLES[v]) {
@@ -24141,6 +24213,14 @@
             if (want(["team"])) safeRender("members", () => renderMembers(admin))
             if (want(["overview", "tickets"])) safeRender("tickets", renderTickets)
             if (want(["overview"])) safeRender("activity", renderActivity)
+            // Sim Reports loads itself when the view is entered — but on a COLD deep link (#triage/<id> from a
+            // Sim run) setView('triage') runs during boot, BEFORE this payload lands, so renderTriage() bailed
+            // on a not-yet-known project id and nothing retried it until the ~25s liveness poll. The queue sat
+            // empty and the linked report never opened. Paint it here once the project IS known; _triagePaintedPid
+            // is set by its own apply, so this costs nothing when the queue is already up.
+            if (_view === "triage" && _triagePaintedPid !== (state.active && state.active.id) && typeof renderTriage === "function") {
+              safeRender("triage", renderTriage)
+            }
             safeRender("linkProjects", linkProjects)                                        // chrome — always
             // Backstop: if any renderer above threw, its skeleton is still up — resolve it gracefully.
             clearStuckSkeletons()
@@ -26333,7 +26413,14 @@
           // "Reported by" filter: who filed the ticket (t.reporterEmail), not who it's assigned to.
           // Read-only and never changes locally, so this only needs refreshing when the ticket set itself changes.
           function projectReporterEmails() {
-            return [...new Set(((state && state.tickets) || []).map(t => t.reporterEmail).filter(Boolean).map(e => String(e).trim().toLowerCase()).filter(Boolean))].sort()
+            const norm = list => [...new Set((list || []).filter(Boolean).map(e => String(e).trim().toLowerCase()).filter(Boolean))].sort()
+            // The server answers this for the WHOLE project (/api/dashboard → reporters). Deriving it from
+            // state.tickets instead meant the list was only ever as complete as whatever was loaded: it
+            // started at the payload's truncated preview and jumped to everyone once the board's own
+            // 200-row fetch merged in, which read as the filter resetting itself after a selection.
+            if (Array.isArray(state && state.reporters)) return norm(state.reporters)
+            // Older server (or payload not in yet): fall back to the loaded tickets rather than nothing.
+            return norm(((state && state.tickets) || []).map(t => t.reporterEmail))
           }
           function refreshReporterOptions() {
             const emails = projectReporterEmails()
@@ -37599,8 +37686,8 @@
               (function () {
                 var FRAME_ID = 'simDetailFrame';
                 // /sim/<id> (a Sim's profile) and /app (the Sims Studio) are both shown inside the shell
-                function detailId() { var m = location.pathname.match(/^\/(?:sim\/([^/]+)|(app))\/?$/); return m && m[1] !== 'new' ? (m[1] || m[2]) : null; }
-                function isDetailHref(h) { try { var p = new URL(h, location.href).pathname; return /^\/app\/?$/.test(p) || (/^\/sim\/[^/]+\/?$/.test(p) && !/^\/sim\/new\/?$/.test(p)); } catch (e) { return false; } }
+                function detailId() { var m = location.pathname.match(/^\/(?:sim\/([^/]+)|(app)|(sim-runs))\/?$/); return m && m[1] !== 'new' ? (m[1] || m[2] || m[3]) : null; }
+                function isDetailHref(h) { try { var p = new URL(h, location.href).pathname; return /^\/app\/?$/.test(p) || /^\/sim-runs\/?$/.test(p) || (/^\/sim\/[^/]+\/?$/.test(p) && !/^\/sim\/new\/?$/.test(p)); } catch (e) { return false; } }
                 function isOpen() { return document.body.classList.contains('sim-detail-open'); }
                 function open(href, push) {
                   var u = new URL(href, location.href), frame = document.getElementById(FRAME_ID);
@@ -37638,7 +37725,7 @@
                 // Clicking a Sim in the list opens its detail in place (modified clicks keep the normal new-tab behaviour).
                 document.addEventListener('click', function (ev) {
                   if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-                  var a = ev.target && ev.target.closest ? ev.target.closest('a[href^="/sim/"], a[href^="/app"]') : null;
+                  var a = ev.target && ev.target.closest ? ev.target.closest('a[href^="/sim/"], a[href^="/app"], a[href^="/sim-runs"]') : null;
                   if (!a || a.target === '_blank' || !isDetailHref(a.getAttribute('href'))) return;
                   ev.preventDefault();
                   open(a.getAttribute('href'), true);

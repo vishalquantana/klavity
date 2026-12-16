@@ -20,6 +20,56 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] }) }
   function fmtDate(ms) { try { return ms ? new Date(Number(ms)).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '' } catch (e) { return '' } }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's') }
+
+  // ── Test case parameters: named values the steps use as {{name}}. A constant, or generated fresh on every run
+  // from a plain description ("random email id", "random 10 digit phone number") so each run can create a unique record.
+  // The server (lib/test-params.ts) validates the description and generates the values.
+  var PARAM_TYPES = [['constant', 'Constant'], ['generate', 'Generate each run']]
+  var PARAM_PH = { constant: 'value, e.g. 9848022338', generate: 'describe it, e.g. random 10 digit phone number' }
+  function paramRowHtml(p) {
+    p = p || { name: '', type: 'constant', value: '' }
+    if (p.type === 'timestamp') p = { name: p.name, type: 'generate', value: 'timestamp' }   // saved before descriptions existed
+    if (p.type === 'random') p = { name: p.name, type: 'generate', value: 'random 6 digit number' }
+    return '<div class="prm-row" data-prm-row>' +
+      '<input data-prm-name maxlength="40" placeholder="name, e.g. phone_number" aria-label="Parameter name" value="' + esc(p.name) + '" autocomplete="off">' +
+      '<select data-prm-type aria-label="Parameter type">' + PARAM_TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === p.type ? ' selected' : '') + '>' + t[1] + '</option>' }).join('') + '</select>' +
+      '<input data-prm-value maxlength="200" placeholder="' + esc(PARAM_PH[p.type] || PARAM_PH.constant) + '" aria-label="Value or description" value="' + esc(p.value) + '">' +
+      '<button type="button" class="prm-del" data-prm-del aria-label="Remove parameter" title="Remove">&times;</button></div>'
+  }
+  function paramsEditorHtml(id, params) {
+    return '<div id="' + id + '" class="prm"><div data-prm-rows>' + (params || []).map(paramRowHtml).join('') + '</div>' +
+      '<button type="button" class="prm-add" data-prm-add>+ Add parameter</button></div>'
+  }
+  // Reads + validates an editor: { params } or { error, el } (el = the input to focus).
+  function readParamsEditor(id) {
+    var box = $(id), out = [], seen = {}
+    if (!box) return { params: [] }
+    var rows = box.querySelectorAll('[data-prm-row]')
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], n = r.querySelector('[data-prm-name]'), t = r.querySelector('[data-prm-type]').value, v = r.querySelector('[data-prm-value]')
+      var name = n.value.trim(), value = v.value.trim()
+      if (!name && !value) continue   // an untouched empty row is ignored
+      if (!/^[A-Za-z_]\w{0,39}$/.test(name)) return { error: 'Parameter name "' + name + '" must start with a letter or _ and use only letters, digits and _.', el: n }
+      if (seen[name.toLowerCase()]) return { error: 'Parameter "' + name + '" is defined twice.', el: n }
+      if (!value) return { error: t === 'constant' ? 'Enter a value for the constant parameter "' + name + '".' : 'Describe what to generate for "' + name + '", e.g. random email id, random 10 digit phone number, random 5 digit number.', el: v }
+      seen[name.toLowerCase()] = true
+      out.push({ name: name, type: t, value: value })
+    }
+    return { params: out }
+  }
+  function paramsSummary(params) {
+    return (params || []).map(function (p) { return '<code>{{' + esc(p.name) + '}}</code> ' + (p.type === 'constant' ? '= ' + esc(p.value) : esc(p.value) + ' <span class="muted">(new each run)</span>') }).join('<br>')
+  }
+  document.addEventListener('click', function (e) {
+    var add = e.target.closest && e.target.closest('[data-prm-add]')
+    if (add) { var rows = add.parentNode.querySelector('[data-prm-rows]'); rows.insertAdjacentHTML('beforeend', paramRowHtml()); rows.lastChild.querySelector('[data-prm-name]').focus(); return }
+    var del = e.target.closest && e.target.closest('[data-prm-del]')
+    if (del) del.closest('[data-prm-row]').remove()
+  })
+  document.addEventListener('change', function (e) {
+    if (!e.target.matches || !e.target.matches('[data-prm-type]')) return
+    e.target.closest('[data-prm-row]').querySelector('[data-prm-value]').placeholder = PARAM_PH[e.target.value] || PARAM_PH.constant
+  })
   function pid() {
     try { return (window.klavCurProjId && window.klavCurProjId()) || new URLSearchParams(location.search).get('project') || '' } catch (e) { return '' }
   }
@@ -187,6 +237,11 @@
     '#aspModWiz .mw-pweye{position:absolute;top:0;right:0;width:40px;height:100%;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;cursor:pointer;color:var(--paper-faint)}',
     '#aspModWiz .mw-pweye:hover{color:var(--paper)}',
     '#aspModWiz .mw-hint{font-size:12px;color:var(--paper-faint);margin-top:5px}',
+    '.prm-row{display:grid;grid-template-columns:0.9fr 0.9fr 1.6fr 32px;gap:6px;margin-bottom:6px;align-items:center}',
+    '.prm-row input,.prm-row select{min-width:0}',
+    '.prm-del{height:32px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--paper-faint);cursor:pointer;font-size:18px;line-height:1}',
+    '.prm-del:hover{color:var(--rose);border-color:var(--rose)}',
+    '.prm-add{border:1px dashed var(--line);border-radius:8px;background:none;color:var(--indigo);cursor:pointer;padding:6px 12px;font:600 13px var(--body)}',
     '#aspModWiz .mw-opts{display:grid;gap:8px}',
     '#aspModWiz .mw-opt{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer;background:var(--ink-2)}',
     '#aspModWiz .mw-opt.sel{border-color:var(--indigo);background:rgba(99,102,241,.08)}#aspModWiz .mw-opt.dis{opacity:.7;cursor:not-allowed}',
@@ -508,6 +563,7 @@
           return '<label class="radio"><input type="radio" name="' + id + '" value="' + esc(o.value) + '"' + (String(o.value) === String(v) ? ' checked' : '') + (o.disabled ? ' disabled' : '') + '><span><b>' + esc(o.label) + '</b>' + (o.hint ? '<span class="muted">' + esc(o.hint) + '</span>' : '') + '</span></label>'
         }).join('') + '</div>'
         else if (f.type === 'textarea') ctl = '<textarea id="' + id + '" maxlength="' + (f.max || 4000) + '"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>' + esc(v) + '</textarea>'
+        else if (f.type === 'params') ctl = paramsEditorHtml(id, f.value)
         else if (f.type === 'select') ctl = '<select id="' + id + '">' + f.options.map(function (o) { return '<option value="' + esc(o.value) + '"' + (String(o.value) === String(v) ? ' selected' : '') + '>' + esc(o.label) + '</option>' }).join('') + '</select>'
         else ctl = '<input id="' + id + '" type="' + (f.type || 'text') + '" value="' + esc(v) + '" maxlength="' + (f.max || 200) + '"' + (f.type === 'password' ? ' autocomplete="new-password"' : '') + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>'
         return '<div class="field" id="fld_' + f.key + '"><label for="' + id + '">' + esc(f.label) + (f.required ? ' *' : '') + '</label>' + ctl + (f.hint ? '<div class="muted">' + esc(f.hint) + '</div>' : '') + '</div>'
@@ -524,6 +580,7 @@
         var f = opts.fields[i], el = $('mf_' + f.key)
         if (!shown(f)) continue
         if (f.type === 'radio') { vals[f.key] = radioVal(f.key); continue }
+        if (f.type === 'params') { var pr = readParamsEditor('mf_' + f.key); if (pr.error) { $('aspModalErr').textContent = pr.error; pr.el.focus(); return } vals[f.key] = pr.params; continue }
         var v = f.type === 'password' ? el.value : el.value.trim()
         if (f.required && !v) { $('aspModalErr').textContent = f.label + ' is required.'; el.focus(); return }
         if (f.pattern && v && !f.pattern.test(v)) { $('aspModalErr').textContent = f.patternMsg; el.focus(); return }
@@ -797,7 +854,7 @@
     }
     // Step 3: Save & Close creates the module, the chosen group and the test case.
     var tc = wizReadTc()
-    var bad = wizTcError(tc); if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    var bad = wizTcError(tc); if (bad) { $('mwErr').textContent = bad.msg; (bad.el || $(bad.id)).focus(); return }
     var btn = $('mwNext'); btn.disabled = true; $('mwRun').disabled = true
     try {
       var made = await wizCreate()
@@ -809,11 +866,17 @@
   async function wizCreate() {
     await wizResolveGroup()
     await wizSaveNewCred()
-    if (wiz.created) { if (wiz.dirty) await wizSaveEdits(); return wiz.created }
+    if (wiz.created) {
+      if (wiz.dirty) await wizSaveEdits()
+      // The server fills {{name}} from the SAVED parameters, so save them when they changed here (e.g. in Create AutoSim).
+      else if (JSON.stringify(wiz.tc.params || []) !== JSON.stringify(wiz.origParams || [])) await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(wiz.created.apId) + '/test-cases/' + encodeURIComponent(wiz.created.tcId), { params: wiz.tc.params || [] })
+      wiz.origParams = wiz.tc.params || []
+      return wiz.created
+    }
     var tc = wiz.tc
     if (wiz.standalone) {   // New test case inside the module that is already open
       var sb = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
-      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status, category: tc.category || 'functional' })
+      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status, category: tc.category || 'functional' })
       wiz.created = { apId: cur.project.id, tcId: st.testCase.id }
       return wiz.created
     }
@@ -829,7 +892,7 @@
         .then(function (a) { accId = a.account.id }, function (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) })
     }
     await Promise.all([mkGroup, mkAcc])
-    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: gid, test_account_id: accId, status: tc.status })
+    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: gid, test_account_id: accId, status: tc.status })
     wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId }
     return wiz.created
   }
@@ -873,12 +936,14 @@
   function wizReadTc() {
     if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), newGroup: $('mwTcNewGroup') ? $('mwTcNewGroup').value.trim() : (wiz.tc && wiz.tc.newGroup), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), category: $('mwTcCategory') ? $('mwTcCategory').value : (wiz.tc && wiz.tc.category), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
     wizReadCred()
+    if ($('mwTcParams')) { var pr = readParamsEditor('mwTcParams'); wiz.tc.params = pr.params || wiz.tc.params || []; wiz.tc.paramsErr = pr.error ? pr : null }
     return wiz.tc
   }
   function wizTcError(tc) {
     if (!tc.name) return { msg: 'Test case name is required.', id: 'mwTcName' }
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
     if (tc.group === WIZ_NEW_GROUP && !tc.newGroup) return { msg: 'Enter a name for the new group.', id: 'mwTcNewGroup' }
+    if (tc.paramsErr) return { msg: tc.paramsErr.error, el: tc.paramsErr.el }
     if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
       // Free text — any charset. The server derives the a-z0-9_- {{cred:...}} lookup key from whatever's typed here.
@@ -893,7 +958,7 @@
   async function wizRunStub() {
     var tc = wizReadTc(), bad = wizTcError(tc)
     if (!bad && tc.steps.length < 10) bad = { msg: 'Describe the execution steps (at least 10 characters) before running.', id: 'mwTcSteps' }
-    if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    if (bad) { $('mwErr').textContent = bad.msg; (bad.el || $(bad.id)).focus(); return }
     $('mwErr').textContent = ''
     $('mwRun').disabled = true; $('mwNext').disabled = true
     // KD-3207: switch to the run view immediately; the module / test case are saved while it shows "starting".
@@ -1022,7 +1087,7 @@
   // Saves what was edited in the left panel to the test case this popup already created.
   async function wizSaveEdits() {
     var tc = wiz.tc, c = wiz.created
-    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
+    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
     if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) { patch.group_id = tc.group || null; patch.category = tc.category || 'functional' } }
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
@@ -1313,7 +1378,8 @@
     return '<form id="mwForm" novalidate class="mw-split"><div class="mw-left"><div><div class="mw-eyebrow">' + (wiz.autosim ? esc(cur.project.name) + ' &middot; AutoSim' : wiz.standalone ? esc(cur.project.name) + ' &middot; Test cases' : 'Create a module &middot; Step 3 of 3') + '</div><h2 id="aspModWizTitle" class="mw-h3" style="margin-top:6px">' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h2></div>' +
       '<div class="mw-f"><label for="mwTcName">Test case name *</label><input id="mwTcName" maxlength="120" value="' + esc(tc.name) + '" autocomplete="off"></div>' +
       '<div class="mw-f"><label for="mwTcUrl">Start URL *</label><input id="mwTcUrl" type="url" maxlength="500" placeholder="https://app.example.com/login" value="' + esc(tc.url) + '"><div class="mw-hint">Where the AutoSim opens the browser.</div></div>' +
-      '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div></div>' +
+      '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective. Use {{name}} to insert a parameter.</div></div>' +
+      '<div class="mw-f"><label>Parameters</label>' + paramsEditorHtml('mwTcParams', tc.params) + '<div class="mw-hint">Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.</div></div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
       opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
       // KD-3155: always selectable. After "Edit execution steps" on a module created without a login, the login form is
@@ -1356,9 +1422,9 @@
   function openAutosimWizard(tc, fullObjective) {
     var bg = ensureWiz(), base = String(tc.description || '').trim(), full = String(fullObjective || '')
     wiz = {
-      step: 3, standalone: true, autosim: true, created: { apId: cur.project.id, tcId: tc.id },
+      step: 3, standalone: true, autosim: true, created: { apId: cur.project.id, tcId: tc.id }, origParams: tc.params || [],
       extra: base && full.indexOf(base) === 0 ? full.slice(base.length).trim() : '',
-      tc: { name: tc.name || '', url: tc.startUrl || '', steps: base, exec: tc.testAccountId ? 'creds' : 'none', cred: tc.testAccountId || '', group: tc.groupId || '', status: tc.status || 'active' }
+      tc: { name: tc.name || '', url: tc.startUrl || '', steps: base, params: tc.params || [], exec: tc.testAccountId ? 'creds' : 'none', cred: tc.testAccountId || '', group: tc.groupId || '', status: tc.status || 'active' }
     }
     wizRender(); bg.classList.add('show')
   }
@@ -1569,7 +1635,11 @@
         {
           key: 'description', label: 'Execution steps', type: 'textarea', max: 4000, value: tc && tc.description,
           placeholder: '1. Log in\n2. Choose the "PX4 Softwares" company\n3. Open Reports and check the totals load',
-          hint: 'What the AutoSim should do and check, in plain words. Used as the AutoSim objective.'
+          hint: 'What the AutoSim should do and check, in plain words. Used as the AutoSim objective. Use {{name}} to insert a parameter.'
+        },
+        {
+          key: 'params', label: 'Parameters', type: 'params', value: tc && tc.params,
+          hint: 'Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.'
         },
         {
           key: 'preconditions', label: 'Preconditions', type: 'textarea', max: 1000, value: tc && tc.preconditions,
@@ -1644,7 +1714,15 @@
   // no re-upload, no re-extraction, nothing re-typed. Only scenarios not yet turned into test cases are
   // offered again.
   async function uxResumeDraft(docId) {
-    var detail = await api('GET', reqBase() + '/requirement-docs/' + encodeURIComponent(docId))
+    // Reopening a draft starts with this fetch. It used to be unguarded, and the click handler below
+    // calls this without a .catch — so losing the connection here rejected into nothing: the dialog
+    // simply never opened and the user was left clicking Resume with no explanation at all.
+    var detail
+    try {
+      detail = await api('GET', reqBase() + '/requirement-docs/' + encodeURIComponent(docId))
+    } catch (e) {
+      return uxShowNetLost(e, function () { uxResumeDraft(docId) }, 'Your draft is safe — nothing has been lost. Try opening it again.')
+    }
     var doc = detail.doc, pending = (detail.scenarios || []).filter(function (s) { return !s.testCaseId })
     if (!pending.length) { toast('All test cases from this document have already been added.'); return renderProject(cur.project.id, 'drafts') }
     // requirementIds (DB ids) → their human-readable refs (REQ-001…), for the "Verifies …" line.
@@ -1896,6 +1974,7 @@
       '<dt>Start URL</dt><dd>' + (tc.startUrl ? '<a href="' + esc(tc.startUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--indigo)">' + esc(tc.startUrl) + '</a>' : '<span style="color:var(--amber)">Not set. Edit the test case to add where it starts.</span>') + '</dd>' +
       (tc.preconditions ? '<dt>Preconditions</dt><dd><div class="steps">' + esc(tc.preconditions) + '</div></dd>' : '') +
       '<dt>Execution steps</dt><dd>' + (tc.description ? '<div class="steps">' + esc(tc.description) + '</div>' : '<span class="muted">None yet. Edit the test case to describe what the AutoSim should do.</span>') + '</dd>' +
+      (tc.params && tc.params.length ? '<dt>Parameters</dt><dd>' + paramsSummary(tc.params) + '</dd>' : '') +
       '<dt>Expected result</dt><dd>' + (tc.expectedResult ? '<div class="steps">' + esc(tc.expectedResult) + '</div>' : '<span class="muted">Not set. Add one so runs are validated against it.</span>') + '</dd>' +
       (tc.requirementId ? '<dt>Requirement</dt><dd id="aspTcReq"><span class="muted">Loading…</span></dd>' : '') +
       '<dt>Execution</dt><dd>' + (cred
@@ -2461,7 +2540,14 @@
         // TimeoutError is uxExtractSignal's backstop: the answer never came, so say that plainly
         // instead of leaving the bar parked at its 90% ceiling.
         if (ux !== mine || e.name === 'AbortError') return
-        failed.push(f.name + ': ' + (e.name === 'TimeoutError' ? UX_SLOW_MSG : e.message))
+        // Two different failures land here, and they want different words. The backstop firing means the
+        // analysis was still running and we gave up waiting; anything else that reaches this raw fetch()
+        // is the connection itself (it arrives as the browser's own "Failed to fetch"). Most specific
+        // first, so a timeout is never mislabelled as a lost connection.
+        failed.push(f.name + ': ' + (
+          e.name === 'TimeoutError' ? UX_SLOW_MSG
+            : (e.network || uxIsNetworkFail(e.message)) ? UX_NET_TEXT
+              : e.message))
       } finally {
         // Worked or failed, this file is finished with — snap to the end of its band. Unlike the easing
         // above, this step is real: that much of the queue is genuinely done.
@@ -2505,7 +2591,7 @@
       if (!byDoc[sc._docId]) { byDoc[sc._docId] = []; docOrder.push(sc._docId) }
       byDoc[sc._docId].push(sc)
     })
-    var created = [], failed = []
+    var created = [], failed = [], netLost = false
     for (var di = 0; di < docOrder.length; di++) {
       var docId = docOrder[di], items = byDoc[docId]
       try {
@@ -2521,14 +2607,24 @@
         })
         if (ux !== mine) return
         created = created.concat(out.created.map(function (c) { return Object.assign({ testCaseId: c.testCaseId }, byDb[c.scenarioId]) }))
-        failed = failed.concat(out.failed.map(function (f) { return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error } }))
+        failed = failed.concat(out.failed.map(function (f) {
+          // The SERVER lost its connection mid-create, so this is its side, not the user's.
+          if (uxIsNetworkFail(f.error)) netLost = true
+          return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error }
+        }))
       } catch (e) {
         if (ux !== mine) return
+        // Covers both ends: the request never leaving (e.network), and the server answering 502/503/504
+        // because it could not complete — a database blip mid-create arrives as the latter.
+        if (uxIsRetryable(e)) netLost = true
         failed = failed.concat(items.map(function (sc) { return { s: sc, msg: e.message } }))
       }
     }
     if (ux !== mine) return
     ux.created = created; ux.failed = failed
+    // A connection problem is ONE problem with one answer — try again — not N separate per-test-case
+    // failures. Answer it once, instead of repeating the driver's wording against every row.
+    if (netLost) { ux.step = 'netlost'; return uxDraw() }
     if (ux.failed.length) { ux.step = 'done'; return uxDraw() }
     var n = ux.created.length
     uxClose()   // → Test Cases tab, refreshed with the new test cases
@@ -2540,6 +2636,25 @@
     if (a === 'removefile') { ux.files.splice(Number(el.getAttribute('data-idx')), 1); return uxDraw() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
+    if (a === 'retryadd') {
+      // Opened by uxShowNetLost (e.g. a draft that would not reopen): retry means re-run THAT, not the
+      // add step — there are no test cases in flight to re-add.
+      if (typeof ux.netRetry === 'function') { var again = ux.netRetry; ux.netRetry = null; uxClose(); return again() }
+      // Drop whatever DID get created before the connection went, so a retry adds only what is missing
+      // (the server would refuse a second one with "already created from this scenario" anyway — this
+      // just keeps that out of the user's face). If the drop happened after everything was created,
+      // there is nothing left to retry: close out as a normal success.
+      var done = ux.created || []
+      done.forEach(function (s) { if (s && s.id) delete ux.selected[s.id] })
+      ux.failed = []
+      if (!uxSel().length) {
+        var added = done.length
+        uxClose()
+        return toast(plural(added, 'test case') + ' added to Test Cases')
+      }
+      ux.created = []
+      return uxCreate()
+    }
     if (a === 'source') {
       var doc = ux.docs[Number(el.getAttribute('data-idx'))]
       if (!doc) return
@@ -2605,6 +2720,46 @@
     }
     return h + '</div>' + (active <= 3 ? '<div class="ux-steplbl">Step ' + active + ' of 3</div>' : '')
   }
+  // A dropped/flaky connection reaches this wizard as whatever raw string the failing layer produced —
+  // the browser's own "Failed to fetch" / "Load failed" when OUR request never left, or the server
+  // handing back its database driver's wording ("fetch failed", ECONNRESET…) once per test case when
+  // ITS connection went instead. Both are the same thing to the person waiting, and both used to be
+  // listed verbatim against every row. Recognised here so they can be answered once, with a retry.
+  // "Temporary connection problem…" is the SERVER's own catch-all wording (lib/error-response.ts) when a
+  // request dies mid-flight — typically its database connection dropping. It reads fine once, but it was
+  // being repeated against all 16 test cases, which is the thing being complained about.
+  var UX_NET_RE = /failed to fetch|fetch failed|networkerror|load failed|unable to connect|econnreset|econnrefused|enotfound|etimedout|socket connection was closed|network ?error|connection (?:problem|lost)/i
+  function uxIsNetworkFail(msg) { return UX_NET_RE.test(String(msg == null ? '' : msg)) }
+  // Whether a whole-request failure is the "nothing is wrong with your data, try again" kind. Status beats
+  // wording: api() stamps e.status from the response, and 502/503/504 all mean the server could not answer
+  // (its own catch-all answers 503), so they get the retry screen without depending on any message text.
+  // Shows the connection warning on its own, for the places that fail BEFORE the wizard has any state —
+  // reopening a draft fetches the document before anything is on screen. `retry` re-runs whatever failed,
+  // so Try Again means "open my draft again" there, not "re-add test cases". A failure that is NOT a
+  // connection problem keeps its own message as a toast: a popup offering a pointless retry would be worse.
+  function uxShowNetLost(e, retry, note) {
+    if (!uxIsRetryable(e)) { toast((e && e.message) || 'Something went wrong. Please try again.', true); return }
+    ensureUx()
+    ux = {
+      step: 'netlost', files: [], docs: [], err: '', selected: {}, open: {}, edits: {}, shared: null,
+      created: [], failed: [], progress: 0,
+      netNote: note || '', netRetry: retry,
+    }
+    $('aspUxBg').classList.add('show')
+    document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop
+    uxDraw()
+  }
+  function uxIsRetryable(e) {
+    if (!e) return false
+    if (e.network) return true
+    if (e.status === 502 || e.status === 503 || e.status === 504) return true
+    return uxIsNetworkFail(e.message)
+  }
+  // One wording for every connection failure in this wizard, whichever side dropped — this is the exact
+  // sentence the bug report specifies, so what the user is told matches what was asked for. (NET_MSG
+  // above belongs to AutoSim run polling, "…this run could not be followed", and reads as a non-sequitur
+  // here.)
+  var UX_NET_TEXT = 'Network connection lost. Please check your internet connection and try again.'
   function uxBtn(act, label, primary, opts) {
     opts = opts || {}
     return '<button type="button" class="btn ' + (primary ? 'btn-indigo' : 'btn-ghost') + '" data-ux="' + act + '"' + (opts.disabled ? ' disabled' : '') + '>' +
@@ -2809,6 +2964,19 @@
           '<div class="ux-center"><div class="ux-hero">' + ui('list', 32) + '</div><p>Adding ' + plural(sel.length, 'test case') + ' and linking them to their requirements…</p>' +
           '<div class="ux-progress"><div class="ux-bar ux-indet"><span></span></div></div></div>',
           '', '')
+        break
+      case 'netlost':
+        // The connection dropped while adding. One plain message and a retry, rather than the driver's
+        // "Failed to fetch" repeated against every test case. Nothing is lost: the extraction is already
+        // saved server-side, and anything that DID get created is skipped on retry (see 'retryadd').
+        h = uxFrame('Connection Problem',
+          '<div class="ux-center"><div class="ux-hero">' + ui('alert', 32) + '</div>' +
+          '<p>' + esc(UX_NET_TEXT) + '</p>' +
+          uxNote(ux.netNote || (ux.created.length
+            ? plural(ux.created.length, 'test case') + ' ' + (ux.created.length === 1 ? 'was' : 'were') + ' added before the connection dropped. Trying again adds only the rest.'
+            : 'No test cases were added. Nothing is lost — your extracted test cases are saved as a draft.')) +
+          '</div>',
+          uxBtn('finish', 'Close'), uxBtn('retryadd', 'Try Again', true))
         break
       case 'done':   // only shown when some test cases could not be added
         h = uxFrame('Some Test Cases Were Not Added',
