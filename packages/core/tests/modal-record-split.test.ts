@@ -96,6 +96,31 @@ describe('multi-issue helpers', () => {
     expect(extra).toContain('this issue is at 0:15–1:12 of the attached recording')
     expect(extra).toContain('Related: KLA-7 (“Dashboard count wrong”)')
   })
+
+  // Reported from a real 3-ticket walkthrough: tickets #2 and #3 said where in the clip their issue was,
+  // ticket #1 said nothing. The review panel had shown a span for all three, so the reporter saw the cue in
+  // the widget and then could not find it on the ticket. Cause: the primary branch returned before the span
+  // was computed — the ticket that CARRIES the recording was the only one filed without a pointer into it.
+  it('buildSplitDescription gives ticket #1 its recording timestamp too', () => {
+    const primary = buildSplitDescription(ISSUES[0], { primary: true, reporterNote: 'Saw this on staging.' })
+    expect(primary).toContain('this issue is at 0:02–0:14 of the attached recording')
+    expect(primary).toContain('Reporter note:\nSaw this on staging.')
+    // It IS the ticket the others point back at, so it must not point at itself.
+    expect(primary).not.toContain('Related:')
+
+    // Every selected issue gets a span, so no ticket in a batch is left without one.
+    const spans = [
+      buildSplitDescription(ISSUES[0], { primary: true }),
+      buildSplitDescription(ISSUES[1], { primary: false, videoKey: 'KLA-7' }),
+    ]
+    for (const d of spans) expect(d).toMatch(/this issue is at \d+:\d\d(–\d+:\d\d)? of the attached recording/)
+
+    // An issue the analysis gave no span (startSec/endSec null) reads exactly as before — no empty cue,
+    // and the primary gains no stray footer.
+    const noSpan = buildSplitDescription(ISSUES[2], { primary: true, reporterNote: 'note' })
+    expect(noSpan).not.toContain('attached recording')
+    expect(noSpan).toBe('Upload never finishes.\n\nReporter note:\nnote')
+  })
 })
 
 describe('Report Multiple Issues — entry card', () => {
