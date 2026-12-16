@@ -2404,13 +2404,22 @@
   // own limit so its clearer, more specific message wins whenever it is the one that fires.
   var UX_EXTRACT_TIMEOUT_MS = 330000
   // Share of a file's band given to its upload — the one stretch whose progress is really measurable.
-  var UX_UPLOAD_PCT = 25
+  // PROPORTIONAL to how much there is to send: a 1 KB text file goes out in a single packet, so handing it
+  // a flat quarter of the bar made the bar jump 0 → 25% the instant the request left and then sit there.
+  // A document big enough for the upload to actually take time still earns the full share.
+  var UX_UPLOAD_PCT = 25, UX_UPLOAD_FULL_BYTES = 4 * 1024 * 1024
+  function uxUploadShare(bytes) { return Math.min(UX_UPLOAD_PCT, UX_UPLOAD_PCT * (Number(bytes) || 0) / UX_UPLOAD_FULL_BYTES) }
+  // The analysis stretch. It used to ease to 90 in ~32s and STOP there, which with a single document is
+  // the whole bar frozen on 90 for the rest of the wait — reported over and over as "stuck at 90%".
+  // Now: ease to 90 over ~59s, then keep creeping a point every 3s up to 99. The bar is never still
+  // while work is outstanding, and 99 is never passed — reaching 100 means the answer actually arrived.
+  var UX_EASE_TO = 90, UX_CREEP_CAP = 99, UX_CREEP_MS = 3000
   // Which phase the bar is in, for the line above it. Read by both the initial render and uxPaint().
   function uxPhaseLabel() {
     if (!ux) return 'Analyzing document…'
     var total = (ux.files && ux.files.length) || 1
     var which = total > 1 ? ' ' + Math.min((ux.fileIdx || 0) + 1, total) + ' of ' + total : ''
-    return ((ux.filePct || 0) < UX_UPLOAD_PCT ? 'Uploading' : 'Analyzing') + ' document' + which + '…'
+    return (ux.uploaded ? 'Analyzing' : 'Uploading') + ' document' + which + '…'
   }
   var UX_SLOW_MSG = 'This document is taking longer than expected to analyse. Try again, or split it into smaller documents.'
   function uxExtractSignal(cancelSignal) {
@@ -2464,7 +2473,7 @@
     // and inside a band the upload share is the REAL fraction of bytes sent. Only the middle part — the
     // server's analysis, which reports nothing at all until it answers — is still eased, and it is the
     // only part that is. ux.filePct is position within the current file, 0..100.
-    ux.fileIdx = 0; ux.filePct = 0
+    ux.fileIdx = 0; ux.filePct = 0; ux.creepAt = 0; ux.upShare = 0; ux.uploaded = false; ux.ana = 0
     function uxPaint() {
       if (!ux || ux !== mine) return
       var band = 100 / total
@@ -2475,19 +2484,35 @@
       if (ph) ph.textContent = uxPhaseLabel()
     }
     uxDraw()
-    // Only the analysis stretch is animated, easing toward the 90% mark of the CURRENT file's band —
-    // normalized per file, so the pace is the same whether one document was queued or five. ~35s to
-    // ease that stretch: at the old 0.05/0.3 it arrived in ~21s, back when an extraction was quick,
-    // and finishing the climb long before the work reads as a freeze. (Same curve, 6:1 ratio kept.)
+    // Only the analysis stretch is animated, over the CURRENT file's band — normalized per file, so the
+    // pace is the same whether one document was queued or five. Two phases, and the second is the point:
+    //   ease   25 → 90 over ~59s (same 6:1 curve as before, retuned from 0.031/0.186, which got there in 32s)
+    //   creep  90 → 99, one point every 3s, so the bar KEEPS MOVING while the server is still thinking
+    // It is still a timer, not a measurement — the analysis is one model call that reports nothing until it
+    // answers. 99 is the hard stop: only the answer arriving takes it to 100.
     ux.timer = setInterval(function () {
       if (!ux || ux !== mine || ux.step !== 'extracting') return
-      if (ux.filePct < UX_UPLOAD_PCT || ux.filePct >= 90) return   // uploading, or already at the ceiling
-      ux.filePct = Math.min(90, ux.filePct + (90 - ux.filePct) * 0.031 + 0.186)
+      if (!ux.uploaded) return   // still uploading — that stretch is a real measurement
+      if (ux.ana < 1) {
+        // Eased on a NORMALIZED 0..1 track and then mapped onto whatever is left between the upload share
+        // and 90, so the analysis stretch always takes ~59s whether the upload claimed 0% or the full 25%.
+        ux.ana = Math.min(1, ux.ana + (1 - ux.ana) * 0.0241 + 0.001446)
+        ux.filePct = Math.max(ux.filePct, ux.upShare + ux.ana * (UX_EASE_TO - ux.upShare))
+      } else if (ux.filePct < UX_CREEP_CAP) {
+        var now = Date.now()
+        if (!ux.creepAt) ux.creepAt = now
+        if (now - ux.creepAt < UX_CREEP_MS) return          // not due yet; nothing to repaint
+        ux.filePct = Math.min(UX_CREEP_CAP, ux.filePct + 1)
+        // Advance by exactly one interval rather than to `now`, so the steps cannot drift later and later.
+        ux.creepAt += UX_CREEP_MS
+      } else return                                          // parked at 99 until the answer lands
       uxPaint()
-    }, 400)
+      // 500ms, so UX_CREEP_MS (3000) divides the tick exactly and a creep step lands on the 3s mark.
+    }, 500)
     ux.ctrl = new AbortController()
     for (var i = 0; i < total; i++) {
       var f = ux.files[i]
+      ux.upShare = uxUploadShare(f.size); ux.uploaded = false; ux.ana = 0; ux.creepAt = 0
       try {
         var fd = new FormData()
         fd.append('file', f, f.name)
@@ -2495,7 +2520,8 @@
           fd, uxExtractSignal(ux.ctrl.signal), function (frac) {
             // Real bytes-sent fraction, mapped into this file's upload share. Monotonic: never walks back.
             if (ux !== mine) return
-            ux.filePct = Math.max(ux.filePct, frac * UX_UPLOAD_PCT)
+            ux.filePct = Math.max(ux.filePct, frac * ux.upShare)
+            if (frac >= 1) ux.uploaded = true   // every byte is out; the analysis ease takes over
             uxPaint()
           })
         if (ux !== mine) return
@@ -2525,7 +2551,7 @@
       } finally {
         // Worked or failed, this file is finished with — snap to the end of its band. Unlike the easing
         // above, this step is real: that much of the queue is genuinely done.
-        if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; uxPaint() }
+        if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; ux.creepAt = 0; ux.uploaded = false; ux.ana = 0; uxPaint() }
       }
     }
     if (ux !== mine) return
