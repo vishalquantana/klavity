@@ -134,6 +134,9 @@ import { projectAccessForRow, listFeedbackWithMeta, listSimObservationsPerSim, t
 const reqCtx = new AsyncLocalStorage<{ boundProject?: string | null }>()
 import { ingestSnapOrSim } from "./lib/expectations-ingest"
 import { runSimReviews, decodeDataUrl as decodeDataUrlLib, splitUrl as splitUrlLib, buildSimRunSummary, diffSimRuns, activeReviewIndexes, type SimReview } from "./lib/sim-review"
+import { isBlankPng } from "./lib/blank-png"   // KD-3247: refuse blank Sim screenshots
+import { makePngThumbnail } from "./lib/png-thumb"   // KD-3247: server-side thumbnails for Sim screenshots
+import { screenshotsByIds, setScreenshotThumbKey } from "./lib/db"   // KD-3247: list thumbnails in one query
 import { trailsDashboardData, walkTrends } from "./lib/trails-dashboard"
 import { dashboardTrends, dashboardTrendDrill, TREND_SERIES, type TrendSeries } from "./lib/dashboard-trends"
 import { fileFindingById, dismissFinding, realFiler } from "./lib/trails-findings-gate"
@@ -1119,12 +1122,53 @@ async function extractPersonas(transcript: string, ctx?: { email?: string | null
  * Store a Sim review screenshot for use as finding evidence: upload → verify the object exists → write the ledger row. Returns a
  * screenshot id only when ALL of that succeeded; otherwise null + an explicit failure record (Phase-1 QA evidence integrity).
  */
-function storeSimScreenshot(bytes: Uint8Array, contentType: string, projectId: string, ownerEmail: string | null, expiresAt: number): Promise<StoredScreenshot> {
-  return storeVerifiedScreenshot({
+// KD-3247: Sim screenshots are KEPT (users open old Sim Reports and need the evidence). They used to be hard-coded
+// to expire after 30 days, after which the retention sweep deleted the image and every Sim Report showed
+// "No screenshot". Now they follow the same SCREENSHOT_RETENTION_DAYS setting as widget screenshots (default 0 =
+// keep forever); an operator can still set a retention period explicitly.
+function simShotExpiresAt(now = Date.now()): number | null {
+  return SCREENSHOTS.retentionDays > 0 ? now + SCREENSHOTS.retentionDays * 86400000 : null
+}
+
+async function storeSimScreenshot(bytes: Uint8Array, contentType: string, projectId: string, ownerEmail: string | null, expiresAt: number | null): Promise<StoredScreenshot> {
+  const stored = await storeVerifiedScreenshot({
     upload: (b, ct) => uploadScreenshotMeta(b, ct, "private"),
     exists: (key) => objectExists(key),
     insert: (row) => insertScreenshot({ projectId, s3Key: row.s3Key, bucket: row.bucket, contentType: row.contentType, acl: "private", bytes: row.bytes, ownerEmail, expiresAt }),
   }, bytes, contentType)
+  // KD-3247: Sim captures arrive with no thumbnail, so the Sim Reports list downloaded the full-page image per row.
+  // Build a small one in the background from the bytes we already hold (never delays the review).
+  if (stored.screenshotId && /png/i.test(contentType)) queueSimThumb(stored.screenshotId, async () => bytes)
+  return stored
+}
+
+// KD-3247: background thumbnail builder for Sim screenshots (pure-JS PNG downscale → private object → thumb_key).
+// De-duplicated per screenshot id and bounded to 2 concurrent jobs so a list load can never flood the server.
+const _simThumbInflight = new Set<string>()
+const _simThumbQueue: Array<() => Promise<void>> = []
+let _simThumbActive = 0
+function _pumpSimThumbs() {
+  while (_simThumbActive < 2 && _simThumbQueue.length) {
+    const job = _simThumbQueue.shift()!
+    _simThumbActive++
+    void job().finally(() => { _simThumbActive--; _pumpSimThumbs() })
+  }
+}
+function queueSimThumb(screenshotId: string, getBytes: () => Promise<Uint8Array>): void {
+  if (_simThumbInflight.has(screenshotId) || _simThumbQueue.length > 200) return
+  _simThumbInflight.add(screenshotId)
+  _simThumbQueue.push(async () => {
+    try {
+      const thumb = makePngThumbnail(await getBytes())
+      if (!thumb) return
+      const up = await uploadScreenshotMeta(thumb, "image/png", "private")
+      const attached = await setScreenshotThumbKey(screenshotId, up.key)
+      if (!attached) void deleteObject(up.key).catch(() => { })   // a thumb appeared meanwhile — drop ours
+    } catch (e: any) {
+      console.warn("[sim-thumb] thumbnail not generated (non-fatal):", e?.message || e)
+    } finally { _simThumbInflight.delete(screenshotId) }
+  })
+  _pumpSimThumbs()
 }
 
 async function reactToPage(persona: any, imageB64: string, mediaType: string, pageUrl: string, ctx?: { email?: string | null; projectId?: string | null }, pageMeta?: PageMeta | null) {
@@ -7963,6 +8007,17 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // No sims to review (all gates a–e passed) → return success without consuming a budget slot.
       if (targetSims.length === 0) return wjson({ ok: true, projectId, reviews: [] }, 200)
 
+      // KD-3247: refuse a BLANK screenshot (single colour / fully transparent — the in-page DOM render came back
+      // empty) BEFORE consuming a budget slot. Reviewing it made the Sims report a false "blank page" and stored a
+      // blank image as the report's screenshot. 422 makes the widget's watch loop retry on the next page change.
+      if (screenshotDataUrl) {
+        const early = decodeDataUrlLib(screenshotDataUrl)
+        if (early && /png/i.test(early.contentType) && isBlankPng(early.bytes)) {
+          console.warn(`[review] blocked reason=blankScreenshot path=${urlPath || "/"}`)
+          return wjson({ ok: false, reason: "blankScreenshot", error: "The page screenshot came back blank, so the Sims did not review it. It will be retried when the page changes.", projectId }, 422)
+        }
+      }
+
       // All of a–e passed → atomically consume one budget slot (f).
       const proj = await projectById(projectId)
       const budget = proj?.reviewBudgetDaily ?? 0
@@ -8001,7 +8056,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // Store the screenshot PRIVATE (acl='private') + record the durable ledger row (P0).
       // Non-fatal: if S3 is not configured (e.g. test/dev env), review proceeds with a
       // placeholder screenshotId so the observation pipeline still runs end-to-end.
-      const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000 // private Sim screenshots: 30-day (§6)
+      const expiresAt = simShotExpiresAt() // KD-3247: kept (SCREENSHOT_RETENTION_DAYS, default forever) — was a hard 30-day expiry
       // Evidence integrity: the id is set ONLY when the upload was verified and the ledger row written; on failure it is null and the
       // failure is recorded on every finding (no placeholder id). The review itself still runs.
       const storedShot = await storeSimScreenshot(decoded.bytes, decoded.contentType, projectId, meR, expiresAt)
@@ -16023,7 +16078,20 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // KD-1074: attach the project key + workspace slug so Sim Reports render as <KEY>-SIM-<n> and link to
         // /<slug>/<KEY>-SIM-<n> (one lookup per request — every item belongs to this project).
         const alias = await projectAliasInfo(proj.id).catch(() => ({ slug: null, ticketKey: null, projectName: null }))
-        return json({ triage: triage.map((t: any) => ({ ...t, slug: t.slug ?? alias.slug, ticketKey: t.ticketKey ?? alias.ticketKey })) })
+        // KD-3247: attach each row's THUMBNAIL link up front (one batched lookup, presigning is local) so the list
+        // paints thumbnails immediately instead of one /api/screenshots/:id round-trip per row. Only small thumbs
+        // are inlined; a row without one keeps the old on-demand path, and we queue a background thumbnail for
+        // Sim PNGs so the next load is fast too.
+        const shots = await screenshotsByIds(proj.id, triage.map((t: any) => t.screenshotId).filter(Boolean)).catch(() => new Map())
+        let queued = 0
+        const thumbUrlFor = (sid: string | null): string | null => {
+          const s = sid ? shots.get(sid) : null
+          if (!s) return null
+          if (s.thumbKey) { try { return presignGet(s.thumbKey, SCREENSHOTS.presignTtlSec) } catch { return null } }
+          if (/png/i.test(s.contentType) && queued < 25) { queued++; queueSimThumb(s.id, async () => (await getObjectBytes(s.s3Key)).bytes) }
+          return null
+        }
+        return json({ triage: triage.map((t: any) => ({ ...t, slug: t.slug ?? alias.slug, ticketKey: t.ticketKey ?? alias.ticketKey, screenshotThumbUrl: thumbUrlFor(t.screenshotId) })) })
       }
 
       // ── KLA-255: needsConfirm / pending sim-match queue ───────────────────────────────────────
@@ -16827,7 +16895,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
 
           // Store the screenshot (non-fatal if S3 not configured).
           // Evidence integrity: verified id or null + a recorded failure (never a placeholder id).
-          const storedShot = await storeSimScreenshot(Buffer.from(shot.imageB64, "base64"), shot.mediaType, authenticatedProjectId, mePv, Date.now() + 30 * 24 * 60 * 60 * 1000)
+          const storedShot = await storeSimScreenshot(Buffer.from(shot.imageB64, "base64"), shot.mediaType, authenticatedProjectId, mePv, simShotExpiresAt())
           if (storedShot.evidence.screenshot === "failed") console.warn("[sim-preview] screenshot evidence NOT stored:", storedShot.evidence.error)
           const screenshotId = storedShot.screenshotId
 
@@ -16986,7 +17054,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (!tickProjects.length) return json({ error: "No projects found for this account." }, 403)
 
         const storeScreenshot = async (bytes: Buffer, mediaType: string, projectId: string) => {
-          const st = await storeSimScreenshot(bytes, mediaType, projectId, meTick, Date.now() + 30 * 24 * 60 * 60 * 1000)
+          const st = await storeSimScreenshot(bytes, mediaType, projectId, meTick, simShotExpiresAt())
           if (!st.screenshotId) throw new Error(st.evidence.error || "screenshot not stored")  // the scheduler records this as the evidence failure
           return st.screenshotId
         }

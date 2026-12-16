@@ -42,7 +42,9 @@ const MAX_DECODE_IMAGES = 24        // cap how many in-viewport <img> we await d
 const BLANK_PNG_MAX_BYTES = 1024    // a uniform PNG is well under this; real content is far above it
 const BLANK_SAMPLE_EDGE = 32        // downscale edge for the (cheap) pixel-variance sample
 const BLANK_VARIANCE_EPS = 4        // luminance variance at/below this ~= a single flat color → blank
-const BLANK_IMAGE_LOAD_MS = 400     // bound the sample image decode so detection never hangs
+// KD-3247: was 400ms — too short to decode a tall full-page PNG (e.g. 1920×3066), so the variance sample
+// timed out → "can't tell" → a fully-transparent capture slipped through as NOT blank. Still bounded.
+const BLANK_IMAGE_LOAD_MS = 1500    // bound the sample image decode so detection never hangs
 // KLAVITYKLA-473 (partial white-box detection). A capture is "partial" — real content rendered, but some
 // cross-origin images dropped to white gaps — when the DOM renderer had to SKIP any cross-origin <img>
 // (definite: those render as white boxes), OR a sampled fraction of the shot is near-total uniform white
@@ -854,7 +856,35 @@ export async function safeToPngFullPage(
 ): Promise<string> {
   const node = (typeof document !== "undefined" ? (document.documentElement ?? document.body) : null) as HTMLElement
   const { width, height } = fullPageCaptureSize()
-  return (await safeToPngWithScale(node, { ...opts, width, height })).dataUrl
+  const full = await safeToPngWithScale(node, { ...opts, width, height })
+  if (!full.blank) return full.dataUrl
+  // KD-3247: the DOM render can come back EMPTY on some layouts (PX4 /index.php/Resources produced a 1920×3066
+  // fully-TRANSPARENT PNG that reads as pure white). That empty image used to be sent to /api/sim/review anyway,
+  // so the Sims "saw" a blank page, filed false "Blank page" reports, and the Sim Report showed a blank
+  // screenshot. Never hand back a blank shot here — fall back in order of fidelity:
+  //   1. the visible viewport only (smaller render box — succeeds where the tall full-page render fails),
+  //   2. the fetch-free painter (draws layout + text straight onto a canvas, no SVG/foreignObject render),
+  //   3. otherwise THROW BlankCaptureError: callers skip this review (the watch loop retries on the next
+  //      page change) instead of reviewing / storing an empty image.
+  const vp = viewportCaptureSize()
+  try {
+    const view = await safeToPngWithScale(node, { ...opts, width: vp.width, height: vp.height })
+    if (!view.blank) return view.dataUrl
+  } catch { /* fall through to the painter */ }
+  try {
+    const fb = renderFetchFreeFallback(node, opts.filter, opts.pixelRatio ?? 1)
+    if (!(await isBlankCapture(fb.dataUrl))) return fb.dataUrl
+  } catch { /* fall through to the error */ }
+  warn("[Klavity] capture: page rendered blank (full page, viewport and fallback) — skipping this Sim review")
+  throw new BlankCaptureError()
+}
+
+/** Thrown by {@link safeToPngFullPage} when every capture strategy produced a blank / empty image. */
+export class BlankCaptureError extends Error {
+  constructor() {
+    super("capture: page rendered blank")
+    this.name = "BlankCaptureError"
+  }
 }
 
 /**

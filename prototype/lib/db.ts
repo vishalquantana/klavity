@@ -2639,9 +2639,10 @@ export async function deleteExpiredSessions(now = Date.now()): Promise<number> {
 }
 // Screenshots are deleted in two steps so the caller can purge the S3 object too: first collect the keys
 // of rows past their (non-null) expires_at, then DELETE those rows. Rows with a NULL expires_at never expire.
-export async function expiredScreenshotKeys(now = Date.now()): Promise<{ id: string; s3Key: string }[]> {
-  const r = await db!.execute({ sql: "SELECT id, s3_key FROM screenshots WHERE expires_at IS NOT NULL AND expires_at < ?", args: [now] })
-  return r.rows.map((x: any) => ({ id: String(x.id), s3Key: String(x.s3_key) }))
+export async function expiredScreenshotKeys(now = Date.now()): Promise<{ id: string; s3Key: string; thumbKey: string | null }[]> {
+  const r = await db!.execute({ sql: "SELECT id, s3_key, thumb_key FROM screenshots WHERE expires_at IS NOT NULL AND expires_at < ?", args: [now] })
+  // KD-3247: thumbKey too, so the retention sweep deletes the thumbnail object along with the full image.
+  return r.rows.map((x: any) => ({ id: String(x.id), s3Key: String(x.s3_key), thumbKey: x.thumb_key != null ? String(x.thumb_key) : null }))
 }
 export async function deleteScreenshotRow(id: string): Promise<void> {
   await db!.execute({ sql: "DELETE FROM screenshots WHERE id=?", args: [id] })
@@ -4167,6 +4168,38 @@ export type ScreenshotRow = {
   contentType: string; acl: string; bytes: number | null; ownerEmail: string | null
   expiresAt: number | null; createdAt: number; thumbKey: string | null
 }
+// KD-3247: batch lookup (one query) so the Sim Reports list can attach every row's thumbnail link up front instead of
+// the dashboard making one /api/screenshots/:id round-trip per row. Scoped to the project the caller already has access to.
+export async function screenshotsByIds(projectId: string, ids: string[]): Promise<Map<string, ScreenshotRow>> {
+  const out = new Map<string, ScreenshotRow>()
+  const uniq = [...new Set(ids.filter(Boolean))]
+  for (let i = 0; i < uniq.length; i += 200) {
+    const part = uniq.slice(i, i + 200)
+    const r = await db!.execute({
+      sql: `SELECT * FROM screenshots WHERE project_id=? AND id IN (${part.map(() => "?").join(",")})`,
+      args: [projectId, ...part],
+    })
+    for (const x of r.rows as any[]) {
+      out.set(String(x.id), {
+        id: String(x.id), projectId: x.project_id != null ? String(x.project_id) : null,
+        s3Key: String(x.s3_key), bucket: String(x.bucket), contentType: String(x.content_type),
+        acl: String(x.acl || "private"), bytes: x.bytes != null ? Number(x.bytes) : null,
+        ownerEmail: x.owner_email != null ? String(x.owner_email) : null,
+        expiresAt: x.expires_at != null ? Number(x.expires_at) : null, createdAt: Number(x.created_at),
+        thumbKey: x.thumb_key != null ? String(x.thumb_key) : null,
+      })
+    }
+  }
+  return out
+}
+
+// KD-3247: attach a server-generated thumbnail to an existing screenshot row (Sim captures arrive without one).
+// Only fills an EMPTY thumb_key so it never overwrites a client-supplied thumbnail.
+export async function setScreenshotThumbKey(id: string, thumbKey: string): Promise<boolean> {
+  const r = await db!.execute({ sql: "UPDATE screenshots SET thumb_key=? WHERE id=? AND thumb_key IS NULL", args: [thumbKey, id] })
+  return (r.rowsAffected ?? 0) > 0
+}
+
 // Look up one screenshot ledger row by id (for the membership-checked signed-URL endpoint).
 export async function screenshotById(id: string): Promise<ScreenshotRow | null> {
   const r = await db!.execute({ sql: "SELECT * FROM screenshots WHERE id=?", args: [id] })

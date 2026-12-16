@@ -2749,7 +2749,15 @@ async function mount() {
         runStatus("failed")
         return
       }
-      if (!res.ok) { runStatus("failed"); return }
+      if (!res.ok) {
+        runStatus("failed")
+        // KD-3247: the server refused a blank screenshot (no review ran, no report was filed).
+        if (res.status === 422) {
+          const err = await res.json().catch(() => ({} as { reason?: string }))
+          if (err?.reason === "blankScreenshot") banner("Couldn't capture this page yet — the Sims will review it when the page changes or you scroll.")
+        }
+        return
+      }
       const data = await res.json().catch(() => ({}))
       const networkMs = benchNow() - networkStart
       if (!data?.ok || !Array.isArray(data.reviews)) { runStatus("failed"); return }
@@ -2783,7 +2791,14 @@ async function mount() {
         `serverReviewMs=${server?.reviewMs ?? '?'} renderMs=${benchMs(renderMs)} totalMs=${benchMs(totalMs)} ` +
         `sims=${data.reviews.length} observations=${observations} domNodes=${domNodes}`,
       )
-    } catch { runStatus("failed") /* non-fatal: boot review is best-effort */ }
+    } catch (e) {
+      runStatus("failed") /* non-fatal: boot review is best-effort */
+      // KD-3247: the page rendered blank in every capture strategy — no empty screenshot was sent (that used to
+      // file false "blank page" Sim Reports). Say so; the watch loop retries on the next scroll / page change.
+      if ((e as { name?: string } | null)?.name === "BlankCaptureError") {
+        banner("Couldn't capture this page yet — the Sims will review it when the page changes or you scroll.")
+      }
+    }
   }
 
   // Opens the Klavity connect popup and resolves with the minted widget token, or "" if the user
