@@ -704,6 +704,7 @@ export async function applySchema(c: Client) {
        paused_secret_key TEXT
      )`,
     `CREATE INDEX IF NOT EXISTS walk_trail_idx ON trail_runs(trail_id, started_at)`,
+    `CREATE INDEX IF NOT EXISTS walk_proj_idx ON trail_runs(project_id, started_at)`,
     `CREATE TABLE IF NOT EXISTS run_steps (
        id TEXT PRIMARY KEY,
        run_id TEXT NOT NULL,
@@ -3649,23 +3650,10 @@ export async function countRecentFeedback(projectId: string, sinceMs: number): P
 
 // §2.3 effective role: max(account_role, project_role); account owner/admin ⇒ implicit project-admin.
 export async function projectAccess(email: string, projectId: string): Promise<'admin' | 'member' | null> {
-  const proj = await projectById(projectId)
-  if (!proj) return null
-  const acctRole = await accountRole(proj.accountId, email)
-  if (acctRole === "owner" || acctRole === "admin") return "admin"
-  const r = await db!.execute({ sql: "SELECT project_role FROM project_members WHERE project_id=? AND email=?", args: [projectId, email] })
-  if (r.rows.length) {
-    const role = String((r.rows[0] as any).project_role)
-    if (role === "admin") return "admin"
-    // A 'viewer' row (shared-ticket onboarding) is NOT member access — viewers never mutate.
-    if (role === "viewer") return null
-    return "member"
-  }
-  if (acctRole === "member") return null // account member with no explicit project row sees nothing
-  return null
+  return (await projectAccessWithRow(email, projectId)).access
 }
 
-// Same decision as projectAccess() — keep in lockstep — in ONE round trip instead of three: the project row, the caller's account role and
+// THE access decision (projectAccess / projectAccessAndRow delegate here), in ONE round trip instead of three: the project row, the caller's account role and
 // the caller's project role come back from a single SELECT (scalar sub-selects on the same indexed keys projectAccess reads one by one),
 // and the row is returned so a hot path (POST /api/feedback) can reuse it for the dedupe flag / screenshot settings instead of re-reading it.
 export async function projectAccessWithRow(email: string, projectId: string): Promise<{ proj: ProjectRow | null; access: 'admin' | 'member' | null }> {
@@ -3718,18 +3706,7 @@ export async function projectAccessAndRow(
   email: string,
   projectId: string,
 ): Promise<{ access: 'admin' | 'member' | null; proj: ProjectRow | null }> {
-  const proj = await projectById(projectId)
-  if (!proj) return { access: null, proj: null }
-  const acctRole = await accountRole(proj.accountId, email)
-  if (acctRole === "owner" || acctRole === "admin") return { access: "admin", proj }
-  const r = await db!.execute({ sql: "SELECT project_role FROM project_members WHERE project_id=? AND email=?", args: [projectId, email] })
-  if (r.rows.length) {
-    const role = String((r.rows[0] as any).project_role)
-    if (role === "admin") return { access: "admin", proj }
-    if (role === "viewer") return { access: null, proj }   // viewer row is NOT member access (mirrors projectAccess)
-    return { access: "member", proj }
-  }
-  return { access: null, proj }   // account member w/ no explicit project row, or no relationship at all
+  return projectAccessWithRow(email, projectId)
 }
 
 // Project roster (project_members). Returns email/role/createdAt for the dashboard team panel.
@@ -9515,25 +9492,24 @@ export async function listTicketsPaginated(
 
   const where = "WHERE " + conditions.join(" AND ")
 
-  const countRow = await db!.execute({
-    sql: `SELECT COUNT(*) AS n FROM feedback f ${where}`,
-    args,
-  })
-  const total = Number((countRow.rows[0] as any).n ?? 0)
-  const totalPages = Math.max(1, Math.ceil(total / limit))
-
   // KLA-833 (recency, issue #2): order by most-recent ACTIVITY, not just cluster-creation time. A
   // brand-new ticket has no last_seen_at → falls back to created_at (so it lands at the top the moment
   // it's filed). A re-reported/deduped ticket bumps last_seen_at to "now" but keeps its original
   // (older) created_at — ordering by created_at alone buried the ticket the reporter JUST re-filed
   // ("where's the report I just submitted?"). COALESCE(last_seen_at, created_at) surfaces both cases;
   // created_at DESC is the stable tiebreak for same-activity rows.
-  const rows = await db!.execute({
-    sql: `SELECT f.*, p.name AS sim_name FROM feedback f
+  // Count + rows run in parallel: each sequential query costs a full network round trip to Turso.
+  const [countRow, rows] = await Promise.all([
+    db!.execute({ sql: `SELECT COUNT(*) AS n FROM feedback f ${where}`, args }),
+    db!.execute({
+      sql: `SELECT f.*, p.name AS sim_name FROM feedback f
           LEFT JOIN personas p ON p.id = f.sim_id
           ${where} ORDER BY COALESCE(f.last_seen_at, f.created_at) DESC, f.created_at DESC LIMIT ? OFFSET ?`,
-    args: [...args, limit, offset],
-  })
+      args: [...args, limit, offset],
+    }),
+  ])
+  const total = Number((countRow.rows[0] as any).n ?? 0)
+  const totalPages = Math.max(1, Math.ceil(total / limit))
 
   const tickets = rows.rows.map((x: any) => {
     let bug: any = null

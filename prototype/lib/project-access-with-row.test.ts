@@ -1,4 +1,4 @@
-// projectAccessWithRow (ONE query) must make exactly the same access decision as projectAccess (three queries) for every combination of
+// projectAccessWithRow (ONE query, which projectAccess delegates to) must make the right access decision for every combination of
 // account role × project role, for unknown projects and for strangers — and hand back the project row it read.
 import { test, expect, beforeAll } from "bun:test"
 import { tmpdir } from "node:os"
@@ -30,9 +30,11 @@ test("every account-role × project-role combination decides identically (admin 
     const email = `u${n++}_${RUN}@x.com`
     if (ar) await raw.execute({ sql: "INSERT INTO account_members (id,account_id,email,account_role,created_at) VALUES (?,?,?,?,?)", args: [`am_${n}_${RUN}`, ACCT, email, ar, Date.now()] })
     if (pr) await raw.execute({ sql: "INSERT INTO project_members (id,project_id,email,project_role,created_at) VALUES (?,?,?,?,?)", args: [`pm_${n}_${RUN}`, P, email, pr, Date.now()] })
-    const old = await projectAccess(email, P)
+    // Written out independently: projectAccess/projectAccessAndRow now delegate to projectAccessWithRow, so comparing them to each other proves nothing.
+    const want = ar === "owner" || ar === "admin" || pr === "admin" ? "admin" : pr === null || pr === "viewer" ? null : "member"
     const neu = await projectAccessWithRow(email, P)
-    expect(neu.access).toBe(old)
+    expect(neu.access).toBe(want)
+    expect(await projectAccess(email, P)).toBe(want)
     expect(neu.proj?.id).toBe(P)
   }
   expect(n).toBe(ACCT_ROLES.length * PROJ_ROLES.length)

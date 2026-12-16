@@ -131,7 +131,7 @@ import { projectAccessForRow, listFeedbackWithMeta, listSimObservationsPerSim, t
 
 // Per-request context. A project-bound Bearer token (widget token) records its bound project here so
 // resolveProject can constrain it to that project (F5) — without threading state through every route.
-const reqCtx = new AsyncLocalStorage<{ boundProject?: string | null }>()
+const reqCtx = new AsyncLocalStorage<{ boundProject?: string | null; session?: { sid: string; email: Promise<string | null> } }>()
 import { ingestSnapOrSim } from "./lib/expectations-ingest"
 import { runSimReviews, decodeDataUrl as decodeDataUrlLib, splitUrl as splitUrlLib, buildSimRunSummary, diffSimRuns, activeReviewIndexes, type SimReview } from "./lib/sim-review"
 import { trailsDashboardData, walkTrends } from "./lib/trails-dashboard"
@@ -2000,7 +2000,12 @@ async function sessionEmail(req: Request): Promise<string | null> {
   if (!db) return null
   const sid = parseCookies(req.headers.get("cookie"))["klav_session"]
   if (!sid) return null
-  return getSession(sid)
+  // Several route blocks re-resolve the caller within one request; look the session up once per request only
+  // (never across requests, so logout/revocation still takes effect immediately).
+  const ctx = reqCtx.getStore()
+  if (!ctx) return getSession(sid)
+  if (ctx.session?.sid !== sid) ctx.session = { sid, email: getSession(sid) }
+  return ctx.session!.email
 }
 // Identify a request authenticated by an `Authorization: Bearer <token>` header (the extension).
 // Bearer credentials MUST be a dedicated narrow-scope extension token (ext_…) — the raw session id is
@@ -8749,7 +8754,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // (DEFAULT on) tells the widget whether to render the "Where should this go? · Your team / Klavity"
       // control — the founder wants it on every widget for now; a project opts out via its modal config.
       return json({
-        modalConfig: resolveModalConfig(await getProjectModalConfig(m[1])), widget: (await getWidgetConfig(m[1])) || { mode: "support", ctaUrl: "https://klavity.in/onboarding", reportGate: "anonymous", autoCaptureErrors: false }, turnstileSiteKey: turnstileSiteKey(), reportClarity: proj.reportClarity, projectName: proj.name,
+        modalConfig: resolveModalConfig(proj.modalConfig), widget: widgetConfigFromProject(proj), turnstileSiteKey: turnstileSiteKey(), reportClarity: proj.reportClarity, projectName: proj.name,
         // Capability advertisement: this server records `submission_key` (lib/submissions.ts), so a re-sent report returns the existing
         // ticket. The widget enables AUTOMATIC retries only when it sees this; an older server omits it and the widget stays single-attempt.
         capabilities: { submissionKeys: 1 }
@@ -12827,7 +12832,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // Everything below depends only on the resolved project id (+ isAdmin/me), so it runs as ONE
         // parallel wave (each is an indexed query). Only replay/exports need the ticket ids and follow.
         const knownProj = allProjects.find(p => p.id === projectId)
-        const [activeProj, rawMembers, personas, feedbackTicketsRes, activityRows, simObservations, aliasInfo, widgetPing, counts, insights, simObsPerSim] = await Promise.all([
+        const [activeProj, rawMembers, personas, feedbackTicketsRes, activityRows, simObservations, aliasInfo, widgetPing, counts, insights, simObsPerSim, projectContacts] = await Promise.all([
           // projects / active — REAL projects from the projects table (fallback read if not in the list).
           knownProj ? Promise.resolve(knownProj) : projectById(projectId),
           // members — project roster (project_members), mapped to legacy admin|user for the UI.
@@ -12862,6 +12867,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // KD-2875: per-Sim newest observations + true totals for the Sims page cards (the 36-row query above is project-wide, so it
           // starved any Sim whose reports weren't among the project's newest 36).
           listSimObservationsPerSim(projectId, 3),
+          listProjectContacts(projectId),
         ])
         const feedbackTickets = feedbackTicketsRes.rows
         const projectName = activeProj?.name || "Default Project"
@@ -12872,7 +12878,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // QPQ-31: project CONTACTS ride alongside members so the board can show, @mention and assign a
         // reporter who typed a new address in the composer. These carry NO access - they are not members
         // and are kept in a separate array so nothing mistakes one for a teammate.
-        const contacts = (await listProjectContacts(projectId)).map(c => ({ email: c.email, name: c.name, source: c.source, createdAt: c.createdAt }))
+        const contacts = projectContacts.map(c => ({ email: c.email, name: c.name, source: c.source, createdAt: c.createdAt }))
 
         // Index personas for name/role/accent lookups by sim_id.
         const personaById = new Map(personas.map(p => [p.id, p]))
@@ -12950,9 +12956,10 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // status/assignee/notes/recurrence meta (the KLA-2 recurrenceCount/firstSeen/lastSeen/isRegression
         // inputs) already arrived with the rows via listFeedbackWithMeta — no second SELECT by id.
         const ticketMetaRows = feedbackTicketsRes.meta
-        const [ticketsWithReplay, ticketExportsMap] = await Promise.all([
+        const [ticketsWithReplay, ticketExportsMap, reporters] = await Promise.all([
           ticketIds.length ? feedbackIdsWithReplay(projectId, ticketIds) : Promise.resolve(new Set<string>()),
           ticketIds.length ? exportsForFeedbackIds(ticketIds) : Promise.resolve({} as Record<string, any[]>),
+          listProjectReporters(projectId).catch(() => []),
         ])
         const tickets = feedbackTickets.map(f => {
           const p = f.simId ? personaById.get(f.simId) : null
@@ -13006,7 +13013,6 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // hasTranscriptSim: at least one Sim with simSource='transcript' exists (step 4).
         // hasSimReaction: at least one sim_id IS NOT NULL feedback row exists (step 1).
         // Whole-project reporter list for the "Reported by" filter — never the loaded page's reporters.
-        const reporters = await listProjectReporters(projectId).catch(() => [])
         const hasTranscriptSim = personas.some(p => p.simSource === "transcript")
         const hasSimReaction = simObservations.length > 0
         return json(
@@ -13454,14 +13460,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     if (req.method === "GET" && path === "/api/account/plan") {
       const ms = await membershipsFor(me); const active = ms[0]
       if (!active) return json({ error: "No account." }, 400)
-      const billing = await accountBillingState(active.workspaceId)
+      const [billing, unlimited] = await Promise.all([accountBillingState(active.workspaceId), isAccountUnlimited(active.workspaceId)])
       // KLA-547: the plan's price (cents) for the current interval, so the checkout-success page
       // can fire a client-side GA4/PostHog `purchase` with the right value + a dedup-matched
       // transaction_id (billing.stripeSubscriptionId). null for free / uncatalogued plans.
       const planPriceCents = (STRIPE_PRICE_CATALOG as any)?.[billing.plan]?.[billing.billingInterval ?? "month"]?.unitAmount ?? null
       return json({
         plan: billing.plan,
-        unlimited: await isAccountUnlimited(active.workspaceId),
+        unlimited,
         billing,
         priceCents: planPriceCents,
         // KLAVITYKLA-313: past_due grace-degrade state (banner + days-remaining live here). Benign
@@ -13479,21 +13485,22 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       const ms = await membershipsFor(me); const active = ms[0]
       if (!active) return json({ error: "No account." }, 400)
       const period = url.searchParams.get("period") || usagePeriod()
-      const metrics = await getAccountUsage(active.workspaceId, { period })
-      const usage: Record<string, number> = { sim_review: 0, autosim_walk: 0 }
-      for (const m of metrics) usage[m.metric] = m.count
-      // KLAVITYKLA-309: attach the current plan + per-metric display meters (used/limit/pct) so the
-      // billing drawer can render usage-vs-allowance progress bars from this single call.
-      const billing = await accountBillingState(active.workspaceId)
-      const meters = buildUsageMeters(billing.plan, usage)
-      // KLAVITYKLA-276: customer-facing cost + per-project breakdown. Attribute the metered usage
-      // (this period) and AI spend (today) to each project, and surface the account plan quotas +
-      // the tenant daily AI budget so the drawer can show "which project spent what, vs allowance".
-      const [projUsageRows, projSpendRows, budget] = await Promise.all([
+      // Independent reads → one parallel wave (each sequential query is a full round trip to Turso).
+      const [metrics, billing, projUsageRows, projSpendRows, budget] = await Promise.all([
+        getAccountUsage(active.workspaceId, { period }),
+        accountBillingState(active.workspaceId),
         getAccountUsageByProject(active.workspaceId, { period }),
         tenantTodaySpendByProject(active.workspaceId),
         tenantBudgetRemaining(active.workspaceId),
       ])
+      const usage: Record<string, number> = { sim_review: 0, autosim_walk: 0 }
+      for (const m of metrics) usage[m.metric] = m.count
+      // KLAVITYKLA-309: attach the current plan + per-metric display meters (used/limit/pct) so the
+      // billing drawer can render usage-vs-allowance progress bars from this single call.
+      const meters = buildUsageMeters(billing.plan, usage)
+      // KLAVITYKLA-276: customer-facing cost + per-project breakdown. Attribute the metered usage
+      // (this period) and AI spend (today) to each project, and surface the account plan quotas +
+      // the tenant daily AI budget so the drawer can show "which project spent what, vs allowance".
       const projects = buildProjectUsage(projUsageRows, projSpendRows)
       const quotas = PLAN_QUOTAS[normalizePlan(billing.plan)]
       const cost = {
@@ -16149,6 +16156,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const search = (sp.get("q") ?? "").trim().slice(0, 500) || undefined
         const page = Math.max(1, Number(sp.get("page") || "1"))
         const limit = Math.min(200, Math.max(1, Number(sp.get("limit") || "50")))
+        const revP = db.execute({ sql: "SELECT COUNT(*) AS c, COALESCE(MAX(created_at),0) AS cr, COALESCE(MAX(updated_at),0) AS u FROM feedback WHERE project_id=?", args: [proj.id] }).catch(() => null)
         const result = await listTicketsPaginated(proj.id, { statuses, priorities, assignees, reporters, sources, labels, search, page, limit })
         const ticketIds = result.tickets.map((t: any) => t.id)
         const labelsMap = await labelsForFeedbackBatch(ticketIds)
@@ -16157,7 +16165,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // (fresh fetch OR idle prefetch) records an AUTHORITATIVE baseline. Without this, a board warmed by
         // the prefetch had no rev baseline; boardRevTick's first sample blessed the (possibly already-stale)
         // cache and never revalidated. Same formula → the poll compares like-for-like.
-        const revRow = await db.execute({ sql: "SELECT COUNT(*) AS c, COALESCE(MAX(created_at),0) AS cr, COALESCE(MAX(updated_at),0) AS u FROM feedback WHERE project_id=?", args: [proj.id] }).catch(() => null)
+        // Started alongside the rows query (not after it) to save a round trip; this also narrows the window in which a write could land between the two reads.
+        const revRow = await revP
         const rr: any = revRow && revRow.rows[0] ? revRow.rows[0] : {}
           ; (result as any).rev = String(rr.c ?? 0) + ":" + String(rr.cr ?? 0) + ":" + String(rr.u ?? 0)
         return json(result)
