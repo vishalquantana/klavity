@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="A desktop preview renders correctly while the same app overflows and clips on a phone viewport">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="105" x2="800" y2="105" stroke="#f5f0e8" stroke-opacity="0.04"/>
+  <line x1="0" y1="315" x2="800" y2="315" stroke="#f5f0e8" stroke-opacity="0.04"/>
+
+  <!-- desktop preview: looks fine -->
+  <rect x="48" y="96" width="310" height="212" rx="12" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-opacity="0.55"/>
+  <line x1="48" y1="126" x2="358" y2="126" stroke="#6366f1" stroke-opacity="0.4"/>
+  <circle cx="66" cy="111" r="4" fill="#f5f0e8" fill-opacity="0.3"/>
+  <circle cx="80" cy="111" r="4" fill="#f5f0e8" fill-opacity="0.3"/>
+  <circle cx="94" cy="111" r="4" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="70" y="146" width="120" height="10" rx="5" fill="#6366f1" fill-opacity="0.75"/>
+  <rect x="70" y="170" width="266" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.18"/>
+  <rect x="70" y="186" width="230" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.18"/>
+  <rect x="70" y="214" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="140" y="214" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="210" y="214" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="280" y="214" width="56" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <circle cx="344" cy="112" r="13" fill="#4ade80" fill-opacity="0.16" stroke="#4ade80"/>
+  <polyline points="338,112 342.5,117 350,106" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- flow arrow -->
+  <line x1="378" y1="202" x2="470" y2="202" stroke="#6366f1" stroke-width="2" stroke-dasharray="7 6"/>
+  <polyline points="462,195 471,202 462,209" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- phone viewport: overflow + clipping -->
+  <rect x="520" y="60" width="150" height="300" rx="22" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-opacity="0.55"/>
+  <rect x="580" y="70" width="30" height="5" rx="2.5" fill="#f5f0e8" fill-opacity="0.25"/>
+  <rect x="538" y="96" width="120" height="10" rx="5" fill="#6366f1" fill-opacity="0.75"/>
+  <rect x="538" y="122" width="170" height="7" rx="3.5" fill="#f87171" fill-opacity="0.65"/>
+  <rect x="538" y="138" width="196" height="7" rx="3.5" fill="#f87171" fill-opacity="0.65"/>
+  <rect x="538" y="166" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="608" y="166" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="678" y="166" width="58" height="44" rx="7" fill="#f87171" fill-opacity="0.22" stroke="#f87171" stroke-opacity="0.5"/>
+  <rect x="538" y="232" width="56" height="16" rx="8" fill="#f87171" fill-opacity="0.2" stroke="#f87171" stroke-opacity="0.6"/>
+  <rect x="538" y="336" width="114" height="34" rx="8" fill="#6366f1" fill-opacity="0.3" stroke="#f87171" stroke-opacity="0.7" stroke-dasharray="5 4"/>
+  <line x1="520" y1="330" x2="670" y2="330" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+  <!-- bug markers -->
+  <circle cx="726" cy="132" r="11" fill="#f87171" fill-opacity="0.18" stroke="#f87171"/>
+  <line x1="726" y1="127" x2="726" y2="134" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="726" cy="138.5" r="1.4" fill="#f87171"/>
+  <circle cx="762" cy="188" r="11" fill="#f87171" fill-opacity="0.18" stroke="#f87171"/>
+  <line x1="762" y1="183" x2="762" y2="190" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="762" cy="194.5" r="1.4" fill="#f87171"/>
+</svg>

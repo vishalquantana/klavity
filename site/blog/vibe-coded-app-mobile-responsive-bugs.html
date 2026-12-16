@@ -1,0 +1,202 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Coded App Mobile Responsive Bugs: Find Them First · Klavity</title>
+<meta name="description" content="Vibe coded app mobile responsive bugs come from desktop-first AI output: overflow, clipped 100vh heroes, hover-only menus. How to find and fix them.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-mobile-responsive-bugs">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Vibe Coded App Mobile Responsive Bugs: Find Them First"><meta property="og:description" content="Vibe coded app mobile responsive bugs come from desktop-first AI output: overflow, clipped 100vh heroes, hover-only menus. How to find and fix them.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-mobile-responsive-bugs"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-mobile-responsive-bugs.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Vibe Coded App Mobile Responsive Bugs: Find Them First"><meta name="twitter:description" content="Vibe coded app mobile responsive bugs come from desktop-first AI output: overflow, clipped 100vh heroes, hover-only menus. How to find and fix them."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-mobile-responsive-bugs.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Vibe Coded App Mobile Responsive Bugs: Find Them First","description":"Vibe coded app mobile responsive bugs come from desktop-first AI output: overflow, clipped 100vh heroes, hover-only menus. How to find and fix them.","datePublished":"2026-12-16","dateModified":"2026-12-16","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-mobile-responsive-bugs.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-mobile-responsive-bugs","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Vibe Coded App Mobile Responsive Bugs: Find Them First","item":"https://klavity.in/blog/vibe-coded-app-mobile-responsive-bugs"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-mobile-responsive-bugs"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does my Lovable or Bolt app look broken on mobile?","acceptedAnswer":{"@type":"Answer","text":"Because the builder previews your app in a desktop-width pane, so the AI only ever optimises the wide layout. Generated code often mixes mobile-first utility classes with hardcoded pixel widths that no breakpoint overrides, which produces horizontal overflow and clipped sections at phone width."}},{"@type":"Question","name":"Why is my hero section cut off on an iPhone?","acceptedAnswer":{"@type":"Answer","text":"Almost always a 100vh or h-screen height. iOS Safari resolves vh against the largest viewport, ignoring the visible URL bar, so the bottom of the section sits below the fold. Use 100dvh or svh with a vh fallback."}},{"@type":"Question","name":"How do I find what causes horizontal scroll on mobile?","acceptedAnswer":{"@type":"Answer","text":"In the browser console, compare document.documentElement.scrollWidth with clientWidth to confirm the page overflows, then temporarily apply '* { outline: 1px solid red }' to see which element extends past the viewport. The culprit is usually a fixed width, a wide table or a long unbroken string."}},{"@type":"Question","name":"Is Chrome DevTools device mode enough to test mobile?","acceptedAnswer":{"@type":"Answer","text":"No. It reproduces viewport width and breakpoints, but not the software keyboard, dynamic viewport resizing, real touch dispatch or device pixel density. Use it for a fast overflow pass, then walk your main flows on a real phone with the keyboard open."}},{"@type":"Question","name":"How small is too small for a tap target?","acceptedAnswer":{"@type":"Answer","text":"WCAG 2.2 Success Criterion 2.5.8 sets a minimum of 24 by 24 CSS pixels. Apple's Human Interface Guidelines recommend 44pt and Material Design recommends 48dp, so treat 24px as the floor rather than the goal."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-16</div>
+    <h1>Vibe Coded App Mobile Responsive Bugs: Find Them First</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="A desktop preview renders correctly while the same app overflows and clips on a phone viewport">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="105" x2="800" y2="105" stroke="#f5f0e8" stroke-opacity="0.04"/>
+  <line x1="0" y1="315" x2="800" y2="315" stroke="#f5f0e8" stroke-opacity="0.04"/>
+
+  <!-- desktop preview: looks fine -->
+  <rect x="48" y="96" width="310" height="212" rx="12" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-opacity="0.55"/>
+  <line x1="48" y1="126" x2="358" y2="126" stroke="#6366f1" stroke-opacity="0.4"/>
+  <circle cx="66" cy="111" r="4" fill="#f5f0e8" fill-opacity="0.3"/>
+  <circle cx="80" cy="111" r="4" fill="#f5f0e8" fill-opacity="0.3"/>
+  <circle cx="94" cy="111" r="4" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="70" y="146" width="120" height="10" rx="5" fill="#6366f1" fill-opacity="0.75"/>
+  <rect x="70" y="170" width="266" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.18"/>
+  <rect x="70" y="186" width="230" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.18"/>
+  <rect x="70" y="214" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="140" y="214" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="210" y="214" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="280" y="214" width="56" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <circle cx="344" cy="112" r="13" fill="#4ade80" fill-opacity="0.16" stroke="#4ade80"/>
+  <polyline points="338,112 342.5,117 350,106" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- flow arrow -->
+  <line x1="378" y1="202" x2="470" y2="202" stroke="#6366f1" stroke-width="2" stroke-dasharray="7 6"/>
+  <polyline points="462,195 471,202 462,209" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- phone viewport: overflow + clipping -->
+  <rect x="520" y="60" width="150" height="300" rx="22" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-opacity="0.55"/>
+  <rect x="580" y="70" width="30" height="5" rx="2.5" fill="#f5f0e8" fill-opacity="0.25"/>
+  <rect x="538" y="96" width="120" height="10" rx="5" fill="#6366f1" fill-opacity="0.75"/>
+  <rect x="538" y="122" width="170" height="7" rx="3.5" fill="#f87171" fill-opacity="0.65"/>
+  <rect x="538" y="138" width="196" height="7" rx="3.5" fill="#f87171" fill-opacity="0.65"/>
+  <rect x="538" y="166" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="608" y="166" width="58" height="44" rx="7" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="678" y="166" width="58" height="44" rx="7" fill="#f87171" fill-opacity="0.22" stroke="#f87171" stroke-opacity="0.5"/>
+  <rect x="538" y="232" width="56" height="16" rx="8" fill="#f87171" fill-opacity="0.2" stroke="#f87171" stroke-opacity="0.6"/>
+  <rect x="538" y="336" width="114" height="34" rx="8" fill="#6366f1" fill-opacity="0.3" stroke="#f87171" stroke-opacity="0.7" stroke-dasharray="5 4"/>
+  <line x1="520" y1="330" x2="670" y2="330" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+  <!-- bug markers -->
+  <circle cx="726" cy="132" r="11" fill="#f87171" fill-opacity="0.18" stroke="#f87171"/>
+  <line x1="726" y1="127" x2="726" y2="134" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="726" cy="138.5" r="1.4" fill="#f87171"/>
+  <circle cx="762" cy="188" r="11" fill="#f87171" fill-opacity="0.18" stroke="#f87171"/>
+  <line x1="762" y1="183" x2="762" y2="190" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="762" cy="194.5" r="1.4" fill="#f87171"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI builders generate and preview code in a desktop-width frame, so vibe-coded apps ship with mobile layouts nobody ever rendered. The four recurring failures are horizontal overflow from fixed widths, 100vh sections clipped by mobile browser chrome, hover-only menus unreachable by touch, and tap targets under the 24x24 CSS px WCAG 2.2 minimum.</div>
+    <div class="prose"><p><strong>Vibe coded app mobile responsive bugs</strong> happen because AI builders like Lovable, Bolt, v0 and Cursor generate and preview code in a wide desktop frame, so the layout they optimise for is the only one anyone ever looks at. The most common failures are horizontal overflow from fixed pixel widths, <em>100vh</em> sections that get cut off by mobile browser chrome, hover-only menus that a touch device can never open, and tap targets too small to hit reliably. All four are invisible in the builder preview and obvious within seconds on a real phone — which is why they are usually found by a client or a user rather than by you.</p>
+
+<h2>Why do AI builders produce mobile responsive bugs in the first place?</h2>
+
+<p>An AI coding tool writes toward whatever it can verify. In Lovable, Bolt, v0 or a Cursor dev server, that verification surface is a desktop-width preview pane. Nothing in the loop ever renders the component at 390px, so nothing in the loop ever penalises a layout that breaks there.</p>
+
+<p>Three mechanics make this worse than ordinary hand-written front-end code:</p>
+
+<ul>
+<li><strong>Prompts describe content, not constraints.</strong> "A pricing section with four plans side by side" is a desktop instruction. The model obliges literally — four columns, no wrap rule — and you never said what should happen at phone width.</li>
+<li><strong>Generated code mixes mobile-first and fixed sizing.</strong> Tailwind is mobile-first by design: an unprefixed class applies at every width and <em>sm:</em>, <em>md:</em>, <em>lg:</em> layer on top as the screen grows. Generated markup frequently ignores that and reaches for hardcoded <em>w-[520px]</em>, <em>min-w</em> values or inline pixel styles, which no breakpoint ever overrides.</li>
+<li><strong>Iteration compounds it.</strong> Each follow-up prompt patches the desktop view again. Responsive classes that did exist get dropped during a rewrite, and because the preview still looks right, nothing flags the regression.</li>
+</ul>
+
+<p>This is the same root cause behind other categories we have written up — see <a href="/blog/vibe-coded-app-performance-issues">vibe coded app performance issues</a> — the model optimises for the surface it is shown, and mobile is never that surface.</p>
+
+<h2>What are the most common vibe coded app mobile responsive bugs?</h2>
+
+<p>These recur across AI-built apps regardless of which builder produced them:</p>
+
+<table>
+<tr><th>Symptom on a phone</th><th>Usual cause in generated code</th><th>Fix</th></tr>
+<tr><td>Whole page scrolls sideways</td><td>A fixed-width element, wide table or long unbroken string pushes past the viewport</td><td>Find the offender, then <em>max-width:100%</em>, <em>overflow-x:auto</em> on a wrapper, or <em>overflow-wrap:anywhere</em></td></tr>
+<tr><td>Hero section clipped; button below the fold</td><td><em>h-screen</em> / <em>100vh</em>, which iOS Safari resolves against the <em>largest</em> viewport, ignoring the visible URL bar</td><td>Use <em>100dvh</em> (or <em>svh</em>) with a <em>vh</em> fallback</td></tr>
+<tr><td>Dropdown or nav menu cannot be opened</td><td>Interaction bound to <em>:hover</em> only, with no click or tap handler</td><td>Drive it from click/focus state; treat hover as enhancement</td></tr>
+<tr><td>Taps land on the wrong control</td><td>Icon buttons sized to the glyph, placed edge to edge</td><td>WCAG 2.2 SC 2.5.8 sets a 24x24 CSS px minimum; Apple's HIG recommends 44pt and Material 48dp</td></tr>
+<tr><td>Page zooms in when a field is focused</td><td>Input <em>font-size</em> under 16px</td><td>Set form inputs to 16px or larger on mobile</td></tr>
+<tr><td>Keyboard covers the input or submit button</td><td>Bottom-anchored <em>position:fixed</em> bar, no visual-viewport handling</td><td>Respond to <em>window.visualViewport</em> resize, or keep the action in flow</td></tr>
+<tr><td>Modal opens with its buttons unreachable</td><td>Fixed modal height, no internal scroll container</td><td><em>max-height</em> in <em>dvh</em> plus <em>overflow-y:auto</em> on the body of the modal</td></tr>
+<tr><td>A fixed header scrolls away or mispositions</td><td><em>position:fixed</em> inside an ancestor with a <em>transform</em>, <em>filter</em> or <em>backdrop-filter</em>, which becomes its containing block</td><td>Move the fixed element out of the transformed subtree</td></tr>
+</table>
+
+<p>The horizontal-overflow one is worth calling out because it is the most reported and the easiest to diagnose. In the browser console, <em>document.documentElement.scrollWidth &gt; document.documentElement.clientWidth</em> tells you whether the page overflows at all; temporarily applying <em>* { outline: 1px solid red }</em> shows you which box is sticking out.</p>
+
+<h2>How do you test a vibe-coded app on mobile properly?</h2>
+
+<p>Browser device mode is a starting point, not a verdict. It resizes the viewport and fakes a user agent, but it does not reproduce the software keyboard, dynamic viewport resizing as browser chrome collapses, real touch dispatch, or the device's actual pixel density.</p>
+
+<table>
+<tr><th>Method</th><th>Catches</th><th>Misses</th></tr>
+<tr><td>DevTools device mode</td><td>Overflow, breakpoint layout, cramped spacing</td><td>Keyboard overlap, <em>dvh</em> behaviour, hover-vs-touch, real font rendering</td></tr>
+<tr><td>Your own phone</td><td>Nearly everything, on one OS and one screen size</td><td>Other engines and sizes; it is also manual and never gets repeated</td></tr>
+<tr><td>Scripted E2E at mobile viewports</td><td>Regressions, repeatably, on every change</td><td>Only what you wrote assertions for</td></tr>
+<tr><td>AI persona testing</td><td>Unscripted flows the way a real user drives them, including what is unreachable by touch</td><td>Device-specific hardware quirks</td></tr>
+</table>
+
+<p>A workable routine for a solo founder or a small agency team: run a fast overflow and tap-target pass in device mode, then walk the two or three flows that actually make money — signup, checkout, the core create action — on a real phone with the keyboard open. Then automate that walk so the next AI edit cannot silently undo it. Our <a href="/blog/how-to-qa-a-vibe-coded-app">guide to QA-ing a vibe-coded app</a> covers the surrounding process, and <a href="/blog/ai-responsive-design-testing">AI responsive design testing</a> goes deeper on the automation side.</p>
+
+<h2>Which responsive bugs should block launch?</h2>
+
+<p>Not every misalignment is worth delaying a ship date. Sort by whether the bug stops a user completing a task:</p>
+
+<ol>
+<li><strong>Blockers — fix before launch.</strong> Anything that makes a primary action impossible on a phone: an unreachable submit button, a menu that cannot be opened by touch, a modal whose confirm is off-screen, a form field the keyboard permanently covers.</li>
+<li><strong>Serious — fix in the first week.</strong> Page-wide horizontal scroll, clipped hero content, zoom-on-focus, tap targets under the 24px minimum. These erode trust and conversion without fully blocking anyone.</li>
+<li><strong>Cosmetic — queue it.</strong> Slightly tight padding, a heading that wraps awkwardly, an image that crops a little oddly at one breakpoint.</li>
+</ol>
+
+<p>If you are handing the app to a client, the blockers list is non-negotiable. A client who opens your build on their own phone in the handoff meeting and cannot tap the signup button has formed a view of your work that no later fix undoes.</p>
+
+<h2>Can AI QA catch mobile responsive bugs automatically?</h2>
+
+<p>Partly, and the split matters. Deterministic checks — overflow, target size, contrast, viewport units — are mechanical and should be automated outright. Interaction failures are harder, because the question is not "is this element 24px?" but "can a person holding a phone actually finish this flow?"</p>
+
+<p>That is the gap Klavity is built around. <a href="/sims">Sims</a> runs AI personas through your app at mobile viewports and reports where a flow dead-ends rather than only where a pixel is off. <a href="/autosim">AutoSim</a> turns the flows that matter into self-healing E2E tests, so a later prompt that strips a responsive class fails a check instead of reaching a client. And when a bug does surface in review, <a href="/snap">Snap</a> captures it from the browser with viewport size, console output and network state attached — the context that turns "it's broken on mobile" into a ticket someone can act on. For the wider picture, start with our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<h2>What should you do next?</h2>
+
+<p>Open your app on your own phone, in portrait, and try to complete your single most important flow with the keyboard up. Then run the overflow check in the console. Most AI-built apps fail at least one of those two in under a minute — and finding it yourself is the entire difference between a polished launch and a client bug report.</p>
+
+<p><a href="/onboarding"><strong>Try Klavity free</strong></a> and let AI personas walk your app at mobile viewports before your users do.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Check scrollWidth vs clientWidth to confirm horizontal overflow</li><li>Replace 100vh hero heights with 100dvh plus a vh fallback</li><li>Give every hover interaction a click or focus path for touch</li><li>Walk your main flow on a real phone with the keyboard open</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Why does my Lovable or Bolt app look broken on mobile?</summary><p>Because the builder previews your app in a desktop-width pane, so the AI only ever optimises the wide layout. Generated code often mixes mobile-first utility classes with hardcoded pixel widths that no breakpoint overrides, which produces horizontal overflow and clipped sections at phone width.</p></details><details><summary>Why is my hero section cut off on an iPhone?</summary><p>Almost always a 100vh or h-screen height. iOS Safari resolves vh against the largest viewport, ignoring the visible URL bar, so the bottom of the section sits below the fold. Use 100dvh or svh with a vh fallback.</p></details><details><summary>How do I find what causes horizontal scroll on mobile?</summary><p>In the browser console, compare document.documentElement.scrollWidth with clientWidth to confirm the page overflows, then temporarily apply '* { outline: 1px solid red }' to see which element extends past the viewport. The culprit is usually a fixed width, a wide table or a long unbroken string.</p></details><details><summary>Is Chrome DevTools device mode enough to test mobile?</summary><p>No. It reproduces viewport width and breakpoints, but not the software keyboard, dynamic viewport resizing, real touch dispatch or device pixel density. Use it for a fast overflow pass, then walk your main flows on a real phone with the keyboard open.</p></details><details><summary>How small is too small for a tap target?</summary><p>WCAG 2.2 Success Criterion 2.5.8 sets a minimum of 24 by 24 CSS pixels. Apple's Human Interface Guidelines recommend 44pt and Material Design recommends 48dp, so treat 24px as the floor rather than the goal.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

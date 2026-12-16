@@ -1286,5 +1286,12 @@
     "excerpt": "AI test data generation produces realistic records and edge-case inputs for tests, instead of hand-written fixtures or a risky production dump.",
     "category": "Guides",
     "date": "2026-12-15"
+  },
+  {
+    "slug": "vibe-coded-app-mobile-responsive-bugs",
+    "title": "Vibe Coded App Mobile Responsive Bugs: Find Them First",
+    "excerpt": "Vibe coded app mobile responsive bugs come from desktop-first AI output: overflow, clipped 100vh heroes, hover-only menus. How to find and fix them.",
+    "category": "Guides",
+    "date": "2026-12-16"
   }
 ]
