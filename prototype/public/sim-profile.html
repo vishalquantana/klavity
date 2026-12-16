@@ -165,7 +165,9 @@ const fmtDate = (ts) => ts ? new Date(Number(ts)).toLocaleDateString(undefined,{
 
 // /sim/<id> + ?project=<pid>
 const SIM_ID = decodeURIComponent((location.pathname.match(/^\/sim\/([^/]+)/) || [,""])[1] || "")
-const PROJECT_ID = new URLSearchParams(location.search).get("project") || ""
+// `let`: load()'s 404 fallback re-points this at the project that actually holds the Sim, so later
+// project-scoped calls (Add transcript, edits) hit the same project (KD-3244).
+let PROJECT_ID = new URLSearchParams(location.search).get("project") || ""
 const pq = (p) => PROJECT_ID ? p + (p.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(PROJECT_ID) : p
 
 const OUTCOME = {
@@ -275,7 +277,7 @@ async function load() {
       const pr = await fetch('/api/projects', { signal: ctrl.signal }).then(x => x.ok ? x.json() : {}).catch(() => ({}))
       for (const p of (pr.projects || [])) {
         const attempt = await fetch('/api/sims/' + encodeURIComponent(SIM_ID) + '/profile?project=' + encodeURIComponent(p.id), { signal: ctrl.signal })
-        if (attempt.ok) { r = attempt; break }
+        if (attempt.ok) { r = attempt; PROJECT_ID = String(p.id); break }
       }
     }
     if (r.status === 401) { location.href = "/login"; return }
@@ -426,7 +428,7 @@ async function txAddSubmit() {
   try {
     const r = await fetch(pq('/api/transcripts'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transcript: text })
+      body: JSON.stringify({ transcript: text, simId: SIM_ID })
     })
     if (!r.ok) { const d = await r.json().catch(()=>({})); m.textContent = d.error || 'Error adding transcript.'; m.className = 'tx-add-msg bad'; return }
     m.textContent = 'Saved! Refreshing…'; m.className = 'tx-add-msg ok'

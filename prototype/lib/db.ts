@@ -6680,12 +6680,18 @@ export async function transcriptById(projectId: string, id: string): Promise<Tra
 
 // Distinct transcripts referenced by the sim's trait_events.transcriptId, excluding the
 // "legacy_import" sentinel, joined to the project's transcript rows, newest-first by sourceDate.
+// KD-3244: also includes transcripts reconciled against this sim (reconcile_runs) — a transcript
+// added from the Sim profile that yields zero trait changes must still show as a source.
 export async function sourceTranscriptsForSim(
   simId: string,
   projectId: string,
 ): Promise<{ id: string; title: string | null; sourceDate: number; addedBy: string }[]> {
   const events = await listTraitEvents(simId)
-  const ids = [...new Set(events.map((e) => e.transcriptId).filter((t): t is string => !!t && t !== "legacy_import"))]
+  const runs = await db!.execute({ sql: "SELECT transcript_id FROM reconcile_runs WHERE sim_id=?", args: [simId] })
+  const ids = [...new Set([
+    ...events.map((e) => e.transcriptId),
+    ...runs.rows.map((r: any) => String(r.transcript_id)),
+  ].filter((t): t is string => !!t && t !== "legacy_import"))]
   if (!ids.length) return []
   const byId = new Map((await listTranscripts(projectId)).map((t) => [t.id, t]))
   return ids

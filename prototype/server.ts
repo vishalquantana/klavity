@@ -8281,6 +8281,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         if (m && "simId" in m) matched.push({ simId: m.simId })
         else if (m && "needsConfirm" in m) needsConfirm.push(m.needsConfirm)
       }
+      // KD-3244: the Sim profile's "Add transcript" names its Sim explicitly — always reconcile
+      // against it (when it belongs to this project) so the transcript is linked to that Sim even if
+      // the persona-name match above didn't pick it.
+      const targetSimId = body.simId ? String(body.simId) : ""
+      if (targetSimId && sims.some((s) => s.id === targetSimId)) matched.unshift({ simId: targetSimId })
       // de-dup matched Sims (two extracted personas could both map to one Sim — reconcile it once).
       const matchedSimIds = [...new Set(matched.map((m) => m.simId))]
 
