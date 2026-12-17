@@ -38342,12 +38342,15 @@
             function clearCreatedView() {
               ov.classList.remove("sm-modal-created"); $("smCreated").hidden = true;
             }
-            function showSuccessPanel(addedName, addedCount, merged, simId) {
+            function showSuccessPanel(addedName, addedCount, merged, simId, opts) {
               const many = addedCount && addedCount > 1, dup = merged && !many;
               // Presets list five ready-made Sims side by side; adding one is a complete action (like Describe), so it
               // gets the "Sim created!" view and closes too, instead of only a toast while the others are still unadded.
               const fromPreset = lastSimSource === (PANE_TO_SOURCE["preset"] || "preset");
-              if (!fromPreset && out.querySelector(".sm-sim:not(.added)")) {
+              // KD-3239: "Add selected" is a finishing action — the user picked exactly the Sims they want, so it always
+              // shows the "Sims created!" view, even when some suggested Sims were left unselected.
+              const finish = !!(opts && opts.finish);
+              if (!fromPreset && !finish && out.querySelector(".sm-sim:not(.added)")) {
                 klavToast(esc(dup ? (addedName || "That Sim") + " already exists — merged into your existing one." : (addedName || "Sim") + " added."));
                 return;
               }
@@ -38582,9 +38585,14 @@
                 Promise.all(btns.map(b => { const i = +b.dataset.add; const card = b.closest(".sm-sim"); return saveSim(lastSims[i], card, b, { defer: true }); }))
                   // JTBD 3.10: when the batch is a single Sim that already existed, surface the merged heading.
             .then(results => {
-              const firstId = (results && results.find(r => r && r.id)) ? results.find(r => r && r.id).id : null;
-              const isMerged = count === 1 && results && results[0] && results[0].merged === true;
-              showSuccessPanel(null, count, isMerged, firstId);
+              // KD-3239: count only the Sims that actually saved (a failed one returns undefined and shows its own error).
+              const saved = (results || []).filter(r => r && (r.id || r.merged !== undefined));
+              if (!saved.length) return;
+              const firstId = (saved.find(r => r.id) || {}).id || null;
+              const isMerged = saved.length === 1 && saved[0].merged === true;
+              const oneName = saved.length === 1 ? ((lastSims[+btns[results.indexOf(saved[0])].dataset.add] || {}).name || null) : null;
+              // A partial failure keeps the dialog (and its error) visible — only a clean batch jumps to "Sims created!".
+              showSuccessPanel(oneName, saved.length, isMerged, firstId, { finish: saved.length === results.length });
             })
                   .catch(() => { }) // individual errors already surface via fail()
                   .finally(() => updateSimSelection()); // re-enable "Add selected" for any Sims that failed
