@@ -7207,6 +7207,16 @@
       color: var(--paper-faint)
     }
 
+    /* KD-3238: required-URL error */
+    .sup-msg.sup-msg-err {
+      color: var(--rose)
+    }
+
+    #supUrlInput.sup-invalid {
+      border-color: var(--rose);
+      box-shadow: 0 0 0 3px rgba(219, 39, 119, .12)
+    }
+
     /* Empty message / results take no space, so the card is as tight as the design when idle. */
     .sup-msg:empty,
     .sup-results:empty {
@@ -21876,6 +21886,10 @@
       // first chance to lazily load the initial view's on-demand data. Settings data still waits for a
       // real Settings navigation.
       if (typeof loadViewData === "function") loadViewData(document.body.getAttribute("data-view") || "overview")
+      // KD-3187: a reload ON #guards ran the boot setView('guards') before window.loadExpectations existed (it is
+      // defined in a later script block) and before the project was known, so the board was never fetched — blank
+      // after Empty Cache and Hard Refresh. Load it now that the project is resolved.
+      if (document.body.getAttribute("data-view") === "guards" && typeof window.loadExpectations === "function") window.loadExpectations()
       mountReportWidget()
       if (data.active && data.active.id) {
         if (!superseded) swrWrite(dashCacheKey(data.active.id), data)
@@ -26079,7 +26093,10 @@
             if (wantOpen && (!_supPick.open || (host && host.hidden))) { _supPick.open = true; supPickRender() }
             else if (!wantOpen && (_supPick.open || (host && !host.hidden))) { _supPick.open = false; supPickRender() }
             const spinning = document.getElementById("supSpinner")?.classList.contains("show")
-            const needPick = multi && (!hasUrl || _supPick.selected.size === 0)
+            // KD-3238: an empty URL must NOT disable Run Sims — clicking it is how the user gets the "URL is required."
+            // error (a disabled button swallowed the click silently). Only "URL typed, no Sim ticked" disables it.
+            const needPick = multi && hasUrl && _supPick.selected.size === 0
+            if (hasUrl) supUrlErr(false)
             // WP-S2: Sims exist but every one is inactive, so nothing can run until one is activated.
             const allInactive = ((state && state.sims) || []).length > 0 && supPickSims().length === 0
             const INACTIVE_MSG = "All your Sims are inactive. Activate a Sim to run a preview."
@@ -26128,12 +26145,22 @@
     }
     window.selectAndFocusDev = selectAndFocusDev
 
+    // KD-3238: required-URL validation for "Preview a URL with your Sims" — red message + outlined input, cleared on typing.
+    var SUP_URL_REQUIRED = "URL is required."   // var: supPickRefresh (defined earlier) may run before this line
+    function supUrlErr(on) {
+      const inp = document.getElementById("supUrlInput"), msg = document.getElementById("supMsg")
+      if (inp) { inp.classList.toggle("sup-invalid", !!on); if (on) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid") }
+      if (!msg) return
+      if (on) { msg.textContent = SUP_URL_REQUIRED; msg.classList.add("sup-msg-err"); msg.setAttribute("role", "alert") }
+      else if (msg.classList.contains("sup-msg-err")) { if (msg.textContent === SUP_URL_REQUIRED) msg.textContent = ""; msg.classList.remove("sup-msg-err"); msg.removeAttribute("role") }
+    }
     async function runSimUrlPreview(forcedEnv) {
             const pid = curProjId()
             if (!pid) { $("supMsg").textContent = "Select a project first."; return }
             const urlInput = /** @type {HTMLInputElement} */ (document.getElementById("supUrlInput"))
             let pvUrl = (urlInput?.value || "").trim()
-            if (!pvUrl) { $("supMsg").textContent = "Enter a URL first."; urlInput?.focus(); return }
+            if (!pvUrl) { supUrlErr(true); urlInput?.focus(); return }
+            supUrlErr(false)
             if (!/^https?:\/\//i.test(pvUrl)) pvUrl = "https://" + pvUrl
 
       const envSel = /** @type {HTMLSelectElement} */ (document.getElementById("supEnvSelect"))
@@ -38342,12 +38369,15 @@
             function clearCreatedView() {
               ov.classList.remove("sm-modal-created"); $("smCreated").hidden = true;
             }
-            function showSuccessPanel(addedName, addedCount, merged, simId) {
+            function showSuccessPanel(addedName, addedCount, merged, simId, opts) {
               const many = addedCount && addedCount > 1, dup = merged && !many;
               // Presets list five ready-made Sims side by side; adding one is a complete action (like Describe), so it
               // gets the "Sim created!" view and closes too, instead of only a toast while the others are still unadded.
               const fromPreset = lastSimSource === (PANE_TO_SOURCE["preset"] || "preset");
-              if (!fromPreset && out.querySelector(".sm-sim:not(.added)")) {
+              // KD-3239: "Add selected" is a finishing action — the user picked exactly the Sims they want, so it always
+              // shows the "Sims created!" view, even when some suggested Sims were left unselected.
+              const finish = !!(opts && opts.finish);
+              if (!fromPreset && !finish && out.querySelector(".sm-sim:not(.added)")) {
                 klavToast(esc(dup ? (addedName || "That Sim") + " already exists — merged into your existing one." : (addedName || "Sim") + " added."));
                 return;
               }
@@ -38475,7 +38505,27 @@
         };
       }
 
+            // KD-3240: a manually defined Sim can't be added blank. Name and Description are required; show the
+            // error under each empty field (edit box opened if it was collapsed), focus the first, and send nothing.
+            function manualSimInvalid(s, cardEl) {
+              if (!s || !s._manual || !cardEl) return false;
+              const nameInp = cardEl.querySelector(".sm-edit-name"), sumInp = cardEl.querySelector(".sm-edit-summary");
+              const missing = [];
+              if (nameInp && !nameInp.value.trim()) missing.push([nameInp, "Enter a Sim name."]);
+              if (sumInp && !sumInp.value.trim()) missing.push([sumInp, "Enter a description for this Sim."]);
+              if (!missing.length) return false;
+              if (!cardEl.classList.contains("is-editing")) { const t = cardEl.querySelector("[data-edit-sim]"); if (t) t.click(); }
+              clearFieldErr();
+              missing.forEach(([inp, msg]) => {
+                const d = document.createElement("div"); d.className = "sm-ferr"; d.setAttribute("role", "alert"); d.textContent = msg;
+                inp.insertAdjacentElement("afterend", d);
+                inp.addEventListener("input", () => { if (d.parentNode) d.remove(); }, { once: true });
+              });
+              try { missing[0][0].focus(); } catch (e) { }
+              return true;
+            }
             async function saveSim(s, cardEl, btn, opts) {
+              if (manualSimInvalid(s, cardEl)) return;
               const orig = btn ? btn.textContent : ""; if (btn) { btn.disabled = true; btn.textContent = "Adding…"; }
               // Read the chosen simClass from the card's data-simclass attribute (may have been flipped by the picker);
               // fall back to the AI-returned simClass on the Sim object.
@@ -38582,9 +38632,14 @@
                 Promise.all(btns.map(b => { const i = +b.dataset.add; const card = b.closest(".sm-sim"); return saveSim(lastSims[i], card, b, { defer: true }); }))
                   // JTBD 3.10: when the batch is a single Sim that already existed, surface the merged heading.
             .then(results => {
-              const firstId = (results && results.find(r => r && r.id)) ? results.find(r => r && r.id).id : null;
-              const isMerged = count === 1 && results && results[0] && results[0].merged === true;
-              showSuccessPanel(null, count, isMerged, firstId);
+              // KD-3239: count only the Sims that actually saved (a failed one returns undefined and shows its own error).
+              const saved = (results || []).filter(r => r && (r.id || r.merged !== undefined));
+              if (!saved.length) return;
+              const firstId = (saved.find(r => r.id) || {}).id || null;
+              const isMerged = saved.length === 1 && saved[0].merged === true;
+              const oneName = saved.length === 1 ? ((lastSims[+btns[results.indexOf(saved[0])].dataset.add] || {}).name || null) : null;
+              // A partial failure keeps the dialog (and its error) visible — only a clean batch jumps to "Sims created!".
+              showSuccessPanel(oneName, saved.length, isMerged, firstId, { finish: saved.length === results.length });
             })
                   .catch(() => { }) // individual errors already surface via fail()
                   .finally(() => updateSimSelection()); // re-enable "Add selected" for any Sims that failed
@@ -38661,6 +38716,7 @@
           $("smBrief").value = "";
           $("smBriefStep").hidden = true; $("smManualBar").hidden = false;
           const customSim = {
+            _manual: true,   // KD-3240: saveSim requires a typed Name + Description for a manually defined Sim
             name: "New Sim",
             role: "User",
             summary: "",
@@ -41709,6 +41765,9 @@
             // B.10: the Guards board is its own top-level view now — expose its loader so the sidebar's
             // setView('guards') (a different script block) can populate it on activation.
             window.loadExpectations = loadExpectations
+            // KD-3187: if the page booted on #guards and the dashboard data already arrived before this block ran,
+            // load()'s hook above found no loader — fetch the board now. (No project yet → load() will call it.)
+            if (document.body.getAttribute("data-view") === "guards" && window.klavCurProjId && window.klavCurProjId()) loadExpectations()
           })();
   </script>
   <script>

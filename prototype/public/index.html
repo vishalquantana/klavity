@@ -154,6 +154,8 @@
   .xd-sub { font-size: 11.5px; color: var(--paper-faint); }
   .xd-saveall { margin-left: auto; }
   .ds-drafttag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--amber, #d98324); margin-top: 6px; }
+  .dock-sim { transition: box-shadow .3s, border-color .3s; }
+  .dock-sim.ds-focus { border-color: var(--indigo); box-shadow: 0 0 0 3px var(--indigo); }
   .ds-type { font-size: 10px; font-weight: 700; border-radius: 4px; padding: 2px 7px; margin-left: auto; }
   .t-client{background:rgba(99,102,241,.15);color:var(--blue)}.t-internal{background:var(--ink-4);color:var(--paper-dim)}
   .ds-insights { font-size: 11.5px; line-height: 1.5; color:var(--paper-dim); margin-top:8px; }
@@ -772,6 +774,21 @@ let sims = []
 // not the account's default one. No param → server falls back to the first project.
 function studioProjectId() { try { return new URLSearchParams(location.search).get("project") } catch (e) { return null } }
 function studioSimId() { try { return new URLSearchParams(location.search).get("sim") } catch (e) { return null } }
+// KD-3242: "Open in Studio" from a Sim profile passes ?focus=<simId>; the Studio scrolls that Sim into view.
+function studioFocusId() { try { return new URLSearchParams(location.search).get("focus") } catch (e) { return null } }
+let dockFocusDone = false
+function focusDockSim() {
+  const id = studioFocusId()
+  if (!id || dockFocusDone) return
+  const el = Array.from($("dock").querySelectorAll(".dock-sim")).find(d => d.dataset.simId === id)
+  if (!el) return
+  dockFocusDone = true // once per page load: later re-renders (filter toggle, edits) must not yank the scroll back
+  setTimeout(() => {
+    el.scrollIntoView({ behavior: "smooth", block: "center" })
+    el.classList.add("ds-focus")
+    setTimeout(() => el.classList.remove("ds-focus"), 2400)
+  }, 80)
+}
 function pq(path) { const p = studioProjectId(); if (!p) return path; return path + (path.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(p) }
 // Resolve the active Studio project with precedence (KLAVITYKLA-47):
 //   ?project= URL param, IF it names one of the user's projects (guards stale/foreign deep links)
@@ -836,6 +853,7 @@ async function loadSavedSims() {
       ssCancelPending()
       renderDock(); updateFlow()
       if (sims.length) switchL1Tab('sims')
+      focusDockSim()
     }
   } catch(e) { ssCancelPending() /* not logged in or offline */ }
 }
@@ -1040,6 +1058,7 @@ function renderDock(newIndex = -1) {
     const el = document.createElement("div")
     el.className = "dock-sim" + (i === newIndex ? " in" : "")
     el.dataset.idx = String(i)
+    if (s._id || s.id) el.dataset.simId = String(s._id || s.id)
     if (i === editingIndex) {
       el.innerHTML = editForm(s, i)
     } else {
