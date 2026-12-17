@@ -264,6 +264,7 @@ describe('recordMe overlay teardown', () => {
     const p = recordMe({ deps })
     const card = document.querySelector('[data-klavity-ui="recorder"]') as HTMLElement
     expect(card).not.toBeNull()
+    ;(card.querySelector('#klr-mic') as HTMLInputElement).checked = true
     ;(card.querySelector('#klr-start') as HTMLButtonElement).click()
     await tick()
     // now in the recording panel (Stop button present) with live tracks
@@ -456,6 +457,27 @@ describe('#639 camera OFF by default (opt-in)', () => {
     rec.pushChunk(500); ctrl.stop()
     const r = await ctrl.done
     expect(r.hadCamera).toBe(true)
+  })
+
+  it('KD-3151: asks for nothing until Start, then only the screen; the mic prompt needs its box ticked', async () => {
+    for (const mic of [false, true]) {
+      document.querySelectorAll('[data-klavity-ui="recorder"]').forEach((n) => n.remove())
+      const deps = makeDeps({}, { screen: new FakeStream(1, 0), user: new FakeStream(0, 1) })
+      const p = recordMe({ deps })
+      const host = document.querySelector('[data-klavity-ui="recorder"]') as HTMLElement
+      const box = host.querySelector('#klr-mic') as HTMLInputElement
+      expect(box.checked).toBe(false)
+      expect(deps.mediaDevices.getDisplayMedia).not.toHaveBeenCalled()
+      box.checked = mic
+      ;(host.querySelector('#klr-start') as HTMLButtonElement).click()
+      await new Promise((r) => setTimeout(r, 5))
+      expect(deps.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(1)
+      const gum = deps.mediaDevices.getUserMedia as any
+      expect(gum).toHaveBeenCalledTimes(mic ? 1 : 0)
+      if (mic) expect(gum.mock.calls[0][0].video).toBe(false)
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await p
+    }
   })
 
   it('consent panel: camera checkbox is UNCHECKED by default, CHECKED when opts.defaultCamera', async () => {

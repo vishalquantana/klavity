@@ -1620,8 +1620,8 @@ async function mount() {
       onMultiIssuesChange: ev ? (snap) => {
         void queueEvWrite(async () => { evSession = await setEvidenceMulti(ev.id, snap as any) ?? evSession; if (evSession) ev.multi = evSession.multi; updateEvDock() })
       } : undefined,
-      // KD-3151: "Report Multiple Issues" is a walkthrough of marked issues — no screen-share or mic prompt. The
-      // launcher steps aside while its bar is up.
+      // KD-3151: "Report Multiple Issues" records (onSplitRecording); marking issues is the no-recorder fallback.
+      // The launcher steps aside while its bar is up.
       allowWalkthrough: reportClarity && composerRecord,
       initialWalk: ev?.walk ?? undefined,
       onWalkChange: (walk) => {

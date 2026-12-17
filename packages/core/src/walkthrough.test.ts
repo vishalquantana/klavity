@@ -56,6 +56,17 @@ describe('prompt-free walkthrough', () => {
     expect(getDisplayMedia).not.toHaveBeenCalled(); expect(getUserMedia).not.toHaveBeenCalled()
   })
 
+  it('records instead whenever the host can record, and says so when a clip has no narration to split', async () => {
+    const onRecord = vi.fn(async () => ({ id: 'r1', dataUrl: 'data:video/webm;base64,QQ==', mime: 'video/webm', durationMs: 0, bytes: 1, width: 1, height: 1, screenOnly: true }))
+    const { c } = open({ allowRecording: true, onRecord, onSplitRecording: async () => [] })
+    expect(q(c, '#klavity-multi-start')!.textContent).toContain('Start walkthrough')
+    expect(onRecord).not.toHaveBeenCalled()
+    q(c, '#klavity-multi-start')!.click(); await flush()
+    expect(onRecord).toHaveBeenCalledTimes(1)
+    expect(bar()).toBeNull()
+    expect(q(c, '#klavity-multi-status')!.textContent).toContain('no narration')
+  })
+
   it('keeps the note when the page cannot be pictured and when AI fails', async () => {
     const { c, onSubmit } = open({ onCaptureViewport: async () => { throw new Error('x') }, onEnhance: async () => null })
     q(c, '#klavity-multi-start')!.click(); await flush()
