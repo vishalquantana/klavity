@@ -55,11 +55,16 @@ describe("stored test security code on a password-type account", () => {
   })
 
   for (const e of [{ NODE_ENV: "production" }, { KLAV_ENV: "production" }, { KLAV_ENV: "prod" }, { NODE_ENV: "Production" }] as const) {
-    test(`is refused in production (${JSON.stringify(e)}) and the message never contains the code`, async () => {
+    test(`the stored code is used in production too (${JSON.stringify(e)})`, async () => {
       setEnv(e)
-      const m = await err("{{cred:withcode:otp}}")
+      expect(await resolveCredRefs(P, "{{cred:withcode:otp}}")).toBe(STORED)
+    })
+
+    test(`an account with no stored code is still refused the env code in production (${JSON.stringify(e)})`, async () => {
+      setEnv({ ...e, KLAV_TEST_OTP: "1", KLAV_TEST_OTP_CODE: ENV_CODE })
+      const m = await err("{{cred:nocode:otp}}")
       expect(m).toMatch(/not permitted/i)
-      expect(m).not.toContain(STORED)
+      expect(m).not.toContain(ENV_CODE)
     })
   }
 
