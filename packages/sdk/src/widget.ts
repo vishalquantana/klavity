@@ -40,7 +40,7 @@ import {
 } from "./evidence-session"
 import { SimsLive, type LiveObservation } from "./sims-live"  // side-effecting: auto-installs window.KlavitySims on load
 import { startSimsWatch, type SimsWatchController } from "./sims-watch"
-import { openSelectSimsModal, createSelectSimsApi, managedSigOf, planManagedSync, isSimRunning, type ManagedSim, type ManagedSimAction } from "./sims-select-modal"
+import { openSelectSimsModal, createSelectSimsApi, managedSigOf, planManagedSync, planLandingReview, isSimRunning, type ManagedSim, type ManagedSimAction } from "./sims-select-modal"
 
 const HOST_ID = "klavity-widget-host"
 // Screenshot capture filter: exclude ALL Klavity-injected chrome so the widget never captures
@@ -2554,6 +2554,28 @@ async function mount() {
   // Signature of the running set — lets a sync skip no-op re-applies. null until the first sync.
   let _managedSig: string | null = null
 
+  // The last page this TAB reviewed. A full-page navigation and a refresh both start a new JS context, so _managedSig is
+  // null in either case and the two are indistinguishable from memory alone — which is why planManagedSync's deliberate
+  // "no review on reload" rule also swallowed real navigations and left the new page unanalysed. sessionStorage survives a
+  // page load and dies with the tab, exactly the scope needed (same mechanism record-bridge.ts already uses to carry a
+  // recording across pages). pathname+search only: an anchor jump is the same page, and SPA routes are the watcher's job.
+  const SIMS_LAST_PAGE_KEY = "klav:sims:last-page"
+  // Includes the hash: a hash route is a distinct view (the dashboard's own nav uses #tickets / #sims / …), and this must
+  // agree with sims-live's pageKeyOf or a reload of #sims would be mistaken for one of #tickets.
+  function simsPageKey(): string {
+    try {
+      const h = location.hash && location.hash !== "#" ? location.hash : ""
+      return (location.pathname || "/") + (location.search || "") + h
+    } catch { return "/" }
+  }
+  /** The page this tab last reviewed, or null when storage is unreadable (then the landing planner changes nothing). */
+  function simsLastReviewedPage(): string | null {
+    try { return sessionStorage.getItem(SIMS_LAST_PAGE_KEY) ?? "" } catch { return null }
+  }
+  function markSimsPageReviewed(): void {
+    try { sessionStorage.setItem(SIMS_LAST_PAGE_KEY, simsPageKey()) } catch { /* storage blocked — keep prior behaviour */ }
+  }
+
   // Run / Stop can also change OUTSIDE this page — the dashboard Sims tab, another tab, or before a reload. Re-read the server
   // state on load, when the tab regains focus, on a light poll while Sims run here, and when the dashboard announces a change
   // ("klavity:sim-deployments-changed"). A reload restores the running Sims WITHOUT an extra AI review; a Sim started elsewhere
@@ -2566,7 +2588,17 @@ async function mount() {
       const sims = await managedSimsApi().load()
       const plan = planManagedSync(_managedSig, sims)
       if (plan.kind === "skip") { _managedSig = plan.sig; return }
-      applyManagedSims(sims, { action: plan.fresh.length ? "run" : "stop", applied: plan.fresh })
+      // A FIRST sync on a page this tab has not reviewed is a navigation, not a refresh: the running Sims must review it.
+      // Refreshing the same page still reviews nothing, which is what the original rule was protecting. planManagedSync is
+      // untouched; the landing decision is a separate pure planner fed by this tab's stored page.
+      const applied = planLandingReview({
+        firstSync: _managedSig === null,
+        lastPage: simsLastReviewedPage(),
+        pageNow: simsPageKey(),
+        fresh: plan.fresh,
+        running: sims.filter(isSimRunning).map((s) => s.id),
+      })
+      applyManagedSims(sims, { action: applied.length ? "run" : "stop", applied })
     } catch { /* best-effort: the page keeps its current Sims */ }
     finally { _managedSyncing = false }
   }
@@ -2656,6 +2688,9 @@ async function mount() {
     if (change.action === "run") {
       const fresh = change.applied.filter((id) => running.some((s) => s.id === id))
       if (fresh.length) {
+        // Remember the page BEFORE the review runs: an immediate refresh must not buy a second AI call, and marking it
+        // here (rather than on success) keeps a failed review from re-firing on every subsequent sync tick.
+        markSimsPageReviewed()
         const start = () => void bootReview(fresh)
         const ric = (window as any).requestIdleCallback as undefined | ((cb: () => void, o?: { timeout: number }) => void)
         setTimeout(() => (ric ? ric(start, { timeout: 1200 }) : start()), 350)
@@ -2674,6 +2709,8 @@ async function mount() {
     try {
       const benchStart = benchNow()
       const captureStart = benchNow()
+      // The page this boot review is for, captured up front so its findings group under it.
+      const bootHref = typeof location !== "undefined" ? location.href : ""
       const targetViewport = {
         scrollX: window.scrollX || 0,
         scrollY: window.scrollY || 0,
@@ -2729,6 +2766,8 @@ async function mount() {
           region: r.region,
           suggestedBug: r.suggestedBug,
           targetViewport,
+          // Group this review's findings under the page it was taken on (see sims-live pageKeyOf).
+          pageUrl: bootHref,
         }))
         observations += liveObs.length
         _issueCount += liveObs.length
