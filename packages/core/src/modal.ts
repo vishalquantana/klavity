@@ -253,10 +253,21 @@ export function buildSplitDescription(
 ): string {
   const body = String(issue.description || '').trim()
   const note = String(opts.reporterNote || '').trim()
-  if (opts.primary) return note && note !== body ? `${body}\n\nReporter note:\n${note}` : body
+  // Where in the clip this issue is discussed. The review panel shows this span on EVERY card (see
+  // renderMultiReview), but the primary branch below used to `return` before the span was even computed — so
+  // of the N tickets one walkthrough produced, ticket #1 was the only one filed without it, even though it is
+  // the ticket that actually CARRIES the recording and is therefore the one you most need the cue on. Built
+  // once, above the branch, so the two cannot drift apart again.
   const span = formatSplitSpan(issue.startSec, issue.endSec)
+  const at = span ? ` — this issue is at ${span} of the attached recording` : ''
+  if (opts.primary) {
+    const head = note && note !== body ? `${body}\n\nReporter note:\n${note}` : body
+    // No "Related:" pointer: this IS the ticket the others point back to. With no span there is nothing to
+    // add, so a primary without one reads exactly as it did before.
+    return at ? `${head}\n\n—\nSplit from a Record me walkthrough${at}.` : head
+  }
   const ref = opts.videoKey ? `${opts.videoKey}${opts.videoTitle ? ` (“${opts.videoTitle}”)` : ''}` : (opts.videoTitle ? `“${opts.videoTitle}”` : '')
-  return `${body}\n\n—\nSplit from a Record me walkthrough${span ? ` — this issue is at ${span} of the attached recording` : ''}.${ref ? ` Related: ${ref}.` : ''}`
+  return `${body}\n\n—\nSplit from a Record me walkthrough${at}.${ref ? ` Related: ${ref}.` : ''}`
 }
 
 // renderDraftToWhatsApp: compose the field body from an accepted Enhance draft as WhatsApp-style Markdown so

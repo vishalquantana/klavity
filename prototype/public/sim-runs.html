@@ -408,6 +408,13 @@ h1 {
   background: rgba(99,102,241,.24);
   transform: translateY(-1px);
 }
+/* Says that this observation matched a defect already reported, so "Open existing report" lands on the
+   EARLIER report rather than one worded like this card. Sits beside the link, deliberately quiet. */
+.obs-note {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--paper-faint, #8b8378);
+}
 
 .run-actions {
   display: flex;
@@ -631,6 +638,23 @@ html.embed .runs-pager { border-top: 0; }
 </div>
 
 <script>
+// This page is shown inside the dashboard shell's #simDetailFrame. A plain link therefore navigates THE
+// FRAME: "Open report" loaded a whole second dashboard nested inside the Sims view, which the shell then
+// promoted via `window.location.href` — so the destination was fetched and booted TWICE, and how far the
+// nested copy got before the promotion is what made desktop and small screens behave differently. Send
+// the click to the top window instead. Same guard sim-profile.html (the other page in this frame) carries.
+if (window.top !== window.self) document.addEventListener('click', function (e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null
+  if (!a || a.target === '_blank') return
+  var h = a.getAttribute('href')
+  if (!h || h.charAt(0) === '#' || /^javascript/i.test(h)) return   // in-page anchors stay in the frame
+  if (h.charAt(0) === '/' || /^https?:\/\//i.test(h)) {
+    e.preventDefault()
+    try { if (window.parent && typeof window.parent.klavOpenSimDetail === 'function' && window.parent.klavOpenSimDetail(h)) return } catch (err) { }
+    window.top.location.href = h
+  }
+})
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function projParam(){try{return new URLSearchParams(location.search).get("project")}catch(e){return null}}
@@ -691,9 +715,13 @@ function feedbackLink(fid, runId){
   const pid = (state.active && state.active.id) || projParam();
   const q = [];
   if (pid) q.push("project=" + encodeURIComponent(pid));
-  q.push("ticket=" + encodeURIComponent(fid));   // ?ticket= opens the full ticket page, whatever the report's status
   if (runId) q.push("fromRun=" + encodeURIComponent(runId));
-  return "/dashboard?" + q.join("&");
+  // What a run produces is a Sim REPORT: it lives in Sim Reports and is kept OFF the Tickets board until
+  // someone accepts it. "#triage/<id>" is the dashboard's own Sim Reports deep link — it selects that
+  // report and opens its preview. "?ticket=" (used before) is the TICKETS deep link, which opens the
+  // ticket page and calls setView("tickets") on the way, landing the reader on a board that by definition
+  // cannot contain the report they clicked.
+  return "/dashboard?" + q.join("&") + "#triage/" + encodeURIComponent(fid);
 }
 
 $("logout").onclick = async function(){ await fetch("/api/auth/logout", { method:"POST" }); location.href = "/" };
@@ -1001,9 +1029,14 @@ function renderDetails(run) {
           if (pri) {
             chipsHtml += `<span class="chip sev-${esc(String(pri).toLowerCase())}">${esc(pri)} priority</span>`;
           }
-          // Deep-link the observation to the feedback row it created / bumped in New reports.
+          // Deep-link the observation to the feedback row it created — or, when this run matched a defect
+          // already reported, to THAT existing report (sim-review sets feedbackId = dedupedInto and flags
+          // obs.deduped). The link has always behaved that way, but the page never said so: the card shows
+          // THIS run's wording while the link opens the earlier report's, which reads as "I clicked one
+          // report and a different one opened". Say which it is, so the destination is never a surprise.
           const linkHtml = obs.feedbackId
-            ? `<a class="obs-link" href="${esc(feedbackLink(obs.feedbackId, run.id))}">${window.kicon('link', {size: 11})} Open report</a>`
+            ? `<a class="obs-link" href="${esc(feedbackLink(obs.feedbackId, run.id))}">${window.kicon('link', {size: 11})} ${obs.deduped ? "Open existing report" : "Open report"}</a>`
+              + (obs.deduped ? `<span class="obs-note">seen before — this run added a recurrence to an earlier report</span>` : "")
             : "";
 
           obsHtml += `
@@ -1121,7 +1154,7 @@ async function renderDiff(run) {
     let body = "";
     if (nf.length) {
       body += `<div class="diff-group new"><div class="diff-group-hd">${window.kicon('plus', {size: 12})} New findings (${nf.length})</div>` +
-        nf.map(f => `<div class="diff-item">${esc(f.text || "")}${f.simName ? `<span class="diff-sim">— ${esc(f.simName)}</span>` : ""}${f.feedbackId ? ` <a class="obs-link" href="${esc(feedbackLink(f.feedbackId))}">${window.kicon('link', {size: 10})} report</a>` : ""}</div>`).join("") + `</div>`;
+        nf.map(f => `<div class="diff-item">${esc(f.text || "")}${f.simName ? `<span class="diff-sim">— ${esc(f.simName)}</span>` : ""}${f.feedbackId ? ` <a class="obs-link" href="${esc(feedbackLink(f.feedbackId, run.id))}">${window.kicon('link', {size: 10})} report</a>` : ""}</div>`).join("") + `</div>`;
     }
     if (rf.length) {
       body += `<div class="diff-group resolved"><div class="diff-group-hd">${window.kicon('check-circle', {size: 12})} Resolved since last run (${rf.length})</div>` +

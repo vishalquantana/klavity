@@ -132,8 +132,10 @@ test("no Requirements tab: extracted test cases all land in the Test Cases tab",
 })
 
 test("test case page + form: preconditions, expected result, requirement, validation history; recording carries the expected result", () => {
-  expect(js).toContain("{ key: 'preconditions', label: 'Preconditions'")
-  expect(js).toContain("{ key: 'expected_result', label: 'Expected result'")
+  // Matched across a line break: both definitions wrap in the source, so a single-line toContain() could
+  // never match them and this assertion failed whatever the code said.
+  expect(js).toMatch(/\{\s*key: 'preconditions', label: 'Preconditions'/)
+  expect(js).toMatch(/\{\s*key: 'expected_result', label: 'Expected result'/)
   expect(js).toContain("api('GET', tcBase + '/validation')")
   expect(js).toContain("openAutosimWizard(tc, objectiveFor(tc, tcReq))")
   expect(js).toContain("'Expected result (before finishing, confirm this is actually shown/true in the application): '")
@@ -166,12 +168,16 @@ const UX_UPLOAD_PCT = Number(js.match(/var UX_UPLOAD_PCT = (\d+)/)![1])
 test("the extract bar's real signals: bytes sent and files finished", () => {
   // Upload is sent over XHR precisely because fetch() cannot report bytes sent.
   expect(js).toContain("xhr.upload.onprogress = function (e) { if (e && e.lengthComputable && e.total) onProgress(e.loaded / e.total) }")
-  expect(js).toContain("ux.filePct = Math.max(ux.filePct, frac * UX_UPLOAD_PCT)")   // real fraction, monotonic
+  // Real bytes-sent fraction, monotonic, mapped into a share PROPORTIONAL to the file's size — a flat
+  // quarter of the bar for a 1 KB file made the bar jump 0 → 25% the moment the request left.
+  expect(js).toContain("ux.filePct = Math.max(ux.filePct, frac * ux.upShare)")
+  expect(js).toContain("function uxUploadShare(bytes) { return Math.min(UX_UPLOAD_PCT, UX_UPLOAD_PCT * (Number(bytes) || 0) / UX_UPLOAD_FULL_BYTES) }")
   // Each file owns an equal band; finishing one snaps to that band's end, pass or fail.
   expect(js).toContain("ux.progress = Math.min(100, ux.fileIdx * band + (ux.filePct / 100) * band)")
-  expect(js).toContain("if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; uxPaint() }")
-  // Easing is confined to the analysis stretch — never over the upload, never past the band's 90% mark.
-  expect(js).toContain("if (ux.filePct < UX_UPLOAD_PCT || ux.filePct >= 90) return")
+  expect(js).toContain("if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; ux.creepAt = 0; ux.uploaded = false; ux.ana = 0; uxPaint() }")
+  // Easing is confined to the analysis stretch — it does not start until every byte is out.
+  expect(js).toContain("if (!ux.uploaded) return")
+  expect(js).toContain("if (frac >= 1) ux.uploaded = true")
   // The multipart boundary must come from the browser, so no Content-Type is set by hand.
   expect(js).not.toMatch(/setRequestHeader\(\s*['"]Content-Type/i)
 })
@@ -190,8 +196,8 @@ test("band arithmetic: real upload fraction and real file completions, no oversh
   expect(overall(3, 2, 0)).toBeCloseTo(66.67, 1)
   expect(overall(3, 3, 0)).toBe(100)
   // Mid-file never spills past its own band, and the last file never exceeds 100.
-  expect(overall(3, 0, 90)).toBeLessThan(33.34)
-  expect(overall(3, 2, 90)).toBeLessThan(100)
+  expect(overall(3, 0, 99)).toBeLessThan(33.34)
+  expect(overall(3, 2, 99)).toBeLessThan(100)
 })
 
 const phaseLabel = (state: any) => new Function("ux",
@@ -200,12 +206,12 @@ const phaseLabel = (state: any) => new Function("ux",
    return uxPhaseLabel()`)(state) as string
 
 test("the line above the bar names the real phase, and which document when several were queued", () => {
-  expect(phaseLabel({ files: [1], fileIdx: 0, filePct: 0 })).toBe("Uploading document…")
-  expect(phaseLabel({ files: [1], fileIdx: 0, filePct: UX_UPLOAD_PCT })).toBe("Analyzing document…")
-  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 1, filePct: 40 })).toBe("Analyzing document 2 of 3…")
-  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 0, filePct: 0 })).toBe("Uploading document 1 of 3…")
+  expect(phaseLabel({ files: [1], fileIdx: 0, uploaded: false })).toBe("Uploading document…")
+  expect(phaseLabel({ files: [1], fileIdx: 0, uploaded: true })).toBe("Analyzing document…")
+  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 1, uploaded: true })).toBe("Analyzing document 2 of 3…")
+  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 0, uploaded: false })).toBe("Uploading document 1 of 3…")
   // Between the last file finishing and the step changing, fileIdx is already past the end — don't say "4 of 3".
-  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 3, filePct: 0 })).toBe("Uploading document 3 of 3…")
+  expect(phaseLabel({ files: [1, 2, 3], fileIdx: 3, uploaded: false })).toBe("Uploading document 3 of 3…")
   expect(phaseLabel(null)).toBe("Analyzing document…")   // never throws mid-teardown
 })
 
@@ -438,4 +444,65 @@ test("KD-3249 follow-up: opening Upload & Extract locks background scroll; closi
   expect(helper("uxOpen")).toContain("document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop")
   expect(helper("uxResumeDraft")).toContain("document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop")
   expect(helper("uxClose")).toContain("document.body.style.overflow = ''   // #539: restore background scroll")
+})
+
+// Reported over and over as "stuck at 90%": the climb used to ease to a hard 90 in ~32s and STOP, which
+// with a single document is the whole bar frozen on 90 for the rest of the analysis. Now it eases to 90
+// over ~59s and then creeps a point every 3s to 99, so the bar is never still while work is outstanding.
+// 99 is the hard stop — only the answer arriving takes it to 100. Runs the REAL tick body from the shipped
+// file on a fake clock, so the numbers asserted are the ones users actually get.
+test("the analysis bar reaches 90% at ~59s, then creeps 1% every 3s to 99%", () => {
+  const EASE = Number(js.match(/var UX_EASE_TO = (\d+)/)![1])
+  const CAP = Number(js.match(/UX_CREEP_CAP = (\d+)/)![1])   // same `var` statement as UX_EASE_TO
+  const MS = Number(js.match(/UX_CREEP_MS = (\d+)/)![1])
+  const TICK = Number(js.match(/\}, (\d+)\)\s*\n\s*ux\.ctrl = new AbortController/)![1])
+  expect([EASE, CAP, MS]).toEqual([90, 99, 3000])
+  expect(MS % TICK).toBe(0)        // the creep interval must divide the tick, or steps land late
+
+  const body = js.match(/      if \(!ux\.uploaded\) return[\s\S]*?\n      \} else return /)![0]
+  let clock = 0
+  const step = new Function("ux", "UX_EASE_TO", "UX_CREEP_CAP", "UX_CREEP_MS", "Date",
+    body.replace("uxPaint()", "") + "; return 0") as any
+  const D = { now: () => clock }
+  // A small document: the upload share rounds to ~0, so the bar starts at 0 and does NOT jump to 25.
+  const ux: any = { filePct: 0, upShare: 0, uploaded: true, ana: 0, creepAt: 0 }
+  let t = 0, prev = 0
+  const at: Record<number, number> = {}
+  for (let i = 0; i < 4000 && ux.filePct < CAP; i++) {
+    step(ux, EASE, CAP, MS, D)
+    t += TICK / 1000; clock += TICK
+    const f = Math.floor(ux.filePct)
+    if (f > Math.floor(prev) && at[f] === undefined) at[f] = t
+    prev = ux.filePct
+  }
+  // ~59s to 90, not the old ~32s.
+  expect(at[90]).toBeGreaterThan(56); expect(at[90]).toBeLessThan(62)
+  // Then a point every 3s, all the way to the cap — the bar never stands still at 90.
+  for (let pct = 92; pct <= 99; pct++) expect(at[pct] - at[pct - 1]).toBeCloseTo(3, 1)
+  expect(at[99]).toBeGreaterThan(82)
+  // And it stops at 99: 100% means the answer landed, never the timer.
+  expect(ux.filePct).toBe(99)
+})
+
+// "At a single point it is jumping to 25" — the upload share used to be a flat 25% of the file's band.
+// A 1 KB requirements document goes out in one packet, so xhr.upload.onload fired within ~100ms and
+// completed a quarter of the bar in a single step, before anything had been analysed. The share is now
+// proportional to the bytes actually being sent, so only a document big enough for the upload to take real
+// time earns it — and the analysis ease is normalized, so 90% still lands at ~59s either way.
+test("the upload share is proportional to file size, so a small document never jumps to 25%", () => {
+  const FULL = 4 * 1024 * 1024
+  const share = new Function("UX_UPLOAD_PCT", "UX_UPLOAD_FULL_BYTES",
+    js.match(/function uxUploadShare\(bytes\) \{[^}]*\}/)![0] + "; return uxUploadShare")(UX_UPLOAD_PCT, FULL) as (b: number) => number
+
+  expect(share(1024)).toBeLessThan(0.1)          // 1 KB text: effectively no jump at all
+  expect(share(256_000)).toBeLessThan(2)         // 250 KB docx: a sliver
+  expect(share(FULL / 2)).toBeCloseTo(12.5, 1)   // 2 MB: half the share
+  expect(share(FULL)).toBe(UX_UPLOAD_PCT)        // 4 MB: the full share, earned
+  expect(share(99 * FULL)).toBe(UX_UPLOAD_PCT)   // never more than the share
+  expect(share(0)).toBe(0)
+  expect(share(undefined as any)).toBe(0)        // a File with no size must not produce NaN
+
+  // The ease runs on a normalized 0..1 track mapped onto what is left, so where the upload ended cannot
+  // change how long the analysis stretch takes.
+  expect(js).toContain("ux.filePct = Math.max(ux.filePct, ux.upShare + ux.ana * (UX_EASE_TO - ux.upShare))")
 })
