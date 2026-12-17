@@ -107,9 +107,25 @@ test("normalizeExtract: requirements with no scenario are surfaced as a document
     ],
   }, "fr.pdf")
   expect(out.requirements.map(r => r.ref)).toEqual(["REQ-001", "REQ-002", "REQ-003"])
+  // KD-3248: just the refs (not each one's full title) — keeps this note short even with many uncovered.
   expect(out.documentIssues).toEqual([
-    "2 requirements found but no test scenario was generated for them: REQ-002 (Password reset), REQ-003 (Export report)",
+    "2 requirements found but no test scenario was generated for them: REQ-002, REQ-003",
   ])
+})
+
+// KD-3248: a document issues block that lists every uncovered requirement (or the model handing back a
+// pile of long issues) used to read as a wall of text in the review UI. Both halves of documentIssues —
+// the model's own entries and this uncovered-requirements note — are now capped to a handful of short
+// lines instead of growing with the document.
+test("normalizeExtract: document issues stay short — at most 4 from the model, uncovered-requirements note names only the first few refs", () => {
+  const manyIssues = Array.from({ length: 10 }, (_, i) => `Issue number ${i + 1} is a very long sentence describing a problem with the document in great detail`)
+  const manyReqs = Array.from({ length: 8 }, (_, i) => ({ ref: `R${i + 1}`, title: `Requirement ${i + 1}` }))
+  const out = normalizeExtract({ documentIssues: manyIssues, requirements: manyReqs, scenarios: [] }, "fr.pdf")
+  expect(out.documentIssues.length).toBe(5)                 // 4 model issues + 1 uncovered-requirements note
+  expect(out.documentIssues.slice(0, 4)).toEqual(manyIssues.slice(0, 4).map(s => s.slice(0, 220)))
+  expect(out.documentIssues[4]).toBe(
+    "8 requirements found but no test scenario was generated for them: REQ-001, REQ-002, REQ-003, REQ-004, +4 more",
+  )
 })
 
 test("normalizeExtract: no document-issue note when every requirement has a scenario", () => {
@@ -161,4 +177,27 @@ test("extractRequirements: validation and failure modes are friendly ExtractErro
   await expect(run({ fetchImpl: (async () => { throw new Error("ECONNRESET") }) as any })).rejects.toMatchObject({ status: 502 })
   delete process.env.OPENROUTER_API_KEY
   await expect(run({})).rejects.toMatchObject({ status: 503 })
+})
+
+// An upstream that accepted the connection and then never answered had nothing to stop it: the only
+// signal reaching the call was the user's own cancel, so the request hung and the wizard's progress bar
+// sat at its 90% ceiling indefinitely. It now gives up on its own and says so; a cancel still reads as
+// a cancel, and a normal (fast) extraction is untouched by the backstop.
+test("extractRequirements: a stalled analysis gives up instead of hanging, and says why", async () => {
+  const doc = { ...base, bytes: new TextEncoder().encode("The user logs in and sees the dashboard."), filename: "req.txt" }
+  // Accepts the request, then never resolves — only an abort can end it.
+  const stalls: any = (_u: any, init: any) => new Promise((_ok, rej) =>
+    init?.signal?.addEventListener("abort", () => rej(init.signal.reason ?? new Error("aborted"))))
+
+  const started = Date.now()
+  await expect(extractRequirements({ ...doc, fetchImpl: stalls, timeoutMs: 120 })).rejects.toMatchObject({ status: 504 })
+  expect(Date.now() - started).toBeLessThan(5_000)   // bounded, not hanging
+  await expect(extractRequirements({ ...doc, fetchImpl: stalls, timeoutMs: 120 })).rejects.toThrow("took too long")
+
+  // The user's own cancel is still reported as a cancel, not as the backstop firing.
+  const ac = new AbortController(); setTimeout(() => ac.abort(), 10)
+  await expect(extractRequirements({ ...doc, fetchImpl: stalls, timeoutMs: 5_000, signal: ac.signal })).rejects.toMatchObject({ status: 499 })
+
+  // A normal, fast extraction is unaffected by the backstop.
+  await expect(extractRequirements({ ...doc, fetchImpl: fakeFetch(GOOD), timeoutMs: 5_000 })).resolves.toBeTruthy()
 })

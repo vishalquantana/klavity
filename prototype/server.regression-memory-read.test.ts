@@ -61,7 +61,13 @@ const RESURFACED  = NOW -  3 * 86_400_000   // 3 days ago (came back → regress
 
 const FB_REGRESSED  = `fb_regrread_regressed_${RUN}`
 const FB_FRESH      = `fb_regrread_fresh_${RUN}`
+const FB_WITH_CTX   = `fb_regrread_ctx_${RUN}`
 const ISSUE_KEY     = `ik_regread_${RUN}`
+// #638: the reporter's captured console/network logs, as sanitizeClientContext would have stored them.
+const CLIENT_CONTEXT = {
+  consoleErrors: [{ message: "TypeError: boom", level: "error", timestamp: 1 }],
+  networkFailures: [{ url: "https://api.example/pay", status: 500, method: "POST", timestamp: 2 }],
+}
 
 // ── Schema + seed ─────────────────────────────────────────────────────────────
 await exec(`CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, name TEXT, created_at INTEGER NOT NULL)`)
@@ -110,6 +116,15 @@ await exec(`INSERT INTO feedback
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
   FB_FRESH, PROJ, "Tooltip overlaps button on mobile", "low", "open",
   1, JSON.stringify([NOW]), NOW, NOW,
+])
+
+// Ticket submitted with "Attach console logs" checked — carries a stored clientContext (#638)
+await exec(`INSERT INTO feedback
+  (id, project_id, observation, priority, status,
+   recurrence_count, recurrence_dates_json, last_seen_at, client_context_json, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+  FB_WITH_CTX, PROJ, "Checkout crashes with console errors", "high", "open",
+  1, JSON.stringify([NOW]), NOW, JSON.stringify(CLIENT_CONTEXT), NOW,
 ])
 
 let srv: ReturnType<typeof Bun.spawn>
@@ -175,6 +190,54 @@ test("GET /api/feedback/:id returns isRegression=false for a fresh single-occurr
 test("GET /api/feedback/:id returns 404 for a ticket in another project", async () => {
   // OUTSIDE has no project membership — their session can't see PROJECT's feedback
   const r = await get(`/api/feedback/${encodeURIComponent(FB_REGRESSED)}`, SID_OUT)
+  expect(r.status).toBe(404)
+})
+
+// #638: "Console logs are not attached to created tickets despite 'Attach console logs' being
+// selected" — the checkbox's captured data was stored correctly (client_context_json) but this
+// response never forwarded it, so the ticket detail view had nothing to show. Covers both the
+// populated case and the common no-context case (must come back as [] arrays, not null/undefined,
+// since the dashboard renderer treats a non-array as "nothing to show" via Array.isArray checks).
+test("GET /api/feedback/:id returns the captured consoleErrors/networkFailures", async () => {
+  const r = await get(`/api/feedback/${encodeURIComponent(FB_WITH_CTX)}`)
+  expect(r.status).toBe(200)
+  const { report } = await r.json()
+
+  expect(report.consoleErrors).toEqual(CLIENT_CONTEXT.consoleErrors)
+  expect(report.networkFailures).toEqual(CLIENT_CONTEXT.networkFailures)
+})
+
+test("GET /api/feedback/:id returns empty consoleErrors/networkFailures for a ticket with no captured context", async () => {
+  const r = await get(`/api/feedback/${encodeURIComponent(FB_FRESH)}`)
+  expect(r.status).toBe(200)
+  const { report } = await r.json()
+
+  expect(report.consoleErrors).toEqual([])
+  expect(report.networkFailures).toEqual([])
+})
+
+// #638 follow-up: lets a member download the captured logs as a .txt file from the ticket detail
+// view's "Console logs" panel, reusing the same formatter as the external-connector attachment.
+test("GET /api/feedback/:id/console-logs.txt downloads the formatted log text", async () => {
+  const r = await get(`/api/feedback/${encodeURIComponent(FB_WITH_CTX)}/console-logs.txt`)
+  expect(r.status).toBe(200)
+  expect(r.headers.get("content-type")).toContain("text/plain")
+  expect(r.headers.get("content-disposition")).toContain("attachment")
+  expect(r.headers.get("content-disposition")).toContain("console-network-logs.txt")
+  const text = await r.text()
+  expect(text).toContain("=== Console (1) ===")
+  expect(text).toContain("TypeError: boom")
+  expect(text).toContain("=== Network (1) ===")
+  expect(text).toContain("https://api.example/pay")
+})
+
+test("GET /api/feedback/:id/console-logs.txt returns 404 for a ticket with no captured context", async () => {
+  const r = await get(`/api/feedback/${encodeURIComponent(FB_FRESH)}/console-logs.txt`)
+  expect(r.status).toBe(404)
+})
+
+test("GET /api/feedback/:id/console-logs.txt returns 404 for a ticket in another project (no data leak)", async () => {
+  const r = await get(`/api/feedback/${encodeURIComponent(FB_WITH_CTX)}/console-logs.txt`, SID_OUT)
   expect(r.status).toBe(404)
 })
 

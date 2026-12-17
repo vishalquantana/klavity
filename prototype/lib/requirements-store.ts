@@ -15,7 +15,7 @@ export type ValidationStatus = "passed" | "failed" | "blocked" | "error" | "canc
 export type RequirementStatus = "passed" | "failed" | "blocked" | "partial" | "not_run" | "no_tests"
 
 /** Resumable "Upload & Extract" wizard screens, in order — see updateDocStep(). */
-export const DOC_STEPS = ["review", "generated", "scenarios", "details"] as const
+export const DOC_STEPS = ["review", "scenarios", "details"] as const
 export type DocStep = typeof DOC_STEPS[number]
 export interface RequirementDoc {
   id: string; autosimProjectId: string; filename: string; contentType: string | null; sizeBytes: number

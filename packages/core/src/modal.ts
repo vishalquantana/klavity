@@ -6,11 +6,13 @@ import { VoiceInput, LiveDictation, StreamingDictation, pickDictationMode, joinS
 import { collectNumberRects, numberRectsToImage, bakeMaskRects, type NumberGeo, type MaskRect } from './mask-numbers'
 import { scoreReportClarity, shouldFetchClarityTip, shouldNudgeOnSubmit, suppressesAutoCapturedAsk } from './report-clarity'
 import { safeRemove } from './safe-remove'
+import { startWalkthrough, type WalkIssue, type WalkState, type Walkthrough } from './walkthrough'
 import { klavityAttributionUrl } from './attribution'
 import { createSharePickerHint, shareCaptureLikelyGranted } from './share-hint'
 import { LARGE_FILE_MAX_BYTES, needsLargeUpload } from './large-upload'
 // Re-export so the widget/launcher (which already imports from '@klavity/core/modal') can build the same hint.
 export { createSharePickerHint, shareCaptureLikelyGranted } from './share-hint'
+export { walkRunsInThisTab, type WalkIssue, type WalkState } from './walkthrough'
 import {
   clampZoom, wheelZoomFactor, zoomEasing, zoomTowardPan, visibleImageRect,
   minimapToImage, panForImageCenter, heroLogoHref,
@@ -251,10 +253,21 @@ export function buildSplitDescription(
 ): string {
   const body = String(issue.description || '').trim()
   const note = String(opts.reporterNote || '').trim()
-  if (opts.primary) return note && note !== body ? `${body}\n\nReporter note:\n${note}` : body
+  // Where in the clip this issue is discussed. The review panel shows this span on EVERY card (see
+  // renderMultiReview), but the primary branch below used to `return` before the span was even computed — so
+  // of the N tickets one walkthrough produced, ticket #1 was the only one filed without it, even though it is
+  // the ticket that actually CARRIES the recording and is therefore the one you most need the cue on. Built
+  // once, above the branch, so the two cannot drift apart again.
   const span = formatSplitSpan(issue.startSec, issue.endSec)
+  const at = span ? ` — this issue is at ${span} of the attached recording` : ''
+  if (opts.primary) {
+    const head = note && note !== body ? `${body}\n\nReporter note:\n${note}` : body
+    // No "Related:" pointer: this IS the ticket the others point back to. With no span there is nothing to
+    // add, so a primary without one reads exactly as it did before.
+    return at ? `${head}\n\n—\nSplit from a Record me walkthrough${at}.` : head
+  }
   const ref = opts.videoKey ? `${opts.videoKey}${opts.videoTitle ? ` (“${opts.videoTitle}”)` : ''}` : (opts.videoTitle ? `“${opts.videoTitle}”` : '')
-  return `${body}\n\n—\nSplit from a Record me walkthrough${span ? ` — this issue is at ${span} of the attached recording` : ''}.${ref ? ` Related: ${ref}.` : ''}`
+  return `${body}\n\n—\nSplit from a Record me walkthrough${at}.${ref ? ` Related: ${ref}.` : ''}`
 }
 
 // renderDraftToWhatsApp: compose the field body from an accepted Enhance draft as WhatsApp-style Markdown so
@@ -665,6 +678,14 @@ export interface ModalCallbacks {
   // Fired whenever those results change (analysed, edited, selection toggled, cleared → null) so the host can
   // keep them across minimize / navigation.
   onMultiIssuesChange?: (snapshot: MultiIssuesSnapshot | null) => void
+  // KD-3151: run "Report Multiple Issues" as a prompt-free walkthrough (mark an issue + type a note, see
+  // walkthrough.ts) instead of a screen recording. Takes priority over onSplitRecording.
+  allowWalkthrough?: boolean
+  // KD-3151: a saved walkthrough to continue: active → the bar comes straight back; finished → its pictures
+  // are put back on the tickets restored from initialMultiIssues.
+  initialWalk?: WalkState
+  // KD-3151: fired on every change so the host can keep the walkthrough across page loads (null = discarded).
+  onWalkChange?: (walk: WalkState | null) => void
   // KLA-505: server-side LIVE DICTATION for the Voice button. When provided AND MediaRecorder is available,
   // the composer PREFERS this over the flaky Web Speech backend: it records short mic segments and hands each
   // as an audio Blob to this callback, which POSTs it to the STT endpoint (POST /api/voice/transcribe) and
@@ -1020,7 +1041,9 @@ export function buildModal(
   // KLAVITYKLA-438: "Record me" recordings. Enabled only when the host opted in AND provided onRecord.
   const recordingEnabled = !!(callbacks.allowRecording && callbacks.onRecord)
   // KD-995: the "Report Multiple Issues" card needs recording AND the host's split analysis (AI assist on).
-  const multiEnabled = recordingEnabled && !!callbacks.onSplitRecording
+  // KD-3151: or just the prompt-free walkthrough, which needs no recorder.
+  const walkEnabled = callbacks.allowWalkthrough === true
+  const multiEnabled = walkEnabled || (recordingEnabled && !!callbacks.onSplitRecording)
   // KLA-505: pick the dictation engine for the Voice button — prefer the server STT endpoint (onDictate +
   // MediaRecorder) over the flaky Web Speech backend; fall back to Web Speech; else hide the button.
   const voiceMode = pickDictationMode({
@@ -1101,6 +1124,8 @@ export function buildModal(
   type MultiItem = SplitIssueLike & { id: string; selected: boolean; thumb: string | null; enhancing?: boolean; edited?: boolean }
   let multiState: 'idle' | 'recording' | 'processing' | 'done' = 'idle'
   let multiRec: ReportRecording | null = null
+  let walkIssues: WalkIssue[] | null = null   // KD-3151: the finished walkthrough behind multiItems (instead of multiRec)
+  let walkBar: Walkthrough | null = null
   let multiItems: MultiItem[] | null = null
   let multiOriginal: MultiItem[] | null = null
   let multiDirty = false
@@ -1986,13 +2011,13 @@ export function buildModal(
           replay-only report) and setReplayState() keep working — see line ~390 and setReplayState below. */''}
       ${multiEnabled ? `<div class="kl-multi" id="klavity-multi">
         <div class="kl-multi-head"><span class="kl-multi-ic">${icon('monitor', { size: 18 })}</span><span class="kl-multi-name">Report Multiple Issues</span><span class="kl-multi-badge">${icon('sparkles', { size: 10 })} AI Powered</span></div>
-        <p class="kl-multi-copy">Record your screen with voice narration. AI will analyse it, identify multiple issues and create separate tickets for you.</p>
+        <p class="kl-multi-copy">${walkEnabled ? 'Walk through your app and mark each problem. AI writes a separate ticket for every one.' : 'Record your screen with voice narration. AI will analyse it, identify multiple issues and create separate tickets for you.'}</p>
         <button type="button" class="kl-multi-start" id="klavity-multi-start"></button>
         <p class="kl-multi-status" id="klavity-multi-status" role="status" aria-live="polite" hidden></p>
       </div>` : ''}
       <div class="klavity-actions">
         ${callbacks.onCaptureSharp ? `<button id="klavity-sharp" class="kl-cap-primary" aria-label="Snap capture" title="Snap capture" aria-describedby="klavity-sharp-tip"><span class="kl-cap-main"><span class="kl-cap-ic">${icon('app-window')}</span><span class="kl-sharp-label">Snap</span></span><span class="kl-info-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><span id="klavity-sharp-tip" class="klavity-info-pop" role="tooltip"><b>Snap</b> grabs the <b>whole page — every image, embedded frame, and web font, pixel-perfect</b>${callbacks.snapWithoutSharePrompt ? '.' : ` using your browser's screen-share. Your browser will ask you to <b>share this tab</b>.`}</span></button>` : ''}
-        <button id="klavity-full" title="Full Page — pixel-perfect capture of the whole page via tab share (captures embedded frames &amp; cross-origin images). Falls back to a fast render if you decline the share."><span class="kl-cap-ic">${icon('camera')}</span><span class="kl-full-label">Full Page</span></button>
+        <button id="klavity-full" title="Full Page — capture the whole page, top to bottom"><span class="kl-cap-ic">${icon('camera')}</span><span class="kl-full-label">Full Page</span></button>
         ${/* KLA-591: ONE unified attach control (images + video + PDF/logs) when file attachments are on;
              image-only "Upload" otherwise. The old separate "Attach file" button is gone. */''}
         <button id="klavity-upload" title="${fileAttachEnabled ? 'Add a screenshot, video, or file (images, MP4, PDF, .log, .har, ...)' : 'Upload a screenshot'}"><span class="kl-cap-ic">${icon(fileAttachEnabled ? 'paperclip' : 'image')}</span><span class="kl-upload-label">${fileAttachEnabled ? 'Attach' : 'Upload'}</span></button>
@@ -2986,13 +3011,13 @@ export function buildModal(
   // selection survive instead of vanishing (which forced a fresh, permission-prompting recording).
   let multiSnapKey = ''
   function multiSnapshot(): MultiIssuesSnapshot | null {
-    if (multiState !== 'done' || !multiItems || !multiItems.length || !multiRec || !multiRec.id || mrDone) return null
+    if (multiState !== 'done' || !multiItems || !multiItems.length || !(walkIssues || multiRec?.id) || mrDone) return null
     const strip = (i: MultiItem): MultiIssueSnapshotItem => {
       const { thumb: _t, enhancing, ...rest } = i
       return { ...rest, ...(enhancing ? { pendingEnhance: true } : {}) }
     }
     return JSON.parse(JSON.stringify({
-      recordingId: multiRec.id, items: multiItems.map(strip), original: multiOriginal ? multiOriginal.map(strip) : null,
+      recordingId: multiRec?.id || '', items: multiItems.map(strip), original: multiOriginal ? multiOriginal.map(strip) : null,
       ...(mrEl ? { reviewOpen: true } : {}),
     }))
   }
@@ -3007,11 +3032,13 @@ export function buildModal(
   }
   // Restore a saved analysis onto the seeded walkthrough clip (no re-recording, no re-analysis).
   function restoreMulti(snap: MultiIssuesSnapshot) {
-    const rec = recordings.find((r) => r.id === snap.recordingId)
-    if (!rec || !Array.isArray(snap.items) || !snap.items.length || multiState !== 'idle') return
+    const rec = recordings.find((r) => r.id === snap.recordingId) || null
+    const walk = !rec && callbacks.initialWalk?.issues?.length ? callbacks.initialWalk.issues : null
+    if (!(rec || walk) || !Array.isArray(snap.items) || !snap.items.length || multiState !== 'idle') return
     const seq = ++multiSeq
-    const revive = (i: MultiIssueSnapshotItem): MultiItem => { const { pendingEnhance: _p, ...rest } = i; return { ...rest, thumb: null } }
+    const revive = (i: MultiIssueSnapshotItem): MultiItem => { const { pendingEnhance: _p, ...rest } = i; return { ...rest, thumb: walk?.find((w) => w.id === i.id)?.shot ?? null } }
     multiRec = rec
+    walkIssues = walk
     multiItems = snap.items.map(revive)
     multiOriginal = (snap.original && snap.original.length ? snap.original : snap.items).map(revive)
     multiDirty = false
@@ -3023,7 +3050,8 @@ export function buildModal(
     multiSnapKey = JSON.stringify(multiSnapshot())
     // Thumbnails only — the AI write-ups are already in the saved tickets; just finish any that were mid-flight.
     const pending = new Set(snap.items.filter((i) => i.pendingEnhance).map((i) => i.id))
-    void loadMultiThumbs(seq, (id) => pending.has(id))
+    if (walk) { for (const id of pending) void enhanceMultiItem(id, walk.find((w) => w.id === id)?.shot ?? null, seq) }
+    else void loadMultiThumbs(seq, (id) => pending.has(id))
   }
 
   function paintMultiCard() {
@@ -3033,8 +3061,9 @@ export function buildModal(
     if (!btn || !st) return
     const label = multiState === 'recording' ? 'Stop &amp; analyse recording'
       : multiState === 'processing' ? 'AI is analysing…'
+      : walkEnabled ? (multiState === 'done' ? 'Start a new walkthrough' : 'Start walkthrough')
       : multiState === 'done' ? 'Record another walkthrough' : 'Start Recording'
-    btn.innerHTML = `${multiState === 'processing' ? '<span class="kl-enh-loader"></span>' : icon('monitor', { size: 15 })}<span>${label}</span>`
+    btn.innerHTML = `${multiState === 'processing' ? '<span class="kl-enh-loader"></span>' : icon(walkEnabled ? 'mouse-pointer-2' : 'monitor', { size: 15 })}<span>${label}</span>`
     btn.disabled = multiState === 'processing' || multiState === 'recording'
     st.classList.toggle('kl-rec', multiState === 'recording')
     st.classList.toggle('kl-ok', multiState === 'done')
@@ -3048,7 +3077,71 @@ export function buildModal(
     else { st.hidden = true; st.textContent = '' }
   }
 
+  // ── KD-3151: the prompt-free walkthrough ──
+  // Hides the composer and puts the floating bar over the live app. Finish turns every marked issue into one
+  // ticket on the same review screen; Enhance then writes it up from the note + picture. Without AI (off, over
+  // its limit, failing) the ticket simply keeps the reporter's note.
+  async function runWalkthrough(initial: WalkIssue[] = []) {
+    if (busy || _closed || walkBar) return
+    const seq = ++multiSeq
+    const emit = (walk: WalkState | null) => { try { callbacks.onWalkChange?.(walk) } catch { /* host persistence is best-effort */ } }
+    lockComposer(true)
+    host.style.display = 'none'
+    // The hidden composer must not react to the keys / pastes the reporter uses in their own app.
+    document.removeEventListener('keydown', escHandler, { capture: true })
+    document.removeEventListener('paste', onPaste)
+    walkBar = startWalkthrough({ initial, capture: captureWalkShot, onChange: (issues) => emit({ active: true, issues }) })
+    const issues = await walkBar.done
+    walkBar = null
+    document.addEventListener('keydown', escHandler, { capture: true })
+    document.addEventListener('paste', onPaste)
+    host.style.display = ''
+    lockComposer(false)
+    if (seq !== multiSeq || _closed) return
+    if (!issues) { emit(walkIssues ? { active: false, issues: walkIssues } : null); return } // keep an earlier walkthrough's tickets
+    emit({ active: false, issues })
+    showWalkTickets(issues, seq)
+  }
+
+  function showWalkTickets(issues: WalkIssue[], seq = ++multiSeq) {
+    // Like a recorded walkthrough: drop the automatic page shot, keep any the reporter marked up.
+    for (let i = screenshots.length - 1; i >= 0; i--) {
+      if (!(annotationsByIndex[i]?.shapes?.length)) removeScreenshotAt(i)
+    }
+    updateStrip()
+    walkIssues = issues
+    multiRec = null
+    multiItems = issues.map((w) => ({ id: w.id, title: w.note.split('\n')[0].slice(0, 120), description: w.note, narration: w.note, kind: 'bug' as const, selected: true, thumb: w.shot }))
+    multiOriginal = multiItems.map((i) => ({ ...i }))
+    multiDirty = false
+    mrDone = null; mrError = ''
+    multiState = 'done'
+    paintMultiCard()
+    openMultiReview()
+    for (const w of issues) void enhanceMultiItem(w.id, w.shot, seq)
+  }
+
+  // Picture of the visible page for a marked issue, honouring Mask numbers. Never prompts; null when it fails.
+  async function captureWalkShot(): Promise<string | null> {
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))) // the hidden bar leaves the screen
+    const { dataUrl, blank } = normalizeCapture(await (callbacks.onCaptureViewport ?? callbacks.onCaptureFull)())
+    if (!dataUrl || blank) return null
+    let url = dataUrl
+    if (maskOn) {
+      const geo = collectNumberRects(document.body)
+      if (geo.rects.length) {
+        let rects: MaskRect[] | null = null
+        const masked = await bakeMaskRects(url, (w, h) => (rects = numberRectsToImage(geo, w, h, { kind: callbacks.onCaptureViewport ? 'viewport' : 'full' })))
+        if (masked) url = masked.url
+        // [] = every number is off screen. Otherwise never keep a picture whose numbers should be hidden.
+        else if ((rects as MaskRect[] | null)?.length !== 0) return null
+      }
+    }
+    return callbacks.compressImage ? await callbacks.compressImage(url) : url
+  }
+
   async function startMulti() {
+    if (walkEnabled) return runWalkthrough()
     if (busy || multiState === 'processing' || multiState === 'recording' || !callbacks.onRecord || !callbacks.onSplitRecording) return
     const replacing = !!(multiRec && recordings.includes(multiRec))
     if (!replacing && recordings.length >= MAX_RECORDINGS) { showError(`You can attach up to ${MAX_RECORDINGS} recordings.`); return }
@@ -3096,6 +3189,7 @@ export function buildModal(
     activeRecordingIndex = prevIdx >= 0 ? prevIdx : recordings.length - 1
     activeVideoIndex = null
     multiRec = rec
+    walkIssues = null
     multiItems = null; multiOriginal = null
     closeMultiReview()
     multiState = 'processing'
@@ -3212,7 +3306,7 @@ export function buildModal(
       mrEl.className = 'kl-mr'
       mrEl.id = 'klavity-mr'
       mrEl.setAttribute('role', 'dialog')
-      mrEl.setAttribute('aria-label', 'AI Analysis Complete')
+      mrEl.setAttribute('aria-label', walkIssues ? 'Review your issues' : 'AI Analysis Complete')
       ;(sideEl || modal).appendChild(mrEl)
     }
     if (sideEl) { sideEl.scrollTop = 0; sideEl.classList.add('kl-mr-open') }
@@ -3279,7 +3373,7 @@ export function buildModal(
       const feat = it.kind === 'feature'
       return `<div class="kl-mr-card${it.selected ? '' : ' kl-off'}" data-id="${escHtml(it.id)}">` +
         `<input type="checkbox" class="kl-mr-cb" ${it.selected ? 'checked' : ''} aria-label="${it.selected ? 'Deselect' : 'Select'} ${escHtml(it.title)}">` +
-        `<div class="kl-mr-thumb">${it.thumb ? `<img src="${escHtml(it.thumb)}" alt="">` : icon('play', { size: 18 })}</div>` +
+        `<div class="kl-mr-thumb">${it.thumb ? `<img src="${escHtml(it.thumb)}" alt="">` : icon(walkIssues ? 'image' : 'play', { size: 18 })}</div>` +
         `<div class="kl-mr-main"><div class="kl-mr-row"><p class="kl-mr-t">${escHtml(it.title)}</p>` +
         `<button type="button" class="kl-mr-edit" aria-label="Edit ${escHtml(it.title)}">${icon('pencil', { size: 15 })}</button></div>` +
         `<div class="kl-mr-badges"><span class="${feat ? 'kl-mr-feat' : 'kl-mr-bug'}">${icon(feat ? 'lightbulb' : 'bug', { size: 10 })}${feat ? 'Feature' : 'Bug'}</span>` +
@@ -3293,15 +3387,15 @@ export function buildModal(
     }).join('')
     mrEl.innerHTML =
       `<div class="kl-mr-head"><button type="button" class="kl-mr-icon" id="kl-mr-back" aria-label="Back to new report">${icon('chevron-left', { size: 20 })}</button>` +
-      `<p class="kl-mr-title">AI Analysis Complete</p>` +
+      `<p class="kl-mr-title">${walkIssues ? 'Review your issues' : 'AI Analysis Complete'}</p>` +
       `<button type="button" class="kl-mr-icon kl-mr-x" id="kl-mr-close" aria-label="Close">${icon('x', { size: 18 })}</button></div>` +
       `<div class="kl-mr-body"><div class="kl-mr-inner">` +
       `<div class="kl-mr-banner"><span class="kl-mr-ok">${icon('check', { size: 14 })}</span><div>` +
-      `<p class="kl-mr-b1">We've identified ${n} report${n === 1 ? '' : 's'} from your recording</p>` +
+      `<p class="kl-mr-b1">${walkIssues ? `${n} ticket${n === 1 ? '' : 's'} from your walkthrough` : `We've identified ${n} report${n === 1 ? '' : 's'} from your recording`}</p>` +
       `<p class="kl-mr-b2">Review, select and submit the tickets you want to create.</p></div></div>` +
-      `<div class="kl-mr-counts"><p>${n} report${n === 1 ? '' : 's'} detected</p><p class="kl-mr-sel">${m} selected</p></div>` +
+      `<div class="kl-mr-counts"><p>${n} report${n === 1 ? '' : 's'} ${walkIssues ? 'marked' : 'detected'}</p><p class="kl-mr-sel">${m} selected</p></div>` +
       `<label class="kl-mr-all"><input type="checkbox" id="kl-mr-all" ${all ? 'checked' : ''} aria-label="${all ? 'Deselect all tickets' : 'Select all tickets'}"><span>Select all</span>` +
-      `<span class="kl-mr-kept">Recording and transcript preserved</span></label>` +
+      `<span class="kl-mr-kept">${walkIssues ? 'Pictures and notes saved' : 'Recording and transcript preserved'}</span></label>` +
       `<div class="kl-mr-list">${cards}</div></div></div>` +
       `<div class="kl-mr-foot"><p>${m} of ${n} tickets selected</p>` +
       `${mrError ? `<p class="kl-mr-err" role="alert">${escHtml(mrError)}</p>` : ''}` +
@@ -3323,7 +3417,7 @@ export function buildModal(
       `<div class="kl-mr-f"><span>Type</span>${seg('kl-mr-kind', [['bug', 'Bug', icon('bug', { size: 13 })], ['feature', 'Feature', icon('lightbulb', { size: 13 })]])}</div>` +
       `<div class="kl-mr-f"><span>Priority</span>${seg('kl-mr-pri', MULTI_PRIORITIES.map((p) => [p.priority, p.label, ''] as [string, string, string]))}</div>` +
       `<label class="kl-mr-f"><span>Description</span><textarea class="kl-mr-ta" id="kl-mr-ed-desc">${escHtml(d.description)}</textarea></label>` +
-      `<label class="kl-mr-f"><span>Recording timestamp</span><input type="text" class="kl-mr-in" id="kl-mr-ed-ts" placeholder="0:42–1:10" value="${escHtml(d.ts)}"></label>` +
+      (walkIssues ? '' : `<label class="kl-mr-f"><span>Recording timestamp</span><input type="text" class="kl-mr-in" id="kl-mr-ed-ts" placeholder="0:42–1:10" value="${escHtml(d.ts)}"></label>`) +
       `<div class="kl-mr-dlg-f"><button type="button" class="kl-mr-btn kl-danger" id="kl-mr-ed-rm">${icon('trash-2', { size: 13 })} Remove</button>` +
       `<button type="button" class="kl-mr-btn kl-ghost" id="kl-mr-ed-cancel">Cancel</button>` +
       `<button type="button" class="kl-mr-btn kl-primary" id="kl-mr-ed-save" ${d.title.trim() && d.description.trim() ? '' : 'disabled'}>Save changes</button></div>` +
@@ -3378,7 +3472,7 @@ export function buildModal(
       multiItems = multiItems!.filter((i) => i.id !== mrEditId)
       multiDirty = true
       mrEditId = null; mrDraft = null
-      if (!multiItems.length) { multiItems = null; multiState = 'idle'; closeMultiReview(); paintMultiCard(); return }
+      if (!multiItems.length) { multiItems = null; walkIssues = null; multiState = 'idle'; callbacks.onWalkChange?.(null); closeMultiReview(); paintMultiCard(); return }
       renderMultiReview(); paintMultiCard()
     })
     saveBtn?.addEventListener('click', () => {
@@ -3421,7 +3515,7 @@ export function buildModal(
   }
 
   async function submitMulti() {
-    if (!multiItems || !multiRec || mrSubmitting) return
+    if (!multiItems || !(multiRec || walkIssues) || mrSubmitting) return
     const chosen = multiItems.filter((i) => i.selected).map((i) => ({ ...i, title: i.title.trim(), description: i.description.trim() }))
     if (!chosen.length) return
     const email = reporterEmailSnapshot()
@@ -3441,14 +3535,22 @@ export function buildModal(
       // Every ticket carries the full walkthrough (its description names the issue's span). Ticket #1 also
       // carries everything already in the composer.
       const rec = multiRec
+      // KD-3151: a marked issue stands on its own (picture + note, no video to point back to) and names its page
+      // when that isn't the one the report is submitted from.
+      const body = (it: MultiItem, primary: boolean, videoKey?: string) => {
+        if (!walkIssues) return buildSplitDescription(it, primary ? { primary, reporterNote: desc.value.trim() } : { primary, videoTitle: chosen[0].title, videoKey })
+        const page = walkIssues.find((w) => w.id === it.id)?.pageUrl
+        return buildSplitDescription(it, { primary: true, reporterNote: primary ? desc.value.trim() : '' }) + (page && page !== location.href ? `\n\nPage: ${page}` : '')
+      }
       const primaryPayload = {
         type: kindOf(primary) as ReportType,
         ...(issueTypeOpts ? { kind: kindOf(primary) } : {}),
         title: primary.title,
-        description: buildSplitDescription(primary, { primary: true, reporterNote: desc.value.trim() }),
-        screenshots: shots.length ? shots : (primary.thumb ? [primary.thumb] : []),
+        description: body(primary, true),
+        // A marked issue's own picture goes last: annotations are matched to the composer's shots by position.
+        screenshots: walkIssues ? [...shots, ...(primary.thumb ? [primary.thumb] : [])] : shots.length ? shots : (primary.thumb ? [primary.thumb] : []),
         ...(attachedFiles.length ? { files: attachedFiles.slice() } : {}),
-        recordings: [rec, ...recordings.filter((r) => r !== rec)],
+        recordings: rec ? [rec, ...recordings.filter((r) => r !== rec)] : recordings.slice(),
         ...(shots.length ? { annotations: buildAnnotationsPayload() } : {}),
         reporterEmail: email.email,
         createContact: email.createContact,
@@ -3461,9 +3563,9 @@ export function buildModal(
         type: kindOf(it) as ReportType,
         ...(issueTypeOpts ? { kind: kindOf(it) } : {}),
         title: it.title,
-        description: buildSplitDescription(it, { primary: false, videoTitle: primary.title, videoKey }),
+        description: body(it, false, videoKey),
         screenshots: it.thumb ? [it.thumb] : [],
-        recordings: [rec],
+        ...(rec ? { recordings: [rec] } : {}),
         reporterEmail: email.email,
         createContact: false,
         ...target,
@@ -3517,6 +3619,7 @@ export function buildModal(
     _closed = true
     for (const off of unloadCleanups.splice(0)) { try { off() } catch { /* ignore */ } }
     multiSeq++            // KD-995: drop any in-flight multi-issue analysis / thumbnail run
+    walkBar?.dispose()    // KD-3151
     for (const f of attachedFiles) revokeAttachmentPreview(f)
     for (const r of recordings) {
       if ((r as any)._previewUrl) {
@@ -4722,10 +4825,11 @@ export function buildModal(
   // preview in the meantime is left untouched. Mirrors retakeSharp's in-place swap — the pixels/dimensions
   // change, so any stale markup/undo/crop history bound to that slot is dropped.
   function swapPreviewForFull(previewUrl: string, result: CaptureResult) {
-    const { dataUrl, quality, suggestSharp } = normalizeCapture(result)
+    const { dataUrl, quality, suggestSharp, blank } = normalizeCapture(result)
     if (!dataUrl) return
-    const index = screenshots.indexOf(previewUrl)
+    const index = screenshots.lastIndexOf(previewUrl) // newest: the on-open shot of an unchanged page is identical
     if (index < 0) return // the preview was removed/replaced by the user — respect their state, do not swap
+    if (blank) { screenshotSuggestSharp[index] = true; updateStrip(); return } // keep the preview over a white page
     screenshots[index] = dataUrl
     screenshotCompressed[index] = callbacks.compressImage ? callbacks.compressImage(dataUrl) : Promise.resolve(dataUrl)
     screenshotQuality[index] = quality
@@ -4809,13 +4913,10 @@ export function buildModal(
   const fullBtn = modal.querySelector('#klavity-full') as HTMLButtonElement
   fullBtn.addEventListener('click', async () => {
     if (busy) return
-    // Owner directive (2026-08-26): "Full Page" now captures via real tab-share (getDisplayMedia) so it works
-    // on cross-origin pages — embedded frames / cross-origin images no longer render as a blank-white DOM shot
-    // (hit live on PX4). runScreenCapture fires getDisplayMedia as its FIRST step so THIS click's user gesture
-    // is preserved. It falls back (returns false) ONLY when Screen capture is unavailable (iOS Safari, no
-    // onCaptureSharp) or the user declines / loses the share gesture — in which case we drop to the fast DOM
-    // render below so the user still gets a shot (with the usual suggestSharp nudge).
-    if (callbacks.onCaptureSharp) {
+    // KD-3151: never ask to share the tab from here (ends the 2026-08-26 tab-share directive). The page is
+    // rendered instead; content a render can't read (cross-origin frames/images) raises the suggest-Snap
+    // callout. Hosts whose sharp capture needs no prompt (the extension) still use it for real pixels.
+    if (callbacks.onCaptureSharp && callbacks.snapWithoutSharePrompt) {
       const res = await runScreenCapture()
       if (res.ok) return
     }
@@ -4968,8 +5069,11 @@ export function buildModal(
   if (multiEnabled) {
     paintMultiCard()
     shadowRoot.getElementById('klavity-multi-start')?.addEventListener('click', () => { void startMulti() })
-    if (callbacks.initialMultiRecordingId) resumeMulti(callbacks.initialMultiRecordingId)
+    if (walkEnabled && callbacks.initialWalk?.active) void runWalkthrough(callbacks.initialWalk.issues)
+    else if (callbacks.initialMultiRecordingId) resumeMulti(callbacks.initialMultiRecordingId)
     else if (multiEnabled && callbacks.initialMultiIssues) restoreMulti(callbacks.initialMultiIssues)
+    // KD-3151: a host that doesn't save the review itself still gets its tickets back from the marked issues.
+    else if (walkEnabled && callbacks.initialWalk?.issues.length) showWalkTickets(callbacks.initialWalk.issues)
   }
 
   // Region capture button — only rendered when the host provides onRegionCapture

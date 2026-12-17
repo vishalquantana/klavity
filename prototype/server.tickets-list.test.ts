@@ -2,7 +2,7 @@ import { test, expect } from "bun:test"
 import { tmpdir } from "node:os"; import { join } from "node:path"
 const file = join(tmpdir(), `klav-tickets-list-${Date.now()}-${Math.random().toString(36).slice(2)}.db`)
 process.env.TURSO_DATABASE_URL = "file:" + file; delete process.env.TURSO_AUTH_TOKEN
-const { db, applySchema, migrateV2, insertFeedback, updateFeedbackMeta, listTicketsPaginated } = await import("./lib/db")
+const { db, applySchema, migrateV2, insertFeedback, updateFeedbackMeta, listTicketsPaginated, listProjectReporters } = await import("./lib/db")
 await applySchema(db!); await migrateV2(db!)
 const P = `proj_tkl_${Date.now()}`
 
@@ -189,6 +189,75 @@ test("listTicketsPaginated: reporter filter honours contact_email over actor_ema
 
   const byActor = await listTicketsPaginated(proj, { reporter: "signedin@example.com" })
   expect(byActor.tickets.map(t => t.id)).toEqual([])
+})
+
+// [bug] The "Reported by" dropdown built its options from whichever tickets the dashboard happened to
+// have loaded, so it started at the payload's truncated preview and grew to everyone once the board's
+// own 200-row fetch merged in — it read as the filter resetting itself after a selection. The option
+// list is answered from the whole project instead, independent of what is on screen.
+test("listProjectReporters: the whole project's reporters, not whichever tickets are loaded", async () => {
+  const proj = `proj_tkl_replist_${Date.now()}`
+  const named = await insertFeedback({ projectId: proj, actorEmail: "bob@example.com", observation: "Bob" })
+  const contact = await insertFeedback({ projectId: proj, actorEmail: "signedin@example.com", observation: "Contact wins" })
+  const anon = await insertFeedback({ projectId: proj, observation: "Anonymous" })
+  await Promise.all([named, contact, anon].map(id => updateFeedbackMeta(proj, id, { status: "open" })))
+  // contact_email takes precedence over actor_email, exactly as the filter and the UI projection do.
+  await db!.execute({ sql: "UPDATE feedback SET contact_email=? WHERE id=?", args: ["Alice@Example.com ", contact] })
+
+  const reporters = await listProjectReporters(proj)
+  // Normalized and de-duplicated; the signed-in address it overrode is NOT offered; anonymous has no
+  // email of its own (the dropdown covers it with a static "Anonymous" entry).
+  expect(reporters).toEqual(["alice@example.com", "bob@example.com"])
+
+  // Scoped to the project, and empty rather than throwing for one with nothing in it.
+  expect(await listProjectReporters(`proj_tkl_none_${Date.now()}`)).toEqual([])
+})
+
+// Per project, exactly like the Assignee filter: the dropdown offers the people who reported to THIS
+// project, never someone who only ever filed against another one — including when the two projects
+// share a reporter, where the shared address must still appear in both.
+test("listProjectReporters: one project's reporters never leak into another's", async () => {
+  const stamp = Date.now()
+  const projA = `proj_tkl_scopeA_${stamp}`, projB = `proj_tkl_scopeB_${stamp}`
+  const mk = async (projectId: string, email: string, observation: string) => {
+    const id = await insertFeedback({ projectId, actorEmail: email, observation })
+    await updateFeedbackMeta(projectId, id, { status: "open" })
+    return id
+  }
+  await mk(projA, "only-a@example.com", "A only")
+  await mk(projA, "shared@example.com", "shared, filed in A")
+  await mk(projB, "only-b@example.com", "B only")
+  await mk(projB, "shared@example.com", "shared, filed in B")
+
+  expect(await listProjectReporters(projA)).toEqual(["only-a@example.com", "shared@example.com"])
+  expect(await listProjectReporters(projB)).toEqual(["only-b@example.com", "shared@example.com"])
+
+  // And selecting the shared reporter in one project must only ever return that project's ticket.
+  const inA = await listTicketsPaginated(projA, { reporters: ["shared@example.com"] })
+  expect(inA.tickets.map(t => t.observation)).toEqual(["shared, filed in A"])
+})
+
+// Emails are stored verbatim (setFeedbackContactEmail does not normalize), while the dropdown offers a
+// normalized address. Matching exactly meant picking a reporter silently hid the tickets they filed
+// under a different case or with stray whitespace.
+test("listTicketsPaginated: the reporter filter matches regardless of case or stray whitespace", async () => {
+  const proj = `proj_tkl_repcase_${Date.now()}`
+  const a = await insertFeedback({ projectId: proj, observation: "Mixed case + trailing space" })
+  const b = await insertFeedback({ projectId: proj, observation: "Already normalized" })
+  const other = await insertFeedback({ projectId: proj, actorEmail: "bob@example.com", observation: "Someone else" })
+  await Promise.all([a, b, other].map(id => updateFeedbackMeta(proj, id, { status: "open" })))
+  await db!.execute({ sql: "UPDATE feedback SET contact_email=? WHERE id=?", args: ["Alice@Example.com ", a] })
+  await db!.execute({ sql: "UPDATE feedback SET contact_email=? WHERE id=?", args: ["alice@example.com", b] })
+
+  // The dropdown offers one option for Alice; selecting it must return BOTH of her tickets.
+  expect(await listProjectReporters(proj)).toEqual(["alice@example.com", "bob@example.com"])
+  const alice = await listTicketsPaginated(proj, { reporters: ["alice@example.com"] })
+  expect(alice.tickets.map(t => t.id).sort()).toEqual([a, b].sort())
+
+  // Still exact about WHO: it must not start matching a different reporter.
+  const bob = await listTicketsPaginated(proj, { reporters: ["bob@example.com"] })
+  expect(bob.tickets.map(t => t.id)).toEqual([other])
+  expect((await listTicketsPaginated(proj, { reporters: ["nobody@example.com"] })).tickets).toEqual([])
 })
 
 // KD-236: an unset priority is the canonical default "medium" (what the ticket detail page shows), so the Medium

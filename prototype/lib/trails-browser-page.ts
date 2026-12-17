@@ -7,6 +7,7 @@
 // to Playwright getByRole/getByText/networkidle), but its REMOTE/Steel connect now bridges through
 // puppeteer-core: Playwright's connectOverCDP HANGS against Steel, so puppeteer connects first and
 // hands Playwright the resolved devtools endpoint. See acquirePlaywrightBrowser + createSteelSession.
+import { visibleErrorTextsInPage } from "./trails-app-error"
 import type { Fingerprint, NetworkMock as TrailNetworkMock, TrailViewport } from "./trails-types"
 import { KREF_SNAPSHOT_CAP } from "./trails-snapshot"
 import { clickWithTransitionFallback, selectOptionAnyWidget, gotoPastRedirect } from "./trails-click"
@@ -846,6 +847,8 @@ export interface BrowserPage {
   fill(selector: string, value: string, timeoutMs: number, sensitive?: boolean): Promise<void>
   /** Current value of an input/textarea (null if it has none / can't be read). Used to avoid re-typing what a field already holds. */
   fieldValue?(selector: string): Promise<string | null>
+  /** KD-3263: visible error messages on the page. */
+  errorTexts?(): Promise<string[]>
   /** Whether a checkbox/radio is currently checked (null if it isn't one / can't be read). Lets a repeated click be skipped only when it WOULD un-select. */
   isChecked?(selector: string): Promise<boolean | null>
   selectOption(selector: string, value: string, timeoutMs: number): Promise<void>
@@ -888,6 +891,8 @@ export interface BrowserPage {
    * dismissed (cancel) to preserve the prior safe default (never auto-confirm a destructive prompt).
    */
   drainDialogs(): { type: string; message: string }[]
+  /** KD-3264: CDP screencast on this page; each frame is handed to onFrame as a data: URL. Optional: the real drivers implement it. */
+  startScreencast?(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>>
   /**
    * KLA-111: Install network mocks before navigating. Subsequent requests whose URL matches a mock
    * rule are either stubbed with a canned response or aborted (blocked). Call before goto() so
@@ -948,6 +953,7 @@ class PlaywrightPage implements BrowserPage {
     })
   }
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
+  startScreencast(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>> { return startCdpScreencast(this.page, (f) => onFrame(f.dataUrl)) }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await gotoPastRedirect(this.page, url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
   async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
@@ -956,6 +962,7 @@ class PlaywrightPage implements BrowserPage {
     try { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: true })).toString("base64") }
     finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
   }
+  async errorTexts() { return await this.page.evaluate(visibleErrorTextsInPage) }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.locator(selector).count() }
@@ -1160,6 +1167,7 @@ export class PuppeteerPage implements BrowserPage {
     })
   }
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
+  startScreencast(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>> { return startCdpScreencast(this.page, (f) => onFrame(f.dataUrl)) }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
   async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
@@ -1168,6 +1176,7 @@ export class PuppeteerPage implements BrowserPage {
     try { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: true })) as string }
     finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
   }
+  async errorTexts() { return await this.page.evaluate(visibleErrorTextsInPage) }
   async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
   async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.evaluate((s: string) => document.querySelectorAll(s).length, selector) }
@@ -1626,7 +1635,11 @@ export async function startCdpScreencast(
   onFrame: (frame: CdpScreencastFrame) => void,
   opts: CdpScreencastOptions = {},
 ): Promise<() => Promise<void>> {
-  const session = await page.context().newCDPSession(page)
+  // Playwright pages open the session from their context; the authoring drive's Steel pages (Puppeteer-style) open it from the page.
+  const anyPage = page as any
+  const session: any = typeof anyPage.context === "function"
+    ? await anyPage.context().newCDPSession(page)
+    : await anyPage.createCDPSession()
   const format = opts.format ?? "jpeg"
   const handler = (ev: any) => {
     const sessionId = Number(ev?.sessionId)

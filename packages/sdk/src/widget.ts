@@ -1,7 +1,7 @@
 // packages/sdk/src/widget.ts
 import { injectSimStyles } from "@klavity/core/sim"
 import { safeToPng, safeToPngWithScale, safeToPngWithQuality, safeToPngFullPage, safeToPngViewport, hasUncapturableEmbeds, fullPageCaptureSize } from "./capture"
-import { buildModal, installRegionDrag, isEditableTarget, isLinkTarget, createSharePickerHint, shareCaptureLikelyGranted, type ModalController, type PickedTarget, type CaptureQuality, type ShotCapture } from "@klavity/core/modal"
+import { buildModal, installRegionDrag, isEditableTarget, isLinkTarget, walkRunsInThisTab, type ModalController, type PickedTarget, type CaptureQuality, type ShotCapture } from "@klavity/core/modal"
 import { safeRemove } from "@klavity/core"
 import { splitForLargeUpload, offloadLargeFiles, fetchTransport, LargeUploadError } from "@klavity/core/large-upload"
 import { cropDataUrl, cumulativeScrollForRect, type Rect } from "@klavity/core/crop"
@@ -36,6 +36,7 @@ import {
   setRecordings as setEvidenceRecordings,
   setFiles as setEvidenceFiles,
   setMulti as setEvidenceMulti,
+  setWalk as setEvidenceWalk,
   type EvidenceSession, type EvidenceShot,
 } from "./evidence-session"
 import { SimsLive, type LiveObservation } from "./sims-live"  // side-effecting: auto-installs window.KlavitySims on load
@@ -280,13 +281,50 @@ export function currentReporter(): Reporter | undefined { return _reporter }
 function buildWidgetContext(): ReportContext {
   return buildCaptureContext(_buffers, { identity: _identity, metadata: _metadata })
 }
-// #638: the report context with console logs included only when the reporter opted in via the composer's
-// "Attach console logs" toggle. Default (attachConsole=false) clears consoleErrors so no console output is
-// attached to the report. Everything else (network failures, perf, identity, metadata) is left untouched.
+// #638: the report context, carrying captured diagnostics only when the reporter opted in via the
+// composer's "Attach console logs" toggle.
+//
+// Unchecking it used to clear consoleErrors ALONE, leaving the captured network requests and performance
+// entries on the report. Those are logs too — they are shown under the ticket's "Console logs" panel —
+// so a reporter who deliberately withheld their logs still had a page's worth of request URLs attached.
+// Opting out now withholds everything that was captured from the page.
+//
+// Identity/metadata are NOT logs: the host app sets them deliberately via identify()/setMetadata() to say
+// WHO is reporting, and the toggle is about diagnostics, not about who they are. Those stay either way,
+// as do pageUrl / userAgent / screen + viewport size, which are properties of the report itself.
+// Logs ride a report only when DevTools is open AND the reporter ticked the box.
+//
+// There is no browser API that answers "is DevTools open", so this is a heuristic: docking the panel
+// shrinks the viewport without changing the window, so a large gap between the window and the document
+// means a pane is docked. It is deliberately the dumb, harmless check — the other known tricks are worse:
+// a `debugger` statement actually FREEZES the page when DevTools is open, and the console-getter trick
+// stopped working years ago.
+//
+// Known limits, both of which withhold logs rather than leak them:
+//   - DevTools in a SEPARATE window is invisible to this; the window and viewport agree, so it reads shut.
+//   - a very zoomed-in page can inflate the gap and read open with nothing docked.
+// Browser chrome (tabs + address bar) is normally ~90–130px tall, so the threshold has to clear that.
+const DEVTOOLS_MIN_PANE_PX = 160
+export function devtoolsLikelyOpen(win?: { outerWidth: number; innerWidth: number; outerHeight: number; innerHeight: number }): boolean {
+  const w = win ?? (typeof window !== 'undefined' ? window : null)
+  if (!w) return false
+  const side = (w.outerWidth || 0) - (w.innerWidth || 0)
+  const bottom = (w.outerHeight || 0) - (w.innerHeight || 0)
+  return side > DEVTOOLS_MIN_PANE_PX || bottom > DEVTOOLS_MIN_PANE_PX
+}
+export function withLogsWithheld(ctx: ReportContext): ReportContext {
+  ctx.consoleErrors = []
+  ctx.networkFailures = []
+  delete ctx.perfEntries
+  return ctx
+}
+// Both have to be true: the reporter asked for their logs, and DevTools was open when they sent it.
+export function shouldAttachLogs(attachConsole: boolean, devtoolsOpen = devtoolsLikelyOpen()): boolean {
+  return attachConsole === true && devtoolsOpen === true
+}
 function consoleContext(attachConsole: boolean): ReportContext {
   const ctx = buildWidgetContext()
-  if (!attachConsole) ctx.consoleErrors = []
-  return ctx
+  return shouldAttachLogs(attachConsole) ? ctx : withLogsWithheld(ctx)
 }
 
 // ── PX4 #439 async-safe queue (PostHog-style stub) ───────────────────────────────────────────────────
@@ -1134,7 +1172,7 @@ async function mount() {
   }
   function hasEvSessionContent(session: EvidenceSession | null): boolean {
     if (!session) return false
-    return session.shots.length > 0 || (session.recordings?.length ?? 0) > 0 || (session.files?.length ?? 0) > 0 || session.desc.trim().length > 0 || session.title.trim().length > 0
+    return session.shots.length > 0 || (session.recordings?.length ?? 0) > 0 || (session.files?.length ?? 0) > 0 || (session.walk?.issues.length ?? 0) > 0 || session.desc.trim().length > 0 || session.title.trim().length > 0
   }
   // ── Attached files across Minimize → Resume ──
   // The composer's attached Files can't all go into IndexedDB (a multi-GB video would blow the quota), so the
@@ -1188,6 +1226,8 @@ async function mount() {
     if (n === 0 && r > 0) return `${r} recording${r === 1 ? "" : "s"} - not lost`
     const f = evSession?.files?.length ?? 0
     if (n === 0 && f > 0) return `${f} file${f === 1 ? "" : "s"} - not lost`
+    const w = evSession?.walk?.issues.length ?? 0
+    if (w > 0) return `${w} issue${w === 1 ? "" : "s"} marked - not lost`
     if (n === 0) return "Bug report in progress - not lost"
     return `${n} shot${n === 1 ? "" : "s"} - ${m} page${m === 1 ? "" : "s"} - not lost`
   }
@@ -1501,31 +1541,6 @@ async function mount() {
   // Wait for the (non-blocking) config to settle so launcherMode is final before deciding to show it.
   try { Promise.resolve(configReady).then(() => setTimeout(() => { try { showFabIntro() } catch { /* non-fatal */ } }, 800)).catch(() => {}) } catch { /* non-fatal */ }
 
-  // ── snap-share-hint: on FAB hover, preview the browser's "Allow … to see this tab?" dialog so the reporter
-  // knows the upcoming system prompt and to click Allow. Only when screen-share is supported + not yet granted,
-  // and never stacked on the first-run intro. Auto-suppressed once they've shared once (localStorage flag).
-  if (sharpCaptureSupported()) {
-    let fabShareHint: HTMLElement | null = null
-    let fabHover = false
-    const sharedBefore = () => { try { return localStorage.getItem("klavity_share_ok") === "1" } catch { return false } }
-    reportBtn.addEventListener("mouseenter", async () => {
-      fabHover = true
-      if (sharedBefore() || introEl || launcherMode === "hidden") return
-      if (await shareCaptureLikelyGranted()) return
-      if (!fabHover) return // pointer left during the async permission check
-      if (!fabShareHint) {
-        fabShareHint = createSharePickerHint({
-          title: "Report an issue with a screenshot",
-          steer: "When the dialog appears, just click Allow so we can capture the issue.",
-        })
-        fabShareHint.style.right = "0"; fabShareHint.style.bottom = "56px" // above the 44px FAB, right-aligned
-        reportDock.appendChild(fabShareHint)
-      }
-      requestAnimationFrame(() => { if (fabHover && fabShareHint) fabShareHint.classList.add("kl-show") })
-    })
-    reportBtn.addEventListener("mouseleave", () => { fabHover = false; fabShareHint?.classList.remove("kl-show") })
-  }
-
   function openReport(type: "bug" | "feature" = "bug", opts?: { initialShot?: string; initialShotQuality?: "rendered" | "wireframe" | "real-pixel"; initialShotSuggestSharp?: boolean; initialDescription?: string; initialTitle?: string; initialShotCapture?: ShotCapture; evidence?: { session: EvidenceSession }; initialRecordings?: ReportRecording[] }) {
     if (composer && (composer.shadowRoot.host as HTMLElement | null)?.isConnected) return
     composerFiled = false
@@ -1592,7 +1607,7 @@ async function mount() {
       // Resuming a report that already holds a recording (incl. a "Report Multiple Issues" walkthrough, whose
       // default snap is dropped) must NOT auto-capture again — that re-prompted for screen-share permission on
       // every Resume. Check the merged seed list (session recordings + arrived ones), not just opts.
-      autoCaptureOnOpen: !opts?.initialShot && !(ev && ev.shots.length > 0) && !seedRecordings.length && !seedFiles.length && !(ev && ev.multi),
+      autoCaptureOnOpen: !opts?.initialShot && !(ev && ev.shots.length > 0) && !seedRecordings.length && !seedFiles.length && !(ev && (ev.multi || ev.walk)),
       // Saved session recordings + a "Record me" video that finished after the reporter navigated (see above).
       initialRecordings: seedRecordings.length ? seedRecordings : undefined,
       // Files attached via Attach used to live ONLY in the open composer, so Minimize → Resume lost them.
@@ -1601,19 +1616,25 @@ async function mount() {
       initialMultiRecordingId: multiRecordingId,
       // "Report Multiple Issues": keep the analysed ticket list (+ edits/selections) across Minimize → Resume.
       // Only restored when its walkthrough clip is among the seeded recordings (else it would point at nothing).
-      initialMultiIssues: !multiRecordingId && ev?.multi && seedRecordings.some((r) => r.id === ev.multi!.recordingId) ? (ev.multi as any) : undefined,
+      initialMultiIssues: !multiRecordingId && ev?.multi && (ev.walk?.issues.length || seedRecordings.some((r) => r.id === ev.multi!.recordingId)) ? (ev.multi as any) : undefined,
       onMultiIssuesChange: ev ? (snap) => {
         void queueEvWrite(async () => { evSession = await setEvidenceMulti(ev.id, snap as any) ?? evSession; if (evSession) ev.multi = evSession.multi; updateEvDock() })
       } : undefined,
+      // KD-3151: "Report Multiple Issues" is a walkthrough of marked issues — no screen-share or mic prompt. The
+      // launcher steps aside while its bar is up.
+      allowWalkthrough: reportClarity && composerRecord,
+      initialWalk: ev?.walk ?? undefined,
+      onWalkChange: (walk) => {
+        if (walk?.active) reportDock.style.display = "none"
+        else paintLauncher()
+        if (ev) { ev.walk = walk; void queueEvWrite(async () => { evSession = await setEvidenceWalk(ev.id, walk) ?? evSession }) }
+      },
       // #638: render the "Attach console logs" toggle (default OFF) in the composer. When the reporter enables
       // it, the submit payload carries attachConsole:true and onSubmit includes the captured console logs.
       consoleAttachToggle: true,
-      // KLA-587 (founder decision, 2026-08-25 — REVERSES the #460/#473 "no auto-prompt" stance): real Screen
-      // capture (getDisplayMedia) is the ACTUAL default capture on open. Feature-detected — false on iOS Safari
-      // (no getDisplayMedia) so the rendered viewport stays the default there. The composer fires the share
-      // picker chained to the opening gesture; on decline/lost-gesture it silently falls back to the rendered
-      // viewport capture and leaves Screen as the primed one-tap primary button. The founder wants this prompt.
-      screenCaptureDefault: sharpCaptureSupported(),
+      // KD-3151: opening a report never asks to share the tab (this ends KLA-587's on-open share prompt). The
+      // first shot is the rendered viewport; Snap stays one click away for exact pixels, and only then prompts.
+      screenCaptureDefault: false,
       // JTBD 1.9: report the capture-quality tag so the composer badges the thumbnail — 'rendered' on the
       // html-to-image path, 'wireframe' when it fell back to the fetch-free painter. Degraded shots get the
       // one-tap "Retake sharp" (getDisplayMedia real-pixel path via onRetakeSharp below).
@@ -2712,7 +2733,15 @@ async function mount() {
         runStatus("failed")
         return
       }
-      if (!res.ok) { runStatus("failed"); return }
+      if (!res.ok) {
+        runStatus("failed")
+        // KD-3247: the server refused a blank screenshot (no review ran, no report was filed).
+        if (res.status === 422) {
+          const err = await res.json().catch(() => ({} as { reason?: string }))
+          if (err?.reason === "blankScreenshot") banner("Couldn't capture this page yet — the Sims will review it when the page changes or you scroll.")
+        }
+        return
+      }
       const data = await res.json().catch(() => ({}))
       const networkMs = benchNow() - networkStart
       if (!data?.ok || !Array.isArray(data.reviews)) { runStatus("failed"); return }
@@ -2746,7 +2775,14 @@ async function mount() {
         `serverReviewMs=${server?.reviewMs ?? '?'} renderMs=${benchMs(renderMs)} totalMs=${benchMs(totalMs)} ` +
         `sims=${data.reviews.length} observations=${observations} domNodes=${domNodes}`,
       )
-    } catch { runStatus("failed") /* non-fatal: boot review is best-effort */ }
+    } catch (e) {
+      runStatus("failed") /* non-fatal: boot review is best-effort */
+      // KD-3247: the page rendered blank in every capture strategy — no empty screenshot was sent (that used to
+      // file false "blank page" Sim Reports). Say so; the watch loop retries on the next scroll / page change.
+      if ((e as { name?: string } | null)?.name === "BlankCaptureError") {
+        banner("Couldn't capture this page yet — the Sims will review it when the page changes or you scroll.")
+      }
+    }
   }
 
   // Opens the Klavity connect popup and resolves with the minted widget token, or "" if the user
@@ -2861,7 +2897,12 @@ async function mount() {
           active.isOpen = draft.isOpen
         }
       }
-      if (active && hasEvSessionContent(active)) {
+      if (active?.walk?.active && walkRunsInThisTab()) {
+        // KD-3151: the page changed in the middle of a walkthrough → straight back to marking issues.
+        evSession = active
+        await configReady
+        await resumeEvidence()
+      } else if (active && hasEvSessionContent(active)) {
         evSession = active
         showEvDock()
       }

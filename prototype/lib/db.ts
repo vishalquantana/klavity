@@ -1571,7 +1571,7 @@ export async function applySchema(c: Client) {
   if (needCol("autosim_projects", "setup_steps")) await c.execute("ALTER TABLE autosim_projects ADD COLUMN setup_steps TEXT").catch((e: any) =>
     console.warn("autosim_projects.setup_steps ALTER skipped:", e?.message || e))
   // F-01: test cases carry their own preconditions + expected result and the requirement they verify.
-  for (const col of ["preconditions", "expected_result", "requirement_id"]) {
+  for (const col of ["preconditions", "expected_result", "requirement_id", "params_json"]) {
     if (needCol("autosim_test_cases", col)) await c.execute(`ALTER TABLE autosim_test_cases ADD COLUMN ${col} TEXT`).catch((e: any) =>
       console.warn(`autosim_test_cases.${col} ALTER skipped:`, e?.message || e))
   }
@@ -1968,6 +1968,14 @@ export async function applySchema(c: Client) {
   // crystallized Trail. (Relocated to the end of applySchema per the append-only migration rule.)
   if (needCol("author_sessions", "judge_persona_id")) await c.execute("ALTER TABLE author_sessions ADD COLUMN judge_persona_id TEXT")
     .catch((e: any) => console.warn("author_sessions.judge_persona_id ALTER skipped:", e?.message || e))
+  // Test case parameter values a recording typed ({name: value}); the crystallized Trail keeps them so a replay can swap in fresh ones.
+  for (const t of ["author_sessions", "trails"]) {
+    if (needCol(t, "param_values_json")) await c.execute(`ALTER TABLE ${t} ADD COLUMN param_values_json TEXT`)
+      .catch((e: any) => console.warn(`${t}.param_values_json ALTER skipped:`, e?.message || e))
+  }
+  // A replay's swap {recorded value: this run's value}, so its results / PDF name steps with the values it really typed.
+  if (needCol("trail_runs", "param_swap_json")) await c.execute("ALTER TABLE trail_runs ADD COLUMN param_swap_json TEXT")
+    .catch((e: any) => console.warn("trail_runs.param_swap_json ALTER skipped:", e?.message || e))
   // KLAVITYKLA-116: plain-language diagnosis (cause + remedy) attached to a RED verification walk.
   if (needCol("author_sessions", "red_cause_json")) await c.execute("ALTER TABLE author_sessions ADD COLUMN red_cause_json TEXT")
     .catch((e: any) => console.warn("author_sessions.red_cause_json ALTER skipped:", e?.message || e))
@@ -1987,7 +1995,7 @@ export async function applySchema(c: Client) {
   )`).catch((e: any) => console.warn("api_idempotency CREATE skipped:", e?.message || e))
   // KD: "Upload & Extract" closed mid-review lost all progress with no way back, even though the
   // document's requirements/scenarios were already saved. Tracks which wizard screen the user last
-  // reached on this document ('review'|'generated'|'scenarios'|'details'), so reopening it as a Draft
+  // reached on this document ('review'|'scenarios'|'details'), so reopening it as a Draft
   // (lib/requirements-store.ts updateDocStep) resumes on the SAME screen instead of always one fixed step.
   if (needCol("autosim_requirement_docs", "last_step")) await c.execute("ALTER TABLE autosim_requirement_docs ADD COLUMN last_step TEXT")
     .catch((e: any) => console.warn("autosim_requirement_docs.last_step ALTER skipped:", e?.message || e))
@@ -2631,9 +2639,10 @@ export async function deleteExpiredSessions(now = Date.now()): Promise<number> {
 }
 // Screenshots are deleted in two steps so the caller can purge the S3 object too: first collect the keys
 // of rows past their (non-null) expires_at, then DELETE those rows. Rows with a NULL expires_at never expire.
-export async function expiredScreenshotKeys(now = Date.now()): Promise<{ id: string; s3Key: string }[]> {
-  const r = await db!.execute({ sql: "SELECT id, s3_key FROM screenshots WHERE expires_at IS NOT NULL AND expires_at < ?", args: [now] })
-  return r.rows.map((x: any) => ({ id: String(x.id), s3Key: String(x.s3_key) }))
+export async function expiredScreenshotKeys(now = Date.now()): Promise<{ id: string; s3Key: string; thumbKey: string | null }[]> {
+  const r = await db!.execute({ sql: "SELECT id, s3_key, thumb_key FROM screenshots WHERE expires_at IS NOT NULL AND expires_at < ?", args: [now] })
+  // KD-3247: thumbKey too, so the retention sweep deletes the thumbnail object along with the full image.
+  return r.rows.map((x: any) => ({ id: String(x.id), s3Key: String(x.s3_key), thumbKey: x.thumb_key != null ? String(x.thumb_key) : null }))
 }
 export async function deleteScreenshotRow(id: string): Promise<void> {
   await db!.execute({ sql: "DELETE FROM screenshots WHERE id=?", args: [id] })
@@ -4159,6 +4168,38 @@ export type ScreenshotRow = {
   contentType: string; acl: string; bytes: number | null; ownerEmail: string | null
   expiresAt: number | null; createdAt: number; thumbKey: string | null
 }
+// KD-3247: batch lookup (one query) so the Sim Reports list can attach every row's thumbnail link up front instead of
+// the dashboard making one /api/screenshots/:id round-trip per row. Scoped to the project the caller already has access to.
+export async function screenshotsByIds(projectId: string, ids: string[]): Promise<Map<string, ScreenshotRow>> {
+  const out = new Map<string, ScreenshotRow>()
+  const uniq = [...new Set(ids.filter(Boolean))]
+  for (let i = 0; i < uniq.length; i += 200) {
+    const part = uniq.slice(i, i + 200)
+    const r = await db!.execute({
+      sql: `SELECT * FROM screenshots WHERE project_id=? AND id IN (${part.map(() => "?").join(",")})`,
+      args: [projectId, ...part],
+    })
+    for (const x of r.rows as any[]) {
+      out.set(String(x.id), {
+        id: String(x.id), projectId: x.project_id != null ? String(x.project_id) : null,
+        s3Key: String(x.s3_key), bucket: String(x.bucket), contentType: String(x.content_type),
+        acl: String(x.acl || "private"), bytes: x.bytes != null ? Number(x.bytes) : null,
+        ownerEmail: x.owner_email != null ? String(x.owner_email) : null,
+        expiresAt: x.expires_at != null ? Number(x.expires_at) : null, createdAt: Number(x.created_at),
+        thumbKey: x.thumb_key != null ? String(x.thumb_key) : null,
+      })
+    }
+  }
+  return out
+}
+
+// KD-3247: attach a server-generated thumbnail to an existing screenshot row (Sim captures arrive without one).
+// Only fills an EMPTY thumb_key so it never overwrites a client-supplied thumbnail.
+export async function setScreenshotThumbKey(id: string, thumbKey: string): Promise<boolean> {
+  const r = await db!.execute({ sql: "UPDATE screenshots SET thumb_key=? WHERE id=? AND thumb_key IS NULL", args: [thumbKey, id] })
+  return (r.rowsAffected ?? 0) > 0
+}
+
 // Look up one screenshot ledger row by id (for the membership-checked signed-URL endpoint).
 export async function screenshotById(id: string): Promise<ScreenshotRow | null> {
   const r = await db!.execute({ sql: "SELECT * FROM screenshots WHERE id=?", args: [id] })
@@ -6639,12 +6680,18 @@ export async function transcriptById(projectId: string, id: string): Promise<Tra
 
 // Distinct transcripts referenced by the sim's trait_events.transcriptId, excluding the
 // "legacy_import" sentinel, joined to the project's transcript rows, newest-first by sourceDate.
+// KD-3244: also includes transcripts reconciled against this sim (reconcile_runs) — a transcript
+// added from the Sim profile that yields zero trait changes must still show as a source.
 export async function sourceTranscriptsForSim(
   simId: string,
   projectId: string,
 ): Promise<{ id: string; title: string | null; sourceDate: number; addedBy: string }[]> {
   const events = await listTraitEvents(simId)
-  const ids = [...new Set(events.map((e) => e.transcriptId).filter((t): t is string => !!t && t !== "legacy_import"))]
+  const runs = await db!.execute({ sql: "SELECT transcript_id FROM reconcile_runs WHERE sim_id=?", args: [simId] })
+  const ids = [...new Set([
+    ...events.map((e) => e.transcriptId),
+    ...runs.rows.map((r: any) => String(r.transcript_id)),
+  ].filter((t): t is string => !!t && t !== "legacy_import"))]
   if (!ids.length) return []
   const byId = new Map((await listTranscripts(projectId)).map((t) => [t.id, t]))
   return ids
@@ -9334,6 +9381,34 @@ export async function agencyClientOutcomes(
   })
 }
 
+/** Every distinct reporter on a project's tickets, for the "Reported by" filter's option list.
+ *
+ *  The dashboard used to derive this from whichever tickets happened to be loaded, so the dropdown
+ *  started as a short list (the payload's truncated preview) and silently grew to the full set once the
+ *  board's own 200-row fetch landed — it looked like the filter had reset itself to "everyone".
+ *  Answered here instead, from the whole project, so the list is the same whatever is on screen.
+ *
+ *  Matches listTicketsPaginated's own reporter expression and visibility rules, so it offers exactly the
+ *  people that filter can match. `status != 'new'` is deliberately NOT applied: that is only the board's
+ *  DEFAULT, and a reporter whose tickets are all un-triaged must still be selectable when the status
+ *  filter asks for them. Anonymous reports have no email and are covered by the static "Anonymous" option.
+ */
+export async function listProjectReporters(projectId: string): Promise<string[]> {
+  if (!db) return []
+  const r = await db.execute({
+    sql: `SELECT DISTINCT LOWER(TRIM(COALESCE(f.contact_email, f.actor_email))) AS email
+            FROM feedback f
+           WHERE f.project_id=?
+             AND f.merged_into IS NULL
+             AND NOT (f.status = 'new' AND f.sim_id IS NOT NULL)
+             AND TRIM(COALESCE(f.contact_email, f.actor_email, '')) != ''
+           ORDER BY email
+           LIMIT 500`,
+    args: [projectId],
+  })
+  return r.rows.map((x: any) => String(x.email || "")).filter(Boolean)
+}
+
 // Paginated, filterable ticket list for the /tickets view (KLA-169).
 // Returns triaged tickets (status != 'new') with optional filters.
 export async function listTicketsPaginated(
@@ -9418,8 +9493,12 @@ export async function listTicketsPaginated(
     const rParts: string[] = []
     if (hasAnon) rParts.push(`(${REPORTER_EXPR} IS NULL OR ${REPORTER_EXPR}='')`)
     if (named.length) {
-      rParts.push(`${REPORTER_EXPR} IN (${named.map(() => "?").join(",")})`)
-      args.push(...named)
+      // Compared case/whitespace-insensitively, the same way listProjectReporters normalizes the options
+      // it offers. Emails are stored verbatim (setFeedbackContactEmail does not normalize), so an exact
+      // match silently dropped a reporter's own tickets whenever a row was filed as "Alice@Example.com "
+      // and the dropdown offered the normalized "alice@example.com".
+      rParts.push(`LOWER(TRIM(${REPORTER_EXPR})) IN (${named.map(() => "?").join(",")})`)
+      args.push(...named.map(r => String(r).trim().toLowerCase()))
     }
     if (rParts.length) conditions.push(`(${rParts.join(" OR ")})`)
   } else if (opts.reporter !== undefined) {
@@ -9711,12 +9790,18 @@ export async function getSimRun(id: string): Promise<SimRunRow | null> {
   return r.rows.length ? rowToSimRun(r.rows[0]) : null
 }
 
-export async function listSimRuns(projectId: string, limit = 20): Promise<SimRunRow[]> {
+export async function listSimRuns(projectId: string, limit = 20, offset = 0): Promise<SimRunRow[]> {
   const r = await db!.execute({
-    sql: "SELECT * FROM sim_runs WHERE project_id=? ORDER BY created_at DESC LIMIT ?",
-    args: [projectId, limit],
+    // id tiebreak keeps page boundaries stable when several runs share a created_at.
+    sql: "SELECT * FROM sim_runs WHERE project_id=? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+    args: [projectId, limit, offset],
   })
   return r.rows.map(rowToSimRun)
+}
+
+export async function countSimRuns(projectId: string): Promise<number> {
+  const r = await db!.execute({ sql: "SELECT COUNT(*) AS n FROM sim_runs WHERE project_id=?", args: [projectId] })
+  return Number((r.rows[0] as any)?.n || 0)
 }
 
 // The most recent 'done' run of the SAME url in this project that finished BEFORE the given

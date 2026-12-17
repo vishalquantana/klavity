@@ -10,6 +10,7 @@
 import { db } from "./db"
 import { RECORDING_PENDING_TTL_MS } from "./trails-recording"
 import { groupByUserStep, overallFromGroups, parseUserSteps, type UserStepResult } from "./user-step-groups"
+import { paramsFromJson, runSwapFromJson, swapValues, type TestParam } from "./test-params"
 
 export type TestCaseStatus = "active" | "draft" | "archived"
 export const TEST_CASE_STATUSES: TestCaseStatus[] = ["active", "draft", "archived"]
@@ -54,6 +55,8 @@ export interface TestCase {
   /** F-01: requirement (autosim_requirements.id) this test case verifies, if it came from a requirements document. */
   requirementId: string | null
   category: TestCaseCategory
+  /** Named values the steps use as {{name}} (constant, or generated per run). */
+  params: TestParam[]
 }
 export interface LinkedTrail { id: string; name: string; status: string; baseUrl: string; testCaseId: string | null; updatedAt: number }
 
@@ -86,6 +89,7 @@ const rowToTestCase = (r: any): TestCase => ({
   preconditions: s(r.preconditions), expectedResult: s(r.expected_result),
   requirementId: r.requirement_id ? s(r.requirement_id) : null,
   category: (TEST_CASE_CATEGORIES.includes(r.category) ? r.category : "functional") as TestCaseCategory,
+  params: paramsFromJson(r.params_json),
 })
 const rowToTrail = (r: any): LinkedTrail => ({
   id: s(r.id), name: s(r.name), status: s(r.status), baseUrl: s(r.base_url),
@@ -190,18 +194,18 @@ export async function getTestCase(projectId: string, id: string): Promise<TestCa
   return r.rows.length ? rowToTestCase(r.rows[0]) : null
 }
 
-export async function createTestCase(projectId: string, apId: string, input: { name: string; description?: string; groupId?: string | null; status?: TestCaseStatus; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; requirementId?: string | null; category?: TestCaseCategory; createdBy?: string }): Promise<string> {
+export async function createTestCase(projectId: string, apId: string, input: { name: string; description?: string; groupId?: string | null; status?: TestCaseStatus; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; requirementId?: string | null; category?: TestCaseCategory; params?: TestParam[]; createdBy?: string }): Promise<string> {
   const id = "atc_" + crypto.randomUUID(); const t = now()
   await db!.execute({
-    sql: `INSERT INTO autosim_test_cases (id,project_id,autosim_project_id,group_id,name,description,status,test_account_id,start_url,preconditions,expected_result,requirement_id,category,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    args: [id, projectId, apId, input.groupId ?? null, input.name, input.description ?? "", input.status ?? "active", input.testAccountId ?? null, input.startUrl ?? null, input.preconditions ?? "", input.expectedResult ?? "", input.requirementId ?? null, input.category ?? "functional", input.createdBy ?? null, t, t],
+    sql: `INSERT INTO autosim_test_cases (id,project_id,autosim_project_id,group_id,name,description,status,test_account_id,start_url,preconditions,expected_result,requirement_id,category,params_json,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    args: [id, projectId, apId, input.groupId ?? null, input.name, input.description ?? "", input.status ?? "active", input.testAccountId ?? null, input.startUrl ?? null, input.preconditions ?? "", input.expectedResult ?? "", input.requirementId ?? null, input.category ?? "functional", input.params?.length ? JSON.stringify(input.params) : null, input.createdBy ?? null, t, t],
   })
   await touchProject(projectId, apId)
   return id
 }
 
 /** groupId: undefined = leave as-is, null = ungroup. Moving groups never touches linked Trails. */
-export async function updateTestCase(projectId: string, apId: string, id: string, patch: { name?: string; description?: string; status?: TestCaseStatus; groupId?: string | null; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; category?: TestCaseCategory }): Promise<boolean> {
+export async function updateTestCase(projectId: string, apId: string, id: string, patch: { name?: string; description?: string; status?: TestCaseStatus; groupId?: string | null; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; category?: TestCaseCategory; params?: TestParam[] }): Promise<boolean> {
   const sets = ["updated_at=?"]; const args: any[] = [now()]
   if (patch.name !== undefined) { sets.push("name=?"); args.push(patch.name) }
   if (patch.description !== undefined) { sets.push("description=?"); args.push(patch.description) }
@@ -212,6 +216,7 @@ export async function updateTestCase(projectId: string, apId: string, id: string
   if (patch.startUrl !== undefined) { sets.push("start_url=?"); args.push(patch.startUrl) }
   if (patch.preconditions !== undefined) { sets.push("preconditions=?"); args.push(patch.preconditions) }
   if (patch.expectedResult !== undefined) { sets.push("expected_result=?"); args.push(patch.expectedResult) }
+  if (patch.params !== undefined) { sets.push("params_json=?"); args.push(patch.params.length ? JSON.stringify(patch.params) : null) }
   const r = await db!.execute({ sql: `UPDATE autosim_test_cases SET ${sets.join(",")} WHERE project_id=? AND autosim_project_id=? AND id=?`, args: [...args, projectId, apId, id] })
   if (r.rowsAffected) await touchProject(projectId, apId)
   return r.rowsAffected > 0
@@ -278,6 +283,11 @@ export async function stampTrailFromAuthorSession(projectId: string, sessionId: 
   })
   if (!r.rows.length) return
   await fileTrailUnderTestCase(projectId, s(r.rows[0].id), s(r.rows[0].autosim_project_id), trailId)
+  // The parameter values the recording typed: replays swap them for fresh ones (trails-runner walkTrail).
+  await db!.execute({
+    sql: `UPDATE trails SET param_values_json=(SELECT param_values_json FROM author_sessions WHERE project_id=? AND id=?) WHERE project_id=? AND id=?`,
+    args: [projectId, sessionId, projectId, trailId],
+  })
 }
 
 /** Make `trailId` the test case's one AutoSim, archiving the previous one (history is kept). */
@@ -428,7 +438,7 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
   })
   if (!own.rows.length) return null
   const r = await db!.execute({
-    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, ts.user_step, rs.verdict, rs.healed, rs.diagnosis
+    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, ts.user_step, rs.verdict, rs.healed, rs.diagnosis, tr.param_swap_json
           FROM trail_runs tr
           JOIN trail_steps ts ON ts.trail_id=tr.trail_id AND ts.project_id=tr.project_id
           LEFT JOIN run_steps rs ON rs.run_id=tr.id AND rs.step_id=ts.id AND rs.project_id=tr.project_id
@@ -436,7 +446,9 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
     args: [projectId, runId],
   })
   const parse = (j: any) => { try { return j ? JSON.parse(String(j)) : null } catch { return null } }
-  return r.rows.map((x: any) => {
+  // A replay typed fresh parameter values: show those, not the ones the script was recorded with.
+  const swap = runSwapFromJson((r.rows[0] as any)?.param_swap_json)
+  return swapValues(r.rows.map((x: any) => {
     const t = parse(x.target_json), c = parse(x.checkpoint_json)
     return {
       idx: Number(x.idx), action: s(x.action), value: x.action_value == null ? null : s(x.action_value),
@@ -445,17 +457,18 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
       verdict: x.verdict == null ? null : s(x.verdict), healed: Number(x.healed) === 1, diagnosis: x.diagnosis == null ? null : s(x.diagnosis),
       userStep: x.user_step == null ? null : Number(x.user_step),
     }
-  })
+  }), swap)
 }
 
 /** KD-3155: a run's results by the test case's own numbered steps (null when the recording has no step tags). */
 export async function testCaseRunUserSteps(projectId: string, runId: string, actions: RunStepRow[]): Promise<UserStepResult[] | null> {
   if (!actions.some((a) => a.userStep != null)) return null
   const t = await db!.execute({
-    sql: `SELECT t.intent FROM trail_runs tr JOIN trails t ON t.id=tr.trail_id AND t.project_id=tr.project_id WHERE tr.project_id=? AND tr.id=?`,
+    sql: `SELECT t.intent, tr.param_swap_json FROM trail_runs tr JOIN trails t ON t.id=tr.trail_id AND t.project_id=tr.project_id WHERE tr.project_id=? AND tr.id=?`,
     args: [projectId, runId],
   })
-  return groupByUserStep(actions, parseUserSteps(t.rows.length ? s((t.rows[0] as any).intent) : ""))
+  const row: any = t.rows[0]
+  return groupByUserStep(actions, parseUserSteps(row ? swapValues(s(row.intent), runSwapFromJson(row.param_swap_json)) : ""))
 }
 
 /** The Playwright script a Trail replays (from its steps + cached selectors). Credentials appear as

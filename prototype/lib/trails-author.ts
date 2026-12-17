@@ -4,6 +4,7 @@
 // findings)  outcome. On "stall"/caps/errors: stalled outcome with the exact reason (stop-show-
 // refine UX). Secrets: the model only ever sees {{cred:...}} placeholders (credFields); values are
 // resolved at fill time and never logged (history/trajectory keep the placeholder).
+import { appErrorGuard } from "./trails-app-error"
 import { crystallize, isTransientNetworkError, retryTransient, type Trajectory, type TrajectoryStep } from "./trails-crystallize"
 import { setTrailStatus, listTrailSteps, startWalkOwned, addRunStep, finishWalk } from "./trails"
 import { ToolError } from "./mcp/tool-error"
@@ -14,6 +15,7 @@ import { sha256hex } from "./crypto"
 import { withWalkSlot, withAuthorSlot, CHROMIUM_PROD_ARGS, setCurrentAuthorSessionId, getCurrentAuthorAbortSignal, WalkBusyError } from "./trails-browser"
 import { startLiveWatchRun, publishLiveWatchFrame, publishLiveWatchStatus, endLiveWatchRun } from "./trails-live-watch"
 import { acquireBrowser, type BrowserHandle } from "./trails-browser-page"
+import { createAuthoringRecording, type AuthoringRecordingSeams } from "./authoring-recording"
 import { db, projectById, touchAuthorHeartbeat } from "./db"
 import { stampTrailFromAuthorSession } from "./autosim-projects"
 import { projectEntitlement } from "./entitlement"
@@ -227,7 +229,7 @@ function analysisCheckpointDescription(objective: string): string {
     : "Analysis objective completed"
 }
 
-export interface AuthorRequest { name: string; objective: string; baseUrl: string; viewport?: TrailViewport | string | null; testAccountName?: string; createdBy?: string; /** KLAVITYKLA-149: id of the Sim persona picked as the Trail's judge/reviewer in the wizard's "Who reviews it?" step. */ judgePersonaId?: string | null; /** File-upload fixtures available to `upload` steps: attachment NAME → storage ref. */ attachments?: AttachmentManifest | null; /** KLAVITYKLA-461: source Sim this AutoSim was converted from, stamped onto the crystallized Trail. */ sourceSimId?: string | null; /** KLAVITYKLA-461: recurring schedule (5-field cron) + IANA tz chosen at Convert-to-AutoSim time. */ schedule?: string | null; scheduleTz?: string | null; /** KD-2255: AutoSim test case the crystallized Trail is filed under (validated by the route). */ testCaseId?: string | null }
+export interface AuthorRequest { name: string; objective: string; baseUrl: string; viewport?: TrailViewport | string | null; testAccountName?: string; createdBy?: string; /** KLAVITYKLA-149: id of the Sim persona picked as the Trail's judge/reviewer in the wizard's "Who reviews it?" step. */ judgePersonaId?: string | null; /** File-upload fixtures available to `upload` steps: attachment NAME → storage ref. */ attachments?: AttachmentManifest | null; /** KLAVITYKLA-461: source Sim this AutoSim was converted from, stamped onto the crystallized Trail. */ sourceSimId?: string | null; /** KLAVITYKLA-461: recurring schedule (5-field cron) + IANA tz chosen at Convert-to-AutoSim time. */ schedule?: string | null; scheduleTz?: string | null; /** KD-2255: AutoSim test case the crystallized Trail is filed under (validated by the route). */ testCaseId?: string | null; /** Test case parameter values this run typed ({name: value}); kept on the Trail so replays swap in fresh ones. */ paramValues?: Record<string, string> | null }
 /** What really happened to a step. Older saved sessions have no `outcome`: read them as executed when ok, failed when not. A skipped step was
  *  NOT performed (e.g. a checkbox that was already selected), so it is stored with ok:false - never as a successful execution. */
 export type AuthorStepOutcome = "executed" | "skipped" | "failed"
@@ -428,6 +430,8 @@ export async function authorTrail(
     trustedOrigins?: string[]
     driveDeadlineMs?: number; textFirst?: boolean; verificationVision?: VisionResolver | false
     browserFactory?: typeof acquireBrowser
+    /** KD-3264: video recording of the authoring pass (tests inject fakes). Default: the screencast when recording is enabled. */
+    recordingSeams?: AuthoringRecordingSeams
     /** This run's own session id: when it stops as resumable (stalled / needs_auth) its remote browser is kept open under it, still logged in. */
     keepAliveKey?: string
     /** Resume: the stopped run's session id whose kept browser to reconnect to (falls back to a new browser when it has expired). */
@@ -553,6 +557,8 @@ export async function authorTrail(
   // C2-1: auto-submit a stalled form ONLY when the run typed a password within the last few steps
   // (evidence it's a LOGIN flow, and recency-bounded so a later unrelated form after login can't trip it).
   let lastPasswordTypeStep = -999
+  // KD-3263: never send the application the same data again after it answered a submit with an error.
+  const appErrors = appErrorGuard()
   // A checkbox clicked twice in a row is UN-selected by the 2nd click (seen on PX4 Pending Actions: "click 1st
   // check box" was recorded twice). Remember the last checkbox click so an immediate repeat is skipped, not re-toggled.
   const clickedToggleKeys = new Set<string>() // checkboxes (selector|url) this run already clicked
@@ -805,7 +811,11 @@ export async function authorTrail(
     reuseKey: opts.reuseBrowserKey,
     keepAliveHeadroom: !!opts.keepAliveKey,
   })
+  // KD-3264: the screencast is stopped on every exit path, through closeHandle(). Not awaited, so a hung browser cannot
+  // block the cleanup (the stop is idempotent and runs once).
+  const recording = createAuthoringRecording(opts.recordingSeams)
   const closeHandle = async () => {
+    void recording.stop()
     if (wdTimer) { clearInterval(wdTimer); wdTimer = null }
     if (!handle) return
     const h = handle
@@ -861,6 +871,7 @@ export async function authorTrail(
   }
   try {
     const page = await handle!.newPage(viewport, cp ? { keepSession: true } : { startUrl: req.baseUrl })   // resume keeps the stopped run's logged-in session; a new run starts clean
+    await recording.start(page)   // KD-3264: screencast on this same page (no second browser); a failure here never fails the run
     // KLA-184 (AT6): mint_link branch - establish the session cookie by hitting the signed mint link
     // BEFORE the first recorded navigation, then leave that token-bearing URL immediately (below) so
     // it never lands in the trajectory/history/LLM payload (ADR-0001). Re-run on resume too: a fresh
@@ -1459,6 +1470,20 @@ export async function authorTrail(
           // Demo-stability: selecting a checkbox / radio is NOT a business commit - it must not arm the unconfirmed-commit read-back
           // or delay the repeated-action stall guard (see the post-action block below).
           let selectionOnly = false
+          const submits = (a.op === "keyPress" && (a.value ?? "Enter") === "Enter") || (a.op === "click" && !isTextEntryField(fp) && !["checkbox", "radio"].includes((fp as any)?.inputType))
+          const submitKey = `${persistSelector ?? a.selector}|${pagePath(page.url())}`
+          const readErrors = async (): Promise<string[]> => page.errorTexts ? await bounded(page.errorTexts(), 3_000, "error messages").catch(() => []) : []
+          let errorsBefore: string[] = []
+          if (submits) {
+            const appError = appErrors.rejected(submitKey)
+            if (appError) {
+              entry.selector = persistSelector
+              entry.ok = false; entry.error = `The application showed an error: ${appError}`
+              pushLog(entry); await saveStep(log)
+              return await stall(`the application showed an error: "${appError}". Stopped without retrying with the same data - correct the test data or the application, then run again`, page.url())
+            }
+            errorsBefore = await readErrors()
+          }
           if (a.op === "click") {
             selectionOnly = (fp as any)?.inputType === "checkbox" || (fp as any)?.inputType === "radio"
               // Clicking into a text field only focuses it - nothing is submitted. Counting it as a commit armed the "unconfirmed
@@ -1540,6 +1565,7 @@ export async function authorTrail(
             // again) is a redundant step the objective forbids ("don't enter email and password multiple times") and it
             // made the saved trail fragile on replay. Compare only; the value is never logged.
             const curVal = page.fieldValue ? await bounded(page.fieldValue(a.selector!), 3_000, "field value").catch(() => null) : null
+            appErrors.input(resolved)
             if (curVal && curVal === resolved) skipRepeatNote = "skipped: that field already contains exactly this value, so it was not typed again. Continue with the next step."
             else await bounded(page.fill(a.selector!, resolved, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "type")
             // C2-1: AFTER a successful password fill, latch login-flow evidence (recency-bounded). Uses the
@@ -1554,7 +1580,10 @@ export async function authorTrail(
               const secretKind = classifySecretField({ ...(fp as any), selector: persistSelector ?? a.selector })
               if (secretKind) { typedSecrets.add(raw); persistValue = await persistedSecretValue(secretKind, raw); entry.value = persistValue }
             }
-          } else if (a.op === "select") await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
+          } else if (a.op === "select") {
+            appErrors.input(a.value ?? "")
+            await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
+          }
           else if (a.op === "assert") {
             // A checkpoint that carries the expected TEXT is verified on the real page now AND recorded as textContains, so replay
             // checks the actual business outcome (e.g. the record's status reads "Completed"), not merely that some element is visible.
@@ -1586,6 +1615,18 @@ export async function authorTrail(
               prevActionWasCommit = true
               lastCommitStep = log.length // KLA-786 (round-9): recency anchor for the stall→verify hook
             }
+          }
+          if (submits && !skipRepeatNote && page.errorTexts) {
+            try { await page.settleNetwork(POST_ACTION_SETTLE_MS) } catch { /* best effort */ }
+            // The message arrives after the server answers: for a button that submits (Login, Save...) that stays on the page, look for up to 3s.
+            const waitForAnswer = a.op === "keyPress" || /log\s*in|sign\s*in|submit|save|send|create|add|update|continue|next|confirm|register|verify|apply|delete/i.test(String((actionFp as any)?.accessibleName ?? a.target ?? ""))
+            const urlAtClick = page.url()
+            let errorsAfter = await readErrors()
+            for (let t = 0; waitForAnswer && t < 10 && page.url() === urlAtClick && !errorsAfter.some((e) => !errorsBefore.includes(e)); t++) {
+              await page.waitMs(300)
+              errorsAfter = await readErrors()
+            }
+            appErrors.submitted(submitKey, errorsBefore, errorsAfter)
           }
           if (!skipRepeatNote) traj.push({
             action: OP2ACTION[a.op], actionValue: a.op === "type" ? (persistValue ?? a.value ?? undefined) : a.op === "select" || a.op === "keyPress" || a.op === "upload" ? a.value ?? undefined : undefined,
@@ -1786,6 +1827,9 @@ export async function authorTrail(
       })
     }
     await finishWalk(projectId, runId, { status: verdict, llmCalls, summary: { recordedDuringAuthoring: true, ...(objectiveVerified ? {} : { reasons: ["The objective was not confirmed on the page while recording."] }) } }, ownerId)
+    // KD-3264: only a crystallized run gets a video. Persistence is best-effort and never changes this result.
+    await recording.stop()
+    await recording.save({ projectId, runId, stepCount: traj.length, failedStep: null })
     return { status: "crystallized", trailId, verificationRunId: runId, verificationVerdict: verdict, redCause: null, steps: log, stallReason: null, llmCalls, costUsd, objectiveVerified }
   } catch (e: any) {
     // A dropped network connection is not a failed run: stall (checkpoint + partial draft + Resume) instead of throwing the
@@ -1829,13 +1873,15 @@ export interface AuthorSession {
   redCause: RedCauseDiagnosis | null
 }
 
-const AUTHOR_SESSION_INSERT_COLS = "id,project_id,name,objective,base_url,test_account,status,created_by,resumed_from,created_at,updated_at,objective_verified,judge_persona_id,test_case_id"
+const AUTHOR_SESSION_INSERT_COLS = "id,project_id,name,objective,base_url,test_account,status,created_by,resumed_from,created_at,updated_at,objective_verified,judge_persona_id,test_case_id,param_values_json"
 function authorSessionInsertValues(projectId: string, req: AuthorRequest, resumedFrom: string | null, id: string): { values: string; args: any[] } {
   const now = Date.now()
   return {
     // KD-2255: test_case_id - explicit on a fresh drive; a resumed session inherits its parent's.
-    values: `?,?,?,?,?,?,'running',?,?,?,?,0,?,COALESCE(?, (SELECT test_case_id FROM author_sessions WHERE project_id=? AND id=?))`,
-    args: [id, projectId, req.name, req.objective, req.baseUrl, req.testAccountName ?? null, req.createdBy ?? null, resumedFrom, now, now, req.judgePersonaId ?? null, req.testCaseId ?? null, projectId, resumedFrom],
+    // Parameter values the same way: a resumed session keeps typing (and records) its parent's values.
+    values: `?,?,?,?,?,?,'running',?,?,?,?,0,?,COALESCE(?, (SELECT test_case_id FROM author_sessions WHERE project_id=? AND id=?)),COALESCE(?, (SELECT param_values_json FROM author_sessions WHERE project_id=? AND id=?))`,
+    args: [id, projectId, req.name, req.objective, req.baseUrl, req.testAccountName ?? null, req.createdBy ?? null, resumedFrom, now, now, req.judgePersonaId ?? null, req.testCaseId ?? null, projectId, resumedFrom,
+      req.paramValues && Object.keys(req.paramValues).length ? JSON.stringify(req.paramValues) : null, projectId, resumedFrom],
   }
 }
 
