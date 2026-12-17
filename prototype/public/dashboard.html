@@ -38478,7 +38478,27 @@
         };
       }
 
+            // KD-3240: a manually defined Sim can't be added blank. Name and Description are required; show the
+            // error under each empty field (edit box opened if it was collapsed), focus the first, and send nothing.
+            function manualSimInvalid(s, cardEl) {
+              if (!s || !s._manual || !cardEl) return false;
+              const nameInp = cardEl.querySelector(".sm-edit-name"), sumInp = cardEl.querySelector(".sm-edit-summary");
+              const missing = [];
+              if (nameInp && !nameInp.value.trim()) missing.push([nameInp, "Enter a Sim name."]);
+              if (sumInp && !sumInp.value.trim()) missing.push([sumInp, "Enter a description for this Sim."]);
+              if (!missing.length) return false;
+              if (!cardEl.classList.contains("is-editing")) { const t = cardEl.querySelector("[data-edit-sim]"); if (t) t.click(); }
+              clearFieldErr();
+              missing.forEach(([inp, msg]) => {
+                const d = document.createElement("div"); d.className = "sm-ferr"; d.setAttribute("role", "alert"); d.textContent = msg;
+                inp.insertAdjacentElement("afterend", d);
+                inp.addEventListener("input", () => { if (d.parentNode) d.remove(); }, { once: true });
+              });
+              try { missing[0][0].focus(); } catch (e) { }
+              return true;
+            }
             async function saveSim(s, cardEl, btn, opts) {
+              if (manualSimInvalid(s, cardEl)) return;
               const orig = btn ? btn.textContent : ""; if (btn) { btn.disabled = true; btn.textContent = "Adding…"; }
               // Read the chosen simClass from the card's data-simclass attribute (may have been flipped by the picker);
               // fall back to the AI-returned simClass on the Sim object.
@@ -38669,6 +38689,7 @@
           $("smBrief").value = "";
           $("smBriefStep").hidden = true; $("smManualBar").hidden = false;
           const customSim = {
+            _manual: true,   // KD-3240: saveSim requires a typed Name + Description for a manually defined Sim
             name: "New Sim",
             role: "User",
             summary: "",
