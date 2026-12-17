@@ -146,6 +146,14 @@
   .dsm { font-size:12px; padding:7px 12px; }
   @keyframes dockIn { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:none; } }
   .dock-sim.in { animation: dockIn .35s ease; }
+  /* KD-2879: unsaved Sims list on the Import tab */
+  .extract-dock { margin: 14px 0 6px; padding: 14px; border: 1px dashed var(--line); border-radius: 16px; background: var(--ink); }
+  .extract-dock[hidden] { display: none; }
+  .xd-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .xd-title { font-size: 13px; font-weight: 700; }
+  .xd-sub { font-size: 11.5px; color: var(--paper-faint); }
+  .xd-saveall { margin-left: auto; }
+  .ds-drafttag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--amber, #d98324); margin-top: 6px; }
   .ds-type { font-size: 10px; font-weight: 700; border-radius: 4px; padding: 2px 7px; margin-left: auto; }
   .t-client{background:rgba(99,102,241,.15);color:var(--blue)}.t-internal{background:var(--ink-4);color:var(--paper-dim)}
   .ds-insights { font-size: 11.5px; line-height: 1.5; color:var(--paper-dim); margin-top:8px; }
@@ -649,6 +657,8 @@ html.embed .head{display:none}
         </div>
         <input type="file" id="transcriptFile" accept=".txt,.md,.markdown,.vtt,.srt,.text,text/*" style="display:none" />
         <div class="status" id="extractStatus"></div>
+        <!-- KD-2879: unsaved (extracted / preset / brief) Sims wait here; saving one moves it to "Your Sims". -->
+        <div id="extractDock" class="extract-dock" hidden></div>
         <div class="orsep">— or, no transcript yet? —</div>
         <div class="label">Start from a preset</div>
         <div class="presets" id="presets"></div>
@@ -865,6 +875,38 @@ ta.addEventListener("drop", async (e) => {
   }
 })
 
+// KD-2879: Extract used to REPLACE the list (`sims = personas`), so every previously created Sim vanished from
+// "Your Sims". Append the extracted Sims instead, skipping any already in the list (same name + role).
+// Returns { added, skipped, firstNew } — firstNew is the index of the first appended Sim (-1 when none).
+function mergeExtractedSims(personas) {
+  const norm = v => String(v || "").trim().toLowerCase().replace(/\s+/g, " ")
+  const keyOf = s => norm(s && s.name) + "|" + norm(s && s.role)
+  const have = new Set(sims.map(keyOf))
+  const firstNew = sims.length
+  let added = 0, skipped = 0
+  for (const p of (Array.isArray(personas) ? personas : [])) {
+    const k = keyOf(p)
+    if (have.has(k)) { skipped++; continue }
+    have.add(k); sims.push(p); added++
+  }
+  return { added, skipped, firstNew: added ? firstNew : -1 }
+}
+// KD-2879: bring a newly added (unsaved) Sim card into view on the Import tab so it isn't missed.
+function revealDockSim(i) {
+  if (i < 0) return
+  setTimeout(() => {
+    const el = qSim(`.dock-sim[data-idx="${i}"]`)
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" })
+  }, 60)
+}
+function extractedStatus(prefix, m, usage) {
+  const n = m.added
+  let msg = `${prefix} ${n} new Sim${n === 1 ? "" : "s"}`
+  if (m.skipped) msg += ` (${m.skipped} already added)`
+  if (n) msg += ` — review below and save to your library`
+  return msg + "." + (usage || "")
+}
+
 $("extractBtn").onclick = async () => {
   const transcript = $("transcript").value.trim()
   if (transcript.length < 20) { setStatus("extractStatus", "Add a transcript first.", true); return }
@@ -872,9 +914,9 @@ $("extractBtn").onclick = async () => {
   const cacheKey = "extract_" + devHash(transcript)
   const cached = devCacheGet(cacheKey)
   if (cached) {
-    sims = cached.personas; renderDock(); devSaveSims()
-    setStatus("extractStatus", `[cache] ${sims.length} Sim${sims.length === 1 ? "" : "s"} (${devCacheCount()} entries cached)`)
-    switchL1Tab('sims')
+    const m = mergeExtractedSims(cached.personas); renderDock(m.firstNew); devSaveSims()
+    setStatus("extractStatus", extractedStatus("[cache] Added", m, ` (${devCacheCount()} entries cached)`))
+    switchL1Tab('import'); revealDockSim(m.firstNew)
     $("extractBtn").disabled = false; renderDevBar(); return
   }
   setStatus("extractStatus", "Extracting personas with Claude… (10-30s)")
@@ -883,9 +925,9 @@ $("extractBtn").onclick = async () => {
     const data = await r.json()
     if (data.error) throw new Error(data.error)
     devCacheSet(cacheKey, { personas: data.personas }); renderDevBar()
-    sims = data.personas; renderDock(); devSaveSims()
-    setStatus("extractStatus", `Extracted ${sims.length} Sim${sims.length === 1 ? "" : "s"}.` + usageStr(data.usage))
-    switchL1Tab('sims')
+    const m = mergeExtractedSims(data.personas); renderDock(m.firstNew); devSaveSims()
+    setStatus("extractStatus", extractedStatus("Extracted", m, usageStr(data.usage)))
+    switchL1Tab('import'); revealDockSim(m.firstNew)
   } catch (e) {
     setStatus("extractStatus", "Error: " + e.message, true)
   } finally { $("extractBtn").disabled = false }
@@ -954,22 +996,50 @@ function renderReviewPicker() {
   el.querySelectorAll('.reviewbtn').forEach(b => b.onclick = () => review(Number(b.dataset.i)))
 }
 
+// KD-2879: Sims live in one `sims` array, but are shown in two places — saved-to-library Sims in "Your Sims"
+// (#dock, which the tab count counts) and unsaved ones (extracted / preset / brief) on the Import tab
+// (#extractDock). Cards keep their global index in data-* attributes, so every handler works in either list.
+function simLists() { return [$("dock"), $("extractDock")].filter(Boolean) }
+function qSim(sel) { for (const r of simLists()) { const el = r.querySelector(sel); if (el) return el } return null }
+function savedSimCount() { return sims.filter(s => s._saved).length }
+
 function renderDock(newIndex = -1) {
-  const dock = $("dock")
-  if (!sims.length) { dock.innerHTML = '<div class="hint">No Sims yet — use Import to add one.</div>'; editingIndex = -1; renderReviewPicker(); return }
+  const dock = $("dock"), xdock = $("extractDock")
+  const savedIdx = [], draftIdx = []
+  sims.forEach((s, i) => (s._saved ? savedIdx : draftIdx).push(i))
+  if (!sims.length) editingIndex = -1
   dock.innerHTML = ""
-  const filterTg = document.createElement("label")
-  filterTg.className = "ins-filter"
-  filterTg.innerHTML = `<input type="checkbox"${onlyCriticalInsights ? " checked" : ""}> Critical feedback only <span>(hide positive insights)</span>`
-  filterTg.querySelector("input").onchange = (e) => {
-    onlyCriticalInsights = e.target.checked
-    try { localStorage.setItem("klav-only-critical", onlyCriticalInsights ? "1" : "0") } catch (err) {}
-    renderDock()
+  if (!savedIdx.length) {
+    dock.innerHTML = draftIdx.length
+      ? '<div class="hint">No Sims saved yet — save one from the Import tab ("Save Sim to library →") and it will show here.</div>'
+      : '<div class="hint">No Sims yet — use Import to add one.</div>'
+  } else {
+    const filterTg = document.createElement("label")
+    filterTg.className = "ins-filter"
+    filterTg.innerHTML = `<input type="checkbox"${onlyCriticalInsights ? " checked" : ""}> Critical feedback only <span>(hide positive insights)</span>`
+    filterTg.querySelector("input").onchange = (e) => {
+      onlyCriticalInsights = e.target.checked
+      try { localStorage.setItem("klav-only-critical", onlyCriticalInsights ? "1" : "0") } catch (err) {}
+      renderDock()
+    }
+    dock.appendChild(filterTg)
   }
-  dock.appendChild(filterTg)
+  if (xdock) {
+    xdock.innerHTML = ""
+    xdock.hidden = !draftIdx.length
+    if (draftIdx.length) {
+      const head = document.createElement("div")
+      head.className = "xd-head"
+      head.innerHTML = `<div><div class="xd-title">Extracted Sims · ${draftIdx.length} not saved yet</div>
+        <div class="xd-sub">Save a Sim to your library to add it to Your Sims and the Sims list.</div></div>
+        ${draftIdx.length > 1 ? `<button class="ds-savebtn xd-saveall" id="xdSaveAll" style="margin-top:0">Save all to library →</button>` : ""}`
+      xdock.appendChild(head)
+    }
+  }
   sims.forEach((s, i) => {
     const el = document.createElement("div")
     el.className = "dock-sim" + (i === newIndex ? " in" : "")
+    el.dataset.idx = String(i)
     if (i === editingIndex) {
       el.innerHTML = editForm(s, i)
     } else {
@@ -989,18 +1059,32 @@ function renderDock(newIndex = -1) {
             ? `<div class="ds-savedtag">${kicon('check')} Saved to library <button class="ds-delbtn" data-del="${i}">Remove</button></div>
                <button class="ds-evo-toggle" data-evo="${i}">${kicon('file-text')} Evolution</button>
                <div class="ds-evo" id="evo-${i}" style="display:none"></div>`
-            : `<button class="ds-savebtn" data-savesim="${i}">Save Sim to library →</button>`}
+            : `<div class="ds-savedtag"><span class="ds-drafttag" style="margin-top:0">Not saved yet</span> <button class="ds-delbtn" data-discard="${i}">Discard</button></div>
+               <button class="ds-savebtn" data-savesim="${i}">Save Sim to library →</button>`}
         </div>`
     }
-    dock.appendChild(el)
+    ;(s._saved || !xdock ? dock : xdock).appendChild(el)
   })
-  wireDock()
+  simLists().forEach(wireDock)
+  const saveAll = $("xdSaveAll"); if (saveAll) saveAll.onclick = () => saveAllDrafts(saveAll)
   renderReviewPicker()
   updateFlow()
 }
 
-function wireDock() {
-  const dock = $("dock")
+// KD-2879: save every unsaved Sim in one go; failures stay on the Import tab with an error.
+async function saveAllDrafts(btn) {
+  const pending = sims.filter(s => !s._saved)
+  if (!pending.length) return
+  btn.disabled = true; btn.textContent = "Saving…"
+  let ok = 0, failed = 0
+  for (const s of pending) { try { await apiSaveSim(s); ok++ } catch (e) { failed++ } }
+  renderDock(); devSaveSims()
+  if (failed) setStatus("extractStatus", `Saved ${ok} Sim${ok === 1 ? "" : "s"}; ${failed} couldn't be saved — try again.`, true)
+  else { setStatus("extractStatus", `Saved ${ok} Sim${ok === 1 ? "" : "s"} to your library.`); ssToast(`${ok} Sim${ok === 1 ? "" : "s"} saved — now in Your Sims.`, "ok") }
+}
+
+function wireDock(dock) {
+  dock = dock || $("dock")
   dock.querySelectorAll(".reviewbtn").forEach(b => b.onclick = () => review(Number(b.dataset.i)))
   dock.querySelectorAll(".ds-edit").forEach(b => b.onclick = () => { editingIndex = Number(b.dataset.edit); renderDock() })
   dock.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { editingIndex = -1; renderDock() })
@@ -1008,8 +1092,15 @@ function wireDock() {
   dock.querySelectorAll("[data-savesim]").forEach(b => b.onclick = async () => {
     const i = Number(b.dataset.savesim)
     b.disabled = true; b.textContent = "Saving…"
-    try { await apiSaveSim(sims[i]); renderDock() }
+    try { await apiSaveSim(sims[i]); renderDock(); devSaveSims(); ssToast(`"${sims[i].name}" saved — now in Your Sims.`, "ok") }
     catch(e) { b.disabled = false; b.textContent = "Save Sim to library →"; setStatus("extractStatus", "Save failed: " + e.message, true) }
+  })
+  // KD-2879: drop an unsaved Sim from the Import list (nothing was stored, so no confirm needed).
+  dock.querySelectorAll("[data-discard]").forEach(b => b.onclick = () => {
+    const i = Number(b.dataset.discard)
+    if (!sims[i] || sims[i]._saved) return
+    if (editingIndex === i) editingIndex = -1; else if (editingIndex > i) editingIndex--
+    sims.splice(i, 1); renderDock(); devSaveSims()
   })
   dock.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
     const i = Number(b.dataset.del)
@@ -1053,7 +1144,9 @@ function wireDock() {
 
 // Read the current edit-form values (including the insights list) back into sims[i].
 function applyEdit(i) {
-  const dock = $("dock")
+  // KD-2879: the card being edited may sit in "Your Sims" or in the Import tab's unsaved list.
+  const anchor = qSim(`[data-name="${i}"]`)
+  const dock = (anchor && anchor.closest("#dock, #extractDock")) || $("dock")
   const g = (attr) => dock.querySelector(`[${attr}="${i}"]`)
   const s = sims[i]
   s.name = g("data-name").value.trim() || s.name
@@ -1088,7 +1181,7 @@ function onAvatar(i, e) {
   const reader = new FileReader()
   reader.onload = () => {
     sims[i].avatar = reader.result
-    const av = $("dock").querySelector(`.ds-av[data-avup="${i}"]`)
+    const av = qSim(`.ds-av[data-avup="${i}"]`)
     if (av) av.innerHTML = `<img src="${reader.result}" alt="">`
   }
   reader.readAsDataURL(file)
@@ -1941,7 +2034,7 @@ async function review(i) {
   if (reviewing.has(i)) return
   reviewing.add(i)
   const sim = sims[i]
-  const btn = $("dock").querySelector(`.reviewbtn[data-i="${i}"]`)
+  const btn = qSim(`.reviewbtn[data-i="${i}"]`)
   if (btn) { btn.disabled = true; btn.textContent = `Reviewing…` }
   const pickBtn = $("reviewPicker") && $("reviewPicker").querySelector(`.reviewbtn[data-i="${i}"]`)
   if (pickBtn) { pickBtn.disabled = true; pickBtn.textContent = `Reviewing…` }
@@ -2269,7 +2362,7 @@ function renderPresets(){
 function addPreset(k){
   const p=PRESETS[k]; if(!p) return
   if(sims.some(s=>s.name===p.name)){ setStatus("briefStatus", `${p.name} is already in your Sims.`); return }
-  sims.push(JSON.parse(JSON.stringify(p))); renderDock(sims.length - 1); switchL1Tab('sims')
+  sims.push(JSON.parse(JSON.stringify(p))); renderDock(sims.length - 1); switchL1Tab('import'); revealDockSim(sims.length - 1)
   setStatus("briefStatus", `Added ${p.name} — click the edit icon to rename or set a photo, then have them review this page.`)
 }
 // ── secondary on-ramp: the Six Thinking Hats (de Bono) — a balanced review team ──
@@ -2310,14 +2403,14 @@ function renderHats(){
 }
 function addHat(k){
   const p=HATS[k]; if(!p) return
-  if(sims.some(s=>s.name===p.name)){ setStatus("briefStatus", `${p.name} is already in your Sims.`); switchL1Tab('sims'); return }
-  sims.push(JSON.parse(JSON.stringify(p))); renderDock(sims.length - 1); switchL1Tab('sims')
+  if(sims.some(s=>s.name===p.name)){ setStatus("briefStatus", `${p.name} is already in your Sims.`); switchL1Tab(sims.find(s=>s.name===p.name)._saved ? 'sims' : 'import'); return }
+  sims.push(JSON.parse(JSON.stringify(p))); renderDock(sims.length - 1); switchL1Tab('import'); revealDockSim(sims.length - 1)
   setStatus("briefStatus", `Added the ${p.name} — your ${p.role.toLowerCase()}. Have it review this page.`)
 }
 function addAllHats(){
   let added=0
   HAT_ORDER.forEach(([k])=>{ const p=HATS[k]; if(!sims.some(s=>s.name===p.name)){ sims.push(JSON.parse(JSON.stringify(p))); added++ } })
-  renderDock(sims.length - 1); switchL1Tab('sims')
+  renderDock(sims.length - 1); switchL1Tab('import'); if (added) revealDockSim(sims.length - added)
   setStatus("briefStatus", added ? `Added ${added} thinking hat${added>1?'s':''} — your balanced review team is ready. Pick one and have it review this page.` : `All six hats are already in your Sims.`)
 }
 async function createFromBrief(){
@@ -2327,7 +2420,7 @@ async function createFromBrief(){
   const briefKey = "brief_" + devHash(brief)
   const cachedBrief = devCacheGet(briefKey)
   if (cachedBrief) {
-    sims.push(cachedBrief.persona); renderDock(sims.length - 1); devSaveSims(); $("brief").value=""; switchL1Tab('sims')
+    sims.push(cachedBrief.persona); renderDock(sims.length - 1); devSaveSims(); $("brief").value=""; switchL1Tab('import'); revealDockSim(sims.length - 1)
     setStatus("briefStatus", `[cache] ${cachedBrief.persona.name} (${devCacheCount()} entries cached)`)
     $("briefBtn").disabled=false; renderDevBar(); return
   }
@@ -2336,7 +2429,7 @@ async function createFromBrief(){
     const r=await fetch("/api/persona/brief",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({brief})})
     const d=await r.json(); if(d.error) throw new Error(d.error)
     devCacheSet(briefKey, { persona: d.persona }); renderDevBar()
-    sims.push(d.persona); renderDock(sims.length - 1); devSaveSims(); $("brief").value=""; switchL1Tab('sims')
+    sims.push(d.persona); renderDock(sims.length - 1); devSaveSims(); $("brief").value=""; switchL1Tab('import'); revealDockSim(sims.length - 1)
     setStatus("briefStatus", `Created ${d.persona.name} — click the edit icon to rename or set a photo, then have them review this page.`)
   }catch(e){ setStatus("briefStatus","Error: "+e.message,true) } finally { $("briefBtn").disabled=false }
 }
@@ -2388,7 +2481,9 @@ function updateFlow(){
   const ready=$("simsReady")
   if(ready){ ready.style.display = hasSims ? "flex" : "none"; const n=$("simsReadyN"); if(n) n.textContent=sims.length }
   const badge=$("l1SimBadge"), simN=$("l1SimN")
-  if(badge){ badge.style.display = hasSims ? "inline" : "none"; if(simN) simN.textContent=sims.length }
+  // KD-2879: the "Your Sims (N)" count is saved-to-library Sims only; unsaved ones wait on the Import tab.
+  const savedN = savedSimCount()
+  if(badge){ badge.style.display = savedN ? "inline" : "none"; if(simN) simN.textContent=savedN }
 
   document.querySelectorAll(".pulse").forEach(e=>e.classList.remove("pulse"))
   if(active===1 && !hasSims && $("extractBtn")) $("extractBtn").classList.add("pulse")
