@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI security testing: two personas probing an app, one allowed and one blocked">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="105" x2="800" y2="105" stroke="#f5f0e8" stroke-opacity="0.05"/>
+  <line x1="0" y1="315" x2="800" y2="315" stroke="#f5f0e8" stroke-opacity="0.05"/>
+  <circle cx="690" cy="80" r="120" fill="#6366f1" fill-opacity="0.07"/>
+
+  <rect x="56" y="96" width="210" height="80" rx="12" fill="#f5f0e8" fill-opacity="0.06" stroke="#6366f1" stroke-opacity="0.55"/>
+  <circle cx="92" cy="136" r="16" fill="#4ade80" fill-opacity="0.18" stroke="#4ade80" stroke-width="1.5"/>
+  <circle cx="92" cy="130" r="5" fill="#4ade80"/>
+  <path d="M83 148c2-6 16-6 18 0" stroke="#4ade80" stroke-width="1.5" fill="none"/>
+  <rect x="120" y="124" width="118" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.34"/>
+  <rect x="120" y="142" width="74" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+
+  <rect x="56" y="244" width="210" height="80" rx="12" fill="#f5f0e8" fill-opacity="0.06" stroke="#f87171" stroke-opacity="0.55"/>
+  <circle cx="92" cy="284" r="16" fill="#f87171" fill-opacity="0.18" stroke="#f87171" stroke-width="1.5"/>
+  <circle cx="92" cy="278" r="5" fill="#f87171"/>
+  <path d="M83 296c2-6 16-6 18 0" stroke="#f87171" stroke-width="1.5" fill="none"/>
+  <rect x="120" y="272" width="118" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.34"/>
+  <rect x="120" y="290" width="54" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+
+  <path d="M274 136h86" stroke="#4ade80" stroke-width="2.5" fill="none"/>
+  <path d="M352 129l11 7-11 7z" fill="#4ade80"/>
+  <path d="M274 284h50" stroke="#f87171" stroke-width="2.5" stroke-dasharray="7 6" fill="none"/>
+  <path d="M332 275l18 18M350 275l-18 18" stroke="#f87171" stroke-width="3"/>
+
+  <rect x="386" y="70" width="330" height="280" rx="16" fill="#f5f0e8" fill-opacity="0.04" stroke="#6366f1" stroke-opacity="0.65" stroke-width="1.5"/>
+  <path d="M386 112h330" stroke="#6366f1" stroke-opacity="0.45"/>
+  <circle cx="406" cy="91" r="5" fill="#f87171" fill-opacity="0.7"/>
+  <circle cx="424" cy="91" r="5" fill="#6366f1" fill-opacity="0.8"/>
+  <circle cx="442" cy="91" r="5" fill="#4ade80" fill-opacity="0.7"/>
+  <rect x="470" y="85" width="210" height="12" rx="6" fill="#f5f0e8" fill-opacity="0.09"/>
+
+  <path d="M551 140l62 24v46c0 40-30 66-62 78-32-12-62-38-62-78v-46z" fill="#6366f1" fill-opacity="0.16" stroke="#6366f1" stroke-width="2"/>
+  <path d="M524 212l19 20 37-42" stroke="#4ade80" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="414" y="300" width="88" height="8" rx="4" fill="#4ade80" fill-opacity="0.5"/>
+  <rect x="514" y="300" width="88" height="8" rx="4" fill="#4ade80" fill-opacity="0.5"/>
+  <rect x="614" y="300" width="68" height="8" rx="4" fill="#f87171" fill-opacity="0.55"/>
+
+  <rect x="660" y="150" width="54" height="42" rx="7" fill="#1e1b2e" stroke="#f87171" stroke-width="2"/>
+  <path d="M672 150v-13a15 15 0 0 1 30 0" stroke="#f87171" stroke-width="2" fill="none" transform="translate(16 0) rotate(28 687 137)"/>
+  <circle cx="687" cy="170" r="5" fill="#f87171"/>
+</svg>

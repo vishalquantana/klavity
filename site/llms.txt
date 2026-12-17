@@ -3,6 +3,7 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+- [AI Security Testing: What It Catches, What It Misses](https://klavity.in/blog/ai-security-testing) — AI security testing catches behavioural flaws — broken access control, auth bypasses, exposed frontend keys. Here is what it finds and what it cannot.
 - [Vibe Coded App Mobile Responsive Bugs: Find Them First](https://klavity.in/blog/vibe-coded-app-mobile-responsive-bugs) — Vibe coded app mobile responsive bugs come from desktop-first AI output: overflow, clipped 100vh heroes, hover-only menus. How to find and fix them.
 - [AI Test Data Generation: How to Build Safe Test Data](https://klavity.in/blog/ai-test-data-generation) — AI test data generation produces realistic records and edge-case inputs for tests, instead of hand-written fixtures or a risky production dump.
 - [Date and Timezone Bugs in Vibe-Coded Apps: How to Fix](https://klavity.in/blog/vibe-coded-app-date-timezone-bugs) — Date and timezone bugs in vibe-coded apps come from storing timestamps without a zone, converting in the view layer, and millisecond maths.

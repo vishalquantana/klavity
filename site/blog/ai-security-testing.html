@@ -1,0 +1,211 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Security Testing: What It Catches, What It Misses · Klavity</title>
+<meta name="description" content="AI security testing catches behavioural flaws — broken access control, auth bypasses, exposed frontend keys. Here is what it finds and what it cannot.">
+<link rel="canonical" href="https://klavity.in/blog/ai-security-testing">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="AI Security Testing: What It Catches, What It Misses"><meta property="og:description" content="AI security testing catches behavioural flaws — broken access control, auth bypasses, exposed frontend keys. Here is what it finds and what it cannot.">
+<meta property="og:url" content="https://klavity.in/blog/ai-security-testing"><meta property="og:image" content="https://klavity.in/blog/ai-security-testing.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AI Security Testing: What It Catches, What It Misses"><meta name="twitter:description" content="AI security testing catches behavioural flaws — broken access control, auth bypasses, exposed frontend keys. Here is what it finds and what it cannot."><meta name="twitter:image" content="https://klavity.in/blog/ai-security-testing.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"AI Security Testing: What It Catches, What It Misses","description":"AI security testing catches behavioural flaws — broken access control, auth bypasses, exposed frontend keys. Here is what it finds and what it cannot.","datePublished":"2026-12-17","dateModified":"2026-12-17","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ai-security-testing.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ai-security-testing","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"AI Security Testing: What It Catches, What It Misses","item":"https://klavity.in/blog/ai-security-testing"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ai-security-testing"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is AI security testing the same as a penetration test?","acceptedAnswer":{"@type":"Answer","text":"No. AI security testing drives the running application and checks behaviour — access control, auth boundaries, validation, exposed client-side secrets. A penetration test adds targeted fuzzing, dependency and infrastructure review, cryptographic analysis, and chained exploits. For regulated or payment-handling applications, treat the specialist audit as a separate scope item."}},{"@type":"Question","name":"What is the single highest-value check to run first?","acceptedAnswer":{"@type":"Answer","text":"Horizontal access control. Create two accounts with their own data, then try to read account A's records while signed in as account B. Broken Access Control ranks first in the OWASP Top 10 (2021), and the bug is invisible to code scanners because only you know who should see what."}},{"@type":"Question","name":"Can AI testing find SQL injection or XSS?","acceptedAnswer":{"@type":"Answer","text":"Only at the surface. An agent can submit common payloads into forms and query strings and report anything that reflects or errors unexpectedly, which catches careless cases. Thorough injection testing needs dedicated fuzzing tools and someone reading the data layer."}},{"@type":"Question","name":"Why do AI-generated apps fail access-control checks so often?","acceptedAnswer":{"@type":"Answer","text":"Because authorisation is usually an omission rather than an error. A model asked to build an endpoint returning a user's orders will produce working code; whether it verifies the session owns that user ID depends on whether the prompt said so. The feature works in the demo, so nobody notices the missing check."}},{"@type":"Question","name":"Are Supabase or Firebase keys in my frontend a security bug?","acceptedAnswer":{"@type":"Answer","text":"The anonymous or public key is meant to be public — that is by design. The real question is whether row-level security policies or security rules are enabled and correct. A service-role or admin key in the bundle, however, is a critical finding and should be rotated immediately."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-17</div>
+    <h1>AI Security Testing: What It Catches, What It Misses</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI security testing: two personas probing an app, one allowed and one blocked">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="105" x2="800" y2="105" stroke="#f5f0e8" stroke-opacity="0.05"/>
+  <line x1="0" y1="315" x2="800" y2="315" stroke="#f5f0e8" stroke-opacity="0.05"/>
+  <circle cx="690" cy="80" r="120" fill="#6366f1" fill-opacity="0.07"/>
+
+  <rect x="56" y="96" width="210" height="80" rx="12" fill="#f5f0e8" fill-opacity="0.06" stroke="#6366f1" stroke-opacity="0.55"/>
+  <circle cx="92" cy="136" r="16" fill="#4ade80" fill-opacity="0.18" stroke="#4ade80" stroke-width="1.5"/>
+  <circle cx="92" cy="130" r="5" fill="#4ade80"/>
+  <path d="M83 148c2-6 16-6 18 0" stroke="#4ade80" stroke-width="1.5" fill="none"/>
+  <rect x="120" y="124" width="118" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.34"/>
+  <rect x="120" y="142" width="74" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+
+  <rect x="56" y="244" width="210" height="80" rx="12" fill="#f5f0e8" fill-opacity="0.06" stroke="#f87171" stroke-opacity="0.55"/>
+  <circle cx="92" cy="284" r="16" fill="#f87171" fill-opacity="0.18" stroke="#f87171" stroke-width="1.5"/>
+  <circle cx="92" cy="278" r="5" fill="#f87171"/>
+  <path d="M83 296c2-6 16-6 18 0" stroke="#f87171" stroke-width="1.5" fill="none"/>
+  <rect x="120" y="272" width="118" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.34"/>
+  <rect x="120" y="290" width="54" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+
+  <path d="M274 136h86" stroke="#4ade80" stroke-width="2.5" fill="none"/>
+  <path d="M352 129l11 7-11 7z" fill="#4ade80"/>
+  <path d="M274 284h50" stroke="#f87171" stroke-width="2.5" stroke-dasharray="7 6" fill="none"/>
+  <path d="M332 275l18 18M350 275l-18 18" stroke="#f87171" stroke-width="3"/>
+
+  <rect x="386" y="70" width="330" height="280" rx="16" fill="#f5f0e8" fill-opacity="0.04" stroke="#6366f1" stroke-opacity="0.65" stroke-width="1.5"/>
+  <path d="M386 112h330" stroke="#6366f1" stroke-opacity="0.45"/>
+  <circle cx="406" cy="91" r="5" fill="#f87171" fill-opacity="0.7"/>
+  <circle cx="424" cy="91" r="5" fill="#6366f1" fill-opacity="0.8"/>
+  <circle cx="442" cy="91" r="5" fill="#4ade80" fill-opacity="0.7"/>
+  <rect x="470" y="85" width="210" height="12" rx="6" fill="#f5f0e8" fill-opacity="0.09"/>
+
+  <path d="M551 140l62 24v46c0 40-30 66-62 78-32-12-62-38-62-78v-46z" fill="#6366f1" fill-opacity="0.16" stroke="#6366f1" stroke-width="2"/>
+  <path d="M524 212l19 20 37-42" stroke="#4ade80" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="414" y="300" width="88" height="8" rx="4" fill="#4ade80" fill-opacity="0.5"/>
+  <rect x="514" y="300" width="88" height="8" rx="4" fill="#4ade80" fill-opacity="0.5"/>
+  <rect x="614" y="300" width="68" height="8" rx="4" fill="#f87171" fill-opacity="0.55"/>
+
+  <rect x="660" y="150" width="54" height="42" rx="7" fill="#1e1b2e" stroke="#f87171" stroke-width="2"/>
+  <path d="M672 150v-13a15 15 0 0 1 30 0" stroke="#f87171" stroke-width="2" fill="none" transform="translate(16 0) rotate(28 687 137)"/>
+  <circle cx="687" cy="170" r="5" fill="#f87171"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI security testing uses AI agents to drive a real browser and check whether an app behaves securely — whether user B can read user A's data, whether logged-out users reach admin routes, whether secrets sit in the frontend bundle. It is strongest on broken access control, the number one category in the OWASP Top 10, and weakest on dependencies, cryptography and infrastructure, which still need a specialist audit.</div>
+    <div class="prose"><p><strong>AI security testing</strong> is the use of AI agents to probe a running application for security-relevant behaviour the way an attacker or a curious user would: logging in as one account and trying to read another's data, submitting forms that bypass client-side validation, and walking admin routes while signed out. It reliably catches <em>behavioural</em> security bugs — broken access control, auth bypasses, secrets exposed in the frontend bundle, missing server-side validation. It does not replace a penetration test or a code audit: it will not find a timing attack, a dependency CVE, or a flaw in your cryptography. Treat it as the layer that catches the obvious, high-impact mistakes before a client or a stranger does.</p>
+
+<h2>What does AI security testing actually mean?</h2>
+
+<p>The term covers two different things, and conflating them is how teams end up with false confidence.</p>
+
+<p>The first is <strong>AI-assisted static analysis</strong>: a model reads your source and flags suspicious patterns — a query built by string concatenation, a missing authorisation check, a hardcoded token. This is fast and cheap, and it is genuinely useful on AI-generated code, but it reasons about code in isolation and produces a lot of noise.</p>
+
+<p>The second — and the one that matters more for agencies shipping client sites — is <strong>behavioural AI security testing</strong>: an agent drives the real application in a real browser, with real accounts, and checks whether the app <em>behaves</em> securely. That is the approach behind <a href="/sims">Sims</a>, which runs AI personas against a live URL. The distinction matters because the most damaging web vulnerabilities are not exotic code patterns. They are ordinary application behaviour that nobody checked.</p>
+
+<h2>What security bugs can AI testing catch reliably?</h2>
+
+<p>Behavioural testing is strongest exactly where the bug is defined by "who is allowed to do what" — which is also where modern web apps fail most often. Broken Access Control sits at number one in the OWASP Top 10 (2021 edition), ahead of injection and cryptographic failures. These are the categories an AI QA pass can find:</p>
+
+<ul>
+  <li><strong>Horizontal access control (IDOR).</strong> Create two accounts. Have persona A note the ID of its own invoice, order, or project, then have persona B request that same URL or API route. If B gets data back, you have a reportable bug. This is purely behavioural — no scanner reading your code can tell you whether <code>/api/orders/1042</code> <em>should</em> be visible to this user, but two personas can.</li>
+  <li><strong>Vertical access control.</strong> Sign in as a standard user and navigate directly to admin routes. A surprising number of apps hide the admin link in the nav but never check the role on the server.</li>
+  <li><strong>Auth boundary leaks.</strong> Log out, then hit a protected page with the back button or a pasted URL. Check whether the page renders cached private data before the redirect fires, and whether the session is actually invalidated server-side rather than just cleared from local storage.</li>
+  <li><strong>Client-side-only validation.</strong> If the email field validates in the browser but the API accepts anything, an agent that posts directly to the endpoint will find it. Anything enforced only in the UI is not enforced.</li>
+  <li><strong>Secrets in the frontend bundle.</strong> Anything prefixed <code>NEXT_PUBLIC_</code>, <code>VITE_</code>, or <code>REACT_APP_</code> is compiled into JavaScript the browser downloads. It is public. A service-role key or a payment provider's secret key in that bundle is a critical finding, and it is trivially checkable.</li>
+  <li><strong>PII in URLs, logs, and analytics.</strong> Email addresses and tokens in query strings end up in referrer headers, server logs, and third-party analytics. Agencies handling EU or health-adjacent data should treat this as a compliance issue, not a nitpick. (Related: <a href="/blog/redact-pii-and-secrets-from-bug-reports">how to redact PII and secrets from bug reports</a> — your QA tooling should not become the leak.)</li>
+</ul>
+
+<h2>What does AI security testing miss?</h2>
+
+<p>Being explicit about the gap is what keeps this honest. AI QA is a verification layer, not an assurance programme.</p>
+
+<table>
+  <thead>
+    <tr><th>Concern</th><th>AI QA / behavioural testing</th><th>Needs a security audit or pentest</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Broken access control (IDOR, role bypass)</td><td>Yes — core strength</td><td>Deeper chains only</td></tr>
+    <tr><td>Auth and session handling flaws</td><td>Common cases</td><td>Token forgery, fixation, race conditions</td></tr>
+    <tr><td>Exposed keys in client bundles</td><td>Yes</td><td>—</td></tr>
+    <tr><td>Missing server-side validation</td><td>Yes</td><td>—</td></tr>
+    <tr><td>SQL injection, XSS</td><td>Surface-level probing</td><td>Yes — needs targeted fuzzing</td></tr>
+    <tr><td>Vulnerable dependencies (CVEs)</td><td>No — use SCA / Dependabot</td><td>Yes</td></tr>
+    <tr><td>Cryptographic and key-management flaws</td><td>No</td><td>Yes</td></tr>
+    <tr><td>Infrastructure, DNS, TLS configuration</td><td>No</td><td>Yes</td></tr>
+    <tr><td>Business-logic abuse (discount stacking, quota evasion)</td><td>Partially, if specified</td><td>Yes</td></tr>
+  </tbody>
+</table>
+
+<p>If a client is handling payments, medical data, or anything regulated, say plainly that AI QA covers the functional layer and that a specialist review is a separate line item. Selling automated testing as a security guarantee is how agencies acquire liability.</p>
+
+<h2>How do you run AI security testing on a client site?</h2>
+
+<p>A practical sequence that fits inside a normal pre-launch week:</p>
+
+<ol>
+  <li><strong>Seed two accounts with distinct data.</strong> Access-control testing is impossible with one login. Give persona A and persona B their own records, and note the IDs.</li>
+  <li><strong>Write the rules as expectations, not steps.</strong> "B must never see A's invoices" is a testable assertion. "Click the invoices tab" is not. Behavioural tools need the assertion.</li>
+  <li><strong>Run the unauthenticated sweep.</strong> Signed out, request every protected route you know about. Record status codes and what actually renders — a 200 with real data behind a client-side redirect is a finding.</li>
+  <li><strong>Grep the built bundle.</strong> Run your production build and search the output for <code>secret</code>, <code>service_role</code>, <code>sk_live</code>, and <code>BEGIN PRIVATE KEY</code>. Thirty seconds, catches the worst class of mistake.</li>
+  <li><strong>Check the backing service's rules.</strong> If the app uses Supabase or Firebase, the anonymous key is public <em>by design</em> — security lives entirely in row-level security policies or security rules. An app with RLS disabled and a public anon key has an open database, no matter how clean the UI code looks.</li>
+  <li><strong>Lock the findings into regression tests.</strong> Access-control bugs regress constantly, because the fix is one <code>if</code> statement that a later refactor removes. <a href="/autosim">AutoSim</a> exists to keep those checks running after the launch sprint ends.</li>
+  <li><strong>Capture evidence properly.</strong> A security finding with the exact URL, the account used, the request, and the response is actionable. A screenshot captioned "this looks wrong" is not — which is what <a href="/snap">Snap</a> is for.</li>
+</ol>
+
+<h2>Why does AI-generated code need this more?</h2>
+
+<p>Not because AI writes uniquely bad code, but because of what it omits. A coding model asked for "an endpoint that returns a user's orders" will produce a working endpoint. Whether that endpoint checks the session owns the requested user ID depends on whether the prompt mentioned it. The code runs, the demo works, and the authorisation check was never in scope.</p>
+
+<p>Three structural reasons this bites harder on vibe-coded projects:</p>
+
+<p><strong>The generated code looks finished.</strong> Reviewers skim fluent code more readily than clumsy code. Missing authorisation is an absence, and absences do not stand out in a clean diff.</p>
+
+<p><strong>There is often no second pair of eyes.</strong> A solo founder shipping with Cursor or Lovable has no reviewer and no QA step. The pattern is covered in more depth in <a href="/blog/vibe-coding-security-risks">vibe coding security risks</a>.</p>
+
+<p><strong>Scaffolding defaults are permissive.</strong> Starter templates and AI scaffolds frequently ship with open database rules, permissive CORS, and debug endpoints left in, on the assumption that someone will tighten them before production. Often nobody does.</p>
+
+<p>This is the whole argument for folding security-shaped checks into routine QA rather than treating them as a separate event: the bugs are ordinary application behaviour, and they are found by ordinary application testing — if anyone bothers to test for them. For how this fits a broader QA process, see the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<h2>What should agencies hand clients?</h2>
+
+<p>Three things, every launch. A list of access-control assertions you tested and the result for each. A statement of what was <em>not</em> covered — dependencies, infrastructure, cryptography — so expectations are documented. And a set of regression checks that keep running after handover, because the risk does not stop at launch; it starts there.</p>
+
+<p>That report is also the cheapest trust-building artefact an agency produces. Most clients have never received one.</p>
+
+<h2>Try Klavity free</h2>
+
+<p>Run AI personas against your next client site before the client does — two accounts, real browser, access-control assertions included. <a href="/onboarding"><strong>Scan your next client site free</strong></a>.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Seed two accounts and test whether B can read A's data</li><li>Request every protected route while signed out</li><li>Grep the production bundle for sk_live and service_role</li><li>Document what you did not test, not just what passed</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Is AI security testing the same as a penetration test?</summary><p>No. AI security testing drives the running application and checks behaviour — access control, auth boundaries, validation, exposed client-side secrets. A penetration test adds targeted fuzzing, dependency and infrastructure review, cryptographic analysis, and chained exploits. For regulated or payment-handling applications, treat the specialist audit as a separate scope item.</p></details><details><summary>What is the single highest-value check to run first?</summary><p>Horizontal access control. Create two accounts with their own data, then try to read account A's records while signed in as account B. Broken Access Control ranks first in the OWASP Top 10 (2021), and the bug is invisible to code scanners because only you know who should see what.</p></details><details><summary>Can AI testing find SQL injection or XSS?</summary><p>Only at the surface. An agent can submit common payloads into forms and query strings and report anything that reflects or errors unexpectedly, which catches careless cases. Thorough injection testing needs dedicated fuzzing tools and someone reading the data layer.</p></details><details><summary>Why do AI-generated apps fail access-control checks so often?</summary><p>Because authorisation is usually an omission rather than an error. A model asked to build an endpoint returning a user's orders will produce working code; whether it verifies the session owns that user ID depends on whether the prompt said so. The feature works in the demo, so nobody notices the missing check.</p></details><details><summary>Are Supabase or Firebase keys in my frontend a security bug?</summary><p>The anonymous or public key is meant to be public — that is by design. The real question is whether row-level security policies or security rules are enabled and correct. A service-role or admin key in the bundle, however, is a critical finding and should be rotated immediately.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
