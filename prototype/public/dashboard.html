@@ -21886,6 +21886,10 @@
       // first chance to lazily load the initial view's on-demand data. Settings data still waits for a
       // real Settings navigation.
       if (typeof loadViewData === "function") loadViewData(document.body.getAttribute("data-view") || "overview")
+      // KD-3187: a reload ON #guards ran the boot setView('guards') before window.loadExpectations existed (it is
+      // defined in a later script block) and before the project was known, so the board was never fetched — blank
+      // after Empty Cache and Hard Refresh. Load it now that the project is resolved.
+      if (document.body.getAttribute("data-view") === "guards" && typeof window.loadExpectations === "function") window.loadExpectations()
       mountReportWidget()
       if (data.active && data.active.id) {
         if (!superseded) swrWrite(dashCacheKey(data.active.id), data)
@@ -41761,6 +41765,9 @@
             // B.10: the Guards board is its own top-level view now — expose its loader so the sidebar's
             // setView('guards') (a different script block) can populate it on activation.
             window.loadExpectations = loadExpectations
+            // KD-3187: if the page booted on #guards and the dashboard data already arrived before this block ran,
+            // load()'s hook above found no loader — fetch the board now. (No project yet → load() will call it.)
+            if (document.body.getAttribute("data-view") === "guards" && window.klavCurProjId && window.klavCurProjId()) loadExpectations()
           })();
   </script>
   <script>
