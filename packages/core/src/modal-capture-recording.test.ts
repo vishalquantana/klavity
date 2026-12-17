@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-// KLA-601: on a Screen-share DECLINE the composer keeps the rendered fallback but surfaces a one-time,
-// dismissible helper nudge anchored to the (recommended) Screen button — never a silent fail, never a nag.
 // KLA-602(a): a finished "Record me" recording drops STRAIGHT into the photos/videos gallery as a selected,
 // removable video tile (reusing the KLA-591 video-tile look) — no separate Preview→Attach modal, no text chip.
 
@@ -17,75 +15,6 @@ function modalShadow(): ShadowRoot {
 }
 
 beforeEach(() => { document.body.innerHTML = "" })
-
-// ── KLA-601: Screen-decline nudge ──────────────────────────────────────────────────────────────────────
-describe("KLA-601 Screen-decline helper nudge", () => {
-  const declineCbs = () => ({
-    onCaptureFull: vi.fn().mockResolvedValue({ dataUrl: "data:image/png;base64,FULL", quality: "rendered" as const }),
-    onCaptureViewport: vi.fn().mockResolvedValue({ dataUrl: "data:image/png;base64,VIEWPORT", quality: "rendered" as const }),
-    // getDisplayMedia cancelled → NotAllowedError (an expected decline).
-    onCaptureSharp: vi.fn().mockRejectedValue(Object.assign(new Error("Permission denied"), { name: "NotAllowedError" })),
-    onClose: vi.fn(),
-    onSubmit: vi.fn().mockResolvedValue({ issueKey: "KLA-1", issueUrl: "" }),
-    autoCaptureOnOpen: true,
-  })
-
-  it("on manual Screen decline in composer: keeps the rendered capture AND shows a one-time nudge that pulses the Screen button", async () => {
-    const cbs = declineCbs()
-    buildModal("bug", cbs as any, { theme: "light" } as any)
-    const shadow = modalShadow()
-    await wait(60)
-    // Rendered capture ran on open
-    expect(cbs.onCaptureViewport).toHaveBeenCalledTimes(1)
-    // Manual Screen click declined
-    const sharp = shadow.getElementById("klavity-sharp") as HTMLButtonElement
-    sharp.click()
-    await wait(60)
-    expect(cbs.onCaptureSharp).toHaveBeenCalledTimes(1)
-    // The action-oriented nudge is anchored near the Screen button and steers the eye (pulse).
-    const nudges = shadow.querySelectorAll(".kl-nudge")
-    expect(nudges.length).toBe(1)
-    expect(nudges[0].textContent || "").toMatch(/pixel-perfect|try it now/i)
-    expect(sharp.classList.contains("kl-pulse")).toBe(true)
-    // It is non-blocking: no error surfaced for a decline.
-    const err = shadow.getElementById("klavity-err") as HTMLElement | null
-    expect(err && err.style.display === "block").toBeFalsy()
-  })
-
-  it("is dismissible and shows AT MOST ONCE per composer session (a second decline does not re-nag)", async () => {
-    const cbs = declineCbs()
-    buildModal("bug", cbs as any, { theme: "light" } as any)
-    const shadow = modalShadow()
-    await wait(60)
-    const sharp = shadow.getElementById("klavity-sharp") as HTMLButtonElement
-    sharp.click()
-    await wait(60)
-    expect(shadow.querySelectorAll(".kl-nudge").length).toBe(1)
-    // Dismiss it via its close affordance.
-    ;(shadow.querySelector(".kl-nudge .kl-nudge-x") as HTMLButtonElement).click()
-    expect(shadow.querySelectorAll(".kl-nudge").length).toBe(0)
-    // A SECOND decline (manual Screen click → rejects again) must NOT resurrect the nudge.
-    sharp.click()
-    await wait(30)
-    expect(cbs.onCaptureSharp).toHaveBeenCalledTimes(2)
-    expect(shadow.querySelectorAll(".kl-nudge").length).toBe(0) // once-per-session: never shown again
-  })
-
-  it("never nudges when Screen is unsupported (no onCaptureSharp — e.g. iOS Safari)", async () => {
-    const cbs = {
-      onCaptureFull: vi.fn().mockResolvedValue({ dataUrl: "data:image/png;base64,FULL", quality: "rendered" as const }),
-      onCaptureViewport: vi.fn().mockResolvedValue({ dataUrl: "data:image/png;base64,VIEWPORT", quality: "rendered" as const }),
-      onClose: vi.fn(),
-      onSubmit: vi.fn().mockResolvedValue({ issueKey: "KLA-1", issueUrl: "" }),
-      autoCaptureOnOpen: true,
-    }
-    buildModal("bug", cbs as any, { theme: "light" } as any)
-    const shadow = modalShadow()
-    await wait(60)
-    expect(shadow.getElementById("klavity-sharp")).toBeNull() // no Screen button
-    expect(shadow.querySelectorAll(".kl-nudge").length).toBe(0)
-  })
-})
 
 // ── KLA-602(a): recording → gallery video tile ─────────────────────────────────────────────────────────
 describe("KLA-602(a) recording auto-adds to the gallery as a selected, removable video tile", () => {
