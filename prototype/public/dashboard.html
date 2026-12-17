@@ -23900,44 +23900,75 @@
             box.title = reason ? "No screenshot: " + reason : "No screenshot"
             box.innerHTML = `<div class="tg-shot-ph tg-shot-none">${kicon('image', { size: 16 })}<span>No screenshot</span></div>`
           }
-          // Lazy-load each thumbnail via the same short-lived signed link the Tickets view uses; click opens full size.
+          // KD-3247 (follow-up): thumbnails were slow on first paint AND re-downloaded on every list rebuild (SWR paint,
+          // revalidation, filter, poll) — each rebuild made new <img>s with freshly re-signed S3 links (a new URL every
+          // /triage response, so no browser-cache hit) that were also loading="lazy" (fetched only when scrolled near).
+          // Now: one <img> per screenshot is kept for the page's lifetime and re-attached on rebuild (no reload, no
+          // flicker); images load eagerly; an expired signed link is never tried.
+          const _tgShotImgs = new Map()   // screenshotId -> { img, state: "loading" | "ok" | "failed" }
+          // A presigned S3 link carries X-Amz-Date + X-Amz-Expires; treat it as stale 60s before it expires (the SWR
+          // cache can repaint links signed long ago). Links without those params (local /uploads/…) never go stale.
+          function tgSignedUrlFresh(u) {
+            try {
+              const q = new URL(u, location.href).searchParams
+              const d = q.get("X-Amz-Date"), e = Number(q.get("X-Amz-Expires"))
+              if (!d || !e) return true
+              const t = Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8), +d.slice(9, 11), +d.slice(11, 13), +d.slice(13, 15))
+              return Date.now() < t + (e - 60) * 1000
+            } catch (e) { return true }
+          }
+          function tgWireShotClick(box, base, fallbackUrl) {
+            box.addEventListener("click", async () => {
+              if (box.classList.contains("tg-shot-empty")) return
+              try {
+                const fr = await fetch(base)
+                const fd = await fr.json().catch(() => ({}))
+                window.open(fd.url || fallbackUrl, "_blank", "noopener")
+              } catch { window.open(fallbackUrl, "_blank", "noopener") }
+            })
+          }
+          // Load each thumbnail (click opens full size).
           function loadTriageShots(host) {
-            host.querySelectorAll(".tg-shot[data-shot]").forEach(async box => {
+            host.querySelectorAll(".tg-shot[data-shot]").forEach(box => {
               if (box.getAttribute("data-loaded")) return
               box.setAttribute("data-loaded", "1")
               const id = box.getAttribute("data-shot")
               const base = "/api/screenshots/" + encodeURIComponent(id)
-              try {
-                // KD-3247: the /triage list already carries a signed THUMBNAIL link for most rows (data-shot-url) —
-                // use it straight away (no per-row round-trip). Otherwise ask for the lightweight thumbnail variant
-                // (server falls back to the full image when this shot has no thumb). Click opens full resolution.
-                let d = { url: box.getAttribute("data-shot-url") || "" }
-                if (!d.url) {
-                  const r = await fetch(base + "?thumb=1")
-                  d = await r.json().catch(() => ({}))
-                  if (!r.ok || !d.url) { tgShotPlaceholder(box, d.error || "unavailable"); return }
-                }
-                const img = document.createElement("img"); img.alt = "Sim screenshot"; img.loading = "lazy"; img.decoding = "async"
-                // KD-3247: if the signed storage link can't be loaded by the browser (expired, object gone, storage
-                // unreachable from this network), retry ONCE through the same-origin byte proxy (session + membership
-                // gated server-side), then fall back to the placeholder instead of a broken image.
-                let triedProxy = false
-                img.addEventListener("load", () => box.setAttribute("data-shot-ok", "1"))
-                img.addEventListener("error", () => {
-                  if (!triedProxy) { triedProxy = true; img.src = base + "?thumb=1&proxy=1"; return }
-                  tgShotPlaceholder(box, "image failed to load")
-                })
-                img.src = d.url
+              // Stable same-origin thumbnail URL (session + membership gated, browser-cacheable): used when the row has
+              // no usable signed link, and as the one retry when a signed link fails.
+              const proxyUrl = base + "?thumb=1&proxy=1"
+              const cached = _tgShotImgs.get(id)
+              if (cached && cached.state === "failed") { tgShotPlaceholder(box, "image failed to load"); return }   // don't re-hammer on every rebuild
+              if (cached) {
+                // Already loaded (or loading) on this page: re-attach it. If it is showing elsewhere right now (e.g. the
+                // report panel is open over the list), use a copy — same URL, served from the browser's cache.
+                const img = (cached.img.isConnected && !box.contains(cached.img)) ? cached.img.cloneNode(true) : cached.img
                 box.innerHTML = ""; box.appendChild(img)
-                box.addEventListener("click", async () => {
-                  if (box.classList.contains("tg-shot-empty")) return
-                  try {
-                    const fr = await fetch(base)
-                    const fd = await fr.json().catch(() => ({}))
-                    window.open(fd.url || d.url, "_blank", "noopener")
-                  } catch { window.open(d.url, "_blank", "noopener") }
-                })
-              } catch { tgShotPlaceholder(box, "network error") }
+                if (cached.state === "ok") box.setAttribute("data-shot-ok", "1")
+                else img.addEventListener("load", () => box.setAttribute("data-shot-ok", "1"), { once: true })
+                tgWireShotClick(box, base, img.src)
+                return
+              }
+              const signed = box.getAttribute("data-shot-url") || ""
+              const img = document.createElement("img"); img.alt = "Sim screenshot"; img.decoding = "async"
+              const entry = { img, state: "loading" }
+              _tgShotImgs.set(id, entry)
+              let triedProxy = false
+              img.addEventListener("load", () => {
+                entry.state = "ok"
+                // the element may have been re-attached to a newer row by now — mark whichever box holds it
+                const holder = img.closest(".tg-shot"); if (holder) holder.setAttribute("data-shot-ok", "1")
+              })
+              img.addEventListener("error", () => {
+                // signed storage link refused (expired / object gone / storage unreachable) → retry ONCE via the proxy
+                if (!triedProxy && img.src.indexOf(proxyUrl) < 0) { triedProxy = true; img.src = proxyUrl; return }
+                entry.state = "failed"
+                const holder = img.closest(".tg-shot") || box
+                tgShotPlaceholder(holder, "image failed to load")
+              })
+              img.src = (signed && tgSignedUrlFresh(signed)) ? signed : proxyUrl
+              box.innerHTML = ""; box.appendChild(img)
+              tgWireShotClick(box, base, signed || proxyUrl)
             })
           }
 

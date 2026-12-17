@@ -7868,7 +7868,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           if (!wantThumb) void recordS3Egress({ projectId: shot.projectId, bytes: shot.bytes ?? size ?? 0, meta: { via: "canvas-proxy" } })
           const ct = shot.contentType || contentType || "image/png"
           markStage("s3open")
-          const headers: Record<string, string> = { "content-type": ct, "cache-control": "private, max-age=300", ...timing() }
+          // KD-3247: a list thumbnail (?thumb=1) at this stable URL never changes for a given screenshot id, so let the
+          // browser keep it for a day — repeat visits to Sim Reports paint thumbnails from cache instantly. Full-size
+          // canvas/download reads keep the short lifetime.
+          const cacheCtl = url.searchParams.get("thumb") === "1" && !isDownload ? "private, max-age=86400" : "private, max-age=300"
+          const headers: Record<string, string> = { "content-type": ct, "cache-control": cacheCtl, ...timing() }
           if (isDownload) {
             const fname = `screenshot-${shot.id || "evidence"}.png`
             headers["content-disposition"] = `attachment; filename="${fname}"; filename*=UTF-8''${encodeURIComponent(fname)}`
