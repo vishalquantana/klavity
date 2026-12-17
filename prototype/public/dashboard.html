@@ -7207,6 +7207,16 @@
       color: var(--paper-faint)
     }
 
+    /* KD-3238: required-URL error */
+    .sup-msg.sup-msg-err {
+      color: var(--rose)
+    }
+
+    #supUrlInput.sup-invalid {
+      border-color: var(--rose);
+      box-shadow: 0 0 0 3px rgba(219, 39, 119, .12)
+    }
+
     /* Empty message / results take no space, so the card is as tight as the design when idle. */
     .sup-msg:empty,
     .sup-results:empty {
@@ -26079,7 +26089,10 @@
             if (wantOpen && (!_supPick.open || (host && host.hidden))) { _supPick.open = true; supPickRender() }
             else if (!wantOpen && (_supPick.open || (host && !host.hidden))) { _supPick.open = false; supPickRender() }
             const spinning = document.getElementById("supSpinner")?.classList.contains("show")
-            const needPick = multi && (!hasUrl || _supPick.selected.size === 0)
+            // KD-3238: an empty URL must NOT disable Run Sims — clicking it is how the user gets the "URL is required."
+            // error (a disabled button swallowed the click silently). Only "URL typed, no Sim ticked" disables it.
+            const needPick = multi && hasUrl && _supPick.selected.size === 0
+            if (hasUrl) supUrlErr(false)
             // WP-S2: Sims exist but every one is inactive, so nothing can run until one is activated.
             const allInactive = ((state && state.sims) || []).length > 0 && supPickSims().length === 0
             const INACTIVE_MSG = "All your Sims are inactive. Activate a Sim to run a preview."
@@ -26128,12 +26141,22 @@
     }
     window.selectAndFocusDev = selectAndFocusDev
 
+    // KD-3238: required-URL validation for "Preview a URL with your Sims" — red message + outlined input, cleared on typing.
+    var SUP_URL_REQUIRED = "URL is required."   // var: supPickRefresh (defined earlier) may run before this line
+    function supUrlErr(on) {
+      const inp = document.getElementById("supUrlInput"), msg = document.getElementById("supMsg")
+      if (inp) { inp.classList.toggle("sup-invalid", !!on); if (on) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid") }
+      if (!msg) return
+      if (on) { msg.textContent = SUP_URL_REQUIRED; msg.classList.add("sup-msg-err"); msg.setAttribute("role", "alert") }
+      else if (msg.classList.contains("sup-msg-err")) { if (msg.textContent === SUP_URL_REQUIRED) msg.textContent = ""; msg.classList.remove("sup-msg-err"); msg.removeAttribute("role") }
+    }
     async function runSimUrlPreview(forcedEnv) {
             const pid = curProjId()
             if (!pid) { $("supMsg").textContent = "Select a project first."; return }
             const urlInput = /** @type {HTMLInputElement} */ (document.getElementById("supUrlInput"))
             let pvUrl = (urlInput?.value || "").trim()
-            if (!pvUrl) { $("supMsg").textContent = "Enter a URL first."; urlInput?.focus(); return }
+            if (!pvUrl) { supUrlErr(true); urlInput?.focus(); return }
+            supUrlErr(false)
             if (!/^https?:\/\//i.test(pvUrl)) pvUrl = "https://" + pvUrl
 
       const envSel = /** @type {HTMLSelectElement} */ (document.getElementById("supEnvSelect"))
