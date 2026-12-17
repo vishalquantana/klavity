@@ -4,6 +4,7 @@
 // clicked the same control twice and stored a typed security code in its saved steps):
 //   1. Cross-origin navigation protection  (checkNavigationOrigin)
 //   2. Repeated-click protection           (clickRepeatKey / isRepeatedClick)
+//   3. Repeated-check protection           (assertRepeatKey / findPassedAssert / verifiedCheckpointNote)
 //   4. Secret redaction for persisted data (classifySecretField / redactedValueFor / scrubLiterals)
 import { sha256hex } from "./crypto"
 
@@ -76,6 +77,71 @@ export interface ExecutedClick { key: string; domKey: string; url: string }
  */
 export function isRepeatedClick(last: ExecutedClick | null, key: string, domKeyNow: string): boolean {
   return !!last && last.key === key && last.domKey === domKeyNow
+}
+
+// ── 3. Repeated checks ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// A check is READ-ONLY: run against the same element, the same expected text and an unchanged page, it can only return what it returned
+// the first time — and that first one already recorded the checkpoint in the trajectory. Clicks had repeat protection; checks did not, so
+// when the model re-proposed a check it had just made, the runner ran it again and only the generic loop guard reacted, after
+// LOOP_STALL_N consecutive repeats. That is why one login flow's "user is on the Dashboard" executed FOUR times instead of once.
+//
+// Equivalence is deliberately CONSERVATIVE: same stabilized selector + same url + same expected text, and only on an unchanged page.
+// The caller passes `persistSelector` (`stableSelector() ?? fingerprint.domPath ?? the raw selector`), which is derived from the ELEMENT,
+// so the model naming one element by a renumbered `data-kref="eN"` on a later turn still produces the same key.
+//
+// Deliberately NOT matched on the fingerprint's `domPath` alone: that path is only the element's last 4 levels (fingerprintBody in
+// trails-browser-page.ts stops at d < 4), so two structurally identical widgets that differ higher up the tree share it. Keying on it
+// merged "panel A status is Completed" with "panel B status is Completed" — two genuinely different assertions. Two checks that expect
+// the same text on different elements are never merged; when equivalence cannot be established, the check runs normally.
+
+/** Expected text reduced to a comparable form, so trivia (case, padding, line breaks) does not look like a different check. */
+export function normalizeExpectText(v: string | null | undefined): string {
+  return String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase()
+}
+
+/** Identity of a check: which element, on which page, expecting what text ("" = a pure visibility check). */
+export function assertRepeatKey(selector: string | null | undefined, url: string, expectText: string): string {
+  return `${selector ?? ""}|${url}|${normalizeExpectText(expectText)}`
+}
+
+/** A check that PASSED during this run. Only ever recorded after the assertion actually succeeded. */
+export interface PassedAssert {
+  /** assertRepeatKey(...) — stabilized selector + url + expected text. */
+  key: string
+  /** Page state when it passed; a changed page makes the check distinct again. */
+  domKey: string
+  /** The checkpoint wording, for the model-facing note. */
+  description: string
+}
+
+/**
+ * The equivalent check that already passed on this exact page state, or null when this check must run.
+ *
+ * Requires an unchanged page (`domKey`): any change of state makes the check a distinct, legitimate re-verification — the model checking
+ * again after a mutation — which runs normally. Searches newest-first so the most recent pass is the one reported.
+ */
+export function findPassedAssert(
+  passed: readonly PassedAssert[],
+  key: string,
+  domKeyNow: string,
+): PassedAssert | null {
+  for (let i = passed.length - 1; i >= 0; i--) {
+    const p = passed[i]!
+    if (p.domKey === domKeyNow && p.key === key) return p
+  }
+  return null
+}
+
+/**
+ * One concise history line telling the model a checkpoint is already verified, so it stops re-proposing it. Added to the SAME history the
+ * loop already sends each turn — no new prompt field, no change to the objective, the screenshot, the DOM context or the reply format.
+ * Scoped to the page it passed on, and explicitly re-opened by a page change / navigation / reload so real re-verification is never blocked.
+ */
+export function verifiedCheckpointNote(description: string, url: string): string | null {
+  const d = String(description ?? "").trim().replace(/\s+/g, " ")
+  if (!d) return null
+  return `(verified: the check "${d.slice(0, 160)}" PASSED on ${url} and the checkpoint is recorded. Do NOT check it again while this page is unchanged — continue with the objective's next step, or finish with done. Check it again only if the page changes, you navigate, or you reload.)`
 }
 
 // ── 4. Secret redaction ──────────────────────────────────────────────────────────────────────────────────────────────────────────
