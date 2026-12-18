@@ -457,17 +457,30 @@ tr{page-break-inside:avoid;break-inside:avoid}
   <strong>Objective:</strong> ${esc(trail.intent)}
 </blockquote>
 
-<!-- Meta row -->
-<table style="width:100%;margin-bottom:28px;border-collapse:collapse;font-size:13px;color:#374151">
-  <tr>
-    ${projectName ? `<td style="padding:6px 16px 6px 0"><span style="color:#9ca3af;font-family:monospace;font-size:11px;text-transform:uppercase;display:block;margin-bottom:2px">Project</span>${esc(projectName)}</td>` : ""}
-    <td style="padding:6px 16px 6px 0"><span style="color:#9ca3af;font-family:monospace;font-size:11px;text-transform:uppercase;display:block;margin-bottom:2px">Walk ID</span><span style="font-family:monospace;font-size:12px">${esc(walk.id)}</span></td>
-    <td style="padding:6px 16px 6px 0"><span style="color:#9ca3af;font-family:monospace;font-size:11px;text-transform:uppercase;display:block;margin-bottom:2px">Started</span>${esc(startDate)}</td>
-    <td style="padding:6px 16px 6px 0"><span style="color:#9ca3af;font-family:monospace;font-size:11px;text-transform:uppercase;display:block;margin-bottom:2px">Duration</span>${esc(durationStr)}</td>
-    <td style="padding:6px 16px 6px 0"><span style="color:#9ca3af;font-family:monospace;font-size:11px;text-transform:uppercase;display:block;margin-bottom:2px">LLM Calls</span>${walk.llmCalls}</td>
-    <td style="padding:6px 16px 6px 0"><span style="color:#9ca3af;font-family:monospace;font-size:11px;text-transform:uppercase;display:block;margin-bottom:2px">Healed</span>${healedCount}</td>
-  </tr>
-</table>
+<!-- Meta header (KD-3294): a bordered card of equal-width boxes, 3 per row, each box holding its label directly above
+     its value (both top-aligned). The old one-cell-per-field row vertically centred every cell and sized columns by
+     content, so wrapped values pushed labels out of line and "LLM Calls" itself wrapped. -->
+${(() => {
+  const fields: { label: string; value: string; mono?: boolean }[] = [
+    ...(projectName ? [{ label: "Project", value: esc(projectName) }] : []),
+    { label: "Walk ID", value: esc(walk.id), mono: true },
+    { label: "Started", value: esc(startDate) },
+    { label: "Duration", value: esc(durationStr) },
+    { label: "LLM Calls", value: String(walk.llmCalls) },
+    { label: "Healed", value: String(healedCount) },
+  ]
+  const PER_ROW = 3
+  const rows: (typeof fields[number] | null)[][] = []
+  for (let i = 0; i < fields.length; i += PER_ROW) {
+    const r: (typeof fields[number] | null)[] = fields.slice(i, i + PER_ROW)
+    while (r.length < PER_ROW) r.push(null)   // keep every row the same 3 equal columns
+    rows.push(r)
+  }
+  const cell = (f: typeof fields[number] | null, ci: number, ri: number) => `<td style="width:33.33%;vertical-align:top;padding:12px 16px;${ci ? "border-left:1px solid #e5e7eb;" : ""}${ri ? "border-top:1px solid #e5e7eb;" : ""}">${f ? `<div class="kr-meta-label" style="color:#9ca3af;font-family:monospace;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;margin-bottom:4px">${f.label}</div><div class="kr-meta-value" style="font-size:13px;color:#111;font-weight:500;${f.mono ? "font-family:monospace;font-size:11.5px;overflow-wrap:anywhere;" : ""}">${f.value}</div>` : ""}</td>`
+  return `<table class="kr-meta" style="width:100%;margin-bottom:28px;border-collapse:separate;border-spacing:0;border:1px solid #e5e7eb;border-radius:10px;table-layout:fixed">
+${rows.map((r, ri) => `  <tr>${r.map((f, ci) => cell(f, ci, ri)).join("")}</tr>`).join("\n")}
+</table>`
+})()}
 
 ${replayUrl ? `
 <!-- Session replay reference -->

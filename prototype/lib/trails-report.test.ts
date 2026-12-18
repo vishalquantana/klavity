@@ -448,3 +448,28 @@ test.if(!!process.env.KLAV_E2E)("(pdf-e2e) setContent -> pdf bytes start with %P
     await browser.close()
   }
 }, 60000)
+
+// KD-3294: the meta header (Project / Walk ID / Started / Duration / LLM Calls / Healed) is a bordered card of equal-width
+// boxes, 3 per row, each box holding its label directly above its value, top-aligned. The old one-cell-per-field row
+// vertically centred every cell and sized columns by content, so labels drifted out of line with their values.
+const metaTable = (html: string) => { const s = html.indexOf('<table class="kr-meta"'); return html.slice(s, html.indexOf("</table>", s)) }
+const metaBoxes = (t: string) => [...t.matchAll(/kr-meta-label[^>]*>([^<]*)<\/div><div class="kr-meta-value"[^>]*>([^<]*)<\/div>/g)].map((m) => [m[1], m[2]])
+
+test("(meta-kd3294) the meta header is a 3-column grid; each box is a label directly above its own value", () => {
+  const t = metaTable(renderWalkReportHtml(makeData(), { baseUrl: "https://test.example", generatedAt: Date.now() }))
+  expect(t).toContain("table-layout:fixed")
+  const rows = t.split("<tr>").slice(1)
+  expect(rows.length).toBe(2)
+  for (const r of rows) expect((r.match(/<td /g) ?? []).length).toBe(3)
+  for (const td of t.match(/<td [^>]*>/g)!) { expect(td).toContain("width:33.33%"); expect(td).toContain("vertical-align:top") }
+  expect(metaBoxes(t)).toEqual([["Project", "Acme Web"], ["Walk ID", "walk_abc"], ["Started", expect.any(String)], ["Duration", "15.0s"], ["LLM Calls", "2"], ["Healed", "0"]])
+  for (const l of t.match(/<div class="kr-meta-label" [^>]*>/g)!) expect(l).toContain("white-space:nowrap")   // labels never wrap
+})
+
+test("(meta-kd3294b) without a project name the grid still has 3 equal columns per row (last box left empty)", () => {
+  const t = metaTable(renderWalkReportHtml(makeData({ projectName: undefined as any }), { baseUrl: "https://test.example", generatedAt: Date.now() }))
+  expect(t).not.toContain(">Project<")
+  expect(metaBoxes(t).map((b) => b[0])).toEqual(["Walk ID", "Started", "Duration", "LLM Calls", "Healed"])
+  const rows = t.split("<tr>").slice(1)
+  for (const r of rows) expect((r.match(/<td /g) ?? []).length).toBe(3)
+})
