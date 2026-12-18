@@ -9,6 +9,7 @@ import { domToPng } from "modern-screenshot"
 import {
   isCrossOriginImageSrc,
   isUncapturable,
+  pickFontFaces,
   TRANSPARENT_PIXEL,
   fullPageCaptureSize,
   safeToPngFullPage,
@@ -162,5 +163,17 @@ describe("viewport-first capture — app-shell blank fix (founder P1, PX4)", () 
     ;(domToPng as unknown as ReturnType<typeof vi.fn>).mockClear()
     const { blank } = await safeToPngViewport()
     expect(blank).toBe(true)
+  })
+})
+
+describe("pickFontFaces", () => {
+  it("keeps only loaded families, icon fonts first, so the cap can't squeeze icons out", () => {
+    const face = (family: string) => ({ cssText: "", family, src: "url(x)" })
+    const faces = [...Array.from({ length: 30 }, () => face("Ubuntu")), face("ArcGIS"), face("Material Icons")]
+    const doc = { fonts: [{ family: "Ubuntu", status: "loaded" }, { family: '"Material Icons"', status: "loaded" }] } as unknown as Document
+    const out = pickFontFaces(faces, doc)
+    expect(out[0].family).toBe("Material Icons")
+    expect(out.some((f) => f.family === "ArcGIS")).toBe(false)
+    expect(out.length).toBe(24)
   })
 })
