@@ -64,19 +64,39 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return false
 }
 
+// KD-3220: open dropdowns, menus, listboxes, tooltips and popovers — ARIA roles (MUI, Radix, Headless UI, Chakra,
+// antd, Bootstrap tooltips) plus the common markers of libraries that don't set a role (Bootstrap dropdowns,
+// Popper / Floating UI / Radix / Tippy portals). Deliberately NO class-substring matches: a page-level class like
+// <html class="has-tooltips"> would otherwise make every link on the page look like it sits in a popup.
+export const TRANSIENT_POPUP_SELECTOR = [
+  '[role="menu"]', '[role="menuitem"]', '[role="menuitemcheckbox"]', '[role="menuitemradio"]',
+  '[role="listbox"]', '[role="option"]', '[role="tooltip"]',
+  '.dropdown-menu', '.dropdown-content', '.dropdown-item',
+  '[data-popper-placement]', '[data-radix-popper-content-wrapper]', '[data-tippy-root]',
+].join(",")
+
+/** True when the target sits inside an open dropdown / menu / listbox / tooltip / popover (KD-3220). */
+export function isInTransientPopup(target: EventTarget | null): boolean {
+  const el = target as Element | null
+  if (!el || typeof (el as Element).closest !== "function") return false
+  try { return !!(el as Element).closest(TRANSIENT_POPUP_SELECTOR) } catch { return false }
+}
+
 // Right-clicks on links must fall through to the NATIVE browser context menu (Open in new tab, Copy
 // link address, etc.) rather than our composer menu — the same carve-out philosophy as isEditableTarget
 // (QPLANE-21). Detects an <a href> whether the event target IS the anchor or a descendant of it (the
 // target is often an inner <span>/<img>). Guards for null / non-Element targets exactly like
 // isEditableTarget, so it's safe on any EventTarget and in jsdom.
+// KD-3220: EXCEPT a link inside an open dropdown / menu / tooltip. That's a menu option (dropdown items are very
+// often <a href>), and the reporter is right-clicking to report on the open menu — so it gets the Klavity menu.
+// The native menu is still one Shift+right-click (or the menu's "Browser menu" card) away.
 export function isLinkTarget(target: EventTarget | null): boolean {
   const el = target as Element | null
   if (!el || typeof (el as Element).tagName !== "string") return false
-  if ((el as Element).tagName === "A" && (el as Element).hasAttribute?.("href")) return true
-  if (typeof (el as Element).closest === "function") {
-    if ((el as Element).closest("a[href]")) return true
-  }
-  return false
+  let link = false
+  if ((el as Element).tagName === "A" && (el as Element).hasAttribute?.("href")) link = true
+  else if (typeof (el as Element).closest === "function" && (el as Element).closest("a[href]")) link = true
+  return link && !isInTransientPopup(el)
 }
 
 export function installRegionDrag(opts: RegionDragOptions): RegionDragHandle {

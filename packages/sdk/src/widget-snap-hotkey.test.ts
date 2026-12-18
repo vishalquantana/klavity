@@ -134,6 +134,39 @@ describe("Alt+Shift+S triggers a report capture without a click", () => {
     expect(composerOpen()).toBe(false)
   })
 
+  // KD-3220: the hotkey is "Print Screen for Klavity" — the viewport is rendered the moment the keys go down (while a
+  // hovered tooltip / open dropdown is still showing), and THAT shot seeds the composer; no capture-after-open.
+  it("Alt+Shift+K snaps the viewport at key-press time and opens the composer with that shot", async () => {
+    const { safeToPngViewport } = await import("./capture")
+    vi.mocked(safeToPngViewport).mockClear()
+    await mount()
+    await waitUntil(() => !!host().shadowRoot.querySelector(".kl-launcher-btn"))
+    pressHotkey({ key: "K", code: "KeyK" })
+    expect(vi.mocked(safeToPngViewport)).toHaveBeenCalledTimes(1)   // synchronously, inside the keydown
+    await waitUntil(() => composerOpen())
+    await waitUntil(() => thumbs().length >= 1)
+    expect(thumbs().length).toBe(1)
+    expect(freshCapture).not.toHaveBeenCalled()   // the composer used the key-press shot, not a later capture
+  })
+
+  it("matches the physical key on macOS (Option+Shift+K types '' but e.code is KeyK)", async () => {
+    await mount()
+    await waitUntil(() => !!host().shadowRoot.querySelector(".kl-launcher-btn"))
+    pressHotkey({ key: "", code: "KeyK" })
+    await waitUntil(() => composerOpen())
+  })
+
+  it("a held-down (auto-repeat) key press does not start another capture", async () => {
+    const { safeToPngViewport } = await import("./capture")
+    vi.mocked(safeToPngViewport).mockClear()
+    await mount()
+    await waitUntil(() => !!host().shadowRoot.querySelector(".kl-launcher-btn"))
+    pressHotkey({ key: "K", code: "KeyK", repeat: true })
+    await new Promise((r) => setTimeout(r, 60))
+    expect(vi.mocked(safeToPngViewport)).not.toHaveBeenCalled()
+    expect(composerOpen()).toBe(false)
+  })
+
   // Runs LAST: it leaves the composer open with two shots and nothing after it in this file re-checks
   // composerOpen(), so it can't contaminate a later test (mount() has no teardown — see widget-report-retrigger.test.ts,
   // which has the same shape for the same reason).
@@ -146,9 +179,14 @@ describe("Alt+Shift+S triggers a report capture without a click", () => {
     await waitUntil(() => thumbs().length >= 1)
     expect(freshCapture).not.toHaveBeenCalled()
 
+    // KD-3220: the second press appends ITS key-press viewport shot (taken before anything could change the page),
+    // not a capture taken afterwards.
+    const { safeToPngViewport } = await import("./capture")
+    vi.mocked(safeToPngViewport).mockClear()
     pressHotkey()
+    expect(vi.mocked(safeToPngViewport)).toHaveBeenCalledTimes(1)
     await waitUntil(() => thumbs().length >= 2)
     expect(thumbs().length).toBe(2)
-    expect(freshCapture).toHaveBeenCalledTimes(1)
+    expect(freshCapture).not.toHaveBeenCalled()
   })
 })

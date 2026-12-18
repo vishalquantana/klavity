@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { installRegionDrag, isEditableTarget, isLinkTarget } from "./region-drag"
+import { installRegionDrag, isEditableTarget, isLinkTarget, isInTransientPopup } from "./region-drag"
 
 const down = (x: number, y: number) => document.dispatchEvent(new MouseEvent("mousedown", { button: 2, clientX: x, clientY: y, bubbles: true }))
 const move = (x: number, y: number) => document.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: y, bubbles: true }))
@@ -273,6 +273,51 @@ describe("installRegionDrag — links pass through to the native menu", () => {
     expect(h.suppressNextMenu()).toBe(true)
     expect(onRightDown).toHaveBeenCalledTimes(1)
     up(11, 11); h.destroy(); div.remove()
+  })
+})
+
+// KD-3220: dropdown options are very often <a href>. Right-clicking one in an OPEN dropdown / menu / tooltip is the
+// reporter pointing at that menu, so it gets the Klavity menu — not the native "Open link in new tab" menu.
+describe("links inside an open dropdown / menu / tooltip (KD-3220)", () => {
+  const mk = (html: string) => { const host = document.createElement("div"); host.innerHTML = html; document.body.appendChild(host); return host }
+
+  it("isInTransientPopup recognises ARIA menus/listboxes/tooltips and common dropdown/popper markers", () => {
+    const host = mk(`
+      <ul role="menu"><li><a id="m" href="/a"><span id="ms">Item</span></a></li></ul>
+      <a id="mi" role="menuitem" href="/b">B</a>
+      <div role="listbox"><a id="lb" href="/c">C</a></div>
+      <div role="tooltip"><a id="tt" href="/d">D</a></div>
+      <div class="dropdown-menu show"><a id="bs" class="dropdown-item" href="/e">E</a></div>
+      <div data-popper-placement="bottom"><a id="pp" href="/f">F</a></div>
+      <div data-radix-popper-content-wrapper><a id="rx" href="/g">G</a></div>
+      <div data-tippy-root><a id="tp" href="/h">H</a></div>
+      <nav class="has-tooltips dropdown-ish"><a id="nav" href="/i">I</a></nav>`)
+    for (const id of ["m", "ms", "mi", "lb", "tt", "bs", "pp", "rx", "tp"]) expect(isInTransientPopup(document.getElementById(id))).toBe(true)
+    expect(isInTransientPopup(document.getElementById("nav"))).toBe(false)   // class substrings never count
+    expect(isInTransientPopup(null)).toBe(false)
+    host.remove()
+  })
+
+  it("isLinkTarget is false for a link inside an open dropdown, still true for an ordinary page link", () => {
+    const host = mk(`<div class="dropdown-menu"><a id="opt" href="/x"><span id="optc">Option</span></a></div><p><a id="plain" href="/y">Read more</a></p>`)
+    expect(isLinkTarget(document.getElementById("opt"))).toBe(false)
+    expect(isLinkTarget(document.getElementById("optc"))).toBe(false)
+    expect(isLinkTarget(document.getElementById("plain"))).toBe(true)
+    host.remove()
+  })
+
+  it("right-click on a dropdown link ENGAGES our gesture (Klavity menu); a plain page link still passes through", () => {
+    const host = mk(`<ul role="menu"><li><a id="opt" href="/x">Option</a></li></ul><a id="plain" href="/y">Y</a>`)
+    const onRightDown = vi.fn(); const onPlainRightClick = vi.fn()
+    const h = installRegionDrag({ onRegion: vi.fn(), onRightDown, onPlainRightClick })
+    document.getElementById("opt")!.dispatchEvent(new MouseEvent("mousedown", { button: 2, clientX: 10, clientY: 10, bubbles: true }))
+    expect(h.suppressNextMenu()).toBe(true)
+    up(11, 11)
+    expect(onPlainRightClick).toHaveBeenCalledTimes(1)
+    onRightDown.mockClear()
+    document.getElementById("plain")!.dispatchEvent(new MouseEvent("mousedown", { button: 2, clientX: 10, clientY: 10, bubbles: true }))
+    expect(onRightDown).not.toHaveBeenCalled()
+    h.destroy(); host.remove()
   })
 })
 

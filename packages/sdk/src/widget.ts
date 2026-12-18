@@ -1,7 +1,7 @@
 // packages/sdk/src/widget.ts
 import { injectSimStyles } from "@klavity/core/sim"
 import { safeToPng, safeToPngWithScale, safeToPngWithQuality, safeToPngFullPage, safeToPngViewport, hasUncapturableEmbeds, fullPageCaptureSize } from "./capture"
-import { buildModal, installRegionDrag, isEditableTarget, isLinkTarget, walkRunsInThisTab, type ModalController, type PickedTarget, type CaptureQuality, type ShotCapture } from "@klavity/core/modal"
+import { buildModal, installRegionDrag, isEditableTarget, isLinkTarget, isInTransientPopup, TRANSIENT_POPUP_SELECTOR, walkRunsInThisTab, type ModalController, type PickedTarget, type CaptureQuality, type ShotCapture } from "@klavity/core/modal"
 import { safeRemove } from "@klavity/core"
 import { splitForLargeUpload, offloadLargeFiles, fetchTransport, LargeUploadError } from "@klavity/core/large-upload"
 import { cropDataUrl, cumulativeScrollForRect, type Rect } from "@klavity/core/crop"
@@ -1419,7 +1419,7 @@ async function mount() {
   // submit and navigate away when the launcher is clicked.
   reportBtn.type = "button"
   reportBtn.className = "kl-launcher-btn"
-  reportBtn.title = "Klavity is active on this page — right-click anywhere or click here to report"
+  reportBtn.title = "Klavity is active on this page — right-click anywhere or click here to report (Alt+Shift+K snaps the screen as it is, open menus and tooltips included)"
   // ── Active/monitoring indicator: a small green status light INSIDE the pill (like a chat "online"
   // dot), immediately left of the bug icon. It deliberately does NOT sit in the top-right corner and
   // does NOT pulse forever — that reads as an unread-notification badge and competed with the real
@@ -2132,7 +2132,32 @@ async function mount() {
   // G5: expose openReport through the module-level ref so window.Klavity.open() works. KLA-412: a bug
   // report starts (or continues) a multi-page evidence session; feature requests stay single-page.
   _openReport = (type = "bug") => { if (type === "feature") openReport("feature"); else void startBugReport() }
-  reportBtn.onclick = () => void startBugReport()
+  // ── KD-3220: LEFT-click on the launcher while a dropdown / menu is open ──
+  // Clicking the FAB is a click OUTSIDE the page's dropdown, so its click-outside / focus-outside handler closes it
+  // before the composer's capture runs. Two layers:
+  //  1. Hover pre-shot: the pointer reaches the FAB before the click, while the dropdown is still open — if one is
+  //     open then, render the viewport right away and use that shot when the click lands.
+  //  2. Shield: keep the FAB's press out of the page (stop propagation of the press/click events, and don't let the
+  //     mousedown move focus), so libraries that close on document mousedown/click or on focusout leave it open.
+  //     Libraries that listen in the capture phase still close it; layer 1 covers those.
+  let hoverShot: { shot: Promise<PreShot | null>; at: number } | null = null
+  reportBtn.addEventListener("pointerenter", () => {
+    hoverShot = pageHasOpenPopup(null) ? { shot: startPreShot(), at: Date.now() } : null
+  })
+  const shieldFromPage = (e: Event) => { const b = (e as MouseEvent).button; if (b === undefined || b === 0) e.stopPropagation() }
+  for (const t of ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend", "click"]) reportBtn.addEventListener(t, shieldFromPage)
+  reportBtn.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return
+    e.preventDefault() // keep focus on the page: focus-outside handlers (Radix, Headless UI) would close the dropdown
+    try { dismissMenuNow() } catch { /* our own right-click menu's outside-mousedown listener no longer sees this press */ }
+  })
+  reportBtn.onclick = () => {
+    const fresh = hoverShot && Date.now() - hoverShot.at < 10_000 ? hoverShot.shot : null
+    hoverShot = null
+    const shot = fresh ?? (pageHasOpenPopup(null) ? startPreShot() : null)
+    if (shot) void shot.then((s) => (s ? reportWithShot(s) : void startBugReport()))
+    else void startBugReport()
+  }
   reportDock.appendChild(reportBtn)
 
   // Right-click anywhere → a small Klavity menu (mirrors the extension's context menu and the
@@ -2160,7 +2185,44 @@ async function mount() {
   // the cursor is positioned over the menu itself. In that case region-drag's isOwnTarget guard
   // returns true and skips onRightDown, so the old menu would linger behind the drag overlay.
   // This capture-phase listener fires before all bubble-phase handlers and before isOwnTarget runs.
-  document.addEventListener("mousedown", (e) => { if (e.button === 2) { try { dismissMenuNow() } catch { /* keep the gesture alive even if a polluted page throws on teardown */ } } }, true)
+  document.addEventListener("mousedown", (e) => { if (e.button === 2) { lastRightTarget = e.target; try { dismissMenuNow() } catch { /* keep the gesture alive even if a polluted page throws on teardown */ } } }, true)
+
+  // ── KD-3220: snapshot an OPEN dropdown / menu / tooltip ──
+  // The default report screenshot is taken AFTER the composer opens. By then the reporter has clicked "Report a
+  // Bug" in our menu — a click OUTSIDE the page's dropdown, so its click-outside handler has closed it — and moved
+  // the mouse off the hovered element, so its tooltip is gone. When the page shows one of these at the moment of
+  // the right-click, render the viewport RIGHT THEN (while it is still open) and hand that shot to the composer.
+  // Ordinary right-clicks (nothing open) keep the existing capture-on-open path, at no extra cost.
+  let lastRightTarget: EventTarget | null = null
+  type PreShot = { dataUrl: string; quality: "rendered" | "wireframe"; suggestSharp: boolean }
+  function popupVisible(el: Element): boolean {
+    const r = el.getBoundingClientRect()
+    if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) return false
+    const cs = getComputedStyle(el)
+    return cs.display !== "none" && cs.visibility !== "hidden" && Number(cs.opacity || "1") > 0.05
+  }
+  function pageHasOpenPopup(target: EventTarget | null): boolean {
+    try {
+      if (isInTransientPopup(target)) return true
+      const found = document.querySelectorAll(TRANSIENT_POPUP_SELECTOR)
+      for (let i = 0; i < found.length && i < 300; i++) if (popupVisible(found[i])) return true
+    } catch { /* never let detection break the menu */ }
+    return false
+  }
+  function startPreShot(): Promise<PreShot | null> {
+    return safeToPngViewport({ filter: notKlavityChrome })
+      .then((r) => { const s = withSharpSuggestion(r); return s.dataUrl ? { dataUrl: s.dataUrl, quality: s.quality, suggestSharp: s.suggestSharp } : null })
+      .catch(() => null)
+  }
+  // Open the composer with an already-taken shot: straight into an open composer (as the active shot), otherwise
+  // (re)open it seeded with the shot — the same two paths the right-click-drag region shot uses.
+  function reportWithShot(s: PreShot) {
+    const capture: ShotCapture = { kind: "viewport" }
+    if (composer && (composer.shadowRoot.host as HTMLElement | null)?.isConnected) {
+      try { composer.addCapturedShot(s.dataUrl, s.quality, { pageUrl: location.href, pagePath: location.pathname }, s.suggestSharp, capture); return } catch { /* fall through to (re)open */ }
+    }
+    void startBugReport({ initialShot: s.dataUrl, initialShotQuality: s.quality, initialShotSuggestSharp: s.suggestSharp, initialShotCapture: capture })
+  }
   // Scoped keyframes for the magical context menu (entrance spring, item stagger, shimmer
   // sweep, icon hover wiggle). Injected once into the widget's shadow root.
   function ensureMenuStyle() {
@@ -2183,6 +2245,9 @@ async function mount() {
     setTimeout(() => { t.style.opacity = "0"; setTimeout(() => safeRemove(t), 250) }, 2400)
   }
   function showMenu(x: number, y: number) {
+    // KD-3220: a dropdown / tooltip is open right now → snapshot it before the reporter's next click closes it.
+    const preShot = pageHasOpenPopup(lastRightTarget) ? startPreShot() : null
+    lastRightTarget = null
     closeMenu()
     ensureMenuStyle()
     const menu = document.createElement("div")
@@ -2334,7 +2399,11 @@ async function mount() {
       }
       menu.append(list, confirmBtn)
     }
-    menu.appendChild(card("zap", "Report a Bug", "Snap the page and tell us what broke.", { primary: true, onClick: () => void startBugReport() }))
+    menu.appendChild(card("zap", "Report a Bug", "Snap the page and tell us what broke.", {
+      primary: true,
+      // KD-3220: use the shot taken while the dropdown/tooltip was still open; if it failed, the normal flow.
+      onClick: () => { if (preShot) void preShot.then((s) => (s ? reportWithShot(s) : void startBugReport())); else void startBugReport() },
+    }))
     menu.appendChild(card("lightbulb", "Request a Feature", "Suggest something you'd love to see.", { onClick: () => openReport("feature") }))
     if (needsConnect) {
       menu.appendChild(card("users", "Sims", "Connect to Klavity to use your Sims on this page.", {
@@ -2472,6 +2541,7 @@ async function mount() {
       if (onOwnUi(e)) return
       // Keyboard contextmenu (no preceding mousedown) — pressing is false, show menu immediately.
       e.preventDefault()
+      lastRightTarget = e.target
       if (!reportArmed) return
       reportArmed = false
       setTimeout(() => { reportArmed = true }, 400)
@@ -2487,8 +2557,15 @@ async function mount() {
   // is not a click or mousedown, so a page's outside-click dropdown logic never sees it and the dropdown
   // survives. Alt+Shift+S runs the EXACT same entrypoint as clicking the launcher (startBugReport already
   // branches correctly on composer-open/closed/minimized — see #637 above), just without dispatching a click.
+  // KD-3220: Alt+Shift+K is the "Print Screen for Klavity" key (Alt+Shift+S kept as an alias). It snaps the viewport
+  // the INSTANT it is pressed — a key press moves no mouse and clicks nothing, so a hovered tooltip or an open
+  // dropdown is still on screen — then opens the composer with that shot (or adds it to an open composer). Matched
+  // on e.code as well as e.key: on macOS Option+Shift+K types "" (e.key), but e.code is still "KeyK".
+  let hotkeyBusy = false
+  const isReportHotkey = (e: KeyboardEvent) => e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey
+    && (e.code === "KeyK" || e.code === "KeyS" || e.key === "k" || e.key === "K" || e.key === "s" || e.key === "S")
   document.addEventListener("keydown", (e) => {
-    if (!(e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && (e.key === "s" || e.key === "S"))) return
+    if (!isReportHotkey(e)) return
     // This listener is never torn down (the widget has no unmount), so if `mount()` ever ran more than once
     // on the same page (e.g. the embed script got included twice), every past instance's listener is still
     // live. Only the instance whose OWN launcher host is still attached may act — a stale instance reacting
@@ -2501,7 +2578,13 @@ async function mount() {
     // no browser inserts a character into a text field while Alt is held, so Alt+Shift+S can never "steal" a
     // real keystroke the way plain 's' could.
     e.preventDefault()
-    void startBugReport()
+    if (e.repeat || hotkeyBusy) return   // holding the keys down must not stack captures
+    hotkeyBusy = true
+    // Render NOW, before anything (the composer opening, its focus grab) can close the page's popup.
+    void startPreShot()
+      .then((s) => (s ? reportWithShot(s) : void startBugReport()))
+      .catch(() => void startBugReport())
+      .finally(() => { hotkeyBusy = false })
   }, true)
 
   const banner = (text: string) => {
