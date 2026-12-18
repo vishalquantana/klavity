@@ -191,7 +191,9 @@ const DEFAULT_MIN_INTERVAL_MS = 30_000   // 30s between AI review calls
 const DEFAULT_SCROLL_DEBOUNCE_MS = 700
 const DEFAULT_MUTATION_DEBOUNCE_MS = 800
 const MAX_SEEN_HASHES = 200              // cap the client-side dedup set (memory guard)
-const CAPTURE_TIMEOUT_MS = 10_000       // abort a hung captureViewport() after 10s
+// Abort a hung captureViewport(). Must stay ABOVE capture.ts's own SIMS_CAPTURE_TIMEOUT_MS, or this race
+// kills the render before the renderer can give up and report, and every heavy page looks like a hang.
+const CAPTURE_TIMEOUT_MS = 30_000
 const REVIEW_FETCH_TIMEOUT_MS = 45_000   // abort a stalled /api/sim/review before busy stays true
 
 // Safety cap on mutation-triggered reviews for a live-mutating page.
@@ -231,7 +233,12 @@ export interface SimsWatchOptions {
    * Widget: `() => safeToPng(document.body, { skipFonts: true })`
    * Extension: `() => captureVisibleTab()`
    */
-  captureViewport: () => Promise<string>
+  /**
+   * Returns the page image, or NULL to abandon this review. Null is how the widget refuses a capture that
+   * degraded to the fetch-free wireframe: reviewing one costs an AI call and produces findings about a
+   * picture of boxes rather than the page.
+   */
+  captureViewport: () => Promise<string | null>
   /** Bearer token for Klavity API auth (widget session token or account token). */
   bearerToken?: string
   /**
@@ -396,6 +403,13 @@ export function startSimsWatch(opts: SimsWatchOptions): SimsWatchController {
         ),
       ])
       const captureMs = benchNow() - captureStart
+      // The widget returns null when the render degraded (wireframe). Spend nothing on it: un-mark the hash
+      // so the next signal retries this page, and leave the panel as it was.
+      if (screenshotDataUrl == null) {
+        seenHashes.delete(hash)
+        if (myRun === runToken) { busy = false; runStatus('completed') }
+        return
+      }
       // A navigation during the capture supersedes this run: drop its screenshot and un-mark the hash so the abandoned page
       // is not remembered as reviewed. Only the run that still owns the token may clear `busy`.
       if (stopped || myRun !== runToken) { seenHashes.delete(hash); if (myRun === runToken) busy = false; return }
