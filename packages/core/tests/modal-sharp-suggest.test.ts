@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // KD-3151: "Full Page" never opens the browser's share dialog. It renders the page, and when that render is
-// blank/partial (cross-origin frames/images) the suggest-Snap callout offers the exact-pixel capture, which
+// blank/partial (cross-origin frames/images) the "Share tab" callout offers the exact-pixel capture, which
 // prompts only if the reporter clicks it. Hosts with a prompt-free sharp capture (the extension) still use it.
 import { describe, it, expect, vi } from 'vitest'
 import { buildModal } from '../src/modal'
@@ -43,7 +43,7 @@ describe('Full Page → page render, no share dialog (KD-3151) + KLA-473 callout
     c.close()
   })
 
-  it('keeps the visible-page preview and suggests Snap when the full render comes back blank', async () => {
+  it('keeps the visible-page preview and offers Share tab when the full render comes back blank', async () => {
     const onShotReplaced = vi.fn()
     const { c } = build({ dataUrl: SHARP_PNG, quality: 'rendered', blank: true }, 'ok', { onCaptureViewport: async () => ({ dataUrl: PNG, quality: 'rendered' }), onShotReplaced })
     ;(q(c, '#klavity-full') as HTMLButtonElement).click()
@@ -80,14 +80,14 @@ describe('Full Page → page render, no share dialog (KD-3151) + KLA-473 callout
     c.close()
   })
 
-  it('the callout\'s "Use Screen" invokes the tab-share capture on the user\'s click', async () => {
+  it('the callout\'s "Share tab" invokes the tab-share capture on the user\'s click', async () => {
     const { c, sharpSpy } = build({ dataUrl: PNG, quality: 'rendered', suggestSharp: true }, 'decline')
     ;(q(c, '#klavity-full') as HTMLButtonElement).click()
     await tick(); await tick()
     expect(sharpSpy).not.toHaveBeenCalled()
     ;(q(c, '.kl-sh-use') as HTMLButtonElement).click()
     await tick()
-    expect(sharpSpy).toHaveBeenCalledTimes(1) // fired only by the user's "Use Screen" click
+    expect(sharpSpy).toHaveBeenCalledTimes(1) // fired only by the user's click
     c.close()
   })
 
