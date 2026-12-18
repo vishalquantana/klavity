@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Plain-English test steps branching into alternative QA approaches">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <rect x="48" y="86" width="238" height="248" rx="12" fill="#f5f0e8" fill-opacity="0.04" stroke="#6366f1" stroke-opacity="0.45"/>
+  <rect x="48" y="86" width="238" height="26" rx="12" fill="#6366f1" fill-opacity="0.16"/>
+  <circle cx="66" cy="99" r="4" fill="#f87171"/>
+  <circle cx="80" cy="99" r="4" fill="#f5f0e8" fill-opacity="0.35"/>
+  <circle cx="94" cy="99" r="4" fill="#4ade80"/>
+  <rect x="68" y="134" width="150" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.5"/>
+  <rect x="68" y="156" width="190" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.32"/>
+  <rect x="68" y="178" width="118" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.32"/>
+  <rect x="68" y="200" width="172" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.32"/>
+  <rect x="68" y="222" width="96" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.2"/>
+  <path d="M56 134h4M56 156h4M56 178h4M56 200h4M56 222h4" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+  <rect x="68" y="262" width="110" height="22" rx="6" fill="#6366f1" fill-opacity="0.22" stroke="#6366f1" stroke-opacity="0.6"/>
+  <path d="M80 273l7 7 13-14" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="190" y="262" width="68" height="22" rx="6" fill="#f87171" fill-opacity="0.14" stroke="#f87171" stroke-opacity="0.5"/>
+  <circle cx="214" cy="273" r="5" fill="none" stroke="#f87171" stroke-width="2"/>
+  <path d="M214 268v-4M214 282v4M209 273h-4M223 273h4" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <polyline points="300,210 352,210 352,128 404,128" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="300,210 404,210" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
+  <polyline points="300,210 352,210 352,292 404,292" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M398 122l10 6-10 6M398 204l10 6-10 6M398 286l10 6-10 6" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="300" cy="210" r="7" fill="#6366f1"/>
+  <rect x="420" y="100" width="300" height="56" rx="10" fill="#f5f0e8" fill-opacity="0.05" stroke="#f5f0e8" stroke-opacity="0.18"/>
+  <rect x="440" y="118" width="128" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.45"/>
+  <rect x="440" y="134" width="196" height="6" rx="3" fill="#f5f0e8" fill-opacity="0.22"/>
+  <rect x="420" y="182" width="300" height="56" rx="10" fill="#6366f1" fill-opacity="0.14" stroke="#6366f1" stroke-opacity="0.65"/>
+  <rect x="440" y="200" width="150" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.72"/>
+  <rect x="440" y="216" width="214" height="6" rx="3" fill="#f5f0e8" fill-opacity="0.3"/>
+  <path d="M686 204l8 8 14-16" stroke="#4ade80" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="420" y="264" width="300" height="56" rx="10" fill="#f5f0e8" fill-opacity="0.05" stroke="#f5f0e8" stroke-opacity="0.18"/>
+  <rect x="440" y="282" width="110" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.45"/>
+  <rect x="440" y="298" width="178" height="6" rx="3" fill="#f5f0e8" fill-opacity="0.22"/>
+  <line x1="48" y1="360" x2="720" y2="360" stroke="#f5f0e8" stroke-opacity="0.12" stroke-width="1"/>
+  <rect x="48" y="376" width="64" height="6" rx="3" fill="#6366f1" fill-opacity="0.8"/>
+</svg>

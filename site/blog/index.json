@@ -1300,5 +1300,12 @@
     "excerpt": "AI security testing catches behavioural flaws — broken access control, auth bypasses, exposed frontend keys. Here is what it finds and what it cannot.",
     "category": "Guides",
     "date": "2026-12-17"
+  },
+  {
+    "slug": "testrigor-alternative",
+    "title": "testRigor Alternatives: 6 AI QA Tools, Honestly Compared",
+    "excerpt": "The best testRigor alternative depends on who writes and maintains your tests. An honest comparison of six AI QA tools for agencies and solo builders.",
+    "category": "Compare",
+    "date": "2026-12-18"
   }
 ]
