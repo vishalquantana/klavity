@@ -94,6 +94,8 @@ export function isUncapturable(node: Node): boolean {
   if (!el || el.nodeType !== 1) return false
   const tag = el.tagName
   if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "TEMPLATE") return true
+  // A closed <select>'s options have a zero rect; dropping them blanks every dropdown's text.
+  if (tag === "OPTION" || tag === "OPTGROUP") return false
   if (tag === "IFRAME" && isCrossOriginImageSrc((el as HTMLIFrameElement).src || "", location.origin)) return true
   let style: CSSStyleDeclaration
   try { style = getComputedStyle(el) } catch { return false }
@@ -550,29 +552,67 @@ async function fetchFontDataUrl(url: string, timeoutMs = FONT_FETCH_TIMEOUT_MS):
   finally { if (timer) clearTimeout(timer) }
 }
 
+type FontFace_ = { cssText: string; family: string; src: string; base?: string }
+
 /** Collect readable @font-face rules from the document's stylesheets. Cross-origin (unreadable) sheets are skipped. */
-export function collectFontFaceRules(doc: Document): { cssText: string; family: string; src: string }[] {
-  const out: { cssText: string; family: string; src: string }[] = []
+export function collectFontFaceRules(doc: Document): FontFace_[] {
+  const out: FontFace_[] = []
   let sheets: StyleSheetList
   try { sheets = doc.styleSheets } catch { return out }
   for (let i = 0; i < sheets.length && out.length < MAX_FONT_FACES; i++) {
     let rules: CSSRuleList | null = null
     try { rules = (sheets[i] as CSSStyleSheet).cssRules } catch { continue } // cross-origin sheet → unreadable
-    if (!rules) continue
-    for (let j = 0; j < rules.length && out.length < MAX_FONT_FACES; j++) {
-      const rule = rules[j] as CSSFontFaceRule & { type?: number }
-      const isFace = rule && (rule.constructor?.name === "CSSFontFaceRule" || rule.type === 5)
-      if (!isFace) continue
-      let family = ""; let src = ""
-      try {
-        family = (rule.style?.getPropertyValue("font-family") || "").trim().replace(/^['"]+|['"]+$/g, "")
-        src = rule.style?.getPropertyValue("src") || ""
-      } catch { continue }
-      if (!family || !src) continue
-      out.push({ cssText: rule.cssText, family, src })
-    }
+    if (rules) pushFontFaces(rules, out, sheets[i].href ?? undefined)
   }
   return out
+}
+
+/**
+ * Icon fonts usually come from a CDN stylesheet (Font Awesome, Google Material Icons), which the page can't
+ * read. Re-fetch those sheets with CORS (CDNs allow it) and parse their @font-face rules; urls resolve
+ * against the sheet. A sheet that won't fetch is skipped.
+ */
+async function collectCrossOriginFontFaces(doc: Document): Promise<FontFace_[]> {
+  const hrefs: string[] = []
+  try {
+    for (const sheet of Array.from(doc.styleSheets)) {
+      try { void sheet.cssRules } catch { if (sheet.href) hrefs.push(sheet.href) }
+    }
+  } catch { return [] }
+  const out: FontFace_[] = []
+  await Promise.all(hrefs.map(async (href) => {
+    try {
+      const res = await fetch(href, { mode: "cors", credentials: "omit", cache: "force-cache" })
+      if (!res.ok) return
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(await res.text())
+      pushFontFaces(sheet.cssRules, out, href)
+    } catch { /* CORS/CSP/parse → skip */ }
+  }))
+  return out
+}
+
+function pushFontFaces(rules: CSSRuleList, out: FontFace_[], base?: string): void {
+  for (let j = 0; j < rules.length && out.length < MAX_FONT_FACES; j++) {
+    const rule = rules[j] as CSSFontFaceRule & { type?: number }
+    const isFace = rule && (rule.constructor?.name === "CSSFontFaceRule" || rule.type === 5)
+    if (!isFace) continue
+    let family = ""; let src = ""
+    try {
+      family = (rule.style?.getPropertyValue("font-family") || "").trim().replace(/^['"]+|['"]+$/g, "")
+      src = rule.style?.getPropertyValue("src") || ""
+    } catch { continue }
+    if (!family || !src) continue
+    out.push({ cssText: rule.cssText, family, src, base })
+  }
+}
+
+// The renderer copies a <select>'s value to a `value` attribute, which browsers ignore; mark the option instead.
+function keepSelectedOption(cloned: Node): void {
+  const sel = cloned as HTMLSelectElement
+  if (sel.tagName !== "SELECT") return
+  const v = sel.getAttribute("value")
+  for (const o of Array.from(sel.options || [])) o.toggleAttribute("selected", o.value === v)
 }
 
 function escapeRegExp(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") }
@@ -596,11 +636,11 @@ export async function buildFontEmbedCss(opts: {
   doc?: Document | null
   baseUrl?: string
   fetchAsDataUrl?: (url: string) => Promise<string | null>
-  faces?: { cssText: string; family: string; src: string }[]
+  faces?: FontFace_[]
 } = {}): Promise<FontEmbed> {
   const embeddedFamilies = new Set<string>()
   const doc = opts.doc ?? (typeof document !== "undefined" ? document : null)
-  const faces = opts.faces ?? (doc ? collectFontFaceRules(doc) : [])
+  const faces = opts.faces ?? (doc ? [...collectFontFaceRules(doc), ...await collectCrossOriginFontFaces(doc)] : [])
   if (!faces.length) return { cssText: "", embeddedFamilies }
   const baseUrl = opts.baseUrl ?? (typeof location !== "undefined" ? location.href : "")
   const fetchAsDataUrl = opts.fetchAsDataUrl ?? ((u: string) => fetchFontDataUrl(u))
@@ -624,7 +664,7 @@ export async function buildFontEmbedCss(opts: {
     // Fetch this face's url()s in parallel (bounded per-fetch); embed each that succeeds.
     const results = await Promise.all(urls.map(async (rawUrl) => {
       let abs = rawUrl
-      try { abs = new URL(rawUrl, baseUrl).href } catch { /* keep raw */ }
+      try { abs = new URL(rawUrl, face.base || baseUrl).href } catch { /* keep raw */ }
       return { rawUrl, dataUrl: await fetchAsDataUrl(abs) }
     }))
     for (const { rawUrl, dataUrl } of results) {
@@ -731,7 +771,7 @@ export async function safeToPngWithScale(
       scale: pixelRatio,
       ...(explicitSize ?? {}),
       font: fontOption,
-      onCloneEachNode: (cloned: Node) => blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies),
+      onCloneEachNode: (cloned: Node) => { keepSelectedOption(cloned); blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies) },
       maximumCanvasSize: MAX_CAPTURE_CANVAS_EDGE,
       fetch: { placeholderImage: TRANSPARENT_PIXEL },
       filter: (n: Node) => {
@@ -926,6 +966,7 @@ export async function safeToPngViewport(
 ): Promise<{ dataUrl: string; quality: WidgetCaptureQuality; blank: boolean; partial: boolean }> {
   const node = (typeof document !== "undefined" ? (document.documentElement ?? document.body) : null) as HTMLElement
   const { width, height } = viewportCaptureSize()
-  const { dataUrl, quality, blank, partial } = await safeToPngWithScale(node, { ...opts, width, height, skipFonts: true })
+  // Fonts embedded: this is Snap's final picture, so icon fonts must render.
+  const { dataUrl, quality, blank, partial } = await safeToPngWithScale(node, { ...opts, width, height })
   return { dataUrl, quality, blank, partial }
 }

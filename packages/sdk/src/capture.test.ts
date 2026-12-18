@@ -68,6 +68,10 @@ describe("isUncapturable (DOM prune, KLAVITYKLA-393)", () => {
     }
   })
 
+  it("keeps a closed <select>'s options (their zero rect must not read as off-page)", () => {
+    expect(isUncapturable(document.createElement("option"))).toBe(false)
+  })
+
   it("prunes display:none and opacity:0 subtrees", () => {
     const none = onCanvas(document.createElement("div")); none.style.display = "none"
     const clear = onCanvas(document.createElement("div")); clear.style.opacity = "0"
