@@ -177,6 +177,24 @@ function esc(s: string | null | undefined): string {
 // Renderer
 // ---------------------------------------------------------------------------
 
+/**
+ * KD-3295: split a test case objective into the points it was written as. Objectives are usually numbered lines
+ * ("1. Log in…\n2. Security code…"), which HTML collapsed into one paragraph. Returns [] for a single plain sentence
+ * (shown as prose). Each point keeps its own marker text ("6." / "-") as `marker`, so the reader sees the numbers
+ * exactly as written; an unmarked line gets a bullet. Numbered steps typed on ONE line ("1. a 2. b") are split too.
+ */
+export function objectivePoints(intent: string | null | undefined): { marker: string; text: string }[] {
+  const raw = String(intent ?? "").replace(/\r\n?/g, "\n").trim()
+  if (!raw) return []
+  let lines = raw.split("\n").map((l) => l.trim()).filter(Boolean)
+  if (lines.length === 1 && /^1[.)]\s/.test(lines[0])) lines = lines[0].split(/\s+(?=\d{1,2}[.)]\s)/)
+  if (lines.length < 2) return []
+  return lines.map((l) => {
+    const m = l.match(/^(\d{1,3}[.)]|[-*\u2022])\s+(.*)$/)
+    return m ? { marker: m[1] === "*" || m[1] === "-" ? "\u2022" : m[1], text: m[2] } : { marker: "\u2022", text: l }
+  })
+}
+
 export function renderWalkReportHtml(
   data: WalkReportData,
   opts: { baseUrl: string; generatedAt: number; replayUrl?: string },
@@ -465,10 +483,20 @@ tr{page-break-inside:avoid;break-inside:avoid}
   <div style="display:inline-block;padding:8px 20px;border-radius:10px;background:${esc(wBg)};color:${esc(wColor)};font-family:monospace;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">${esc(walk.status)}</div>
 </div>
 
-<!-- Objective blockquote -->
-<blockquote style="margin-bottom:24px;border-left:3px solid ${esc(accent)};padding:10px 16px;background:#f5f5ff;border-radius:0 8px 8px 0;color:#374151;font-size:14px;font-style:italic">
+<!-- Objective blockquote (KD-3295: point-wise when the objective was written as points) -->
+${(() => {
+  const pts = objectivePoints(trail.intent)
+  const box = `margin-bottom:24px;border-left:3px solid ${esc(accent)};padding:10px 16px;background:#f5f5ff;border-radius:0 8px 8px 0;color:#374151;font-size:14px`
+  if (!pts.length) return `<blockquote style="${box};font-style:italic">
   <strong>Objective:</strong> ${esc(trail.intent)}
-</blockquote>
+</blockquote>`
+  return `<blockquote class="kr-objective" style="${box}">
+  <strong style="display:block;margin-bottom:6px">Objective:</strong>
+  <table style="border-collapse:collapse;width:100%">${pts.map((p) => `
+    <tr><td style="padding:2px 8px 2px 0;vertical-align:top;white-space:nowrap;font-family:monospace;font-size:12px;color:#6b7280;text-align:right">${esc(p.marker)}</td><td style="padding:2px 0;vertical-align:top;line-height:1.45">${esc(p.text)}</td></tr>`).join("")}
+  </table>
+</blockquote>`
+})()}
 
 <!-- Meta row -->
 <table style="width:100%;margin-bottom:28px;border-collapse:collapse;font-size:13px;color:#374151">

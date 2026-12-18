@@ -10,7 +10,7 @@ import { join } from "node:path"
 // ---------------------------------------------------------------------------
 // Section A — Pure renderWalkReportHtml tests (no DB needed)
 // ---------------------------------------------------------------------------
-import { renderWalkReportHtml } from "./trails-report"
+import { renderWalkReportHtml, objectivePoints } from "./trails-report"
 import type { WalkReportData } from "./trails-report"
 
 function makeData(overrides: Partial<WalkReportData> = {}): WalkReportData {
@@ -482,4 +482,31 @@ test("(render-kd3295b) a walk without test-case steps still lists its steps in a
   expect(html).not.toContain("No steps recorded")
   const empty = renderWalkReportHtml({ ...data, steps: [], userSteps: [] }, { baseUrl: "https://test.example", generatedAt: Date.now() })
   expect(empty).toContain("No steps recorded")
+})
+
+// KD-3295: the Objective is shown point-wise (it was one run-together paragraph — HTML collapsed its line breaks).
+test("(objective-kd3295) objectivePoints keeps the written numbering, bullets unmarked lines, splits one-line numbering", () => {
+  expect(objectivePoints("1. Log in\n2. Security code: 1234\n\n3. Choose company")).toEqual([
+    { marker: "1.", text: "Log in" }, { marker: "2.", text: "Security code: 1234" }, { marker: "3.", text: "Choose company" },
+  ])
+  expect(objectivePoints("Open the site\n- search for dress\n* add to cart")).toEqual([
+    { marker: "\u2022", text: "Open the site" }, { marker: "\u2022", text: "search for dress" }, { marker: "\u2022", text: "add to cart" },
+  ])
+  expect(objectivePoints("1. visit site 2. search for dress 3) checkout")).toEqual([
+    { marker: "1.", text: "visit site" }, { marker: "2.", text: "search for dress" }, { marker: "3)", text: "checkout" },
+  ])
+  expect(objectivePoints("log in and reach dashboard")).toEqual([])        // a single sentence stays prose
+  expect(objectivePoints("Version 2. is out")).toEqual([])                  // not mistaken for a list
+  expect(objectivePoints(null)).toEqual([])
+})
+
+test("(objective-kd3295b) the report renders a multi-line objective as escaped points and a one-liner as prose", () => {
+  const multi = makeData(); multi.trail = { ...multi.trail, intent: "1. Log in <admin>\n2. Open Reports" }
+  const html = renderWalkReportHtml(multi, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect(html).toContain('class="kr-objective"')
+  expect(html).toContain("Log in &lt;admin&gt;")
+  expect(html).toContain(">2.</td>")
+  const one = renderWalkReportHtml(makeData(), { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect(one).not.toContain('class="kr-objective"')
+  expect(one).toContain("<strong>Objective:</strong> log in and reach dashboard")
 })
