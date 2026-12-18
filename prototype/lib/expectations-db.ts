@@ -225,6 +225,24 @@ export async function setExpectationAwaitingTrail(c: Client, id: string, awaitin
  * the covering Trail was created (approve / author / seed). Clears awaiting_trail for each matching
  * expectation and returns the count resumed. No-op (returns 0) when the column is absent.
  */
+/**
+ * KD-3187: cheap gate for the board load. resumeAwaitingTrailExpectations needs every Trail + all of its
+ * steps (trailsForEnforce), which on a project with many AutoSims was tens of remote round trips on EVERY
+ * Guards load — for nothing, when no row is awaiting a Trail (the common case). One indexed probe decides.
+ */
+export async function hasAwaitingTrailExpectations(c: Client, projectId: string): Promise<boolean> {
+  try {
+    const r = await c.execute({
+      sql: "SELECT 1 FROM expectations WHERE project_id=? AND status='validated' AND awaiting_trail=1 LIMIT 1",
+      args: [projectId],
+    })
+    return r.rows.length > 0
+  } catch (e: any) {
+    if (String(e?.message || e).includes("awaiting_trail")) return false   // pre-migration DB: column absent
+    throw e
+  }
+}
+
 export async function resumeAwaitingTrailExpectations(
   c: Client,
   projectId: string,
