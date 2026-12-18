@@ -21,6 +21,7 @@ vi.mock("./session-replay", () => ({
 }))
 const freshCapture = vi.fn(async () => ({ dataUrl: "data:image/png;base64,BBBB", quality: "rendered", blank: false, partial: false }))
 vi.mock("./capture", () => ({
+  setFontProxy: vi.fn(),
   safeToPng: vi.fn(async () => "data:image/png;base64,AAAA"),
   safeToPngWithScale: vi.fn(async () => ({ dataUrl: "data:image/png;base64,AAAA", scale: 1, quality: "rendered", blank: false, partial: false })),
   safeToPngWithQuality: (..._a: any[]) => freshCapture(),

@@ -563,7 +563,19 @@ const MAX_FONT_FACES = 24          // bound the work on a page with a huge @font
 const FONT_URL_RE = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g
 
 /** Fetch a font file (same-origin or CORS-permitted) → a `data:` URL, or null on ANY failure. Never throws. */
+// Klavity backend base. A site's CSP can block font downloads (PX4 blocks fonts.gstatic.com in connect-src)
+// while still allowing the Klavity backend, so a blocked font or font stylesheet retries via its /api/font relay.
+let fontProxyBase = ""
+export function setFontProxy(base: string): void { fontProxyBase = base || "" }
+const viaFontProxy = (url: string): string | null =>
+  fontProxyBase ? `${fontProxyBase}/api/font?u=${encodeURIComponent(url)}` : null
+
 async function fetchFontDataUrl(url: string, timeoutMs = FONT_FETCH_TIMEOUT_MS): Promise<string | null> {
+  const proxied = viaFontProxy(url)
+  return (await fetchFontDataUrlOnce(url, timeoutMs)) ?? (proxied ? await fetchFontDataUrlOnce(proxied, timeoutMs) : null)
+}
+
+async function fetchFontDataUrlOnce(url: string, timeoutMs: number): Promise<string | null> {
   if (typeof fetch !== "function") return null
   const controller = typeof AbortController === "function" ? new AbortController() : null
   const timer = controller ? setTimeout(() => { try { controller.abort() } catch { /* noop */ } }, timeoutMs) : null
@@ -613,8 +625,11 @@ async function collectCrossOriginFontFaces(doc: Document): Promise<FontFace_[]> 
   const out: FontFace_[] = []
   await Promise.all(hrefs.map(async (href) => {
     try {
-      const res = await fetch(href, { mode: "cors", credentials: "omit", cache: "force-cache" })
-      if (!res.ok) return
+      const get = (u: string) => fetch(u, { mode: "cors", credentials: "omit", cache: "force-cache" })
+      const proxied = viaFontProxy(href)
+      let res = await get(href).catch(() => null)
+      if (!res?.ok && proxied) res = await get(proxied)
+      if (!res?.ok) return
       const sheet = new CSSStyleSheet()
       sheet.replaceSync(await res.text())
       pushFontFaces(sheet.cssRules, out, href)
