@@ -271,8 +271,10 @@ export function renderWalkReportHtml(
       </div>`
     }
 
+    // KD-3295: .kr-shot caps the height in print so a step's text + its screenshot always fit on ONE PDF page
+    // (a full-page capture used to be taller than A4 and got cut across pages, away from its step text).
     const screenshotHtml = imgUrl
-      ? `<div style="margin-top:10px"><img src="${esc(imgUrl)}" alt="Step ${s.idx + 1} screenshot" style="max-width:100%;border-radius:6px;border:1px solid #e5e7eb" /></div>`
+      ? `<div style="margin-top:10px"><img class="kr-shot" src="${esc(imgUrl)}" alt="Step ${s.idx + 1} screenshot" style="max-width:100%;border-radius:6px;border:1px solid #e5e7eb" /></div>`
       : imgError
         ? `<div style="margin-top:10px;border:1px dashed #d1d5db;border-radius:6px;padding:10px 12px;background:#f9fafb;color:#6b7280;font-size:12px">${esc(imgError)}</div>`
       : ""
@@ -311,9 +313,11 @@ export function renderWalkReportHtml(
     return `<span style="display:inline-block;font-family:monospace;font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:12px;background:${esc(verdictBg[k])};color:${esc(verdictColor[k])}">${esc(v ?? "not run")}</span>`
   }
   const userSteps = data.userSteps ?? null
+  // KD-3295: each test-case step is its own <tbody class="kr-step"> so the PDF keeps the step's heading, its actions and
+  // their screenshots on one page when they fit, and the heading row never sits alone at a page bottom (kr-step-head).
   const stepRows = userSteps
-    ? userSteps.map((g) => `
-    <tr style="background:#f9fafb;border-top:2px solid #e5e7eb">
+    ? userSteps.map((g) => `<tbody class="kr-step">
+    <tr class="kr-step-head" style="background:#f9fafb;border-top:2px solid #e5e7eb">
       <td style="padding:10px 8px;font-family:monospace;font-size:12px;color:#111;font-weight:700;vertical-align:top">${g.n}</td>
       <td colspan="2" style="padding:10px 8px;font-size:13px;font-weight:600;color:#111">${esc(g.text ?? `Step ${g.n}`)}${g.actions.length ? "" : ' <span style="font-weight:400;color:#9ca3af">(no browser action needed)</span>'}</td>
       <td style="padding:10px 8px;white-space:nowrap;vertical-align:top">${pill(g.verdict)}</td>
@@ -326,8 +330,9 @@ export function renderWalkReportHtml(
       <td colspan="2" style="padding:12px 8px;font-family:monospace;font-size:12px;color:#9ca3af">${esc(a.label)}</td>
       <td style="padding:12px 8px;white-space:nowrap;vertical-align:top">${pill(null)}</td>
     </tr>`
-      }).join("")).join("")
-    : steps.map((s) => stepRowHtml(s, String(s.idx + 1))).join("")
+      }).join("") + `
+  </tbody>`).join("")
+    : steps.length ? `<tbody>${steps.map((s) => stepRowHtml(s, String(s.idx + 1))).join("")}</tbody>` : ""
 
   // Findings section
   const findingKindColor: Record<string, string> = {
@@ -431,6 +436,14 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;letter-spacing:-.02em}
 code{font-family:monospace}
 .page-break{page-break-before:always}
 tr{page-break-inside:avoid;break-inside:avoid}
+/* KD-3295: keep a step's text with its screenshot in the PDF. A whole step (heading + actions + screenshots) stays on
+   one page when it fits; when it can't, the heading still never ends a page without its first action under it, and
+   each action row (label + screenshot) stays whole. The screenshot height cap is what guarantees a row CAN fit:
+   A4 minus the 14mm margins leaves ~269mm, so 175mm leaves room for the repeated table header, the step heading
+   and the action's text above the image. */
+.kr-step{page-break-inside:avoid;break-inside:avoid}
+.kr-step-head{page-break-after:avoid;break-after:avoid}
+@media print{.kr-shot{max-height:175mm;width:auto;height:auto;object-fit:contain}}
 </style>
 </head>
 <body>
@@ -493,9 +506,7 @@ ${judgmentHtml}
       <th style="text-align:left;padding:8px 8px;font-family:monospace;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#9ca3af;font-weight:600">Verdict</th>
     </tr>
   </thead>
-  <tbody>
-    ${stepRows || '<tr><td colspan="4" style="padding:16px;color:#9ca3af;text-align:center">No steps recorded.</td></tr>'}
-  </tbody>
+  ${stepRows || '<tbody><tr><td colspan="4" style="padding:16px;color:#9ca3af;text-align:center">No steps recorded.</td></tr></tbody>'}
 </table>
 
 <!-- Findings -->

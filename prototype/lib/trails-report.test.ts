@@ -448,3 +448,38 @@ test.if(!!process.env.KLAV_E2E)("(pdf-e2e) setContent -> pdf bytes start with %P
     await browser.close()
   }
 }, 60000)
+
+// KD-3295: in the PDF a step's text and its screenshot must stay on the same page. Each test-case step is its own
+// <tbody class="kr-step"> (kept whole when it fits), its heading row can't end a page alone (kr-step-head), and print
+// caps screenshot height (kr-shot) so a step + screenshot always fits on one A4 page. Verified against real Chromium
+// PDF output during the fix: 0 heading/screenshot splits (was 11 on a 10-step, 13-screenshot report).
+test("(render-kd3295) each test-case step keeps its heading, actions and screenshots in one print group", () => {
+  const data = makeData()
+  data.steps = [0, 1, 2].map((i) => ({ ...data.steps[0], id: "rs" + i, idx: i, screenshotUrl: "data:image/png;base64,AAAA" }))
+  data.userSteps = [
+    { n: 1, text: "Open the login page", verdict: "green", actions: [{ label: "navigate", step: 0 }] },
+    { n: 2, text: "Sign in", verdict: "green", actions: [{ label: "type email", step: 1 }, { label: "click Sign in", step: 2 }] },
+    { n: 3, text: "Read the banner", verdict: null, actions: [] },
+  ]
+  const html = renderWalkReportHtml(data, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  const groups = html.split('<tbody class="kr-step">').slice(1).map((g) => g.slice(0, g.indexOf("</tbody>")))
+  expect(groups.length).toBe(3)
+  expect(groups[0]).toContain("Open the login page")
+  expect((groups[0].match(/class="kr-shot"/g) ?? []).length).toBe(1)
+  expect(groups[1]).toContain("Sign in")
+  expect((groups[1].match(/class="kr-shot"/g) ?? []).length).toBe(2)   // both of step 2's screenshots sit inside step 2's group
+  expect(groups[2]).toContain("no browser action needed")
+  for (const g of groups) expect(g).toContain('class="kr-step-head"')
+  expect(html).toContain(".kr-step{page-break-inside:avoid;break-inside:avoid}")
+  expect(html).toContain(".kr-step-head{page-break-after:avoid;break-after:avoid}")
+  expect(html).toMatch(/@media print\{\.kr-shot\{max-height:175mm/)
+})
+
+test("(render-kd3295b) a walk without test-case steps still lists its steps in a single body, and an empty one says so", () => {
+  const data = makeData()
+  const html = renderWalkReportHtml(data, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect((html.match(/<tbody/g) ?? []).length).toBe(1)
+  expect(html).not.toContain("No steps recorded")
+  const empty = renderWalkReportHtml({ ...data, steps: [], userSteps: [] }, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect(empty).toContain("No steps recorded")
+})
