@@ -8,10 +8,7 @@ import { scoreReportClarity, shouldFetchClarityTip, shouldNudgeOnSubmit, suppres
 import { safeRemove } from './safe-remove'
 import { startWalkthrough, type WalkIssue, type WalkState, type Walkthrough } from './walkthrough'
 import { klavityAttributionUrl } from './attribution'
-import { createSharePickerHint, shareCaptureLikelyGranted } from './share-hint'
 import { LARGE_FILE_MAX_BYTES, needsLargeUpload } from './large-upload'
-// Re-export so the widget/launcher (which already imports from '@klavity/core/modal') can build the same hint.
-export { createSharePickerHint, shareCaptureLikelyGranted } from './share-hint'
 export { walkRunsInThisTab, type WalkIssue, type WalkState } from './walkthrough'
 import {
   clampZoom, wheelZoomFactor, zoomEasing, zoomTowardPan, visibleImageRect,
@@ -678,8 +675,8 @@ export interface ModalCallbacks {
   // Fired whenever those results change (analysed, edited, selection toggled, cleared → null) so the host can
   // keep them across minimize / navigation.
   onMultiIssuesChange?: (snapshot: MultiIssuesSnapshot | null) => void
-  // KD-3151: run "Report Multiple Issues" as a prompt-free walkthrough (mark an issue + type a note, see
-  // walkthrough.ts) instead of a screen recording. Takes priority over onSplitRecording.
+  // KD-3151: where the screen can't be recorded, run "Report Multiple Issues" as a prompt-free walkthrough (mark
+  // an issue + type a note, see walkthrough.ts). Recording (onRecord + onSplitRecording) takes priority.
   allowWalkthrough?: boolean
   // KD-3151: a saved walkthrough to continue: active → the bar comes straight back; finished → its pictures
   // are put back on the tickets restored from initialMultiIssues.
@@ -988,9 +985,6 @@ export function buildModal(
   // KD-184: the page was too large for the rendered auto-capture-on-open, so it was skipped — the empty stage
   // says so (and steers to Snap / Full Page) instead of the neutral "capture or upload" prompt.
   let largePageHint = false
-  // snap-share-hint: set once a real screen-share (getDisplayMedia) capture succeeds — after that the reporter
-  // clearly knows the flow, so the "click Allow" hover hint on the Snap button suppresses itself for the session.
-  let shareCaptureSucceeded = false
   // KLA-412: "session mode" is on whenever the host wired onMinimize — it means this composer is backed
   // by a multi-page evidence session, so we show the minimize button + per-shot page labels and raise the
   // image cap so evidence can span more pages. Absent => behaves exactly as before.
@@ -1041,9 +1035,10 @@ export function buildModal(
   // KLAVITYKLA-438: "Record me" recordings. Enabled only when the host opted in AND provided onRecord.
   const recordingEnabled = !!(callbacks.allowRecording && callbacks.onRecord)
   // KD-995: the "Report Multiple Issues" card needs recording AND the host's split analysis (AI assist on).
-  // KD-3151: or just the prompt-free walkthrough, which needs no recorder.
-  const walkEnabled = callbacks.allowWalkthrough === true
-  const multiEnabled = walkEnabled || (recordingEnabled && !!callbacks.onSplitRecording)
+  // KD-3151: without a recorder it falls back to the prompt-free walkthrough of marked issues.
+  const multiRecordEnabled = recordingEnabled && !!callbacks.onSplitRecording
+  const walkEnabled = callbacks.allowWalkthrough === true && !multiRecordEnabled
+  const multiEnabled = walkEnabled || multiRecordEnabled
   // KLA-505: pick the dictation engine for the Voice button — prefer the server STT endpoint (onDictate +
   // MediaRecorder) over the flaky Web Speech backend; fall back to Web Speech; else hide the button.
   const voiceMode = pickDictationMode({
@@ -1889,19 +1884,6 @@ export function buildModal(
     .kl-float-tip{position:fixed;width:228px;max-width:calc(100vw - 16px);padding:10px 12px;border-radius:10px;background:var(--kl-bg);color:var(--kl-fg);box-shadow:0 0 0 1px var(--kl-border),0 12px 30px rgba(20,16,40,.22);font-size:12px;line-height:1.45;text-align:left;text-wrap:pretty;z-index:2147483647;pointer-events:none;visibility:hidden;opacity:0;transition:opacity .15s ease,visibility .15s step-end;}
     .kl-float-tip.kl-show{visibility:visible;opacity:1;transition:opacity .15s ease;}
     .kl-float-tip b{color:var(--kl-fg);font-weight:600;}
-    /* KLA-601: the Screen-decline NUDGE — an action-oriented callout anchored to the Screen button after the
-       reporter cancels the share picker (we keep the rendered fallback). It reuses the floating-tip shell but
-       is DISMISSIBLE (its own close affordance / auto-hide), captures pointer events, and gets an accent hairline
-       + a small arrow so it reads as a proactive tip, not the passive hover tooltip. Shown at most once/session. */
-    .kl-float-tip.kl-nudge{pointer-events:auto;box-shadow:0 0 0 1.5px var(--kl-accent),0 12px 30px rgba(20,16,40,.26);}
-    .kl-float-tip.kl-nudge .kl-nudge-row{display:flex;align-items:flex-start;gap:8px;}
-    .kl-float-tip.kl-nudge .kl-nudge-x{flex:none;margin:-2px -2px 0 auto;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;border-radius:6px;background:transparent;color:var(--kl-muted);cursor:pointer;transition:background .15s ease,color .15s ease;}
-    .kl-float-tip.kl-nudge .kl-nudge-x:hover{background:color-mix(in srgb,var(--kl-accent) 14%,transparent);color:var(--kl-accent);}
-    .kl-float-tip.kl-nudge .kl-nudge-x:focus-visible{outline:2px solid var(--kl-accent);outline-offset:1px;}
-    /* Gently pulse the Screen button to draw the eye toward the one-tap retry. */
-    @keyframes kl-screen-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--kl-accent) 60%,transparent);}70%{box-shadow:0 0 0 8px rgba(124,58,237,0);}100%{box-shadow:0 0 0 0 rgba(124,58,237,0);}}
-    #klavity-sharp.kl-pulse{animation:kl-screen-pulse 1.4s cubic-bezier(.4,0,.2,1) 3;}
-    @media (prefers-reduced-motion:reduce){#klavity-sharp.kl-pulse{animation:none;}}
     /* ── Capture-source active/selected indicator (KLA-21) ──────────────────────────────────────
        .kl-active is applied to whichever capture button the user most recently used successfully.
        Uses the same accent palette and transition system as the rest of the modal so it reads as
@@ -2016,7 +1998,7 @@ export function buildModal(
         <p class="kl-multi-status" id="klavity-multi-status" role="status" aria-live="polite" hidden></p>
       </div>` : ''}
       <div class="klavity-actions">
-        ${callbacks.onCaptureSharp ? `<button id="klavity-sharp" class="kl-cap-primary" aria-label="Snap capture" title="Snap capture" aria-describedby="klavity-sharp-tip"><span class="kl-cap-main"><span class="kl-cap-ic">${icon('app-window')}</span><span class="kl-sharp-label">Snap</span></span><span class="kl-info-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><span id="klavity-sharp-tip" class="klavity-info-pop" role="tooltip"><b>Snap</b> grabs the <b>whole page — every image, embedded frame, and web font, pixel-perfect</b>${callbacks.snapWithoutSharePrompt ? '.' : ` using your browser's screen-share. Your browser will ask you to <b>share this tab</b>.`}</span></button>` : ''}
+        ${callbacks.onCaptureSharp ? `<button id="klavity-sharp" class="kl-cap-primary" aria-label="Snap capture" title="Snap capture" aria-describedby="klavity-sharp-tip"><span class="kl-cap-main"><span class="kl-cap-ic">${icon('app-window')}</span><span class="kl-sharp-label">Snap</span></span><span class="kl-info-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><span id="klavity-sharp-tip" class="klavity-info-pop" role="tooltip">${callbacks.snapWithoutSharePrompt ? '<b>Snap</b> grabs the <b>whole page — every image, embedded frame, and web font, pixel-perfect</b>.' : '<b>Snap</b> takes a picture of <b>what you see on the page right now</b>.'}</span></button>` : ''}
         <button id="klavity-full" title="Full Page — capture the whole page, top to bottom"><span class="kl-cap-ic">${icon('camera')}</span><span class="kl-full-label">Full Page</span></button>
         ${/* KLA-591: ONE unified attach control (images + video + PDF/logs) when file attachments are on;
              image-only "Upload" otherwise. The old separate "Attach file" button is gone. */''}
@@ -2124,20 +2106,6 @@ export function buildModal(
     ft.setAttribute('role', 'tooltip')
     ft.innerHTML = infoPopSource.innerHTML
     shadowRoot.appendChild(ft)
-    // snap-share-hint: the actionable "Allow this tab" preview, shown on hover when a screen-share hasn't been
-    // granted yet — so a first-timer knows the upcoming system prompt is safe and what to click. Positioned
-    // viewport-fixed (like the info tip) so overflow:hidden on the modal can't clip it.
-    const shp = createSharePickerHint({
-      title: 'One click to snap this tab',
-      steer: "When the dialog appears, just click Allow — we'll grab a pixel-perfect screenshot of the issue.",
-    })
-    shp.style.position = 'fixed'
-    shadowRoot.appendChild(shp)
-    // Cache the best-effort "already granted?" once (async, no persistent grant to poll per-hover) so the hover
-    // handler stays synchronous. Unresolved/unsupported → false → we show the actionable share hint.
-    let shareGranted = false
-    void shareCaptureLikelyGranted().then((g) => { shareGranted = g }).catch(() => {})
-
     // Shared placement: sit the element under the Snap button, centered on it, flipping above when short.
     const placeUnderSharp = (el: HTMLElement, width: number) => {
       const r = sharpBtn.getBoundingClientRect()
@@ -2154,81 +2122,14 @@ export function buildModal(
     }
 
     const showTip = () => {
-      // Prefer the actionable "click Allow" share hint; fall back to the plain "what Snap does" tip once a
-      // share has been granted this session or the browser reports display-capture already granted.
-      // KD-988: a prompt-less Snap (the extension) has no share dialog to explain → always the plain tip.
-      if (!callbacks.snapWithoutSharePrompt && !shareCaptureSucceeded && !shareGranted) {
-        ft.classList.remove('kl-show')
-        placeUnderSharp(shp, 288)
-        shp.classList.add('kl-show')
-      } else {
-        shp.classList.remove('kl-show')
-        placeUnderSharp(ft, 228)
-        ft.classList.add('kl-show')
-      }
+      placeUnderSharp(ft, 228)
+      ft.classList.add('kl-show')
     }
-    const hideTip = () => { ft.classList.remove('kl-show'); shp.classList.remove('kl-show') }
+    const hideTip = () => { ft.classList.remove('kl-show') }
     sharpBtn.addEventListener('mouseenter', showTip)
     sharpBtn.addEventListener('mouseleave', hideTip)
     sharpBtn.addEventListener('focus', showTip)
     sharpBtn.addEventListener('blur', hideTip)
-  }
-
-  // ── KLA-601: Screen-decline helper NUDGE ──────────────────────────────────────────────────────────────
-  // When the reporter cancels the getDisplayMedia share picker, we KEEP the rendered fallback (never leave
-  // them shot-less) but surface a one-time, dismissible, action-oriented callout anchored to the (recommended)
-  // Screen button — plus a gentle pulse to draw the eye — instead of failing silently. Shown AT MOST ONCE per
-  // composer session (no nagging on every decline) and NEVER when Screen isn't supported (no sharpBtn → iOS
-  // Safari). Reuses the floating-tip shell so it can't be clipped by the modal's overflow:hidden.
-  let screenNudgeShown = false
-  let screenNudgeEl: HTMLElement | null = null
-  function dismissScreenNudge() {
-    try { screenNudgeEl?.remove() } catch { /* no-op */ }
-    screenNudgeEl = null
-    try { sharpBtn?.classList.remove('kl-pulse') } catch { /* no-op */ }
-  }
-  function showScreenNudge() {
-    if (screenNudgeShown || !sharpBtn || _closed) return // once/session + Screen-supported only
-    screenNudgeShown = true
-    const el = document.createElement('div')
-    el.className = 'kl-float-tip kl-nudge'
-    el.setAttribute('role', 'status')
-    el.setAttribute('aria-live', 'polite')
-    el.innerHTML =
-      '<div class="kl-nudge-row"><span><b>This screenshot may be missing images or detail.</b> Share your screen for a pixel-perfect shot.</span>' +
-      `<button type="button" class="kl-nudge-x" aria-label="Dismiss">${icon('x', { size: 13 })}</button></div>`
-    shadowRoot.appendChild(el)
-    screenNudgeEl = el
-    el.style.visibility = 'hidden'; el.style.left = '-9999px'; el.style.top = '-9999px'; el.style.display = 'block'
-    // Anchor snugly UNDER the Snap button, right-aligned to it so it visibly belongs to Snap. The composer is
-    // momentarily HIDDEN while a capture runs, so sharpBtn's rect can read 0x0 right after a decline — which
-    // used to strand this callout in the top-left corner. Position on a frame where the button is laid out
-    // again (bounded rAF retries) so it lands next to Snap.
-    const PAD = 8
-    const TIP_W = Math.min(228, window.innerWidth - 16)
-    let placeTries = 0
-    const placeNudge = () => {
-      if (!screenNudgeEl || _closed) return
-      const r = sharpBtn.getBoundingClientRect()
-      if ((r.width === 0 || r.height === 0) && placeTries++ < 20) { requestAnimationFrame(placeNudge); return }
-      const vw = window.innerWidth, vh = window.innerHeight
-      el.style.visibility = 'hidden'; el.style.display = 'block'
-      const tipH = el.offsetHeight
-      // Right edge lines up with the Snap button's right edge; clamp inside the viewport.
-      el.style.left = Math.max(PAD, Math.min(r.right - TIP_W, vw - TIP_W - PAD)) + 'px'
-      let top = r.bottom + 8
-      if (top + tipH + PAD > vh) top = r.top - tipH - 8
-      el.style.top = Math.max(PAD, Math.min(top, vh - tipH - PAD)) + 'px'
-      el.style.visibility = ''
-      el.classList.add('kl-show')
-    }
-    requestAnimationFrame(placeNudge)
-    ;(el.querySelector('.kl-nudge-x') as HTMLButtonElement | null)?.addEventListener('click', dismissScreenNudge)
-    // Pulse the Screen button to steer the eye toward the one-tap manual retry (CSS-gated for reduced-motion).
-    try { sharpBtn.classList.add('kl-pulse') } catch { /* no-op */ }
-    // Auto-dismiss after a while so it never lingers; also drop it the moment the reporter clicks Screen.
-    try { setTimeout(() => dismissScreenNudge(), 9000) } catch { /* no-op */ }
-    sharpBtn.addEventListener('click', dismissScreenNudge, { once: true })
   }
 
   // JTBD 1.8: mutate the attached-proof chip after mount (rrweb loads async). No-op if no chip exists.
@@ -2329,8 +2230,8 @@ export function buildModal(
         badge.className = 'klavity-qb kl-q-' + quality
         badge.title =
           quality === 'real-pixel' ? 'Pixel-perfect capture (every image included)'
-          : quality === 'wireframe' ? 'Wireframe fallback — layout only, images not captured. This shot may contain defects; share your screen with Snap (or "Retake sharp") for a pixel-perfect capture.'
-          : 'Rendered screenshot — may be missing images or detail. This shot can contain defects; share your screen with Snap (or "Retake sharp") for a pixel-perfect capture.'
+          : quality === 'wireframe' ? 'Wireframe fallback — layout only, images not captured. This shot may contain defects; use "Retake sharp" for a pixel-perfect capture.'
+          : 'Rendered screenshot — may be missing images or detail. This shot can contain defects; use "Retake sharp" for a pixel-perfect capture.'
         badge.innerHTML = icon(meta.iconName, { size: 10 }) + '<span class="klavity-qb-t">' + escHtml(meta.label) + '</span>'
         media.appendChild(badge)
 
@@ -2339,7 +2240,7 @@ export function buildModal(
           retake.type = 'button'
           retake.className = 'klavity-retake'
           retake.innerHTML = icon('zap', { size: 11 }) + '<span>Retake sharp</span>'
-          retake.title = 'Recapture this shot at full pixel quality'
+          retake.title = 'Recapture this shot at full pixel quality' + (callbacks.snapWithoutSharePrompt ? '' : ' (your browser asks to share this tab)')
           retake.addEventListener('click', (e) => { e.stopPropagation(); void retakeSharp(i, retake) })
           wrap.appendChild(retake)
         }
@@ -2510,7 +2411,7 @@ export function buildModal(
     const hint = shadowRoot.getElementById('klavity-sharphint') as HTMLElement | null
     if (!hint) return // onCaptureSharp not wired → the callout element isn't rendered
     const flagged = screenshots.length > 0 && activeIndex >= 0 && activeIndex < screenshots.length && !!screenshotSuggestSharp[activeIndex]
-    const show = flagged && !sharpHintDismissed && !!callbacks.onCaptureSharp && !busy
+    const show = (flagged || (blankCaptureHint && !screenshots.length)) && !sharpHintDismissed && !!callbacks.onCaptureSharp && !busy
     if (show) {
       if (!hint.dataset.built) {
         hint.dataset.built = '1'
@@ -2521,13 +2422,21 @@ export function buildModal(
         const txt = document.createElement('span')
         txt.className = 'kl-sh-txt'
         // ASCII-only copy, mirroring the approved mockup.
-        txt.textContent = "This screenshot may be missing images or detail. Share your screen with Snap for a pixel-perfect shot."
+        txt.textContent = callbacks.snapWithoutSharePrompt
+          ? "This screenshot may be missing images or detail. Use Snap for a pixel-perfect shot."
+          : "Some images or detail couldn't be captured. Share this tab for an exact shot."
         const use = document.createElement('button')
         use.type = 'button'
         use.className = 'kl-sh-use'
-        use.textContent = 'Use Snap'
-        // Forward the user's click straight to the Screen button so getDisplayMedia keeps its user gesture.
-        use.addEventListener('click', () => { sharpHintDismissed = true; updateSharpSuggestion(); sharpBtn?.click() })
+        use.textContent = callbacks.snapWithoutSharePrompt ? 'Use Snap' : 'Share tab'
+        // KD-3151: the one place besides "Retake sharp" that asks to share the tab. Runs straight from the click so
+        // getDisplayMedia keeps its user gesture; redoes the shot in place, or takes one when there is none yet.
+        use.addEventListener('click', () => {
+          if (!screenshots.length) { void runScreenCapture({ viewport: true }); return } // stays up if the share is declined
+          sharpHintDismissed = true; updateSharpSuggestion()
+          if (callbacks.snapWithoutSharePrompt || !callbacks.onRetakeSharp) void runScreenCapture()
+          else void retakeSharp(activeIndex, use)
+        })
         const dismiss = document.createElement('button')
         dismiss.type = 'button'
         dismiss.className = 'kl-sh-x'
@@ -2563,12 +2472,12 @@ export function buildModal(
         return "Couldn't grab this page automatically — click Snap for a pixel-perfect shot, or attach an image."
       }
       return callbacks.onCaptureSharp
-        ? "Couldn't grab this page automatically — click Snap to share your tab for a pixel-perfect shot, or attach an image."
+        ? "Couldn't capture this page. Share your tab for an exact shot, or attach an image."
         : "Couldn't grab this page automatically — try Full Page, or attach an image."
     }
     if (largePageHint) {
       return callbacks.onCaptureSharp
-        ? "This page is too large to capture automatically — click Snap for a pixel-perfect shot, or Full Page."
+        ? "This page is too large to capture automatically — click Snap for what's on screen, or Full Page."
         : "This page is too large to capture automatically — click Full Page to capture it, or attach an image."
     }
     return 'Capture or upload a screenshot to start marking it up'
@@ -3061,13 +2970,12 @@ export function buildModal(
     if (!btn || !st) return
     const label = multiState === 'recording' ? 'Stop &amp; analyse recording'
       : multiState === 'processing' ? 'AI is analysing…'
-      : walkEnabled ? (multiState === 'done' ? 'Start a new walkthrough' : 'Start walkthrough')
-      : multiState === 'done' ? 'Record another walkthrough' : 'Start Recording'
+      : multiState === 'done' ? 'Start a new walkthrough' : 'Start walkthrough'
     btn.innerHTML = `${multiState === 'processing' ? '<span class="kl-enh-loader"></span>' : icon(walkEnabled ? 'mouse-pointer-2' : 'monitor', { size: 15 })}<span>${label}</span>`
     btn.disabled = multiState === 'processing' || multiState === 'recording'
     st.classList.toggle('kl-rec', multiState === 'recording')
     st.classList.toggle('kl-ok', multiState === 'done')
-    if (multiState === 'recording') { st.hidden = false; st.textContent = 'Recording screen and microphone…' }
+    if (multiState === 'recording') { st.hidden = false; st.textContent = 'Recording…' }
     else if (multiState === 'done' && multiItems) {
       const n = multiItems.length
       st.hidden = false
@@ -3213,7 +3121,9 @@ export function buildModal(
     if (!usable.length) {
       // Keep the clip as a normal recording (it is already in the gallery) — nothing is lost.
       multiRec = null; multiItems = null; multiOriginal = null; multiState = 'idle'
-      multiNotice = "We couldn't pick out separate issues in this recording — it's attached, so you can describe it and submit it as one report."
+      multiNotice = rec.screenOnly
+        ? "This recording has no narration, so AI couldn't split it into tickets. It's attached, so you can describe it and submit it as one report."
+        : "We couldn't pick out separate issues in this recording — it's attached, so you can describe it and submit it as one report."
       paintMultiCard()
       return
     }
@@ -4945,12 +4855,15 @@ export function buildModal(
   // gesture is preserved), and adds the resulting real-pixel shot. Returns true when a shot was added; false
   // on a user DECLINE / lost-gesture / unsupported / empty result so the caller can fall back to a rendered
   // capture. NEVER surfaces an error for a decline — the fallback is silent (per the founder decision).
-  async function runScreenCapture(opts?: { viewport?: boolean; onOpen?: boolean }): Promise<{ ok: boolean; declined: boolean }> {
+  async function runScreenCapture(opts?: { viewport?: boolean; onOpen?: boolean; rendered?: boolean }): Promise<{ ok: boolean; declined: boolean }> {
     // KLA composer-polish: the on-open DEFAULT capture asks for the VIEWPORT-scoped Screen frame (single
     // visible frame, no scroll-stitch) when the host wired onCaptureSharpViewport; the manual Screen button
     // asks for the full-page onCaptureSharp. Falls back to onCaptureSharp when the viewport variant isn't
     // wired (e.g. the extension), so no host regresses.
-    const capFn = (opts?.viewport && callbacks.onCaptureSharpViewport) ? callbacks.onCaptureSharpViewport : callbacks.onCaptureSharp
+    // KD-3151: `rendered` draws the visible page itself, so the browser has nothing to ask.
+    const capFn = opts?.rendered ? (callbacks.onCaptureViewport ?? callbacks.onCaptureFull)
+      : (opts?.viewport && callbacks.onCaptureSharpViewport) ? callbacks.onCaptureSharpViewport : callbacks.onCaptureSharp
+    const viewport = opts?.rendered ? !!callbacks.onCaptureViewport : !!opts?.viewport
     if (busy || !capFn || !sharpBtn) return { ok: false, declined: false } // re-entrancy / not wired
     // The "Screen" word lives in its own span so the "Capturing…" state never clobbers the icon or the (i).
     const sharpLabel = sharpBtn.querySelector('.kl-sharp-label') as HTMLElement | null
@@ -4968,10 +4881,11 @@ export function buildModal(
       try { shot = await capFn() }
       finally { restore?.() }
       if (shot) {
-        const { dataUrl, quality } = normalizeCapture(shot)
-        noteNumberGeo(dataUrl, geo, { kind: opts?.viewport ? 'viewport' : 'full' })
+        const { dataUrl, quality, suggestSharp, blank } = normalizeCapture(shot)
+        noteNumberGeo(dataUrl, geo, { kind: viewport ? 'viewport' : 'full' })
         // KLA-621: tag the sharp shot's mode (viewport vs full-page) so Retake redoes the SAME mode.
-        if (dataUrl) { addScreenshot(dataUrl, quality ?? 'real-pixel', undefined, true, false, { kind: opts?.viewport ? 'viewport' : 'full' }); setActiveCapture(sharpBtn); added = true; shareCaptureSucceeded = true /* snap-share-hint: they've shared once → stop nudging */ }
+        if (blank) { if (screenshots.length) showError("Couldn't capture this page. Use Retake sharp on a screenshot, or attach an image."); else showBlankCaptureEmptyState() }
+        else if (dataUrl) { addScreenshot(dataUrl, quality ?? (opts?.rendered ? 'rendered' : 'real-pixel'), undefined, true, !!suggestSharp, { kind: viewport ? 'viewport' : 'full' }); setActiveCapture(sharpBtn); added = true }
       }
     } catch (err) {
       // A cancelled picker or a spent user-gesture rejects as NotAllowedError|AbortError — an expected outcome
@@ -4980,11 +4894,6 @@ export function buildModal(
       if (!isScreenDeclineError(err)) { try { console.warn('[Klavity] Screen capture failed; using rendered fallback:', err) } catch {} }
       else {
         declined = true
-        // Only surface the helper nudge when manual re-snap inside an already open composer is declined,
-        // never on the initial on-open prompt where Cancel dismisses the dialog.
-        if (!opts?.onOpen) {
-          try { showScreenNudge() } catch { /* the nudge is a nicety — never let it break the fallback */ }
-        }
       }
     } finally {
       if (!(opts?.onOpen && declined)) {
@@ -4997,9 +4906,8 @@ export function buildModal(
     return { ok: added, declined }
   }
   if (sharpBtn && callbacks.onCaptureSharp) {
-    // ONE click → straight to the screen-share permission. getDisplayMedia runs synchronously inside the
-    // handler (preserving the click's user gesture).
-    sharpBtn.addEventListener('click', () => { void runScreenCapture() })
+    // KD-3151: Snap never asks to share the tab. Only a host whose sharp capture needs no prompt uses it here.
+    sharpBtn.addEventListener('click', () => { void runScreenCapture(callbacks.snapWithoutSharePrompt ? undefined : { rendered: true }) })
   }
   // KLA-591: ONE unified attach control. When file attachments are enabled the single button opens one
   // picker (broad accept) and routes EVERY selection through ingestAttachments — which fans images out to
@@ -5069,11 +4977,11 @@ export function buildModal(
   if (multiEnabled) {
     paintMultiCard()
     shadowRoot.getElementById('klavity-multi-start')?.addEventListener('click', () => { void startMulti() })
-    if (walkEnabled && callbacks.initialWalk?.active) void runWalkthrough(callbacks.initialWalk.issues)
+    if (callbacks.initialWalk?.active) void runWalkthrough(callbacks.initialWalk.issues)
     else if (callbacks.initialMultiRecordingId) resumeMulti(callbacks.initialMultiRecordingId)
     else if (multiEnabled && callbacks.initialMultiIssues) restoreMulti(callbacks.initialMultiIssues)
     // KD-3151: a host that doesn't save the review itself still gets its tickets back from the marked issues.
-    else if (walkEnabled && callbacks.initialWalk?.issues.length) showWalkTickets(callbacks.initialWalk.issues)
+    else if (callbacks.initialWalk?.issues.length) showWalkTickets(callbacks.initialWalk.issues)
   }
 
   // Region capture button — only rendered when the host provides onRegionCapture

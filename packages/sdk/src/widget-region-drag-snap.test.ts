@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-// KLA-621 (founder's #1 use case): right-click-DRAG → take a Snap (pixel-perfect getDisplayMedia frame) and
-// CROP it to the dragged rect — nothing else. captureRegionCrop(rect, { forceSnap: true }) is exactly what the
-// widget's captureRegionAndOpen calls on mouseup. This test proves that path: it reaches for the Snap frame
-// (one getDisplayMedia), crops to the EXACT dragged rect (scrollX/Y = 0 → viewport frame, NOT full-page), and
-// returns a real-pixel shot — never a blank DOM render, never a full-frame grab.
+// Right-click-drag / Region / Pick element crop to the EXACT selected rect. KD-3151: they never start a screen share.
+// They reuse a share the reporter already gave (KLA-621), otherwise they crop the drawn page.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 // Intercept the core crop so we can assert precisely WHAT rect/scale it was asked to crop from the Snap frame.
 const cropCalls: any[] = []
+// Keep the page render out of it: jsdom can't draw.
+vi.mock('./capture', async (orig) => ({
+  ...(await orig<any>()),
+  safeToPngWithScale: async () => ({ dataUrl: 'data:image/png;base64,RENDER', scale: 1, quality: 'rendered', blank: false, partial: false }),
+}))
 vi.mock('@klavity/core/crop', async (orig) => {
   const actual = await (orig() as Promise<any>)
   return {
@@ -19,12 +21,12 @@ vi.mock('@klavity/core/crop', async (orig) => {
   }
 })
 
-import { captureRegionCrop, releaseSharedDisplayStream } from './widget'
+import { acquireDisplayStream, captureRegionCrop, releaseSharedDisplayStream } from './widget'
 
 class FakeTrack { readyState: 'live' | 'ended' = 'live'; kind = 'video'; stop() { this.readyState = 'ended' }; addEventListener() {} }
 class FakeStream { tracks = [new FakeTrack()]; getTracks() { return this.tracks }; getVideoTracks() { return this.tracks } }
 
-describe('KLA-621 right-click-drag → Snap-frame crop to the exact rect', () => {
+describe('region crop: exact rect, no share prompt', () => {
   let getDisplayMedia: ReturnType<typeof vi.fn>
   let realCreate: typeof document.createElement
 
@@ -46,30 +48,26 @@ describe('KLA-621 right-click-drag → Snap-frame crop to the exact rect', () =>
   })
   afterEach(() => { vi.restoreAllMocks(); releaseSharedDisplayStream() })
 
-  it('forceSnap: prompts getDisplayMedia ONCE, crops the SNAP frame to the exact rect at scrollX/Y=0, returns real-pixel', async () => {
-    const rect = { x: 300, y: 200, w: 400, h: 150 } // the dragged rectangle
-    const out = await captureRegionCrop(rect, { forceSnap: true })
-    // Exactly one share prompt (the drag gesture establishes the session stream).
-    expect(getDisplayMedia).toHaveBeenCalledTimes(1)
-    // The crop was taken from the SNAP viewport frame, at the EXACT dragged rect, with NO scroll offset
-    // (viewport frame) and the frame's real device scale (2880/1440 = 2) — never the full page.
+  it('crops the shared frame to the exact rect, and never prompts again, once the tab is already shared', async () => {
+    await acquireDisplayStream() // e.g. the reporter clicked Retake sharp
+    const rect = { x: 300, y: 200, w: 400, h: 150 }
+    const out = await captureRegionCrop(rect)
     expect(cropCalls).toHaveLength(1)
-    expect(cropCalls[0].rect).toEqual(rect)
-    expect(cropCalls[0].sx).toBe(0)
-    expect(cropCalls[0].sy).toBe(0)
-    expect(cropCalls[0].scale).toBe(2)
-    expect(cropCalls[0].dataUrl).toBe('data:image/png;base64,SNAPFRAME') // the Snap frame, not a DOM render
-    // Result is the pixel-perfect crop tagged real-pixel with no steer-to-Snap nudge (it IS the Snap).
-    expect(out.dataUrl).toBe('data:image/png;base64,SNAPCROP')
-    expect(out.quality).toBe('real-pixel')
-    expect(out.suggestSharp).toBe(false)
+    expect(cropCalls[0]).toEqual({ dataUrl: 'data:image/png;base64,SNAPFRAME', rect, sx: 0, sy: 0, scale: 2 })
+    expect(out).toEqual({ dataUrl: 'data:image/png;base64,SNAPCROP', quality: 'real-pixel', suggestSharp: false })
+    await captureRegionCrop({ x: 50, y: 50, w: 200, h: 120 })
+    expect(cropCalls[1].rect).toEqual({ x: 50, y: 50, w: 200, h: 120 })
+    expect(getDisplayMedia).toHaveBeenCalledTimes(1)
   })
 
-  it('a SECOND drag reuses the live stream — NO second getDisplayMedia prompt', async () => {
-    await captureRegionCrop({ x: 10, y: 10, w: 100, h: 100 }, { forceSnap: true })
-    await captureRegionCrop({ x: 50, y: 50, w: 200, h: 120 }, { forceSnap: true })
-    expect(getDisplayMedia).toHaveBeenCalledTimes(1) // the share approval is reused across drags
-    expect(cropCalls).toHaveLength(2)
-    expect(cropCalls[1].rect).toEqual({ x: 50, y: 50, w: 200, h: 120 }) // still cropped to the new rect
+  it('KD-3151: never opens the share dialog, even over a canvas; offers the exact shot instead', async () => {
+    const map = realCreate('canvas')
+    map.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as any
+    document.body.appendChild(map)
+    const out = await captureRegionCrop({ x: 10, y: 10, w: 100, h: 100 })
+    map.remove()
+    expect(getDisplayMedia).not.toHaveBeenCalled()
+    expect(out.quality).not.toBe('real-pixel')
+    expect(out.suggestSharp).toBe(true)
   })
 })

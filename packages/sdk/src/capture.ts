@@ -94,6 +94,8 @@ export function isUncapturable(node: Node): boolean {
   if (!el || el.nodeType !== 1) return false
   const tag = el.tagName
   if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "TEMPLATE") return true
+  // A closed <select>'s options have a zero rect; dropping them blanks every dropdown's text.
+  if (tag === "OPTION" || tag === "OPTGROUP") return false
   if (tag === "IFRAME" && isCrossOriginImageSrc((el as HTMLIFrameElement).src || "", location.origin)) return true
   let style: CSSStyleDeclaration
   try { style = getComputedStyle(el) } catch { return false }
@@ -517,8 +519,39 @@ function blankUnrenderableIconGlyphs(cloned: Node, embeddedFamilies: Set<string>
     if (!text.trim()) return
     const fam = el.style?.fontFamily || ""
     if (!fam) return
-    if (shouldBlankIconGlyph({ fontFamily: fam, text, embeddedFamilies })) el.textContent = ""
+    if (shouldBlankIconGlyph({ fontFamily: fam, text, embeddedFamilies }) && !paintGlyphAsImage(el, text.trim())) el.textContent = ""
   } catch { /* a single element must never abort the capture */ }
+}
+
+/**
+ * The page's CSP can block fetching an icon font's bytes (PX4 blocks fonts.gstatic.com in connect-src), yet
+ * the browser already has the font loaded. Draw the glyph on a canvas with that loaded font and show it as
+ * the element's background, so the icon still appears. False when the font isn't loaded or the ligature
+ * didn't form (text drew wider than one icon) — the caller then blanks it as before.
+ */
+function paintGlyphAsImage(el: HTMLElement, text: string): boolean {
+  const size = parseFloat(el.style.fontSize) || 0
+  if (!size || typeof document === "undefined") return false
+  const font = `${el.style.fontStyle || "normal"} ${el.style.fontWeight || "normal"} ${size}px ${el.style.fontFamily}`
+  if (!document.fonts?.check(font, text)) return false
+  const ratio = 2
+  const canvas = document.createElement("canvas")
+  canvas.width = canvas.height = Math.ceil(size * ratio)
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return false
+  ctx.scale(ratio, ratio)
+  ctx.font = font
+  if (ctx.measureText(text).width > size * 1.5) return false
+  ctx.fillStyle = el.style.color || "#000"
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  ctx.fillText(text, size / 2, size / 2)
+  el.textContent = ""
+  el.style.backgroundImage = `url("${canvas.toDataURL()}")`
+  el.style.backgroundRepeat = "no-repeat"
+  el.style.backgroundPosition = "center"
+  el.style.backgroundSize = `${size}px ${size}px`
+  return true
 }
 
 // ── Font embedding (fix A) ────────────────────────────────────────────────────────────────────────────────
@@ -530,7 +563,19 @@ const MAX_FONT_FACES = 24          // bound the work on a page with a huge @font
 const FONT_URL_RE = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g
 
 /** Fetch a font file (same-origin or CORS-permitted) → a `data:` URL, or null on ANY failure. Never throws. */
+// Klavity backend base. A site's CSP can block font downloads (PX4 blocks fonts.gstatic.com in connect-src)
+// while still allowing the Klavity backend, so a blocked font or font stylesheet retries via its /api/font relay.
+let fontProxyBase = ""
+export function setFontProxy(base: string): void { fontProxyBase = base || "" }
+const viaFontProxy = (url: string): string | null =>
+  fontProxyBase ? `${fontProxyBase}/api/font?u=${encodeURIComponent(url)}` : null
+
 async function fetchFontDataUrl(url: string, timeoutMs = FONT_FETCH_TIMEOUT_MS): Promise<string | null> {
+  const proxied = viaFontProxy(url)
+  return (await fetchFontDataUrlOnce(url, timeoutMs)) ?? (proxied ? await fetchFontDataUrlOnce(proxied, timeoutMs) : null)
+}
+
+async function fetchFontDataUrlOnce(url: string, timeoutMs: number): Promise<string | null> {
   if (typeof fetch !== "function") return null
   const controller = typeof AbortController === "function" ? new AbortController() : null
   const timer = controller ? setTimeout(() => { try { controller.abort() } catch { /* noop */ } }, timeoutMs) : null
@@ -550,29 +595,94 @@ async function fetchFontDataUrl(url: string, timeoutMs = FONT_FETCH_TIMEOUT_MS):
   finally { if (timer) clearTimeout(timer) }
 }
 
+type FontFace_ = { cssText: string; family: string; src: string; base?: string; weight?: string; style?: string; range?: string }
+
 /** Collect readable @font-face rules from the document's stylesheets. Cross-origin (unreadable) sheets are skipped. */
-export function collectFontFaceRules(doc: Document): { cssText: string; family: string; src: string }[] {
-  const out: { cssText: string; family: string; src: string }[] = []
+export function collectFontFaceRules(doc: Document): FontFace_[] {
+  const out: FontFace_[] = []
   let sheets: StyleSheetList
   try { sheets = doc.styleSheets } catch { return out }
-  for (let i = 0; i < sheets.length && out.length < MAX_FONT_FACES; i++) {
+  for (let i = 0; i < sheets.length; i++) {
     let rules: CSSRuleList | null = null
     try { rules = (sheets[i] as CSSStyleSheet).cssRules } catch { continue } // cross-origin sheet → unreadable
-    if (!rules) continue
-    for (let j = 0; j < rules.length && out.length < MAX_FONT_FACES; j++) {
-      const rule = rules[j] as CSSFontFaceRule & { type?: number }
-      const isFace = rule && (rule.constructor?.name === "CSSFontFaceRule" || rule.type === 5)
-      if (!isFace) continue
-      let family = ""; let src = ""
-      try {
-        family = (rule.style?.getPropertyValue("font-family") || "").trim().replace(/^['"]+|['"]+$/g, "")
-        src = rule.style?.getPropertyValue("src") || ""
-      } catch { continue }
-      if (!family || !src) continue
-      out.push({ cssText: rule.cssText, family, src })
-    }
+    if (rules) pushFontFaces(rules, out, sheets[i].href ?? undefined)
   }
   return out
+}
+
+/**
+ * Icon fonts usually come from a CDN stylesheet (Font Awesome, Google Material Icons), which the page can't
+ * read. Re-fetch those sheets with CORS (CDNs allow it) and parse their @font-face rules; urls resolve
+ * against the sheet. A sheet that won't fetch is skipped.
+ */
+async function collectCrossOriginFontFaces(doc: Document): Promise<FontFace_[]> {
+  const hrefs: string[] = []
+  try {
+    for (const sheet of Array.from(doc.styleSheets)) {
+      try { void sheet.cssRules } catch { if (sheet.href) hrefs.push(sheet.href) }
+    }
+  } catch { return [] }
+  const out: FontFace_[] = []
+  await Promise.all(hrefs.map(async (href) => {
+    try {
+      const get = (u: string) => fetch(u, { mode: "cors", credentials: "omit", cache: "force-cache" })
+      const proxied = viaFontProxy(href)
+      let res = await get(href).catch(() => null)
+      if (!res?.ok && proxied) res = await get(proxied)
+      if (!res?.ok) return
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(await res.text())
+      pushFontFaces(sheet.cssRules, out, href)
+    } catch { /* CORS/CSP/parse → skip */ }
+  }))
+  return out
+}
+
+/**
+ * Pages often declare far more faces than they use (PX4: 24 Ubuntu subsets + 42 ArcGIS faces). Keep the
+ * families the page actually loaded, icon fonts first, so the cap never squeezes out the icons.
+ */
+export function pickFontFaces(faces: FontFace_[], doc: Document): FontFace_[] {
+  let loaded: Set<string> | null = null
+  const exact = new Set<string>()
+  try {
+    const done = Array.from((doc as unknown as { fonts: Iterable<FontFace> }).fonts).filter((f) => f.status === "loaded")
+    if (done.length) loaded = new Set(done.map((f) => f.family.replace(/^['"]+|['"]+$/g, "").toLowerCase()))
+    for (const f of done) exact.add(faceKey(f.family, f.weight, f.style, f.unicodeRange))
+  } catch { /* no FontFaceSet → keep all */ }
+  const used = loaded ? faces.filter((f) => loaded!.has(f.family.toLowerCase())) : faces
+  // The exact files the page loaded (e.g. Ubuntu bold, Latin subset) go first; other subsets only if room is left.
+  const rank = (f: FontFace_) => (exact.has(faceKey(f.family, f.weight, f.style, f.range)) ? 0 : 2) + (isIconFontFamily(f.family) ? 0 : 1)
+  return used.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_FONT_FACES)
+}
+
+function faceKey(family = "", weight = "", style = "", range = ""): string {
+  const w = ({ normal: "400", bold: "700", "": "400" } as Record<string, string>)[weight] ?? weight
+  return [family.replace(/^['"]+|['"]+$/g, ""), w, style || "normal", range || "U+0-10FFFF"].join("|").toLowerCase()
+}
+
+function pushFontFaces(rules: CSSRuleList, out: FontFace_[], base?: string): void {
+  for (let j = 0; j < rules.length; j++) {
+    const rule = rules[j] as CSSFontFaceRule & { type?: number }
+    const isFace = rule && (rule.constructor?.name === "CSSFontFaceRule" || rule.type === 5)
+    if (!isFace) continue
+    let family = ""; let src = ""
+    try {
+      family = (rule.style?.getPropertyValue("font-family") || "").trim().replace(/^['"]+|['"]+$/g, "")
+      src = rule.style?.getPropertyValue("src") || ""
+    } catch { continue }
+    if (!family || !src) continue
+    const st = rule.style
+    out.push({ cssText: rule.cssText, family, src, base, weight: st.getPropertyValue("font-weight"), style: st.getPropertyValue("font-style"), range: st.getPropertyValue("unicode-range") })
+  }
+}
+
+// The renderer copies a <select>'s value to a `value` attribute, which browsers ignore; mark the option instead.
+function keepSelectedOption(cloned: Node): void {
+  const sel = cloned as HTMLSelectElement
+  if (sel.tagName !== "SELECT") return
+  const v = sel.getAttribute("value")
+  for (const o of Array.from(sel.options || [])) o.toggleAttribute("selected", o.value === v)
 }
 
 function escapeRegExp(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") }
@@ -596,11 +706,11 @@ export async function buildFontEmbedCss(opts: {
   doc?: Document | null
   baseUrl?: string
   fetchAsDataUrl?: (url: string) => Promise<string | null>
-  faces?: { cssText: string; family: string; src: string }[]
+  faces?: FontFace_[]
 } = {}): Promise<FontEmbed> {
   const embeddedFamilies = new Set<string>()
   const doc = opts.doc ?? (typeof document !== "undefined" ? document : null)
-  const faces = opts.faces ?? (doc ? collectFontFaceRules(doc) : [])
+  const faces = opts.faces ?? (doc ? pickFontFaces([...collectFontFaceRules(doc), ...await collectCrossOriginFontFaces(doc)], doc) : [])
   if (!faces.length) return { cssText: "", embeddedFamilies }
   const baseUrl = opts.baseUrl ?? (typeof location !== "undefined" ? location.href : "")
   const fetchAsDataUrl = opts.fetchAsDataUrl ?? ((u: string) => fetchFontDataUrl(u))
@@ -624,7 +734,7 @@ export async function buildFontEmbedCss(opts: {
     // Fetch this face's url()s in parallel (bounded per-fetch); embed each that succeeds.
     const results = await Promise.all(urls.map(async (rawUrl) => {
       let abs = rawUrl
-      try { abs = new URL(rawUrl, baseUrl).href } catch { /* keep raw */ }
+      try { abs = new URL(rawUrl, face.base || baseUrl).href } catch { /* keep raw */ }
       return { rawUrl, dataUrl: await fetchAsDataUrl(abs) }
     }))
     for (const { rawUrl, dataUrl } of results) {
@@ -731,7 +841,7 @@ export async function safeToPngWithScale(
       scale: pixelRatio,
       ...(explicitSize ?? {}),
       font: fontOption,
-      onCloneEachNode: (cloned: Node) => blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies),
+      onCloneEachNode: (cloned: Node) => { keepSelectedOption(cloned); blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies) },
       maximumCanvasSize: MAX_CAPTURE_CANVAS_EDGE,
       fetch: { placeholderImage: TRANSPARENT_PIXEL },
       filter: (n: Node) => {
@@ -926,6 +1036,7 @@ export async function safeToPngViewport(
 ): Promise<{ dataUrl: string; quality: WidgetCaptureQuality; blank: boolean; partial: boolean }> {
   const node = (typeof document !== "undefined" ? (document.documentElement ?? document.body) : null) as HTMLElement
   const { width, height } = viewportCaptureSize()
-  const { dataUrl, quality, blank, partial } = await safeToPngWithScale(node, { ...opts, width, height, skipFonts: true })
+  // Fonts embedded: this is Snap's final picture, so icon fonts must render.
+  const { dataUrl, quality, blank, partial } = await safeToPngWithScale(node, { ...opts, width, height })
   return { dataUrl, quality, blank, partial }
 }
