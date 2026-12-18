@@ -595,7 +595,7 @@ async function fetchFontDataUrlOnce(url: string, timeoutMs: number): Promise<str
   finally { if (timer) clearTimeout(timer) }
 }
 
-type FontFace_ = { cssText: string; family: string; src: string; base?: string }
+type FontFace_ = { cssText: string; family: string; src: string; base?: string; weight?: string; style?: string; range?: string }
 
 /** Collect readable @font-face rules from the document's stylesheets. Cross-origin (unreadable) sheets are skipped. */
 export function collectFontFaceRules(doc: Document): FontFace_[] {
@@ -644,14 +644,21 @@ async function collectCrossOriginFontFaces(doc: Document): Promise<FontFace_[]> 
  */
 export function pickFontFaces(faces: FontFace_[], doc: Document): FontFace_[] {
   let loaded: Set<string> | null = null
+  const exact = new Set<string>()
   try {
-    const fams = Array.from((doc as unknown as { fonts: Iterable<FontFace> }).fonts)
-      .filter((f) => f.status === "loaded").map((f) => f.family.replace(/^['"]+|['"]+$/g, "").toLowerCase())
-    if (fams.length) loaded = new Set(fams)
+    const done = Array.from((doc as unknown as { fonts: Iterable<FontFace> }).fonts).filter((f) => f.status === "loaded")
+    if (done.length) loaded = new Set(done.map((f) => f.family.replace(/^['"]+|['"]+$/g, "").toLowerCase()))
+    for (const f of done) exact.add(faceKey(f.family, f.weight, f.style, f.unicodeRange))
   } catch { /* no FontFaceSet → keep all */ }
   const used = loaded ? faces.filter((f) => loaded!.has(f.family.toLowerCase())) : faces
-  const rank = (f: FontFace_) => (isIconFontFamily(f.family) ? 0 : 1)
+  // The exact files the page loaded (e.g. Ubuntu bold, Latin subset) go first; other subsets only if room is left.
+  const rank = (f: FontFace_) => (exact.has(faceKey(f.family, f.weight, f.style, f.range)) ? 0 : 2) + (isIconFontFamily(f.family) ? 0 : 1)
   return used.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_FONT_FACES)
+}
+
+function faceKey(family = "", weight = "", style = "", range = ""): string {
+  const w = ({ normal: "400", bold: "700", "": "400" } as Record<string, string>)[weight] ?? weight
+  return [family.replace(/^['"]+|['"]+$/g, ""), w, style || "normal", range || "U+0-10FFFF"].join("|").toLowerCase()
 }
 
 function pushFontFaces(rules: CSSRuleList, out: FontFace_[], base?: string): void {
@@ -665,7 +672,8 @@ function pushFontFaces(rules: CSSRuleList, out: FontFace_[], base?: string): voi
       src = rule.style?.getPropertyValue("src") || ""
     } catch { continue }
     if (!family || !src) continue
-    out.push({ cssText: rule.cssText, family, src, base })
+    const st = rule.style
+    out.push({ cssText: rule.cssText, family, src, base, weight: st.getPropertyValue("font-weight"), style: st.getPropertyValue("font-style"), range: st.getPropertyValue("unicode-range") })
   }
 }
 

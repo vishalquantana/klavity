@@ -176,4 +176,12 @@ describe("pickFontFaces", () => {
     expect(out.some((f) => f.family === "ArcGIS")).toBe(false)
     expect(out.length).toBe(24)
   })
+
+  it("puts the exact loaded file first even when the family has more subsets than the cap (PX4 Ubuntu bold)", () => {
+    const sub = (weight: string, range: string) => ({ cssText: "", family: "Ubuntu", src: "url(x)", weight, style: "normal", range })
+    const faces = [...Array.from({ length: 30 }, (_, i) => sub("400", "U+" + i)), sub("700", "U+0-FF")]
+    const doc = { fonts: [{ family: "Ubuntu", weight: "700", style: "normal", unicodeRange: "U+0-FF", status: "loaded" }] } as unknown as Document
+    const out = pickFontFaces(faces, doc)
+    expect(out[0]).toMatchObject({ weight: "700", range: "U+0-FF" })
+  })
 })
