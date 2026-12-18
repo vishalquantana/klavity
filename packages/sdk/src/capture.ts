@@ -519,8 +519,39 @@ function blankUnrenderableIconGlyphs(cloned: Node, embeddedFamilies: Set<string>
     if (!text.trim()) return
     const fam = el.style?.fontFamily || ""
     if (!fam) return
-    if (shouldBlankIconGlyph({ fontFamily: fam, text, embeddedFamilies })) el.textContent = ""
+    if (shouldBlankIconGlyph({ fontFamily: fam, text, embeddedFamilies }) && !paintGlyphAsImage(el, text.trim())) el.textContent = ""
   } catch { /* a single element must never abort the capture */ }
+}
+
+/**
+ * The page's CSP can block fetching an icon font's bytes (PX4 blocks fonts.gstatic.com in connect-src), yet
+ * the browser already has the font loaded. Draw the glyph on a canvas with that loaded font and show it as
+ * the element's background, so the icon still appears. False when the font isn't loaded or the ligature
+ * didn't form (text drew wider than one icon) — the caller then blanks it as before.
+ */
+function paintGlyphAsImage(el: HTMLElement, text: string): boolean {
+  const size = parseFloat(el.style.fontSize) || 0
+  if (!size || typeof document === "undefined") return false
+  const font = `${el.style.fontStyle || "normal"} ${el.style.fontWeight || "normal"} ${size}px ${el.style.fontFamily}`
+  if (!document.fonts?.check(font, text)) return false
+  const ratio = 2
+  const canvas = document.createElement("canvas")
+  canvas.width = canvas.height = Math.ceil(size * ratio)
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return false
+  ctx.scale(ratio, ratio)
+  ctx.font = font
+  if (ctx.measureText(text).width > size * 1.5) return false
+  ctx.fillStyle = el.style.color || "#000"
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  ctx.fillText(text, size / 2, size / 2)
+  el.textContent = ""
+  el.style.backgroundImage = `url("${canvas.toDataURL()}")`
+  el.style.backgroundRepeat = "no-repeat"
+  el.style.backgroundPosition = "center"
+  el.style.backgroundSize = `${size}px ${size}px`
+  return true
 }
 
 // ── Font embedding (fix A) ────────────────────────────────────────────────────────────────────────────────
@@ -559,7 +590,7 @@ export function collectFontFaceRules(doc: Document): FontFace_[] {
   const out: FontFace_[] = []
   let sheets: StyleSheetList
   try { sheets = doc.styleSheets } catch { return out }
-  for (let i = 0; i < sheets.length && out.length < MAX_FONT_FACES; i++) {
+  for (let i = 0; i < sheets.length; i++) {
     let rules: CSSRuleList | null = null
     try { rules = (sheets[i] as CSSStyleSheet).cssRules } catch { continue } // cross-origin sheet → unreadable
     if (rules) pushFontFaces(rules, out, sheets[i].href ?? undefined)
@@ -592,8 +623,24 @@ async function collectCrossOriginFontFaces(doc: Document): Promise<FontFace_[]> 
   return out
 }
 
+/**
+ * Pages often declare far more faces than they use (PX4: 24 Ubuntu subsets + 42 ArcGIS faces). Keep the
+ * families the page actually loaded, icon fonts first, so the cap never squeezes out the icons.
+ */
+export function pickFontFaces(faces: FontFace_[], doc: Document): FontFace_[] {
+  let loaded: Set<string> | null = null
+  try {
+    const fams = Array.from((doc as unknown as { fonts: Iterable<FontFace> }).fonts)
+      .filter((f) => f.status === "loaded").map((f) => f.family.replace(/^['"]+|['"]+$/g, "").toLowerCase())
+    if (fams.length) loaded = new Set(fams)
+  } catch { /* no FontFaceSet → keep all */ }
+  const used = loaded ? faces.filter((f) => loaded!.has(f.family.toLowerCase())) : faces
+  const rank = (f: FontFace_) => (isIconFontFamily(f.family) ? 0 : 1)
+  return used.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_FONT_FACES)
+}
+
 function pushFontFaces(rules: CSSRuleList, out: FontFace_[], base?: string): void {
-  for (let j = 0; j < rules.length && out.length < MAX_FONT_FACES; j++) {
+  for (let j = 0; j < rules.length; j++) {
     const rule = rules[j] as CSSFontFaceRule & { type?: number }
     const isFace = rule && (rule.constructor?.name === "CSSFontFaceRule" || rule.type === 5)
     if (!isFace) continue
@@ -640,7 +687,7 @@ export async function buildFontEmbedCss(opts: {
 } = {}): Promise<FontEmbed> {
   const embeddedFamilies = new Set<string>()
   const doc = opts.doc ?? (typeof document !== "undefined" ? document : null)
-  const faces = opts.faces ?? (doc ? [...collectFontFaceRules(doc), ...await collectCrossOriginFontFaces(doc)] : [])
+  const faces = opts.faces ?? (doc ? pickFontFaces([...collectFontFaceRules(doc), ...await collectCrossOriginFontFaces(doc)], doc) : [])
   if (!faces.length) return { cssText: "", embeddedFamilies }
   const baseUrl = opts.baseUrl ?? (typeof location !== "undefined" ? location.href : "")
   const fetchAsDataUrl = opts.fetchAsDataUrl ?? ((u: string) => fetchFontDataUrl(u))
