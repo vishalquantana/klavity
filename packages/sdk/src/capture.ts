@@ -52,7 +52,9 @@ const MAX_DECODE_IMAGES = 24        // cap how many in-viewport <img> we await d
 const BLANK_PNG_MAX_BYTES = 1024    // a uniform PNG is well under this; real content is far above it
 const BLANK_SAMPLE_EDGE = 32        // downscale edge for the (cheap) pixel-variance sample
 const BLANK_VARIANCE_EPS = 4        // luminance variance at/below this ~= a single flat color → blank
-const BLANK_IMAGE_LOAD_MS = 400     // bound the sample image decode so detection never hangs
+// KD-3247: was 400ms — too short to decode a tall full-page PNG (e.g. 1920×3066), so the variance sample
+// timed out → "can't tell" → a fully-transparent capture slipped through as NOT blank. Still bounded.
+const BLANK_IMAGE_LOAD_MS = 1500    // bound the sample image decode so detection never hangs
 // KLAVITYKLA-473 (partial white-box detection). A capture is "partial" — real content rendered, but some
 // cross-origin images dropped to white gaps — when the DOM renderer had to SKIP any cross-origin <img>
 // (definite: those render as white boxes), OR a sampled fraction of the shot is near-total uniform white
@@ -995,8 +997,40 @@ export async function safeToPngFullPageWithQuality(
 ): Promise<{ dataUrl: string; quality: WidgetCaptureQuality; blank: boolean; partial: boolean }> {
   const node = (typeof document !== "undefined" ? (document.documentElement ?? document.body) : null) as HTMLElement
   const { width, height } = fullPageCaptureSize()
-  const { dataUrl, quality, blank, partial } = await safeToPngWithScale(node, { ...opts, width, height })
-  return { dataUrl, quality, blank, partial }
+  // KD-3247 + the Sims degraded-capture guard, merged: fall back in order of fidelity AND report how the
+  // image was produced. safeToPngFullPage() keeps its never-blank contract (it unwraps .dataUrl), while the
+  // Sims path reads `quality` and still refuses a wireframe instead of reviewing boxes-and-partial-text.
+  const full = await safeToPngWithScale(node, { ...opts, width, height })
+  if (!full.blank) return { dataUrl: full.dataUrl, quality: full.quality, blank: full.blank, partial: full.partial }
+  // KD-3247: the DOM render can come back EMPTY on some layouts (PX4 /index.php/Resources produced a 1920x3066
+  // fully-TRANSPARENT PNG that reads as pure white). That empty image used to be sent to /api/sim/review anyway,
+  // so the Sims "saw" a blank page, filed false "Blank page" reports, and the Sim Report showed a blank
+  // screenshot. Never hand back a blank shot here - fall back in order of fidelity:
+  //   1. the visible viewport only (smaller render box - succeeds where the tall full-page render fails),
+  //   2. the fetch-free painter (draws layout + text straight onto a canvas, no SVG/foreignObject render),
+  //   3. otherwise THROW BlankCaptureError: callers skip this review (the watch loop retries on the next
+  //      page change) instead of reviewing / storing an empty image.
+  const vp = viewportCaptureSize()
+  try {
+    const view = await safeToPngWithScale(node, { ...opts, width: vp.width, height: vp.height })
+    if (!view.blank) return { dataUrl: view.dataUrl, quality: view.quality, blank: view.blank, partial: view.partial }
+  } catch { /* fall through to the painter */ }
+  try {
+    const fb = renderFetchFreeFallback(node, opts.filter, opts.pixelRatio ?? 1)
+    // The painter is a WIREFRAME by construction: boxes and partial text, not the page. Reporting it as such is
+    // what lets the Sims path skip it while the reporter path still gets a usable image.
+    if (!(await isBlankCapture(fb.dataUrl))) return { dataUrl: fb.dataUrl, quality: "wireframe", blank: false, partial: true }
+  } catch { /* fall through to the error */ }
+  warn("[Klavity] capture: page rendered blank (full page, viewport and fallback) - skipping this Sim review")
+  throw new BlankCaptureError()
+}
+
+/** Thrown by {@link safeToPngFullPage} when every capture strategy produced a blank / empty image. */
+export class BlankCaptureError extends Error {
+  constructor() {
+    super("capture: page rendered blank")
+    this.name = "BlankCaptureError"
+  }
 }
 
 /**

@@ -26,6 +26,13 @@ export async function runRetentionSweep(now = Date.now()): Promise<RetentionResu
       result.s3Errors++
       console.warn(`retention: S3 delete failed for ${s.s3Key}: ${e?.message || e}`)
     }
+    // KD-3247: the thumbnail is its own object — delete it too (best-effort; never blocks the row delete).
+    if (s.thumbKey) {
+      try { await deleteObject(s.thumbKey) } catch (e: any) {
+        result.s3Errors++
+        console.warn(`retention: S3 delete failed for ${s.thumbKey}: ${e?.message || e}`)
+      }
+    }
     await deleteScreenshotRow(s.id)
     result.screenshots++
   }

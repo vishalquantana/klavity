@@ -20,6 +20,56 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] }) }
   function fmtDate(ms) { try { return ms ? new Date(Number(ms)).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '' } catch (e) { return '' } }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's') }
+
+  // ── Test case parameters: named values the steps use as {{name}}. A constant, or generated fresh on every run
+  // from a plain description ("random email id", "random 10 digit phone number") so each run can create a unique record.
+  // The server (lib/test-params.ts) validates the description and generates the values.
+  var PARAM_TYPES = [['constant', 'Constant'], ['generate', 'Generate each run']]
+  var PARAM_PH = { constant: 'value, e.g. 9848022338', generate: 'describe it, e.g. random 10 digit phone number' }
+  function paramRowHtml(p) {
+    p = p || { name: '', type: 'constant', value: '' }
+    if (p.type === 'timestamp') p = { name: p.name, type: 'generate', value: 'timestamp' }   // saved before descriptions existed
+    if (p.type === 'random') p = { name: p.name, type: 'generate', value: 'random 6 digit number' }
+    return '<div class="prm-row" data-prm-row>' +
+      '<input data-prm-name maxlength="40" placeholder="name, e.g. phone_number" aria-label="Parameter name" value="' + esc(p.name) + '" autocomplete="off">' +
+      '<select data-prm-type aria-label="Parameter type">' + PARAM_TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === p.type ? ' selected' : '') + '>' + t[1] + '</option>' }).join('') + '</select>' +
+      '<input data-prm-value maxlength="200" placeholder="' + esc(PARAM_PH[p.type] || PARAM_PH.constant) + '" aria-label="Value or description" value="' + esc(p.value) + '">' +
+      '<button type="button" class="prm-del" data-prm-del aria-label="Remove parameter" title="Remove">&times;</button></div>'
+  }
+  function paramsEditorHtml(id, params) {
+    return '<div id="' + id + '" class="prm"><div data-prm-rows>' + (params || []).map(paramRowHtml).join('') + '</div>' +
+      '<button type="button" class="prm-add" data-prm-add>+ Add parameter</button></div>'
+  }
+  // Reads + validates an editor: { params } or { error, el } (el = the input to focus).
+  function readParamsEditor(id) {
+    var box = $(id), out = [], seen = {}
+    if (!box) return { params: [] }
+    var rows = box.querySelectorAll('[data-prm-row]')
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], n = r.querySelector('[data-prm-name]'), t = r.querySelector('[data-prm-type]').value, v = r.querySelector('[data-prm-value]')
+      var name = n.value.trim(), value = v.value.trim()
+      if (!name && !value) continue   // an untouched empty row is ignored
+      if (!/^[A-Za-z_]\w{0,39}$/.test(name)) return { error: 'Parameter name "' + name + '" must start with a letter or _ and use only letters, digits and _.', el: n }
+      if (seen[name.toLowerCase()]) return { error: 'Parameter "' + name + '" is defined twice.', el: n }
+      if (!value) return { error: t === 'constant' ? 'Enter a value for the constant parameter "' + name + '".' : 'Describe what to generate for "' + name + '", e.g. random email id, random 10 digit phone number, random 5 digit number.', el: v }
+      seen[name.toLowerCase()] = true
+      out.push({ name: name, type: t, value: value })
+    }
+    return { params: out }
+  }
+  function paramsSummary(params) {
+    return (params || []).map(function (p) { return '<code>{{' + esc(p.name) + '}}</code> ' + (p.type === 'constant' ? '= ' + esc(p.value) : esc(p.value) + ' <span class="muted">(new each run)</span>') }).join('<br>')
+  }
+  document.addEventListener('click', function (e) {
+    var add = e.target.closest && e.target.closest('[data-prm-add]')
+    if (add) { var rows = add.parentNode.querySelector('[data-prm-rows]'); rows.insertAdjacentHTML('beforeend', paramRowHtml()); rows.lastChild.querySelector('[data-prm-name]').focus(); return }
+    var del = e.target.closest && e.target.closest('[data-prm-del]')
+    if (del) del.closest('[data-prm-row]').remove()
+  })
+  document.addEventListener('change', function (e) {
+    if (!e.target.matches || !e.target.matches('[data-prm-type]')) return
+    e.target.closest('[data-prm-row]').querySelector('[data-prm-value]').placeholder = PARAM_PH[e.target.value] || PARAM_PH.constant
+  })
   function pid() {
     try { return (window.klavCurProjId && window.klavCurProjId()) || new URLSearchParams(location.search).get('project') || '' } catch (e) { return '' }
   }
@@ -187,6 +237,11 @@
     '#aspModWiz .mw-pweye{position:absolute;top:0;right:0;width:40px;height:100%;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;cursor:pointer;color:var(--paper-faint)}',
     '#aspModWiz .mw-pweye:hover{color:var(--paper)}',
     '#aspModWiz .mw-hint{font-size:12px;color:var(--paper-faint);margin-top:5px}',
+    '.prm-row{display:grid;grid-template-columns:0.9fr 0.9fr 1.6fr 32px;gap:6px;margin-bottom:6px;align-items:center}',
+    '.prm-row input,.prm-row select{min-width:0}',
+    '.prm-del{height:32px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--paper-faint);cursor:pointer;font-size:18px;line-height:1}',
+    '.prm-del:hover{color:var(--rose);border-color:var(--rose)}',
+    '.prm-add{border:1px dashed var(--line);border-radius:8px;background:none;color:var(--indigo);cursor:pointer;padding:6px 12px;font:600 13px var(--body)}',
     '#aspModWiz .mw-opts{display:grid;gap:8px}',
     '#aspModWiz .mw-opt{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer;background:var(--ink-2)}',
     '#aspModWiz .mw-opt.sel{border-color:var(--indigo);background:rgba(99,102,241,.08)}#aspModWiz .mw-opt.dis{opacity:.7;cursor:not-allowed}',
@@ -265,34 +320,64 @@
     // test cases the whole dialog hit max-height and scrolled as one, so the Back/Generate/Add button row at
     // the bottom scrolled out of view along with everything else. Now only the body between the (fixed) title
     // and the (fixed) action row scrolls, so the primary button is always visible without scrolling to find it.
-    '#aspUxBg .asp-ux{max-width:560px;width:100%;max-height:90vh;overflow:hidden;padding:22px 24px;display:flex;flex-direction:column}',
+    // KD-3249: every step of this wizard shares one fixed size (not a small card that jumps to a big one
+    // partway through) — a real `height`, not just a cap, so a short step (e.g. Document Uploaded) is
+    // exactly as tall as the busiest one (Review Test Cases) instead of shrinking to fit its own content.
+    '#aspUxBg .asp-ux{max-width:920px;width:100%;height:85vh;overflow:hidden;padding:22px 24px;display:flex;flex-direction:column}',
+    '@media (max-width:980px){#aspUxBg .asp-ux{max-width:94vw}}',
+    // "Complete Test Case Details" is a plain form, not a long list — keep it at its original width.
+    '#aspUxBg .asp-ux.ux-narrow{max-width:520px}',
     // #aspUxBody is a static wrapper (only its innerHTML is replaced per step) sitting between .asp-ux and
     // .ux-head/.ux-body/.ux-acts — display:contents removes it from the box tree so those three are direct
     // flex children of .asp-ux, instead of all being squashed into one unflexed, clipped child box.
     '#aspUxBg #aspUxBody{display:contents}',
     '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
-    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto}',
+    // KD-3249: the body itself no longer scrolls — only the row list inside it does (.ux-list/.ux-form
+    // below, both flex-grow to fill whatever's left here). One scrollbar per screen, not a nested pair.
+    // Still true for the steps that hold exactly one list, which absorbs the overflow so this never needs
+    // its own scrollbar. But it must not CLIP either: "Review Extracted Requirements" stacks a card, an
+    // issues block and a list PER document, and with overflow:hidden none of that could be reached. Worse,
+    // centering overflowing flex content pushes it out of both ends at once and the top end cannot be
+    // scrolled back to — which is why that screen's first file card was sliced off along its top edge.
+    // `safe center` keeps short steps centered but falls back to flush-top the moment content overflows.
+    // The bar itself is hidden (asked for): the content is visibly cut mid-row, which is the cue that
+    // there is more, and wheel / trackpad / keyboard / touch all still scroll it normally.
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;scrollbar-width:none}',
+    '#aspUxBg .ux-body::-webkit-scrollbar{width:0;height:0}',
+    // Review stacks several sections, so the BODY is the one scroll region and each list sits at its
+    // natural height inside it — otherwise every document's list would grow a scrollbar of its own.
+    '#aspUxBg .ux-body-flow{justify-content:flex-start}',
+    '#aspUxBg .ux-body-flow>.ux-list{flex:0 0 auto;overflow:visible}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
-    '#aspUxBg .ux-stepper{display:flex;align-items:center;justify-content:center;gap:0;margin:6px auto 6px;max-width:260px}',
-    '#aspUxBg .ux-dot{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:600 12px var(--body);border:1.5px solid var(--line);color:var(--paper-faint);background:var(--ink-2);flex-shrink:0}',
+    // KD-3249: sized for the now much bigger card — bigger dots and a thicker, more visible connecting
+    // line, instead of a small 260px-wide stepper floating lost in all the extra width.
+    // KD-3249: needs an explicit width, not just max-width — .ux-body is now a flex column (for the
+    // single-scrollbar fix above), and a flex item with auto side margins but no definite width shrinks
+    // to fit its content instead of stretching, which starved the connecting lines (flex:1) of any room
+    // to grow and made them disappear. width:100% (capped by max-width) keeps it a definite size so the
+    // auto margins just center it, same as it did back when .ux-body was plain block flow.
+    '#aspUxBg .ux-stepper{display:flex;align-items:center;justify-content:center;gap:0;width:100%;max-width:320px;margin:16px auto 16px}',
+    '#aspUxBg .ux-dot{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:600 13px var(--body);border:1.5px solid var(--line);color:var(--paper-faint);background:var(--ink-2);flex-shrink:0}',
     '#aspUxBg .ux-dot.on{background:var(--indigo);border-color:var(--indigo);color:#fff}',
     '#aspUxBg .ux-dot.done{border-color:var(--green);color:var(--green);background:rgba(15,157,107,.08)}',
-    '#aspUxBg .ux-line{flex:1;height:1.5px;background:var(--line);margin:0 6px}#aspUxBg .ux-line.done{background:var(--green)}',
-    '#aspUxBg .ux-steplbl{text-align:center;font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:14px}',
+    '#aspUxBg .ux-line{flex:1;height:2.5px;background:var(--line);margin:0 8px}#aspUxBg .ux-line.done{background:var(--green)}',
+    '#aspUxBg .ux-steplbl{text-align:center;font:600 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:18px}',
     '#aspUxBg .ux-lead{color:var(--paper-dim);font-size:13.5px;margin:0 0 12px}',
-    '#aspUxBg .ux-drop{border:1.5px dashed var(--line);border-radius:14px;padding:26px 16px;text-align:center;color:var(--paper-dim);cursor:pointer;display:grid;gap:6px;justify-items:center;font-size:13.5px;transition:border-color .15s,background .15s}',
+    // KD-3249: bigger dropzone/file card so "Upload Requirements"/"Document Uploaded" (no big list to
+    // grow into) actually fill the shared card size instead of sitting as a small island in empty space.
+    '#aspUxBg .ux-drop{border:1.5px dashed var(--line);border-radius:14px;padding:56px 24px;text-align:center;color:var(--paper-dim);cursor:pointer;display:grid;gap:10px;justify-items:center;font-size:15px;transition:border-color .15s,background .15s}',
     '#aspUxBg .ux-drop:hover,#aspUxBg .ux-drop.over,#aspUxBg .ux-drop:focus-visible{border-color:var(--indigo);background:rgba(99,102,241,.05);outline:none}',
     '#aspUxBg .ux-drop svg{color:var(--paper-faint)}#aspUxBg .ux-linktxt{color:var(--indigo);font-weight:600}',
-    '#aspUxBg .ux-hint{font-size:12px;color:var(--paper-faint)}',
-    '#aspUxBg .ux-file{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:11px 14px;margin-bottom:12px;background:var(--ink-2)}',
-    '#aspUxBg .ux-fic{width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:rgba(219,39,119,.1);color:var(--rose);flex-shrink:0}',
-    '#aspUxBg .ux-fmeta{display:grid;flex:1;min-width:0}#aspUxBg .ux-fmeta b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#aspUxBg .ux-fmeta span{font-size:12px;color:var(--paper-faint)}',
+    '#aspUxBg .ux-hint{font-size:13px;color:var(--paper-faint)}',
+    '#aspUxBg .ux-file{display:flex;align-items:center;gap:16px;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px;background:var(--ink-2)}',
+    '#aspUxBg .ux-fic{width:46px;height:46px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;background:rgba(219,39,119,.1);color:var(--rose);flex-shrink:0}',
+    '#aspUxBg .ux-fmeta{display:grid;flex:1;min-width:0}#aspUxBg .ux-fmeta b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#aspUxBg .ux-fmeta span{font-size:13px;color:var(--paper-faint)}',
     '#aspUxBg .ux-fok{width:20px;height:20px;border-radius:50%;background:var(--green);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}',
     '#aspUxBg .ux-link{background:none;border:0;color:var(--indigo);font:600 12.5px var(--body);cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:0}',
     '#aspUxBg .ux-remove{margin:-4px 0 6px}',
-    '#aspUxBg .ux-note{display:flex;gap:9px;align-items:flex-start;background:rgba(99,102,241,.07);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--paper-dim);margin:4px 0}#aspUxBg .ux-note svg{color:var(--indigo);flex-shrink:0;margin-top:1px}',
+    '#aspUxBg .ux-note{display:flex;gap:12px;align-items:flex-start;background:rgba(99,102,241,.07);border-radius:10px;padding:16px 18px;font-size:14.5px;color:var(--paper-dim);margin:4px 0}#aspUxBg .ux-note svg{color:var(--indigo);flex-shrink:0;margin-top:1px}',
     '#aspUxBg .ux-center{text-align:center;padding:6px 0 4px;color:var(--paper-dim);font-size:13.5px}',
     '#aspUxBg .ux-hero{position:relative;width:70px;height:70px;border-radius:18px;margin:4px auto 10px;display:flex;align-items:center;justify-content:center;background:rgba(99,102,241,.08);color:var(--indigo)}',
     '#aspUxBg .ux-spark{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;background:var(--indigo);color:#fff;display:flex;align-items:center;justify-content:center;animation:uxPulse 1.4s ease-in-out infinite}',
@@ -304,8 +389,14 @@
     '#aspUxBg .ux-tile{border-radius:12px;padding:12px;background:var(--ink-3);text-align:center;display:grid;justify-items:center;gap:2px}',
     '#aspUxBg .ux-tic{color:var(--indigo)}#aspUxBg .ux-tn{font:600 20px var(--display)}#aspUxBg .ux-tk{font-size:11.5px;color:var(--paper-dim)}',
     '#aspUxBg .ux-tile.green .ux-tic{color:var(--green)}#aspUxBg .ux-tile.warn{background:rgba(217,131,36,.12)}#aspUxBg .ux-tile.warn .ux-tic{color:var(--amber)}',
+    // Summary tiles double as filters on "Review Test Cases" — same look, just clickable/toggleable.
+    '#aspUxBg .ux-tile-btn{appearance:none;-webkit-appearance:none;border:1.5px solid transparent;cursor:pointer;font:inherit;color:inherit;width:100%}',
+    '#aspUxBg .ux-tile-btn:hover{border-color:var(--paper-faint)}#aspUxBg .ux-tile-btn:focus-visible{outline:2px solid var(--indigo);outline-offset:1px}',
+    '#aspUxBg .ux-tile-btn.active{border-color:var(--indigo)}#aspUxBg .ux-tile-btn.warn.active{border-color:var(--amber)}',
     '#aspUxBg .ux-clar{font-size:13px;color:var(--paper-dim);margin-bottom:6px}#aspUxBg .ux-clar summary{cursor:pointer;color:var(--amber);font-weight:600}#aspUxBg .ux-clar ul{margin:6px 0 0 18px;display:grid;gap:4px}',
-    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;max-height:340px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
+    // Grows to fill whatever's left in .ux-body (or .ux-form on "Complete Test Case Details") instead of
+    // a fixed max-height — so it's the ONLY thing that scrolls, right where the rows are.
+    '#aspUxBg .ux-list{border:1px solid var(--line);border-radius:12px;flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--paper-faint) var(--ink-3)}',
     // KLAVITYKLA: every scrollable panel in this file (Upload & Extract, the run wizard, the project tabs/
     // table) was relying on scrollbar-width alone — Firefox-only, and with no track/thumb colors — so WebKit/
     // Blink (Chrome, Edge) fell back to the bulky native arrowed scrollbar seen in the review screenshots.
@@ -329,7 +420,9 @@
     '#aspUxBg .ux-steps{white-space:pre-wrap;font-size:12.5px;color:var(--paper-dim);background:var(--ink-3);border-radius:8px;padding:8px 10px}',
     '#aspUxBg .ux-miss{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;color:var(--amber)}#aspUxBg .ux-miss svg{flex-shrink:0;margin-top:2px}',
     '#aspUxBg .ux-allready{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-top:10px}#aspUxBg .ux-allready input{width:16px;height:16px;accent-color:var(--indigo)}',
-    '#aspUxBg .ux-form{display:grid;gap:6px}',
+    // Flex column (not grid) so its own .ux-list (the selected test cases, last in the form) can flex-grow
+    // and fill the remaining height, same trick as .ux-body — every other field just keeps its own size.
+    '#aspUxBg .ux-form{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-height:0}',
     '#aspUxBg .ux-fl{font-size:12.5px;font-weight:600;margin-top:6px;display:flex;align-items:center;gap:6px}',
     '#aspUxBg .ux-tag{font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:5px;background:rgba(99,102,241,.1);color:var(--indigo)}#aspUxBg .ux-tag.warn{background:rgba(217,131,36,.15);color:var(--amber)}',
     '#aspUxBg input[type=url],#aspUxBg .ux-name,#aspUxBg select,#aspUxBg textarea{font:13.5px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}',
@@ -343,7 +436,7 @@
     '#aspUxBg .ux-acts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px;flex-shrink:0}#aspUxBg .ux-acts>div{display:flex;gap:8px}',
     // Figma look for every card of this popup: black primary buttons (cream in dark theme), compact
     // white secondary buttons, bold sans titles, black active step, neutral selected radios.
-    '#aspUxBg .asp-ux{max-width:520px;border-radius:16px;padding:20px 22px}',
+    '#aspUxBg .asp-ux{border-radius:16px;padding:20px 22px}',
     '#aspUxBg h2{font:700 19px var(--body);letter-spacing:-.01em}',
     '#aspUxBg .ux-eyebrow{font:700 10px var(--body);letter-spacing:.06em;color:var(--paper-dim)}',
     '#aspUxBg .ux-acts .btn{font-size:13px;padding:8px 16px;border-radius:8px;box-shadow:none}',
@@ -351,8 +444,8 @@
     '#aspUxBg .ux-acts .btn-indigo:disabled{opacity:.4;cursor:not-allowed}',
     '#aspUxBg .ux-acts .btn-ghost{background:var(--ink-2);border:1px solid var(--line);color:var(--paper)}#aspUxBg .ux-acts .btn-ghost:hover{background:var(--ink-3)}',
     '#aspUxBg .ux-acts .btn-ghost svg{vertical-align:-2px}',
-    '#aspUxBg .ux-dot{width:24px;height:24px;font-size:11px}#aspUxBg .ux-dot.on{background:var(--paper);border-color:var(--paper);color:var(--ink-2)}',
-    '#aspUxBg .ux-steplbl{font:700 10px var(--body);letter-spacing:.06em}',
+    '#aspUxBg .ux-dot.on{background:var(--paper);border-color:var(--paper);color:var(--ink-2)}',
+    '#aspUxBg .ux-steplbl{font:700 11.5px var(--body);letter-spacing:.06em}',
     '#aspUxBg .ux-lead{font-size:13px}',
     '#aspUxBg .ux-radio{border-radius:10px;padding:10px 12px}#aspUxBg .ux-radio:has(input:checked){border-color:var(--paper);background:var(--ink-3)}',
     '#aspUxBg .ux-radio input,#aspUxBg .ux-rhead input[type=checkbox],#aspUxBg .ux-allready input{accent-color:var(--paper)}',
@@ -405,13 +498,20 @@
     clearTimeout(toast._t); toast._t = setTimeout(function () { t.className = 'tg-toast' }, 3200)
   }
 
+  // KD-3266: a failed fetch() (offline, DNS, server unreachable) throws the browser's bare "Failed to fetch" /
+  // "NetworkError…" / "Load failed". Say what happened instead; e.network lets callers tell it from a server error.
+  var NET_MSG = 'Connection lost. Klavity could not be reached, so this run could not be followed. Check your internet connection, then reopen the test case to see whether the run finished.'
+  function netError() { var e = new Error(NET_MSG); e.network = true; return e }
   async function api(method, path, body) {
     var p = pid(), sep = path.indexOf('?') >= 0 ? '&' : '?'
-    var r = await fetch(path + (p ? sep + 'project=' + encodeURIComponent(p) : ''), {
-      method: method, credentials: 'include',
-      headers: body ? { 'content-type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    })
+    var r
+    try {
+      r = await fetch(path + (p ? sep + 'project=' + encodeURIComponent(p) : ''), {
+        method: method, credentials: 'include',
+        headers: body ? { 'content-type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    } catch (err) { throw netError() }
     if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash); throw new Error('Signed out') }
     var d = await r.json().catch(function () { return {} })
     if (!r.ok) { var e = new Error(d.error || ('Request failed (' + r.status + ')')); e.status = r.status; throw e }
@@ -463,6 +563,7 @@
           return '<label class="radio"><input type="radio" name="' + id + '" value="' + esc(o.value) + '"' + (String(o.value) === String(v) ? ' checked' : '') + (o.disabled ? ' disabled' : '') + '><span><b>' + esc(o.label) + '</b>' + (o.hint ? '<span class="muted">' + esc(o.hint) + '</span>' : '') + '</span></label>'
         }).join('') + '</div>'
         else if (f.type === 'textarea') ctl = '<textarea id="' + id + '" maxlength="' + (f.max || 4000) + '"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>' + esc(v) + '</textarea>'
+        else if (f.type === 'params') ctl = paramsEditorHtml(id, f.value)
         else if (f.type === 'select') ctl = '<select id="' + id + '">' + f.options.map(function (o) { return '<option value="' + esc(o.value) + '"' + (String(o.value) === String(v) ? ' selected' : '') + '>' + esc(o.label) + '</option>' }).join('') + '</select>'
         else ctl = '<input id="' + id + '" type="' + (f.type || 'text') + '" value="' + esc(v) + '" maxlength="' + (f.max || 200) + '"' + (f.type === 'password' ? ' autocomplete="new-password"' : '') + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>'
         return '<div class="field" id="fld_' + f.key + '"><label for="' + id + '">' + esc(f.label) + (f.required ? ' *' : '') + '</label>' + ctl + (f.hint ? '<div class="muted">' + esc(f.hint) + '</div>' : '') + '</div>'
@@ -479,6 +580,7 @@
         var f = opts.fields[i], el = $('mf_' + f.key)
         if (!shown(f)) continue
         if (f.type === 'radio') { vals[f.key] = radioVal(f.key); continue }
+        if (f.type === 'params') { var pr = readParamsEditor('mf_' + f.key); if (pr.error) { $('aspModalErr').textContent = pr.error; pr.el.focus(); return } vals[f.key] = pr.params; continue }
         var v = f.type === 'password' ? el.value : el.value.trim()
         if (f.required && !v) { $('aspModalErr').textContent = f.label + ' is required.'; el.focus(); return }
         if (f.pattern && v && !f.pattern.test(v)) { $('aspModalErr').textContent = f.patternMsg; el.focus(); return }
@@ -494,9 +596,9 @@
   }
   // cancelLabel: the dismiss button's text (default "Cancel") — pass one when the action itself is a "cancel"
   // so the two buttons can't be confused ("Cancel" vs "Cancel run").
-  async function confirmDanger(title, message, okLabel, fn, cancelLabel) {
+  async function confirmDanger(title, message, okLabel, fn, cancelLabel, icon) {
     var ok = typeof window.klavConfirm === 'function'
-      ? await window.klavConfirm({ title: title, message: message, confirmText: okLabel, cancelText: cancelLabel || 'Cancel' })
+      ? await window.klavConfirm({ title: title, message: message, confirmText: okLabel, cancelText: cancelLabel || 'Cancel', icon: icon })
       : window.confirm(title + '\n\n' + message)
     if (!ok) return
     try { await fn() } catch (e) { toast(e.message, true) }
@@ -702,6 +804,10 @@
     if (wiz.step === 4) { wizRender4(); return }
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
     if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
+      if ($('mwTcGroup')) $('mwTcGroup').onchange = function () {
+        var on = this.value === WIZ_NEW_GROUP; $('mwNewGroupWrap').style.display = on ? '' : 'none'
+        if (on) $('mwTcNewGroup').focus()
+      }
       if ($('mwCredShape')) $('mwCredShape').onchange = function () { $('mwCredPwWrap').style.display = this.value === 'otp' ? 'none' : '' }
       if ($('mwCredPwEye')) $('mwCredPwEye').onclick = function () {
         var inp = $('mwCredPw'), show = inp.type === 'password'
@@ -748,7 +854,7 @@
     }
     // Step 3: Save & Close creates the module, the chosen group and the test case.
     var tc = wizReadTc()
-    var bad = wizTcError(tc); if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    var bad = wizTcError(tc); if (bad) { $('mwErr').textContent = bad.msg; (bad.el || $(bad.id)).focus(); return }
     var btn = $('mwNext'); btn.disabled = true; $('mwRun').disabled = true
     try {
       var made = await wizCreate()
@@ -758,27 +864,35 @@
   }
   // Creates the module, the chosen group and the test case once (Save & Close and Run share it).
   async function wizCreate() {
+    await wizResolveGroup()
     await wizSaveNewCred()
-    if (wiz.created) { if (wiz.dirty) await wizSaveEdits(); return wiz.created }
+    if (wiz.created) {
+      if (wiz.dirty) await wizSaveEdits()
+      // The server fills {{name}} from the SAVED parameters, so save them when they changed here (e.g. in Create AutoSim).
+      else if (JSON.stringify(wiz.tc.params || []) !== JSON.stringify(wiz.origParams || [])) await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(wiz.created.apId) + '/test-cases/' + encodeURIComponent(wiz.created.tcId), { params: wiz.tc.params || [] })
+      wiz.origParams = wiz.tc.params || []
+      return wiz.created
+    }
     var tc = wiz.tc
     if (wiz.standalone) {   // New test case inside the module that is already open
       var sb = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
-      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status, category: tc.category || 'functional' })
+      var st = await api('POST', sb + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: tc.group || null, test_account_id: tc.exec === 'creds' && tc.cred ? tc.cred : null, status: tc.status, category: tc.category || 'functional' })
       wiz.created = { apId: cur.project.id, tcId: st.testCase.id }
       return wiz.created
     }
     var d = await api('POST', '/api/autosim-projects', { name: wiz.name, description: wiz.description })
     var base = '/api/autosim-projects/' + encodeURIComponent(d.project.id)
-    var gid = null
-    if (tc.group) { var g = await api('POST', base + '/groups', { name: tc.group }); gid = g.group.id }
-    var accId = null
+    var gid = null, accId = null
+    var mkGroup = tc.group ? api('POST', base + '/groups', { name: tc.group }).then(function (g) { gid = g.group.id }) : Promise.resolve()
+    var mkAcc = Promise.resolve()
     if (tc.exec === 'creds' && tc.newCred) {
       var c = tc.newCred, cb = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: d.project.id }
       if (c.shape !== 'otp') cb.password = c.password
-      try { accId = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', cb)).account.id }
-      catch (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) }
+      mkAcc = api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', cb)
+        .then(function (a) { accId = a.account.id }, function (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) })
     }
-    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, group_id: gid, test_account_id: accId, status: tc.status })
+    await Promise.all([mkGroup, mkAcc])
+    var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: gid, test_account_id: accId, status: tc.status })
     wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId }
     return wiz.created
   }
@@ -820,13 +934,16 @@
     wiz.tc.newCred = { name: $('mwCredName').value.trim(), email: $('mwCredEmail').value.trim(), shape: $('mwCredShape').value, password: $('mwCredPw').value }
   }
   function wizReadTc() {
-    if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), category: $('mwTcCategory') ? $('mwTcCategory').value : (wiz.tc && wiz.tc.category), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
+    if ($('mwTcName')) wiz.tc = Object.assign(wiz.tc || {}, { name: $('mwTcName').value.trim(), url: $('mwTcUrl').value.trim(), steps: $('mwTcSteps').value.trim(), group: $('mwTcGroup') ? $('mwTcGroup').value : (wiz.tc && wiz.tc.group), newGroup: $('mwTcNewGroup') ? $('mwTcNewGroup').value.trim() : (wiz.tc && wiz.tc.newGroup), status: $('mwTcStatus') ? $('mwTcStatus').value : (wiz.tc && wiz.tc.status), category: $('mwTcCategory') ? $('mwTcCategory').value : (wiz.tc && wiz.tc.category), cred: $('mwTcCred') ? $('mwTcCred').value : (wiz.tc && wiz.tc.cred) })
     wizReadCred()
+    if ($('mwTcParams')) { var pr = readParamsEditor('mwTcParams'); wiz.tc.params = pr.params || wiz.tc.params || []; wiz.tc.paramsErr = pr.error ? pr : null }
     return wiz.tc
   }
   function wizTcError(tc) {
     if (!tc.name) return { msg: 'Test case name is required.', id: 'mwTcName' }
     if (!/^https?:\/\/\S+$/.test(tc.url)) return { msg: 'Start URL must start with http:// or https://', id: 'mwTcUrl' }
+    if (tc.group === WIZ_NEW_GROUP && !tc.newGroup) return { msg: 'Enter a name for the new group.', id: 'mwTcNewGroup' }
+    if (tc.paramsErr) return { msg: tc.paramsErr.error, el: tc.paramsErr.el }
     if (tc.exec === 'creds' && wizNeedsNewCred()) {
       var c = tc.newCred || {}
       // Free text — any charset. The server derives the a-z0-9_- {{cred:...}} lookup key from whatever's typed here.
@@ -841,20 +958,27 @@
   async function wizRunStub() {
     var tc = wizReadTc(), bad = wizTcError(tc)
     if (!bad && tc.steps.length < 10) bad = { msg: 'Describe the execution steps (at least 10 characters) before running.', id: 'mwTcSteps' }
-    if (bad) { $('mwErr').textContent = bad.msg; $(bad.id).focus(); return }
+    if (bad) { $('mwErr').textContent = bad.msg; (bad.el || $(bad.id)).focus(); return }
     $('mwErr').textContent = ''
     $('mwRun').disabled = true; $('mwNext').disabled = true
-    try { await wizStartRun(await wizCreate()) }
-    catch (err) { $('mwErr').textContent = err.message; $('mwRun').disabled = false; $('mwNext').disabled = false }
+    // KD-3207: switch to the run view immediately; the module / test case are saved while it shows "starting".
+    // If saving fails the form comes back with the error.
+    await wizStartRun(wizCreate(), function (err) { $('mwErr').textContent = err.message })
   }
   // Starts the real AI recording for wiz.tc / `made` and shows the live run view (step 4). Shared by the
   // New module wizard and "Run test case" on the requirements Review Test Cases step.
-  async function wizStartRun(made) {
+  // "made" may be a promise (the save is still in flight): the run view opens first, and onSaveFail(err) runs if it rejects.
+  async function wizStartRun(made, onSaveFail) {
     var tc = wiz.tc
     try {
       var gen = wiz.gen = (wiz.gen || 0) + 1
       wiz.step = 4; wiz.run = { sid: null, status: 'starting', steps: [], startedAt: Date.now(), open: {}, error: '' }
       wizRender()
+      if (made && typeof made.then === 'function') {
+        try { made = await made }
+        catch (err) { if (wiz.gen !== gen) return; wiz.step = 3; wiz.run = null; wizRender(); if (onSaveFail) onSaveFail(err); return }
+        if (wiz.gen !== gen) return
+      }
       var d = await api('POST', '/api/trails/author', {
         name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) + (wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined,
         // KD-3155: "Execute without credentials" is the user's answer to "which test account?" - the server must not ask it.
@@ -903,7 +1027,7 @@
         wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
         if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
         wizRender4()
-      } catch (err) { if (++fails >= 5) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
+      } catch (err) { if (++fails >= (err.network ? 10 : 5)) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
   }
   // The finished recording's verification run is a real run of the test case: fetch its row (result, steps,
@@ -963,19 +1087,31 @@
   // Saves what was edited in the left panel to the test case this popup already created.
   async function wizSaveEdits() {
     var tc = wiz.tc, c = wiz.created
-    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
+    var patch = { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], test_account_id: tc.exec === 'creds' ? ((wiz.standalone ? tc.cred : c.accId) || null) : null }
     if (!wiz.autosim) { patch.status = tc.status; if (wiz.standalone) { patch.group_id = tc.group || null; patch.category = tc.category || 'functional' } }
     await api('PATCH', '/api/autosim-projects/' + encodeURIComponent(c.apId) + '/test-cases/' + encodeURIComponent(c.tcId), patch)
   }
+  // KD-3214: confirm once, then cancel at once. The popup flips to "cancelled" immediately; the stop request goes to the
+  // server in the background (it ends the in-flight AI call at once). If the request fails the run is shown running again.
   async function wizCancelRun() {
-    // Ask first; the run keeps going unless the user confirms.
-    var ok = typeof window.klavConfirm === 'function'
-      ? await window.klavConfirm({ title: 'Cancel this run?', message: 'The run will stop now and cannot be resumed.', confirmText: 'Yes, cancel run', cancelText: 'Keep running' })
-      : window.confirm('Cancel this run?\n\nThe run will stop now and cannot be resumed.')
-    if (!ok || !wiz.run || wiz.run.status !== 'running') return
-    wiz.run.cancelling = true   // the poll loop checks every 400ms instead of 2s until the run ends
-    var b = $('mwRunCancel'); if (b) { b.disabled = true; b.textContent = 'Cancelling…' }
-    api('POST', '/api/trails/author/' + encodeURIComponent(wiz.run.sid) + '/cancel').catch(function () { wiz.run.cancelling = false; var b2 = $('mwRunCancel'); if (b2) { b2.disabled = false; b2.textContent = 'Cancel run' } })
+    var r = wiz.run
+    if (!r || r.status !== 'running' || r.cancelAsking) return
+    r.cancelAsking = true
+    var ok
+    try {
+      ok = typeof window.klavConfirm === 'function'
+        ? await window.klavConfirm({ title: 'Cancel this run?', message: 'The run will stop now and cannot be resumed.', confirmText: 'Yes, cancel run', cancelText: 'Keep running' })
+        : window.confirm('Cancel this run?\n\nThe run will stop now and cannot be resumed.')
+    } finally { r.cancelAsking = false }
+    if (!ok || wiz.run !== r || r.status !== 'running') return
+    var sid = r.sid, gen = wiz.gen
+    r.status = 'failed'; r.stall = 'cancelled by user'; r.canResume = false; r.endedAt = Date.now()
+    wizRender4()
+    api('POST', '/api/trails/author/' + encodeURIComponent(sid) + '/cancel').catch(function (e) {
+      if (e && e.status === 409) return   // already finished on its own
+      if (wiz.run !== r || r.sid !== sid) return
+      r.status = 'running'; r.stall = ''; r.endedAt = null; wizRender4(); wizPoll(gen)
+    })
   }
   function wizTick() {
     var el = $('mwElapsed'); if (!el || !wiz.run) return
@@ -1207,6 +1343,30 @@
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
   }
+  var WIZ_NEW_GROUP = '__new_group__'
+  // Group options: the module's groups (or the wizard's presets), "No group", and "+ Add group" last.
+  function wizGroupOptions(tc) {
+    var base = wiz.standalone
+      ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] }))
+      : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']]
+    // The wizard keeps a group typed earlier as a plain name; keep it selectable after the form is redrawn.
+    if (!wiz.standalone && tc.group && tc.group !== WIZ_NEW_GROUP && !base.some(function (o) { return o[0] === tc.group })) base.splice(base.length - 1, 0, [tc.group, tc.group])
+    return base.concat([[WIZ_NEW_GROUP, '+ Add group']])
+  }
+  // Turns "+ Add group" + the typed name into a real group choice. Module already open: create the group now and select it.
+  // New module wizard: the group is created together with the module, so the typed name becomes the choice.
+  async function wizResolveGroup() {
+    var tc = wiz.tc
+    if (tc.group !== WIZ_NEW_GROUP) return
+    var name = (tc.newGroup || '').trim()
+    if (!wiz.standalone) { tc.group = name; tc.newGroup = ''; return }
+    var same = cur.groups.find(function (g) { return g.name.toLowerCase() === name.toLowerCase() })
+    if (!same) {
+      var made = await api('POST', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/groups', { name: name })
+      same = made.group; cur.groups.push(same)
+    }
+    tc.group = same.id; tc.newGroup = ''
+  }
   function wizStep3() {
     var tc = wiz.tc = wiz.tc || { name: '', url: '', steps: '', exec: 'none', group: 'Regression', status: 'active', category: 'functional' }
     var opt = function (v, t, hint, dis) {
@@ -1218,7 +1378,8 @@
     return '<form id="mwForm" novalidate class="mw-split"><div class="mw-left"><div><div class="mw-eyebrow">' + (wiz.autosim ? esc(cur.project.name) + ' &middot; AutoSim' : wiz.standalone ? esc(cur.project.name) + ' &middot; Test cases' : 'Create a module &middot; Step 3 of 3') + '</div><h2 id="aspModWizTitle" class="mw-h3" style="margin-top:6px">' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h2></div>' +
       '<div class="mw-f"><label for="mwTcName">Test case name *</label><input id="mwTcName" maxlength="120" value="' + esc(tc.name) + '" autocomplete="off"></div>' +
       '<div class="mw-f"><label for="mwTcUrl">Start URL *</label><input id="mwTcUrl" type="url" maxlength="500" placeholder="https://app.example.com/login" value="' + esc(tc.url) + '"><div class="mw-hint">Where the AutoSim opens the browser.</div></div>' +
-      '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div></div>' +
+      '<div class="mw-f"><label for="mwTcSteps">Execution steps</label><textarea id="mwTcSteps" maxlength="4000" placeholder="1. Log in\n2. Choose the &quot;PX4 Softwares&quot; company\n3. Open Reports and check the totals load">' + esc(tc.steps) + '</textarea><div class="mw-hint">What the AutoSim should do and check, in plain words. Used as the AutoSim objective. Use {{name}} to insert a parameter.</div></div>' +
+      '<div class="mw-f"><label>Parameters</label>' + paramsEditorHtml('mwTcParams', tc.params) + '<div class="mw-hint">Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.</div></div>' +
       '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' +
       opt('none', 'Execute without credentials', 'Public pages only. No login step.') +
       // KD-3155: always selectable. After "Edit execution steps" on a module created without a login, the login form is
@@ -1226,7 +1387,9 @@
       opt('creds', 'Execute with credentials', 'For flows with a login form: the AutoSim types this email/username and password.') + '</div></div>' +
       (wizNeedsNewCred() ? wizNewCredHtml(tc) : '') +
       (wiz.standalone && wizAccs().length ? '<div class="mw-f" id="mwCredWrap"' + (tc.exec === 'creds' ? '' : ' style="display:none"') + '><label for="mwTcCred">Credentials (reference name)</label><select id="mwTcCred">' + wizAccs().map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === (tc.cred || wizAccs()[0].id) ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select></div>' : '') +
-      (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wiz.standalone ? [['', 'No group']].concat(cur.groups.map(function (g) { return [g.id, g.name] })) : [['Regression', 'Regression'], ['Smoke', 'Smoke'], ['Sanity', 'Sanity'], ['', 'No group']], tc.group) +
+      (wiz.autosim ? '' : sel('mwTcGroup', 'Group', wizGroupOptions(tc), tc.group) +
+        // KD-3212: "+ Add group" in the dropdown reveals this input; the group is created when the test case is saved.
+        '<div class="mw-f" id="mwNewGroupWrap"' + (tc.group === WIZ_NEW_GROUP ? '' : ' style="display:none"') + '><label for="mwTcNewGroup">New group name *</label><input id="mwTcNewGroup" maxlength="80" autocomplete="off" placeholder="e.g. Checkout" value="' + esc(tc.newGroup || '') + '"></div>' +
         sel('mwTcStatus', 'Status', [['active', 'Active'], ['draft', 'Draft']], tc.status)) +
       // Categorization (Functional/Smoke/Regression/API Testing): only in the standalone Test Cases
       // wizard, which is what KD's "no categorization" report was about — the New-module wizard already
@@ -1259,9 +1422,9 @@
   function openAutosimWizard(tc, fullObjective) {
     var bg = ensureWiz(), base = String(tc.description || '').trim(), full = String(fullObjective || '')
     wiz = {
-      step: 3, standalone: true, autosim: true, created: { apId: cur.project.id, tcId: tc.id },
+      step: 3, standalone: true, autosim: true, created: { apId: cur.project.id, tcId: tc.id }, origParams: tc.params || [],
       extra: base && full.indexOf(base) === 0 ? full.slice(base.length).trim() : '',
-      tc: { name: tc.name || '', url: tc.startUrl || '', steps: base, exec: tc.testAccountId ? 'creds' : 'none', cred: tc.testAccountId || '', group: tc.groupId || '', status: tc.status || 'active' }
+      tc: { name: tc.name || '', url: tc.startUrl || '', steps: base, params: tc.params || [], exec: tc.testAccountId ? 'creds' : 'none', cred: tc.testAccountId || '', group: tc.groupId || '', status: tc.status || 'active' }
     }
     wizRender(); bg.classList.add('show')
   }
@@ -1472,7 +1635,11 @@
         {
           key: 'description', label: 'Execution steps', type: 'textarea', max: 4000, value: tc && tc.description,
           placeholder: '1. Log in\n2. Choose the "PX4 Softwares" company\n3. Open Reports and check the totals load',
-          hint: 'What the AutoSim should do and check, in plain words. Used as the AutoSim objective.'
+          hint: 'What the AutoSim should do and check, in plain words. Used as the AutoSim objective. Use {{name}} to insert a parameter.'
+        },
+        {
+          key: 'params', label: 'Parameters', type: 'params', value: tc && tc.params,
+          hint: 'Values the steps use as {{name}}. A constant, or generated fresh on every run from a description (e.g. random email id, random 10 digit phone number, random 5 digit number) so each run creates a unique record.'
         },
         {
           key: 'preconditions', label: 'Preconditions', type: 'textarea', max: 1000, value: tc && tc.preconditions,
@@ -1547,7 +1714,15 @@
   // no re-upload, no re-extraction, nothing re-typed. Only scenarios not yet turned into test cases are
   // offered again.
   async function uxResumeDraft(docId) {
-    var detail = await api('GET', reqBase() + '/requirement-docs/' + encodeURIComponent(docId))
+    // Reopening a draft starts with this fetch. It used to be unguarded, and the click handler below
+    // calls this without a .catch — so losing the connection here rejected into nothing: the dialog
+    // simply never opened and the user was left clicking Resume with no explanation at all.
+    var detail
+    try {
+      detail = await api('GET', reqBase() + '/requirement-docs/' + encodeURIComponent(docId))
+    } catch (e) {
+      return uxShowNetLost(e, function () { uxResumeDraft(docId) }, 'Your draft is safe — nothing has been lost. Try opening it again.')
+    }
     var doc = detail.doc, pending = (detail.scenarios || []).filter(function (s) { return !s.testCaseId })
     if (!pending.length) { toast('All test cases from this document have already been added.'); return renderProject(cur.project.id, 'drafts') }
     // requirementIds (DB ids) → their human-readable refs (REQ-001…), for the "Verifies …" line.
@@ -1570,12 +1745,13 @@
     }
     pending.forEach(function (s) { ux.selected[s.ref] = true })
     $('aspUxBg').classList.add('show')
+    document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop
     uxDraw()
   }
   // Persists which screen this document's review last reached, so a draft closed here and reopened via
   // uxResumeDraft() picks the SAME screen back up instead of always restarting from one fixed step.
   function uxSaveStep(step) {
-    if (['review', 'generated', 'scenarios', 'details'].indexOf(step) < 0) return
+    if (['review', 'scenarios', 'details'].indexOf(step) < 0) return
     ux.docs.forEach(function (d) {
       api('PATCH', reqBase() + '/requirement-docs/' + encodeURIComponent(d.docId), { last_step: step }).catch(function () { })
     })
@@ -1798,6 +1974,7 @@
       '<dt>Start URL</dt><dd>' + (tc.startUrl ? '<a href="' + esc(tc.startUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--indigo)">' + esc(tc.startUrl) + '</a>' : '<span style="color:var(--amber)">Not set. Edit the test case to add where it starts.</span>') + '</dd>' +
       (tc.preconditions ? '<dt>Preconditions</dt><dd><div class="steps">' + esc(tc.preconditions) + '</div></dd>' : '') +
       '<dt>Execution steps</dt><dd>' + (tc.description ? '<div class="steps">' + esc(tc.description) + '</div>' : '<span class="muted">None yet. Edit the test case to describe what the AutoSim should do.</span>') + '</dd>' +
+      (tc.params && tc.params.length ? '<dt>Parameters</dt><dd>' + paramsSummary(tc.params) + '</dd>' : '') +
       '<dt>Expected result</dt><dd>' + (tc.expectedResult ? '<div class="steps">' + esc(tc.expectedResult) + '</div>' : '<span class="muted">Not set. Add one so runs are validated against it.</span>') + '</dd>' +
       (tc.requirementId ? '<dt>Requirement</dt><dd id="aspTcReq"><span class="muted">Loading…</span></dd>' : '') +
       '<dt>Execution</dt><dd>' + (cred
@@ -1862,7 +2039,7 @@
         var b = this
         confirmDanger('Re-record "' + tc.name + '"?',
           'The AI walks the current execution steps again and saves a new script. The current AutoSim is replaced only if the new recording succeeds. Past results are kept.',
-          'Re-record', function () { return record(b, true) })
+          'Re-record', function () { return record(b, true) }, null, 'refresh-cw')   // KD-3275: a re-record is not a delete: refresh icon, not the trash can
       }
       if ($('aspActivate')) $('aspActivate').onclick = async function () {
         this.disabled = true
@@ -1971,13 +2148,20 @@
       }, 3000)
     }
   }
+  // KD-3277: a readable download name, e.g. "PX4 TEST-14122026 1420.webm". Characters Windows forbids are replaced; falls back to the run id.
+  function recordingFileName(name, whenMs, runId) {
+    var base = String(name || '').replace(/[\\\/:*?"<>|\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || ('walk-' + runId)
+    if (!whenMs) return base + '.webm'
+    var d = new Date(whenMs), p = function (n) { return (n < 10 ? '0' : '') + n }
+    return base + '-' + p(d.getDate()) + p(d.getMonth() + 1) + d.getFullYear() + p(d.getHours()) + p(d.getMinutes()) + '.webm'
+  }
   // The inline recording player shown under a run row (the same endpoint the report page plays).
   function recordingRow(r, P) {
     var src = '/api/trails/walks/' + encodeURIComponent(r.runId) + '/recording/video?project=' + P
     return '<tr class="asp-video-row"><td colspan="7"><div class="asp-video" style="padding:6px 0">' +
       '<video data-run-video="' + esc(r.runId) + '" controls preload="metadata" playsinline src="' + esc(src) + '" style="width:100%;max-width:880px;border-radius:12px;background:#111;display:block"></video>' +
       '<div class="muted" data-video-error style="display:none;color:var(--rose);margin-top:6px">This recording couldn’t play here. Download it to view.</div>' +
-      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download="walk-' + esc(r.runId) + '.webm">Download recording</a></div>' +
+      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download="' + esc(recordingFileName(r.trailName, r.startedAt, r.runId)) + '">Download recording</a></div>' +
       '</div></td></tr>'
   }
 
@@ -2048,6 +2232,7 @@
     ensureUx()
     ux = { step: 'upload', files: [], docs: [], err: '', selected: {}, open: {}, edits: {}, shared: null, progress: 0 }
     $('aspUxBg').classList.add('show')
+    document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop
     uxDraw()
   }
   function ensureUx() {
@@ -2096,7 +2281,7 @@
     }
     // Extraction already saved this document's requirements + scenarios to the DB — closing here loses
     // nothing, it just parks the document under Drafts, resumable via uxResumeDraft() on this same screen.
-    if (ux.docs.length && ['review', 'generated', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
+    if (ux.docs.length && ['review', 'scenarios', 'details'].indexOf(ux.step) >= 0) {
       uxClose()
       toast('Saved as a draft — continue it anytime from Drafts.')
       if (cur) renderProject(cur.project.id, currentTab())
@@ -2109,6 +2294,7 @@
     var touched = ux && ux.created && ux.created.length
     ux = null
     var bg = $('aspUxBg'); if (bg) bg.classList.remove('show')
+    document.body.style.overflow = ''   // #539: restore background scroll
     if (!touched || !cur) return
     // The new test cases (and their run results) are listed under Test Cases.
     if (currentTab() === 'test-cases') refreshTab('test-cases'); else go({ asp: cur.project.id, tab: 'test-cases' })
@@ -2218,6 +2404,68 @@
       setup: cur.project.setupSteps || PX4_SETUP,   // PX4 steps (not shown to the user)
     }
   }
+  // The progress bar deliberately eases to 90% and waits there for the server's answer, so a request
+  // that never comes back looks exactly like a frozen UI. The server now gives up on a stalled analysis
+  // on its own; this is the belt-and-braces bound for the case where the answer never reaches us at all
+  // (dropped connection, sleeping laptop, a proxy quietly closing the socket). Kept above the server's
+  // own limit so its clearer, more specific message wins whenever it is the one that fires.
+  var UX_EXTRACT_TIMEOUT_MS = 330000
+  // Share of a file's band given to its upload — the one stretch whose progress is really measurable.
+  // PROPORTIONAL to how much there is to send: a 1 KB text file goes out in a single packet, so handing it
+  // a flat quarter of the bar made the bar jump 0 → 25% the instant the request left and then sit there.
+  // A document big enough for the upload to actually take time still earns the full share.
+  var UX_UPLOAD_PCT = 25, UX_UPLOAD_FULL_BYTES = 4 * 1024 * 1024
+  function uxUploadShare(bytes) { return Math.min(UX_UPLOAD_PCT, UX_UPLOAD_PCT * (Number(bytes) || 0) / UX_UPLOAD_FULL_BYTES) }
+  // The analysis stretch. It used to ease to 90 in ~32s and STOP there, which with a single document is
+  // the whole bar frozen on 90 for the rest of the wait — reported over and over as "stuck at 90%".
+  // Now: ease to 90 over ~59s, then keep creeping a point every 3s up to 99. The bar is never still
+  // while work is outstanding, and 99 is never passed — reaching 100 means the answer actually arrived.
+  var UX_EASE_TO = 90, UX_CREEP_CAP = 99, UX_CREEP_MS = 3000
+  // Which phase the bar is in, for the line above it. Read by both the initial render and uxPaint().
+  function uxPhaseLabel() {
+    if (!ux) return 'Analyzing document…'
+    var total = (ux.files && ux.files.length) || 1
+    var which = total > 1 ? ' ' + Math.min((ux.fileIdx || 0) + 1, total) + ' of ' + total : ''
+    return (ux.uploaded ? 'Analyzing' : 'Uploading') + ' document' + which + '…'
+  }
+  var UX_SLOW_MSG = 'This document is taking longer than expected to analyse. Try again, or split it into smaller documents.'
+  function uxExtractSignal(cancelSignal) {
+    try {
+      if (AbortSignal.any && AbortSignal.timeout) return AbortSignal.any([cancelSignal, AbortSignal.timeout(UX_EXTRACT_TIMEOUT_MS)])
+    } catch (e) { /* older browser: fall back to cancel-only, exactly as before */ }
+    return cancelSignal
+  }
+  // POSTs the file over XHR rather than fetch(), for one reason: fetch cannot report how many bytes have
+  // actually gone out, and the upload is the one part of this wait whose progress is genuinely knowable.
+  // onProgress receives a real 0..1 fraction of bytes sent. Rejects with the abort signal's own reason, so
+  // the caller still tells a user cancel (AbortError) from the timeout backstop (TimeoutError) exactly as
+  // it did with fetch. Resolves with the response either way — HTTP errors are the caller's to read.
+  function uxUpload(url, fd, signal, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest(), done = false
+      function fail(e) { if (!done) { done = true; reject(e) } }
+      if (signal && signal.aborted) return fail(signal.reason || new Error('aborted'))
+      xhr.open('POST', url)
+      xhr.withCredentials = true   // same as fetch's credentials: 'include'
+      if (xhr.upload) {
+        xhr.upload.onprogress = function (e) { if (e && e.lengthComputable && e.total) onProgress(e.loaded / e.total) }
+        // Every byte is out; from here the wait is the server's analysis, which reports nothing.
+        xhr.upload.onload = function () { onProgress(1) }
+      } else { onProgress(1) }   // no upload events to be had: treat the send as done so the bar moves on
+      xhr.onload = function () {
+        if (done) return
+        done = true
+        var d = {}
+        try { d = JSON.parse(xhr.responseText || '{}') } catch (e) { /* non-JSON body: leave it empty */ }
+        resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, data: d })
+      }
+      xhr.onerror = function () { fail(new Error('Network error')) }
+      xhr.onabort = function () { fail((signal && signal.reason) || new Error('aborted')) }
+      if (signal) signal.addEventListener('abort', function () { try { xhr.abort() } catch (e) { } })
+      // No Content-Type header: the browser must set it, so the multipart boundary is correct.
+      xhr.send(fd)
+    })
+  }
   // Extracts every queued file in turn (one /extract call per file — the server's extraction and the
   // test-case-creation endpoint are both scoped to a single document). A file that fails doesn't stop
   // the rest; its error is collected and shown once review is reached (or, if every file failed, the
@@ -2225,25 +2473,67 @@
   // file whenever more than one document is involved, so two documents' "TS-001" never collide once
   // their scenarios are merged into one selection/edit list below.
   async function uxExtract() {
-    ux.step = 'extracting'; ux.err = ''; ux.progress = 4; ux.docs = []; uxDraw()
-    // The server answers each file in one go; ease the bar toward 90% meanwhile so the wait is visible.
-    ux.timer = setInterval(function () {
-      if (!ux || ux.step !== 'extracting') return
-      ux.progress = Math.min(90, ux.progress + (90 - ux.progress) * 0.05 + 0.3)
-      var bar = $('uxBar'), pct = $('uxPct'); if (bar) bar.style.width = ux.progress + '%'; if (pct) pct.textContent = Math.round(ux.progress) + '%'
-    }, 400)
+    ux.step = 'extracting'; ux.err = ''; ux.progress = 0; ux.docs = []
     var mine = ux, p = pid(), total = ux.files.length, failed = []
+    // Two of the three things this bar could show are genuinely knowable, and both are now used:
+    // every file owns an equal band of the bar (finishing one is REAL progress — bytes of the job done),
+    // and inside a band the upload share is the REAL fraction of bytes sent. Only the middle part — the
+    // server's analysis, which reports nothing at all until it answers — is still eased, and it is the
+    // only part that is. ux.filePct is position within the current file, 0..100.
+    ux.fileIdx = 0; ux.filePct = 0; ux.creepAt = 0; ux.upShare = 0; ux.uploaded = false; ux.ana = 0
+    function uxPaint() {
+      if (!ux || ux !== mine) return
+      var band = 100 / total
+      ux.progress = Math.min(100, ux.fileIdx * band + (ux.filePct / 100) * band)
+      var bar = $('uxBar'), pct = $('uxPct'), ph = $('uxPhase')
+      if (bar) bar.style.width = ux.progress + '%'
+      if (pct) pct.textContent = Math.round(ux.progress) + '%'
+      if (ph) ph.textContent = uxPhaseLabel()
+    }
+    uxDraw()
+    // Only the analysis stretch is animated, over the CURRENT file's band — normalized per file, so the
+    // pace is the same whether one document was queued or five. Two phases, and the second is the point:
+    //   ease   25 → 90 over ~59s (same 6:1 curve as before, retuned from 0.031/0.186, which got there in 32s)
+    //   creep  90 → 99, one point every 3s, so the bar KEEPS MOVING while the server is still thinking
+    // It is still a timer, not a measurement — the analysis is one model call that reports nothing until it
+    // answers. 99 is the hard stop: only the answer arriving takes it to 100.
+    ux.timer = setInterval(function () {
+      if (!ux || ux !== mine || ux.step !== 'extracting') return
+      if (!ux.uploaded) return   // still uploading — that stretch is a real measurement
+      if (ux.ana < 1) {
+        // Eased on a NORMALIZED 0..1 track and then mapped onto whatever is left between the upload share
+        // and 90, so the analysis stretch always takes ~59s whether the upload claimed 0% or the full 25%.
+        ux.ana = Math.min(1, ux.ana + (1 - ux.ana) * 0.0241 + 0.001446)
+        ux.filePct = Math.max(ux.filePct, ux.upShare + ux.ana * (UX_EASE_TO - ux.upShare))
+      } else if (ux.filePct < UX_CREEP_CAP) {
+        var now = Date.now()
+        if (!ux.creepAt) ux.creepAt = now
+        if (now - ux.creepAt < UX_CREEP_MS) return          // not due yet; nothing to repaint
+        ux.filePct = Math.min(UX_CREEP_CAP, ux.filePct + 1)
+        // Advance by exactly one interval rather than to `now`, so the steps cannot drift later and later.
+        ux.creepAt += UX_CREEP_MS
+      } else return                                          // parked at 99 until the answer lands
+      uxPaint()
+      // 500ms, so UX_CREEP_MS (3000) divides the tick exactly and a creep step lands on the 3s mark.
+    }, 500)
     ux.ctrl = new AbortController()
     for (var i = 0; i < total; i++) {
       var f = ux.files[i]
+      ux.upShare = uxUploadShare(f.size); ux.uploaded = false; ux.ana = 0; ux.creepAt = 0
       try {
         var fd = new FormData()
         fd.append('file', f, f.name)
-        var r = await fetch('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
-          { method: 'POST', body: fd, credentials: 'include', signal: ux.ctrl.signal })
+        var r = await uxUpload('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
+          fd, uxExtractSignal(ux.ctrl.signal), function (frac) {
+            // Real bytes-sent fraction, mapped into this file's upload share. Monotonic: never walks back.
+            if (ux !== mine) return
+            ux.filePct = Math.max(ux.filePct, frac * ux.upShare)
+            if (frac >= 1) ux.uploaded = true   // every byte is out; the analysis ease takes over
+            uxPaint()
+          })
         if (ux !== mine) return
         if (r.status === 401) { location.href = '/login'; return }
-        var d = await r.json().catch(function () { return {} })
+        var d = r.data
         if (!r.ok) { failed.push(f.name + ': ' + (d.error || ('Extraction failed (' + r.status + ')'))); continue }
         if (total > 1) {
           var tag = (i + 1) + '.'
@@ -2253,8 +2543,22 @@
         d.scenarios.forEach(function (s) { ux.selected[s.id] = true })   // all extracted test cases are created by default
         ux.docs.push({ docId: d.docId, fileName: f.name, fileSize: f.size, srcFile: f, srcUrl: null, result: d })
       } catch (e) {
+        // AbortError is the user's own Cancel/X — the dialog is already closing, nothing to report.
+        // TimeoutError is uxExtractSignal's backstop: the answer never came, so say that plainly
+        // instead of leaving the bar parked at its 90% ceiling.
         if (ux !== mine || e.name === 'AbortError') return
-        failed.push(f.name + ': ' + e.message)
+        // Two different failures land here, and they want different words. The backstop firing means the
+        // analysis was still running and we gave up waiting; anything else that reaches this raw fetch()
+        // is the connection itself (it arrives as the browser's own "Failed to fetch"). Most specific
+        // first, so a timeout is never mislabelled as a lost connection.
+        failed.push(f.name + ': ' + (
+          e.name === 'TimeoutError' ? UX_SLOW_MSG
+            : (e.network || uxIsNetworkFail(e.message)) ? UX_NET_TEXT
+              : e.message))
+      } finally {
+        // Worked or failed, this file is finished with — snap to the end of its band. Unlike the easing
+        // above, this step is real: that much of the queue is genuinely done.
+        if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; ux.creepAt = 0; ux.uploaded = false; ux.ana = 0; uxPaint() }
       }
     }
     if (ux !== mine) return
@@ -2294,7 +2598,7 @@
       if (!byDoc[sc._docId]) { byDoc[sc._docId] = []; docOrder.push(sc._docId) }
       byDoc[sc._docId].push(sc)
     })
-    var created = [], failed = []
+    var created = [], failed = [], netLost = false
     for (var di = 0; di < docOrder.length; di++) {
       var docId = docOrder[di], items = byDoc[docId]
       try {
@@ -2310,14 +2614,24 @@
         })
         if (ux !== mine) return
         created = created.concat(out.created.map(function (c) { return Object.assign({ testCaseId: c.testCaseId }, byDb[c.scenarioId]) }))
-        failed = failed.concat(out.failed.map(function (f) { return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error } }))
+        failed = failed.concat(out.failed.map(function (f) {
+          // The SERVER lost its connection mid-create, so this is its side, not the user's.
+          if (uxIsNetworkFail(f.error)) netLost = true
+          return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error }
+        }))
       } catch (e) {
         if (ux !== mine) return
+        // Covers both ends: the request never leaving (e.network), and the server answering 502/503/504
+        // because it could not complete — a database blip mid-create arrives as the latter.
+        if (uxIsRetryable(e)) netLost = true
         failed = failed.concat(items.map(function (sc) { return { s: sc, msg: e.message } }))
       }
     }
     if (ux !== mine) return
     ux.created = created; ux.failed = failed
+    // A connection problem is ONE problem with one answer — try again — not N separate per-test-case
+    // failures. Answer it once, instead of repeating the driver's wording against every row.
+    if (netLost) { ux.step = 'netlost'; return uxDraw() }
     if (ux.failed.length) { ux.step = 'done'; return uxDraw() }
     var n = ux.created.length
     uxClose()   // → Test Cases tab, refreshed with the new test cases
@@ -2329,6 +2643,25 @@
     if (a === 'removefile') { ux.files.splice(Number(el.getAttribute('data-idx')), 1); return uxDraw() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
+    if (a === 'retryadd') {
+      // Opened by uxShowNetLost (e.g. a draft that would not reopen): retry means re-run THAT, not the
+      // add step — there are no test cases in flight to re-add.
+      if (typeof ux.netRetry === 'function') { var again = ux.netRetry; ux.netRetry = null; uxClose(); return again() }
+      // Drop whatever DID get created before the connection went, so a retry adds only what is missing
+      // (the server would refuse a second one with "already created from this scenario" anyway — this
+      // just keeps that out of the user's face). If the drop happened after everything was created,
+      // there is nothing left to retry: close out as a normal success.
+      var done = ux.created || []
+      done.forEach(function (s) { if (s && s.id) delete ux.selected[s.id] })
+      ux.failed = []
+      if (!uxSel().length) {
+        var added = done.length
+        uxClose()
+        return toast(plural(added, 'test case') + ' added to Test Cases')
+      }
+      ux.created = []
+      return uxCreate()
+    }
     if (a === 'source') {
       var doc = ux.docs[Number(el.getAttribute('data-idx'))]
       if (!doc) return
@@ -2344,18 +2677,19 @@
       return
     }
     if (a === 'toggle') { var id = el.getAttribute('data-id'); ux.open[id] = !ux.open[id]; return uxDraw() }
+    if (a === 'filter') { ux.filter = el.getAttribute('data-filter'); return uxDraw() }
     if (a === 'runone') return uxRunOne(el.getAttribute('data-id'))
     if (a === 'run') { ux.step = 'details'; ux.err = ''; uxSaveStep('details'); return uxDraw() }
     if (a === 'create') return uxCreate()
     if (a === 'finish') return uxClose()
-    var NEXT = { generate: 'generated', scenarios: 'scenarios' }
+    var NEXT = { generate: 'scenarios' }
     if (NEXT[a]) { ux.step = NEXT[a]; ux.err = ''; uxSaveStep(NEXT[a]); return uxDraw() }
     if (a === 'back') {
       if (ux.step === 'details') uxReadShared()
       // A resumed draft has no upload/review history behind it (no files queued) — Back from its first
       // screen (Review Extracted Requirements) just leaves it parked instead of walking into that.
       if (ux.resumed && ux.step === 'review') return uxRequestClose()
-      ux.step = { uploaded: 'upload', review: 'uploaded', generated: 'review', scenarios: 'generated', details: 'scenarios' }[ux.step] || 'upload'
+      ux.step = { uploaded: 'upload', review: 'uploaded', scenarios: 'review', details: 'scenarios' }[ux.step] || 'upload'
       ux.err = ''; uxSaveStep(ux.step); return uxDraw()
     }
   }
@@ -2393,6 +2727,46 @@
     }
     return h + '</div>' + (active <= 3 ? '<div class="ux-steplbl">Step ' + active + ' of 3</div>' : '')
   }
+  // A dropped/flaky connection reaches this wizard as whatever raw string the failing layer produced —
+  // the browser's own "Failed to fetch" / "Load failed" when OUR request never left, or the server
+  // handing back its database driver's wording ("fetch failed", ECONNRESET…) once per test case when
+  // ITS connection went instead. Both are the same thing to the person waiting, and both used to be
+  // listed verbatim against every row. Recognised here so they can be answered once, with a retry.
+  // "Temporary connection problem…" is the SERVER's own catch-all wording (lib/error-response.ts) when a
+  // request dies mid-flight — typically its database connection dropping. It reads fine once, but it was
+  // being repeated against all 16 test cases, which is the thing being complained about.
+  var UX_NET_RE = /failed to fetch|fetch failed|networkerror|load failed|unable to connect|econnreset|econnrefused|enotfound|etimedout|socket connection was closed|network ?error|connection (?:problem|lost)/i
+  function uxIsNetworkFail(msg) { return UX_NET_RE.test(String(msg == null ? '' : msg)) }
+  // Whether a whole-request failure is the "nothing is wrong with your data, try again" kind. Status beats
+  // wording: api() stamps e.status from the response, and 502/503/504 all mean the server could not answer
+  // (its own catch-all answers 503), so they get the retry screen without depending on any message text.
+  // Shows the connection warning on its own, for the places that fail BEFORE the wizard has any state —
+  // reopening a draft fetches the document before anything is on screen. `retry` re-runs whatever failed,
+  // so Try Again means "open my draft again" there, not "re-add test cases". A failure that is NOT a
+  // connection problem keeps its own message as a toast: a popup offering a pointless retry would be worse.
+  function uxShowNetLost(e, retry, note) {
+    if (!uxIsRetryable(e)) { toast((e && e.message) || 'Something went wrong. Please try again.', true); return }
+    ensureUx()
+    ux = {
+      step: 'netlost', files: [], docs: [], err: '', selected: {}, open: {}, edits: {}, shared: null,
+      created: [], failed: [], progress: 0,
+      netNote: note || '', netRetry: retry,
+    }
+    $('aspUxBg').classList.add('show')
+    document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop
+    uxDraw()
+  }
+  function uxIsRetryable(e) {
+    if (!e) return false
+    if (e.network) return true
+    if (e.status === 502 || e.status === 503 || e.status === 504) return true
+    return uxIsNetworkFail(e.message)
+  }
+  // One wording for every connection failure in this wizard, whichever side dropped — this is the exact
+  // sentence the bug report specifies, so what the user is told matches what was asked for. (NET_MSG
+  // above belongs to AutoSim run polling, "…this run could not be followed", and reads as a non-sequitur
+  // here.)
+  var UX_NET_TEXT = 'Network connection lost. Please check your internet connection and try again.'
   function uxBtn(act, label, primary, opts) {
     opts = opts || {}
     return '<button type="button" class="btn ' + (primary ? 'btn-indigo' : 'btn-ghost') + '" data-ux="' + act + '"' + (opts.disabled ? ' disabled' : '') + '>' +
@@ -2403,22 +2777,28 @@
   // view the original) / done (uploaded checkmark) — each needs its own data-idx for its action.
   function uxFileCard(file, opts) {
     opts = opts || {}
-    return '<div class="ux-file"><span class="ux-fic">' + ui('doc', 18) + '</span><div class="ux-fmeta"><b>' + esc(file.name) + '</b><span>' + esc(uxSize(file.size)) + '</span></div>' +
+    return '<div class="ux-file"><span class="ux-fic">' + ui('doc', 22) + '</span><div class="ux-fmeta"><b>' + esc(file.name) + '</b><span>' + esc(uxSize(file.size)) + '</span></div>' +
       (opts.source ? '<button type="button" class="ux-link" data-ux="source" data-idx="' + opts.idx + '">View source ' + ui('ext', 12) + '</button>' : '') +
       (opts.remove ? '<button type="button" class="ux-link" data-ux="removefile" data-idx="' + opts.idx + '" aria-label="Remove ' + esc(file.name) + '">' + ui('x', 14) + '</button>' : '') +
       (opts.done ? '<span class="ux-fok" aria-label="Uploaded">' + ui('check', 12) + '</span>' : '') + '</div>'
   }
-  function uxTile(icon, n, label, cls) {
-    return '<div class="ux-tile ' + (cls || '') + '"><span class="ux-tic">' + ui(icon, 17) + '</span><div class="ux-tn">' + esc(n) + '</div><div class="ux-tk">' + esc(label) + '</div></div>'
+  // Plain summary tile (icon + number + label). Pass filterKey/activeFilter to make it a toggle button
+  // that filters the test case list below instead (used on the combined "Review Test Cases" screen).
+  function uxTile(icon, n, label, cls, filterKey, activeFilter) {
+    var inner = '<span class="ux-tic">' + ui(icon, 17) + '</span><div class="ux-tn">' + esc(n) + '</div><div class="ux-tk">' + esc(label) + '</div>'
+    if (filterKey == null) return '<div class="ux-tile ' + (cls || '') + '">' + inner + '</div>'
+    var active = (activeFilter || 'all') === filterKey
+    return '<button type="button" class="ux-tile ux-tile-btn' + (active ? ' active' : '') + ' ' + (cls || '') +
+      '" data-ux="filter" data-filter="' + filterKey + '" aria-pressed="' + active + '">' + inner + '</button>'
   }
-  function uxNote(text) { return '<div class="ux-note">' + ui('info', 15) + '<span>' + text + '</span></div>' }
+  function uxNote(text) { return '<div class="ux-note">' + ui('info', 18) + '<span>' + text + '</span></div>' }
   function uxErr() { return ux.err ? '<div class="ux-err" role="alert">' + esc(ux.err) + '</div>' : '' }
   function uxFrame(title, inner, left, right) {
     // KLAVITYKLA: only the body scrolls (see .ux-body/.asp-ux) — the title and the action row (with the
     // primary button) stay outside it so they're never pushed out of view by a long requirements/test-case list.
     return '<div class="ux-head"><div><div class="ux-eyebrow">Upload &amp; Extract</div><h2 id="aspUxTitle">' + esc(title) + '</h2></div>' +
       '<button type="button" class="ux-x" data-ux="close" aria-label="Close"' + (ux.step === 'creating' ? ' disabled' : '') + '>' + ui('x', 18) + '</button></div>' +
-      '<div class="ux-body">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
+      '<div class="ux-body' + (ux.step === 'review' ? ' ux-body-flow' : '') + '">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
   }
 
   // One extracted test case: header (name + Needs Info/Ready pill) and, when opened, its edit form.
@@ -2480,7 +2860,7 @@
           '<p class="ux-lead">Upload the functional requirement document(s) to generate test scenarios.</p>' +
           (ux.files.length ? ux.files.map(function (f, i) { return uxFileCard(f, { remove: true, idx: i }) }).join('') +
             '<button type="button" class="ux-link" data-ux="browse">+ Add more files</button>'
-            : '<div class="ux-drop" id="uxDrop" data-ux="browse" role="button" tabindex="0">' + ui('cloud', 30) +
+            : '<div class="ux-drop" id="uxDrop" data-ux="browse" role="button" tabindex="0">' + ui('cloud', 44) +
             '<div><b>Drag &amp; drop files here</b>, or <span class="ux-linktxt">browse</span></div><div class="ux-hint">PDF, DOCX, TXT, MD · Max 25 MB each</div></div>') +
           '<input type="file" id="uxFile" accept=".pdf,.docx,.txt,.md" multiple hidden>',
           '', uxBtn('cancel', 'Cancel') + uxBtn('upload', 'Upload', true, { disabled: !ux.files.length }))
@@ -2494,8 +2874,12 @@
       case 'extracting':
         h = uxFrame('Extracting Requirements', uxStepper(3) +
           '<div class="ux-center"><div class="ux-hero">' + ui('doc', 34) + '<span class="ux-spark">' + ui('spark', 14) + '</span></div>' +
-          '<p>Analyzing document' + (ux.files.length > 1 ? 's' : '') + ' and extracting details…</p>' +
-          '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div></div>',
+          // Named so uxPaint() can keep it in step with the bar: "Uploading" while bytes are still going
+          // out (a real measurement), then "Analyzing", and which document when several were queued.
+          '<p id="uxPhase">' + esc(uxPhaseLabel()) + '</p>' +
+          '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div>' +
+          // The bar holds at 90% until the server answers; without this the wait reads as a freeze.
+          '<p class="ux-hint">A long document can take a few minutes. You can cancel and try a smaller one.</p></div>',
           '', uxBtn('cancel', 'Cancel'))
         break
       case 'review':
@@ -2531,24 +2915,29 @@
           }).join(''),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('generate', 'Generate Test Scenarios', true))
         break
-      case 'generated':
-        h = uxFrame('Test Scenarios Generated', uxStepper(4) +
-          '<div class="ux-tiles three">' + uxTile('list', sc.length, 'Test Scenarios', 'blue') + uxTile('check', ready.length, 'Ready', 'green') +
-          uxTile('alert', sc.length - ready.length, 'Incomplete', sc.length - ready.length ? 'warn' : '') + '</div>' +
-          uxNote('All of them will be added to Test Cases. Each one is linked to the requirement it verifies.' + (sc.length - ready.length ? ' Incomplete ones are missing details you can fill in before adding them.' : '')),
-          uxBtn('back', 'Back', false, { back: true }), uxBtn('scenarios', 'Review Test Cases', true))
-        break
       case 'scenarios':
-        var allSel = sc.length > 0 && sel.length === sc.length
+        // KD-3249: "Test Scenarios Generated" (summary only) and "Review Test Cases" (the actual edit/
+        // select list) used to be two separate popups, forcing an extra click just to get to the list.
+        // One combined screen now: the summary tiles double as filters over the same list below, so the
+        // whole review happens without leaving this screen. Filter is remembered in ux.filter ('all' by
+        // default) and only affects which rows are SHOWN — selection/edits still cover every test case.
+        var allSel = sc.length > 0 && sel.length === sc.length, filt = ux.filter || 'all'
+        var shown = sc.filter(function (s) { return filt === 'ready' ? uxReady(s) : filt === 'incomplete' ? !uxReady(s) : true })
         h = uxFrame('Review Test Cases',
+          '<div class="ux-tiles three">' + uxTile('list', sc.length, 'Test Scenarios', 'blue', 'all', filt) + uxTile('check', ready.length, 'Ready', 'green', 'ready', filt) +
+          uxTile('alert', sc.length - ready.length, 'Incomplete', sc.length - ready.length ? 'warn' : '', 'incomplete', filt) + '</div>' +
+          uxNote('All of them will be added to Test Cases. Each one is linked to the requirement it verifies.' + (sc.length - ready.length ? ' Incomplete ones are missing details you can fill in before adding them.' : '')) +
           '<p class="ux-lead">Every test case extracted from <b>' + esc(uxFileNamesLabel()) + '</b> is selected and will be added to Test Cases. Open one to edit its steps; untick any you don&#39;t want. Start URL and login are set on the next step.</p>' +
-          (sc.length ? '<div class="ux-list">' + sc.map(function (s) { return uxRow(s, true) }).join('') + '</div>' +
+          (sc.length ? '<div class="ux-list">' + (shown.length ? shown.map(function (s) { return uxRow(s, true) }).join('') : '<div class="empty">No test cases match this filter.</div>') + '</div>' +
             '<label class="ux-allready"><input type="checkbox" id="uxAllReady"' + (allSel ? ' checked' : '') + '> <span id="uxAllCount">' + esc(uxAllLabel()) + '</span></label>'
             : '<div class="empty">No test cases were found in this document.</div>'),
           uxBtn('back', 'Back', false, { back: true }), uxBtn('run', sel.length ? uxAddLabel(sel.length) : 'Select test cases', true, { disabled: !sel.length }))
         break
       case 'details':
-        var sh = ux.shared || { url: uxStartUrl() || '', exec: '', cred: '', group: '', status: 'active' }
+        // KD: defaulted to "No group" even when the user opened Upload & Extract from a specific group's
+        // filtered Test Cases list — same fix as openTestCaseWizard()'s "+ New test case" (which already
+        // gets this right): default to the group currently filtered on, not always blank.
+        var sh = ux.shared || { url: uxStartUrl() || '', exec: '', cred: '', group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), status: 'active' }
         var accs = cur.accounts || [], needLogin = sel.filter(function (s) { return s.needsLogin }).length
         if (!sh.exec) sh.exec = needLogin && accs.length ? 'creds' : 'none'
         if (!sh.cred && accs[0]) sh.cred = accs[0].id
@@ -2583,6 +2972,19 @@
           '<div class="ux-progress"><div class="ux-bar ux-indet"><span></span></div></div></div>',
           '', '')
         break
+      case 'netlost':
+        // The connection dropped while adding. One plain message and a retry, rather than the driver's
+        // "Failed to fetch" repeated against every test case. Nothing is lost: the extraction is already
+        // saved server-side, and anything that DID get created is skipped on retry (see 'retryadd').
+        h = uxFrame('Connection Problem',
+          '<div class="ux-center"><div class="ux-hero">' + ui('alert', 32) + '</div>' +
+          '<p>' + esc(UX_NET_TEXT) + '</p>' +
+          uxNote(ux.netNote || (ux.created.length
+            ? plural(ux.created.length, 'test case') + ' ' + (ux.created.length === 1 ? 'was' : 'were') + ' added before the connection dropped. Trying again adds only the rest.'
+            : 'No test cases were added. Nothing is lost — your extracted test cases are saved as a draft.')) +
+          '</div>',
+          uxBtn('finish', 'Close'), uxBtn('retryadd', 'Try Again', true))
+        break
       case 'done':   // only shown when some test cases could not be added
         h = uxFrame('Some Test Cases Were Not Added',
           '<div class="ux-tiles two">' + uxTile('check', ux.created.length, 'Added', 'green') + uxTile('alert', ux.failed.length, 'Not added', 'warn') + '</div>' +
@@ -2592,11 +2994,20 @@
         break
     }
     // Keep scroll positions across redraws on the same step (expanding a scenario redraws the dialog).
-    var modal = box.parentNode, oldList = box.querySelector('.ux-list')
-    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0 } : null
+    // .ux-body is kept too: on "Review Extracted Requirements" IT is the scroller, so without this,
+    // opening a requirement half way down the list threw the view back to the top of the dialog.
+    var modal = box.parentNode, oldList = box.querySelector('.ux-list'), oldBody = box.querySelector('.ux-body')
+    // "Complete Test Case Details" is a plain form (no big list to use the extra width) — keep it at its
+    // original, narrower width while every other step uses the wider shared card.
+    modal.classList.toggle('ux-narrow', ux.step === 'details')
+    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0, b: oldBody ? oldBody.scrollTop : 0 } : null
     ux.lastStep = ux.step
     box.innerHTML = h
-    if (keep) { modal.scrollTop = keep.m; var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l }
+    if (keep) {
+      modal.scrollTop = keep.m
+      var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l
+      var nb = box.querySelector('.ux-body'); if (nb) nb.scrollTop = keep.b
+    }
     if (ux.step === 'upload') {
       var drop = $('uxDrop')
       if (drop) {
@@ -2616,6 +3027,9 @@
     go(b.getAttribute('data-asp-switch') === 'projects' ? { asp: 'list' } : null)
   })
 
-  window.klavAsp = { sync: sync, refresh: refresh, params: PARAMS }
+  // KD-3272: the sidebar's AutoSims link, clicked while a module / test case is open, goes back to the list.
+  // Returns true when it navigated; false when the list is already showing (nothing to do).
+  function home() { var s = state(); if (!s.asp || s.asp === 'list') return false; go({ asp: 'list' }); return true }
+  window.klavAsp = { sync: sync, refresh: refresh, home: home, params: PARAMS }
   if (document.body && document.body.getAttribute('data-view') === 'autosims') sync()
 })()

@@ -10,6 +10,8 @@
 // and the composer wiring. Every write bumps `updatedAt`; a session older than SESSION_TTL_MS is treated
 // as abandoned (getActiveSession returns null + reaps it) so a stale report never silently re-appears.
 
+import type { WalkState } from '@klavity/core/modal'
+
 /** One captured screenshot, tagged with the page it came from (KLA-412's core requirement). */
 export interface EvidenceShot {
   id: string
@@ -66,6 +68,8 @@ export interface EvidenceSession {
   /** "Report Multiple Issues" results (the AI's ticket list + the reporter's edits/selections) for the
    *  walkthrough recording `recordingId`, so Minimize → Resume keeps "N issues identified" instead of losing it. */
   multi?: { recordingId: string; items: unknown[]; original: unknown[] | null } | null
+  /** KD-3151: the issues marked in a walkthrough (pictures + notes), so a page load never loses them. */
+  walk?: WalkState | null
   isOpen?: boolean
   /** KD-3088: the reporter's "Mask numbers" choice, so Resume re-opens the composer with the same state. */
   maskNumbers?: boolean
@@ -312,6 +316,16 @@ export async function setMulti(sessionId: string, multi: EvidenceSession['multi'
   const cur = await getById(sessionId)
   if (!cur) return null
   cur.multi = multi ? JSON.parse(JSON.stringify(multi)) : null
+  cur.updatedAt = Date.now()
+  await putSession(cur)
+  return cur
+}
+
+/** KD-3151: store (or clear with null) the walkthrough's marked issues. */
+export async function setWalk(sessionId: string, walk: WalkState | null): Promise<EvidenceSession | null> {
+  const cur = await getById(sessionId)
+  if (!cur) return null
+  cur.walk = walk
   cur.updatedAt = Date.now()
   await putSession(cur)
   return cur

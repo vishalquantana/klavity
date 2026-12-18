@@ -7,7 +7,7 @@ const HTML = await Bun.file(import.meta.dir + "/public/index.html").text()
 const PROFILE = await Bun.file(import.meta.dir + "/public/sim-profile.html").text()
 
 test("Sim profile: Open in Studio → Studio page, Edit → the Sim's edit view", () => {
-  expect(PROFILE).toContain("const studioUrl = pq('/app')")
+  expect(PROFILE).toContain("const studioUrl = pq('/app?focus=' + encodeURIComponent(SIM_ID))")
   expect(PROFILE).toContain("const editUrl = pq('/app?sim=' + encodeURIComponent(SIM_ID))")
   expect(PROFILE).toMatch(/href="\$\{studioUrl\}">\$\{ic\('sparkles'\)\} Open in Studio/)
   expect(PROFILE).toMatch(/href="\$\{editUrl\}"[^>]*>\$\{ic\('pencil'\)\} Edit</)

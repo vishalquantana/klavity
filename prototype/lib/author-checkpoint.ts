@@ -72,12 +72,16 @@ export function userFacingStallReason(
   const notSaved = /\[checkpoint not saved[^\]]*\]/i.test(r)
   r = r.replace(/\s*\[[^\]]*checkpoint not saved[^\]]*\]/gi, "").trim()
   if (/checkpoint not saved/i.test(r)) r = "AutoSim stopped."   // malformed note: never leak it
+  // KD-3266: the machine lost its internet connection (DNS / refused / reset / browser net errors). Matched on the error CODES, not
+  // on the "network error:" prefix every model failure carries, so a plain model timeout is not mislabelled as a lost connection.
+  const offline = /\b(enotfound|eai_again|enetunreach|enetdown|ehostunreach|econnrefused|econnreset)\b|getaddrinfo|fetch failed|err_internet_disconnected|err_name_not_resolved|err_network_changed|err_connection_(refused|reset|closed|timed_out)/i.test(r)
   const recoverableBase =
     /^browser\/page problem/i.test(r) ? "The browser closed unexpectedly while AutoSim was working."
     : /^network error/i.test(r) ? "The connection dropped while AutoSim was working."
     : /step watchdog/i.test(r) ? "AutoSim stopped making progress, so the run was ended."
     : /^interrupted by a server restart/i.test(r) ? "The server restarted while AutoSim was working."
     : /^stale heartbeat/i.test(r) ? "AutoSim stopped responding."
+    : offline ? "The internet connection was lost while AutoSim was working, so it could not reach the AI service or the app. Check your connection."
     : null
 
   const pausedStatus = session.status === "stalled" || session.status === "needs_auth"

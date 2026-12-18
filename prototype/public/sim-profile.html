@@ -89,6 +89,11 @@ html.embed .wrap{max-width:none;padding-top:8px}
 .fb-m .tag{font-family:var(--mono);font-size:10px;background:var(--ink-3);padding:2px 7px;border-radius:5px;color:var(--paper-dim)}
 .tag.sev-high{color:var(--rose)} .tag.sev-medium{color:var(--amber)}
 .outsum{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:13px}
+/* KD-3245: the outcome chips are filters */
+button.oc{border:1px solid transparent;cursor:pointer;font:inherit;font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase}
+button.oc:hover{filter:brightness(1.08)}
+button.oc.all{background:var(--ink-3);color:var(--paper-dim)}
+button.oc[aria-pressed="true"]{border-color:currentColor;box-shadow:0 0 0 1px currentColor inset}
 
 /* transcripts */
 .tx{padding:12px 0;border-top:1px solid var(--line)}
@@ -160,7 +165,9 @@ const fmtDate = (ts) => ts ? new Date(Number(ts)).toLocaleDateString(undefined,{
 
 // /sim/<id> + ?project=<pid>
 const SIM_ID = decodeURIComponent((location.pathname.match(/^\/sim\/([^/]+)/) || [,""])[1] || "")
-const PROJECT_ID = new URLSearchParams(location.search).get("project") || ""
+// `let`: load()'s 404 fallback re-points this at the project that actually holds the Sim, so later
+// project-scoped calls (Add transcript, edits) hit the same project (KD-3244).
+let PROJECT_ID = new URLSearchParams(location.search).get("project") || ""
 const pq = (p) => PROJECT_ID ? p + (p.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(PROJECT_ID) : p
 
 const OUTCOME = {
@@ -190,12 +197,26 @@ function traitsCard(traits) {
     </div>`).join("") + `</div>`
 }
 
+// KD-3245: clicking an outcome chip (Confirmed / Dismissed / In triage) filters the list to that status; clicking it again, or "All", clears it.
+let fbAll = [], fbFilter = null
+function setFbFilter(k) {
+  fbFilter = (k && k !== fbFilter) ? k : null
+  const host = document.getElementById("fbWrap")
+  if (host) host.innerHTML = feedbackCard(fbAll)
+}
+window.setFbFilter = setFbFilter
+
 function feedbackCard(feedback) {
+  fbAll = feedback
   if (!feedback.length) return `<div class="card"><div class="empty">This Sim hasn't filed any feedback yet.</div></div>`
-  const counts = feedback.reduce((a,f)=>{a[f.outcome]=(a[f.outcome]||0)+1;return a},{})
-  const sum = ["confirmed","dismissed","pending"].filter(k=>counts[k]).map(k =>
-    `<span class="oc ${k}">${ic(OUTCOME[k].icon)} ${counts[k]} ${esc(OUTCOME[k].label.toLowerCase())}</span>`).join("")
-  return `<div class="outsum">${sum}</div><div class="card">` + feedback.map(f => {
+  const pick = (f) => OUTCOME[f.outcome] ? f.outcome : "pending"   // unknown outcomes count as in triage, like the badge
+  const kinds = ["confirmed","dismissed","pending"]
+  const byKind = feedback.reduce((a,f)=>{const k=pick(f);a[k]=(a[k]||0)+1;return a},{})
+  if (fbFilter && !byKind[fbFilter]) fbFilter = null
+  const sum = `<button type="button" class="oc all" aria-pressed="${fbFilter?"false":"true"}" onclick="setFbFilter(null)">All ${feedback.length}</button>` + kinds.filter(k=>byKind[k]).map(k =>
+    `<button type="button" class="oc ${k}" aria-pressed="${fbFilter===k?"true":"false"}" onclick="setFbFilter('${k}')">${ic(OUTCOME[k].icon)} ${byKind[k]} ${esc(OUTCOME[k].label.toLowerCase())}</button>`).join("")
+  const shown = fbFilter ? feedback.filter(f => pick(f) === fbFilter) : feedback
+  return `<div class="outsum">${sum}</div><div class="card">` + shown.map(f => {
     const o = OUTCOME[f.outcome] || OUTCOME.pending
     return `
     <div class="fb">
@@ -256,7 +277,7 @@ async function load() {
       const pr = await fetch('/api/projects', { signal: ctrl.signal }).then(x => x.ok ? x.json() : {}).catch(() => ({}))
       for (const p of (pr.projects || [])) {
         const attempt = await fetch('/api/sims/' + encodeURIComponent(SIM_ID) + '/profile?project=' + encodeURIComponent(p.id), { signal: ctrl.signal })
-        if (attempt.ok) { r = attempt; break }
+        if (attempt.ok) { r = attempt; PROJECT_ID = String(p.id); break }
       }
     }
     if (r.status === 401) { location.href = "/login"; return }
@@ -300,7 +321,8 @@ async function load() {
   }
   const s = data.sim || {}
   // KD-1458: "Open in Studio" lands on the Sims Studio page itself; "Edit" deep-links to this Sim's edit view.
-  const studioUrl = pq('/app')
+  // KD-3242: ?focus= makes the Studio scroll straight to this Sim in its list (?sim= is the edit view).
+  const studioUrl = pq('/app?focus=' + encodeURIComponent(SIM_ID))
   const editUrl = pq('/app?sim=' + encodeURIComponent(SIM_ID))
   // v3 vocabulary (JTBD 3.7): resolve the two-axis simClass (User/Client), preferring the explicit
   // field and falling back to the legacy type shim (internal maps to user, else client). NEVER label a
@@ -378,7 +400,7 @@ async function load() {
       <div>
         <div class="sec">
           <div class="sec-h">${ic('bug')} Feedback &amp; triage outcomes <span class="ct mono">${(data.feedback||[]).length}</span></div>
-          ${feedbackCard(data.feedback || [])}
+          <div id="fbWrap">${feedbackCard(data.feedback || [])}</div>
         </div>
       </div>
     </div>`
@@ -407,7 +429,7 @@ async function txAddSubmit() {
   try {
     const r = await fetch(pq('/api/transcripts'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transcript: text })
+      body: JSON.stringify({ transcript: text, simId: SIM_ID })
     })
     if (!r.ok) { const d = await r.json().catch(()=>({})); m.textContent = d.error || 'Error adding transcript.'; m.className = 'tx-add-msg bad'; return }
     m.textContent = 'Saved! Refreshing…'; m.className = 'tx-add-msg ok'
