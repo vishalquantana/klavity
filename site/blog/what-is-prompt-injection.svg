@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Prompt injection: untrusted text entering a model's instruction stream">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <rect x="48" y="60" width="240" height="92" rx="10" fill="#f5f0e8" fill-opacity="0.05" stroke="#4ade80" stroke-width="1.6"/>
+  <rect x="68" y="84" width="130" height="7" rx="3.5" fill="#4ade80" fill-opacity="0.85"/>
+  <rect x="68" y="102" width="186" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="68" y="120" width="104" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.3"/>
+  <circle cx="265" cy="79" r="7" fill="#4ade80"/>
+  <path d="M261.5 79l2.6 2.8 5-5.4" fill="none" stroke="#1e1b2e" stroke-width="1.8" stroke-linecap="round"/>
+  <rect x="48" y="252" width="240" height="92" rx="10" fill="#f5f0e8" fill-opacity="0.05" stroke="#f87171" stroke-width="1.6" stroke-dasharray="7 5"/>
+  <rect x="68" y="276" width="150" height="7" rx="3.5" fill="#f87171" fill-opacity="0.9"/>
+  <rect x="68" y="294" width="186" height="7" rx="3.5" fill="#f87171" fill-opacity="0.45"/>
+  <rect x="68" y="312" width="86" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.25"/>
+  <circle cx="265" cy="271" r="7" fill="#f87171"/>
+  <line x1="265" y1="267.5" x2="265" y2="272.5" stroke="#1e1b2e" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="265" cy="275.6" r="1.1" fill="#1e1b2e"/>
+  <path d="M288 106 L352 170" fill="none" stroke="#4ade80" stroke-width="2" stroke-opacity="0.65"/>
+  <path d="M288 298 L352 234" fill="none" stroke="#f87171" stroke-width="2" stroke-opacity="0.8"/>
+  <polyline points="344,163 353,171 345,179" fill="none" stroke="#4ade80" stroke-width="2" stroke-opacity="0.65"/>
+  <polyline points="345,225 353,233 344,241" fill="none" stroke="#f87171" stroke-width="2" stroke-opacity="0.8"/>
+  <rect x="356" y="150" width="196" height="104" rx="12" fill="#6366f1" fill-opacity="0.18" stroke="#6366f1" stroke-width="2"/>
+  <circle cx="454" cy="186" r="15" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <circle cx="454" cy="186" r="4.5" fill="#6366f1"/>
+  <rect x="396" y="216" width="116" height="7" rx="3.5" fill="#6366f1" fill-opacity="0.55"/>
+  <rect x="416" y="232" width="76" height="7" rx="3.5" fill="#6366f1" fill-opacity="0.3"/>
+  <path d="M552 202 L620 202" fill="none" stroke="#f5f0e8" stroke-opacity="0.4" stroke-width="2"/>
+  <polyline points="612,194 620,202 612,210" fill="none" stroke="#f5f0e8" stroke-opacity="0.4" stroke-width="2"/>
+  <rect x="624" y="96" width="128" height="58" rx="9" fill="#f5f0e8" fill-opacity="0.06" stroke="#f87171" stroke-width="1.6"/>
+  <circle cx="650" cy="125" r="8" fill="none" stroke="#f87171" stroke-width="1.8"/>
+  <line x1="650" y1="117" x2="650" y2="133" stroke="#f87171" stroke-width="1.8"/>
+  <line x1="642" y1="125" x2="658" y2="125" stroke="#f87171" stroke-width="1.8"/>
+  <rect x="668" y="121" width="62" height="7" rx="3.5" fill="#f87171" fill-opacity="0.5"/>
+  <rect x="624" y="174" width="128" height="58" rx="9" fill="#f5f0e8" fill-opacity="0.06" stroke="#f87171" stroke-width="1.6"/>
+  <path d="M643 197h14M650 190v14" fill="none" stroke="#f87171" stroke-width="1.8" stroke-linecap="round"/>
+  <rect x="668" y="199" width="46" height="7" rx="3.5" fill="#f87171" fill-opacity="0.5"/>
+  <rect x="624" y="252" width="128" height="58" rx="9" fill="#f5f0e8" fill-opacity="0.06" stroke="#4ade80" stroke-width="1.6"/>
+  <path d="M644 281l5 5 10-11" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="668" y="277" width="58" height="7" rx="3.5" fill="#4ade80" fill-opacity="0.5"/>
+  <rect x="48" y="372" width="704" height="2" rx="1" fill="#6366f1" fill-opacity="0.35"/>
+</svg>

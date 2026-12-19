@@ -1307,5 +1307,12 @@
     "excerpt": "The best testRigor alternative depends on who writes and maintains your tests. An honest comparison of six AI QA tools for agencies and solo builders.",
     "category": "Compare",
     "date": "2026-12-18"
+  },
+  {
+    "slug": "what-is-prompt-injection",
+    "title": "What Is Prompt Injection? A QA Guide for AI Features",
+    "excerpt": "Prompt injection is when untrusted text an AI feature reads gets treated as instructions to follow, letting a stranger redirect what your app does.",
+    "category": "Learn",
+    "date": "2026-12-19"
   }
 ]
