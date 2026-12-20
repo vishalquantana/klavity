@@ -40,7 +40,8 @@
     "ai user acceptance testing": "ai-user-acceptance-testing",
     "can ai replace qa testers": "can-ai-replace-qa-testers",
     "ai test data generation": "ai-test-data-generation",
-    "ai security testing": "ai-security-testing"
+    "ai security testing": "ai-security-testing",
+    "ai api testing": "ai-api-testing"
   },
   "tier-b": {
     "how to qa a vibe-coded app": "how-to-qa-a-vibe-coded-app",

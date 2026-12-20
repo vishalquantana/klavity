@@ -1,0 +1,206 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI API Testing: Catch Broken Endpoints Before Clients Do · Klavity</title>
+<meta name="description" content="AI API testing uses AI to generate, run and maintain checks on your endpoints - schema, auth and error paths - not just status codes.">
+<link rel="canonical" href="https://klavity.in/blog/ai-api-testing">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="AI API Testing: Catch Broken Endpoints Before Clients Do"><meta property="og:description" content="AI API testing uses AI to generate, run and maintain checks on your endpoints - schema, auth and error paths - not just status codes.">
+<meta property="og:url" content="https://klavity.in/blog/ai-api-testing"><meta property="og:image" content="https://klavity.in/blog/ai-api-testing.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AI API Testing: Catch Broken Endpoints Before Clients Do"><meta name="twitter:description" content="AI API testing uses AI to generate, run and maintain checks on your endpoints - schema, auth and error paths - not just status codes."><meta name="twitter:image" content="https://klavity.in/blog/ai-api-testing.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"AI API Testing: Catch Broken Endpoints Before Clients Do","description":"AI API testing uses AI to generate, run and maintain checks on your endpoints - schema, auth and error paths - not just status codes.","datePublished":"2026-12-20","dateModified":"2026-12-20","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ai-api-testing.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ai-api-testing","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"AI API Testing: Catch Broken Endpoints Before Clients Do","item":"https://klavity.in/blog/ai-api-testing"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ai-api-testing"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is AI API testing?","acceptedAnswer":{"@type":"Answer","text":"AI API testing is using AI to generate, run and maintain checks against your API endpoints - request shape, response schema, status codes, auth rules and error paths - rather than hand-writing every assertion. The AI reads your routes, spec or captured traffic, proposes the cases a developer would skip, and updates those checks when the endpoint legitimately changes."}},{"@type":"Question","name":"Why don't UI tests catch API bugs?","acceptedAnswer":{"@type":"Answer","text":"Frontends hide them. A failed request caught in a try/catch renders an empty list, optimistic UI shows 'Saved' before the write is confirmed, and cached state can render a correct-looking screen from a broken endpoint. A click-through test passes while the network panel shows a 500."}},{"@type":"Question","name":"What should API tests assert beyond the status code?","acceptedAnswer":{"@type":"Answer","text":"Response schema (field names, types, nullability), error paths for 400/401/403/404/409/422/429/500, auth and ownership checks with more than one user, empty and boundary states, idempotency on double-submit, and pagination or ordering. If you only add two, make them schema validation and auth/ownership."}},{"@type":"Question","name":"Does AI-generated code need more API testing?","acceptedAnswer":{"@type":"Answer","text":"It needs it earlier. A screen and its backend route are often generated in separate prompts and are each internally plausible, so contract drift - items vs results, userId vs user_id - type-checks locally and fails at runtime. Models also reliably produce the success branch and omit the 401, 429 and conflict cases unless asked."}},{"@type":"Question","name":"How do you add API testing to an existing project?","acceptedAnswer":{"@type":"Answer","text":"Capture the real traffic from your three most important flows, freeze each response as a schema assertion, fan out the unhappy paths for every captured request, run the suite on every deploy, and keep the checks self-healing so legitimate renames produce a reviewed update instead of a red build someone disables."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Insights · 2026-12-20</div>
+    <h1>AI API Testing: Catch Broken Endpoints Before Clients Do</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">8 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI API testing: requests fanned out against an endpoint, with schema and error-path checks">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="660" cy="70" r="150" fill="#6366f1" opacity="0.07"/>
+
+  <!-- client / request source -->
+  <rect x="48" y="150" width="150" height="120" rx="12" fill="#f5f0e8" opacity="0.06" stroke="#6366f1" stroke-width="1.5"/>
+  <rect x="48" y="150" width="150" height="26" rx="12" fill="#6366f1" opacity="0.25"/>
+  <circle cx="66" cy="163" r="4" fill="#f5f0e8" opacity="0.5"/>
+  <rect x="66" y="196" width="100" height="7" rx="3.5" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="66" y="212" width="72" height="7" rx="3.5" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="66" y="244" width="54" height="7" rx="3.5" fill="#6366f1" opacity="0.6"/>
+
+  <!-- fan-out request arrows -->
+  <path d="M198 184 C 262 184 268 108 332 108" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.85"/>
+  <path d="M198 210 C 262 210 268 178 332 178" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.85"/>
+  <path d="M198 236 C 262 236 268 248 332 248" fill="none" stroke="#f87171" stroke-width="2" opacity="0.85"/>
+  <path d="M198 258 C 262 258 268 318 332 318" fill="none" stroke="#f87171" stroke-width="2" opacity="0.85"/>
+  <polyline points="326,102 336,108 326,114" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <polyline points="326,242 336,248 326,254" fill="none" stroke="#f87171" stroke-width="2"/>
+
+  <!-- endpoint response rows -->
+  <rect x="344" y="86" width="296" height="44" rx="8" fill="#f5f0e8" opacity="0.05" stroke="#4ade80" stroke-width="1.4"/>
+  <circle cx="370" cy="108" r="9" fill="#4ade80" opacity="0.2"/>
+  <polyline points="365,108 369,112 376,103" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <rect x="392" y="104" width="150" height="8" rx="4" fill="#4ade80" opacity="0.45"/>
+
+  <rect x="344" y="156" width="296" height="44" rx="8" fill="#f5f0e8" opacity="0.05" stroke="#4ade80" stroke-width="1.4"/>
+  <circle cx="370" cy="178" r="9" fill="#4ade80" opacity="0.2"/>
+  <polyline points="365,178 369,182 376,173" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <rect x="392" y="174" width="118" height="8" rx="4" fill="#4ade80" opacity="0.45"/>
+
+  <rect x="344" y="226" width="296" height="44" rx="8" fill="#f87171" opacity="0.08" stroke="#f87171" stroke-width="1.6"/>
+  <circle cx="370" cy="248" r="9" fill="#f87171" opacity="0.25"/>
+  <line x1="366" y1="244" x2="374" y2="252" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <line x1="374" y1="244" x2="366" y2="252" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <rect x="392" y="244" width="176" height="8" rx="4" fill="#f87171" opacity="0.6"/>
+
+  <rect x="344" y="296" width="296" height="44" rx="8" fill="#f87171" opacity="0.08" stroke="#f87171" stroke-width="1.6"/>
+  <circle cx="370" cy="318" r="9" fill="#f87171" opacity="0.25"/>
+  <line x1="366" y1="314" x2="374" y2="322" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <line x1="374" y1="314" x2="366" y2="322" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <rect x="392" y="314" width="134" height="8" rx="4" fill="#f87171" opacity="0.6"/>
+
+  <!-- schema check column -->
+  <rect x="676" y="86" width="76" height="254" rx="10" fill="#6366f1" opacity="0.12" stroke="#6366f1" stroke-width="1.5"/>
+  <rect x="696" y="112" width="36" height="6" rx="3" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="696" y="182" width="36" height="6" rx="3" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="696" y="252" width="36" height="6" rx="3" fill="#f87171" opacity="0.55"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI API testing uses AI to generate, run and maintain checks against your endpoints - request shape, response schema, auth rules and error paths - instead of hand-writing every assertion. It matters most where the frontend and backend were built in separate passes and have quietly drifted apart. Assert on the response contract, not the status code: a route can return 200 OK with the wrong field names entirely.</div>
+    <div class="prose"><p><strong>AI API testing</strong> is the practice of using AI to generate, run and maintain checks against your application's API endpoints — request shape, response schema, status codes, auth rules and error paths — instead of hand-writing every assertion. In practice it means an AI agent reads your routes, OpenAPI spec or network traffic, proposes the cases a human would forget (expired tokens, empty arrays, 429s, malformed bodies), and keeps those checks working when the endpoint changes. It matters most where code ships faster than anyone can verify it: agency projects handed to a client on Friday, and AI-assisted apps where the frontend and backend were generated in separate prompts and have quietly drifted apart.</p>
+
+<h2>What is AI API testing, and how is it different from writing API tests by hand?</h2>
+<p>Hand-written API tests are only as complete as the developer's imagination on the day they wrote them. They tend to cover the happy path — the request the feature was built for — and skip the dozen ways a real client can send something slightly wrong. AI API testing flips the starting point: the AI enumerates the input space first, then writes assertions for each branch.</p>
+<p>The useful mental model is three jobs:</p>
+<ul>
+<li><strong>Generation</strong> — derive candidate cases from a spec, route file, or captured traffic, including the unhappy paths nobody specced.</li>
+<li><strong>Execution</strong> — run them against a real environment and compare responses to an expected contract, not just a status code.</li>
+<li><strong>Maintenance</strong> — when a response field is renamed, update the assertion instead of failing forever or being deleted in frustration.</li>
+</ul>
+<p>Maintenance is the part that decides whether API tests survive. A suite that breaks on every legitimate change gets skipped, and a skipped suite is identical to no suite.</p>
+
+<h2>Why do API bugs survive UI testing?</h2>
+<p>Because a frontend is very good at hiding them. Three concrete failure modes we see repeatedly:</p>
+<ul>
+<li><strong>Swallowed errors.</strong> A failed <code>fetch</code> inside a <code>try/catch</code> with no rethrow renders an empty list. The page looks fine, the table is just empty, and a click-through test passes. The 500 is only visible in the network panel.</li>
+<li><strong>Optimistic UI.</strong> The interface shows "Saved" immediately and reconciles later. If the write actually 422'd, the user sees success until they refresh — and a test that asserts on visible text sees success too.</li>
+<li><strong>Cached or seeded state.</strong> The screen renders data that was already in the store from a previous page, so a broken endpoint produces a correct-looking screen.</li>
+</ul>
+<p>This is why evidence at the network layer matters more than a screenshot alone. A bug report that contains the failing request, its status, and the response body skips the entire "works on my machine" round trip. That is the same reasoning behind <a href="/blog/capturing-network-requests-for-bug-reports">capturing network requests in bug reports</a> — the UI tells you something is wrong, the network tells you what.</p>
+
+<h2>What should AI API testing actually check?</h2>
+<p>Status codes are the weakest assertion available. A route can return <code>200 OK</code> with the wrong field names, a stringified number, a null where the client expects an array, or yesterday's cached payload. Check the contract, not the ceremony.</p>
+<table>
+<thead><tr><th>Check</th><th>What it catches</th><th>Why it gets skipped</th></tr></thead>
+<tbody>
+<tr><td>Response schema (types, required fields, nullability)</td><td>Silent contract drift between frontend and backend</td><td>Status-code assertions feel like they already cover it</td></tr>
+<tr><td>Error paths: 400, 401, 403, 404, 409, 422, 429, 500</td><td>Missing error handling, leaked stack traces, generic "something went wrong"</td><td>Nobody writes a test for a failure they haven't seen yet</td></tr>
+<tr><td>Auth and ownership</td><td>User A reading user B's records by changing an ID</td><td>Tests run as a single logged-in user</td></tr>
+<tr><td>Empty and boundary states</td><td>Crashes on zero results, first item, very long strings, unicode</td><td>Seed data always has three tidy rows</td></tr>
+<tr><td>Idempotency and double-submit</td><td>Duplicate orders, double charges, repeated webhooks</td><td>Hard to trigger by hand</td></tr>
+<tr><td>Pagination and ordering</td><td>Page 2 repeating page 1, unstable sort</td><td>Needs more than one page of data to notice</td></tr>
+</tbody>
+</table>
+<p>If you only add two of these, make them <strong>schema validation</strong> and <strong>auth/ownership</strong>. The first catches the bug class that breaks the UI next week; the second catches the one that ends up in an incident report.</p>
+
+<h2>Why does AI-generated code need API testing more than hand-written code?</h2>
+<p>Not because AI writes worse code — because of how AI-assisted projects get assembled. A frontend screen and its backend route are often produced in separate prompts, in separate sessions, sometimes weeks apart. Each is internally consistent and plausible. Neither was written while looking at the other.</p>
+<p>The result is contract drift that type-checks locally and fails at runtime: the route returns <code>{ items: [...] }</code> and the component reads <code>data.results</code>; the handler expects <code>userId</code> and the form sends <code>user_id</code>. Related: the "unhappy path" is systematically under-generated. Ask a model for an endpoint and you reliably get the success branch; the 401, the 429 and the "record already exists" case arrive only if you ask for them. We covered the broader pattern in <a href="/blog/vibe-coded-app-api-integration-bugs">API integration bugs in vibe-coded apps</a>.</p>
+<p>So the AI that wrote the endpoint is not the right AI to decide the endpoint is fine. Generation and verification need to be separate passes, ideally with separate context — that separation is the whole premise of <a href="/blog/ai-qa-complete-guide">AI QA</a>.</p>
+
+<h2>How do you add AI API testing to an existing project?</h2>
+<p>You do not need a spec-first rewrite. Work from what the application already does:</p>
+<ol>
+<li><strong>Capture real traffic.</strong> Walk the three flows that would embarrass you if they broke — sign-up, checkout or the core create action, and anything that sends an email. Record the requests those flows actually make. That list, not your route file, is your test surface.</li>
+<li><strong>Freeze the contract.</strong> Turn each captured response into a schema assertion: field names, types, which fields may be null. This is the cheapest high-value step and it is where AI generation pays off immediately.</li>
+<li><strong>Fan out the unhappy paths.</strong> For every captured request, ask for the mutations: missing field, wrong type, no token, expired token, another user's ID, the same request twice. Assert the status <em>and</em> that the error body is structured rather than a stack trace.</li>
+<li><strong>Run them on every deploy.</strong> A suite that runs weekly tells you something broke sometime this week. Wire it into the same step that ships the code, as described in <a href="/blog/ai-qa-in-ci-cd-pipeline">AI QA in a CI/CD pipeline</a>.</li>
+<li><strong>Let the suite heal.</strong> When a field is legitimately renamed, the fix should be a reviewed update, not a red build that someone eventually comments out.</li>
+</ol>
+
+<h2>Where does Klavity fit?</h2>
+<p>Klavity approaches the API layer from the outside in, because that is where client-visible bugs live:</p>
+<ul>
+<li><strong><a href="/snap">Snap</a></strong> — right-click bug reports that carry the failing network request, console errors and page state with them, so an API failure arrives as evidence instead of "the dashboard is blank".</li>
+<li><strong><a href="/sims">Sims</a></strong> — AI personas that drive real flows against your app. Because they behave like differently-shaped users rather than one seeded account, they hit the empty states, the second page and the wrong-ID requests that single-user test runs never reach.</li>
+<li><strong><a href="/autosim">AutoSim</a></strong> — turns those runs into self-healing E2E tests, so the checks keep passing through legitimate refactors instead of rotting into a disabled suite.</li>
+</ul>
+
+<h2>What are the most common mistakes in API testing?</h2>
+<ul>
+<li><strong>Asserting only on status.</strong> <code>expect(res.status).toBe(200)</code> is a liveness check, not a correctness check.</li>
+<li><strong>Testing against mocks only.</strong> Mocks encode what you believe the server does. The bug is usually the gap between that belief and reality.</li>
+<li><strong>One auth context.</strong> If every test runs as the same admin-ish user, you will never find the authorization bug.</li>
+<li><strong>Testing in a vacuum.</strong> An endpoint that passes in isolation can still break the one screen that calls it — pair API checks with at least a thin <a href="/blog/ai-end-to-end-testing">end-to-end pass</a>.</li>
+<li><strong>Leaving it until handover.</strong> API coverage added the week of launch finds bugs at the worst possible moment to fix them.</li>
+</ul>
+
+<h2>Ready to find the broken endpoint before your client does?</h2>
+<p>If your app was shipped fast — by an agency on a deadline or by a founder with Cursor and a weekend — the endpoints most likely to be broken are the ones nobody has tried to break. Klavity runs that pass for you, captures the evidence when something fails, and keeps the checks alive as the code changes.</p>
+<p><a href="/onboarding"><strong>Try Klavity free →</strong></a> Scan your next client site, or your own app, and see what the network layer has been hiding.</p>
+</div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Assert on response schema, not just the 200</li><li>Test every error path: 401, 403, 409, 422, 429, 500</li><li>Run tests as a second user to catch ownership bugs</li><li>Capture real traffic first, then fan out the unhappy paths</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is AI API testing?</summary><p>AI API testing is using AI to generate, run and maintain checks against your API endpoints - request shape, response schema, status codes, auth rules and error paths - rather than hand-writing every assertion. The AI reads your routes, spec or captured traffic, proposes the cases a developer would skip, and updates those checks when the endpoint legitimately changes.</p></details><details><summary>Why don't UI tests catch API bugs?</summary><p>Frontends hide them. A failed request caught in a try/catch renders an empty list, optimistic UI shows 'Saved' before the write is confirmed, and cached state can render a correct-looking screen from a broken endpoint. A click-through test passes while the network panel shows a 500.</p></details><details><summary>What should API tests assert beyond the status code?</summary><p>Response schema (field names, types, nullability), error paths for 400/401/403/404/409/422/429/500, auth and ownership checks with more than one user, empty and boundary states, idempotency on double-submit, and pagination or ordering. If you only add two, make them schema validation and auth/ownership.</p></details><details><summary>Does AI-generated code need more API testing?</summary><p>It needs it earlier. A screen and its backend route are often generated in separate prompts and are each internally plausible, so contract drift - items vs results, userId vs user_id - type-checks locally and fails at runtime. Models also reliably produce the success branch and omit the 401, 429 and conflict cases unless asked.</p></details><details><summary>How do you add API testing to an existing project?</summary><p>Capture the real traffic from your three most important flows, freeze each response as a schema assertion, fan out the unhappy paths for every captured request, run the suite on every deploy, and keep the checks self-healing so legitimate renames produce a reviewed update instead of a red build someone disables.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

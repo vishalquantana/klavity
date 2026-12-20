@@ -1314,5 +1314,12 @@
     "excerpt": "Prompt injection is when untrusted text an AI feature reads gets treated as instructions to follow, letting a stranger redirect what your app does.",
     "category": "Learn",
     "date": "2026-12-19"
+  },
+  {
+    "slug": "ai-api-testing",
+    "title": "AI API Testing: Catch Broken Endpoints Before Clients Do",
+    "excerpt": "AI API testing uses AI to generate, run and maintain checks on your endpoints - schema, auth and error paths - not just status codes.",
+    "category": "Insights",
+    "date": "2026-12-20"
   }
 ]

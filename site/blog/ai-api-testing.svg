@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI API testing: requests fanned out against an endpoint, with schema and error-path checks">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="660" cy="70" r="150" fill="#6366f1" opacity="0.07"/>
+
+  <!-- client / request source -->
+  <rect x="48" y="150" width="150" height="120" rx="12" fill="#f5f0e8" opacity="0.06" stroke="#6366f1" stroke-width="1.5"/>
+  <rect x="48" y="150" width="150" height="26" rx="12" fill="#6366f1" opacity="0.25"/>
+  <circle cx="66" cy="163" r="4" fill="#f5f0e8" opacity="0.5"/>
+  <rect x="66" y="196" width="100" height="7" rx="3.5" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="66" y="212" width="72" height="7" rx="3.5" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="66" y="244" width="54" height="7" rx="3.5" fill="#6366f1" opacity="0.6"/>
+
+  <!-- fan-out request arrows -->
+  <path d="M198 184 C 262 184 268 108 332 108" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.85"/>
+  <path d="M198 210 C 262 210 268 178 332 178" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.85"/>
+  <path d="M198 236 C 262 236 268 248 332 248" fill="none" stroke="#f87171" stroke-width="2" opacity="0.85"/>
+  <path d="M198 258 C 262 258 268 318 332 318" fill="none" stroke="#f87171" stroke-width="2" opacity="0.85"/>
+  <polyline points="326,102 336,108 326,114" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <polyline points="326,242 336,248 326,254" fill="none" stroke="#f87171" stroke-width="2"/>
+
+  <!-- endpoint response rows -->
+  <rect x="344" y="86" width="296" height="44" rx="8" fill="#f5f0e8" opacity="0.05" stroke="#4ade80" stroke-width="1.4"/>
+  <circle cx="370" cy="108" r="9" fill="#4ade80" opacity="0.2"/>
+  <polyline points="365,108 369,112 376,103" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <rect x="392" y="104" width="150" height="8" rx="4" fill="#4ade80" opacity="0.45"/>
+
+  <rect x="344" y="156" width="296" height="44" rx="8" fill="#f5f0e8" opacity="0.05" stroke="#4ade80" stroke-width="1.4"/>
+  <circle cx="370" cy="178" r="9" fill="#4ade80" opacity="0.2"/>
+  <polyline points="365,178 369,182 376,173" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <rect x="392" y="174" width="118" height="8" rx="4" fill="#4ade80" opacity="0.45"/>
+
+  <rect x="344" y="226" width="296" height="44" rx="8" fill="#f87171" opacity="0.08" stroke="#f87171" stroke-width="1.6"/>
+  <circle cx="370" cy="248" r="9" fill="#f87171" opacity="0.25"/>
+  <line x1="366" y1="244" x2="374" y2="252" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <line x1="374" y1="244" x2="366" y2="252" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <rect x="392" y="244" width="176" height="8" rx="4" fill="#f87171" opacity="0.6"/>
+
+  <rect x="344" y="296" width="296" height="44" rx="8" fill="#f87171" opacity="0.08" stroke="#f87171" stroke-width="1.6"/>
+  <circle cx="370" cy="318" r="9" fill="#f87171" opacity="0.25"/>
+  <line x1="366" y1="314" x2="374" y2="322" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <line x1="374" y1="314" x2="366" y2="322" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <rect x="392" y="314" width="134" height="8" rx="4" fill="#f87171" opacity="0.6"/>
+
+  <!-- schema check column -->
+  <rect x="676" y="86" width="76" height="254" rx="10" fill="#6366f1" opacity="0.12" stroke="#6366f1" stroke-width="1.5"/>
+  <rect x="696" y="112" width="36" height="6" rx="3" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="696" y="182" width="36" height="6" rx="3" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="696" y="252" width="36" height="6" rx="3" fill="#f87171" opacity="0.55"/>
+</svg>
