@@ -37,7 +37,7 @@ test("first recording stalls, partial draft activated -> it becomes the test cas
   expect((await asp.getTestCase(P, tc))!.trailCount).toBe(1)
 })
 
-test("stalled re-record: the working AutoSim is untouched until the draft is activated, then archived", async () => {
+test("stalled re-record: the working AutoSim is untouched until the draft is activated, then it becomes a DRAFT (not archived)", async () => {
   const ap = await asp.createAutosimProject(P, { name: "Rerec" })
   const tc = await asp.createTestCase(P, ap, { name: "Login" })
   const s1 = await createAuthorSession(P, { name: "a", objective: "o", baseUrl: "https://x.test", testCaseId: tc })
@@ -48,7 +48,8 @@ test("stalled re-record: the working AutoSim is untouched until the draft is act
   expect(await asp.currentTrailId(P, tc)).toBe(v1)
   await approve(P, partial)
   expect(await asp.currentTrailId(P, tc)).toBe(partial)
-  expect(await status(v1)).toBe("archived")
+  expect(await status(v1)).toBe("draft")                       // old active script is demoted to draft, still reviewable
+  expect(await asp.currentTrailId(P, tc)).toBe(partial)         // the active one stays the test case's AutoSim
 })
 
 test("no-ops: trail without an author session, already-linked trail, another project's trail", async () => {
@@ -74,4 +75,89 @@ test("the approve route files a partial draft before activating it", () => {
 test("the draft-review Activate button refreshes the AutoSim projects pane after activating", () => {
   const h = readFileSync(new URL("./public/dashboard.html", import.meta.url), "utf8")
   expect(h).toContain("window.klavAsp.refresh()")
+})
+
+test("activating a partial draft saves the steps' security code on the test account (overwriting the old one); no label / no account -> untouched", async () => {
+  const TA = await import("./lib/test-accounts")
+  const { resolveCredRefs } = await import("./lib/trails-creds")
+  delete process.env.NODE_ENV; delete process.env.KLAV_ENV
+  await TA.createTestAccount(P, { name: "acct-otp", loginEmail: "a@test.local", password: "pw", otpCode: "111111" })
+  await TA.createTestAccount(P, { name: "acct-keep", loginEmail: "k@test.local", password: "pw", otpCode: "222222" })
+  const ap = await asp.createAutosimProject(P, { name: "Codes" })
+  const mk = async (name: string, objective: string, account: string) => {
+    const tc = await asp.createTestCase(P, ap, { name })
+    const sess = await createAuthorSession(P, { name, objective, baseUrl: "https://x.test", testCaseId: tc, testAccountName: account })
+    const trail = await createTrail(P, { name, baseUrl: "https://x.test" })
+    await updateAuthorSession(P, sess, { trailId: trail, status: "stalled" })
+    return trail
+  }
+  await approve(P, await mk("with code", "Log in. Enter the security code: 147853. Select the company.", "acct-otp"))
+  expect(await resolveCredRefs(P, "{{cred:acct-otp:otp}}")).toBe("147853")       // replaced the old 111111
+  await approve(P, await mk("no label", "Log in and open the dashboard", "acct-keep"))
+  expect(await resolveCredRefs(P, "{{cred:acct-keep:otp}}")).toBe("222222")      // steps carry no code: unchanged
+})
+
+test("run list: an activated partial draft shows its never-recorded steps as FAILED; a normal recording still passes", async () => {
+  const { addTrailStep, startWalkOwned, addRunStep, finishWalk, listTrailSteps } = await import("./lib/trails")
+  const intent = "1. Log in\n2. Enter the security code\n3. Select the company\n4. Wait for the dashboard"
+  const ap = await asp.createAutosimProject(P, { name: "Steps" })
+  async function scenario(name: string, sessionStatus: "stalled" | "crystallized") {
+    const tc = await asp.createTestCase(P, ap, { name })
+    const trail = await createTrail(P, { name, intent, baseUrl: "https://x.test" })
+    await addTrailStep(P, trail, { idx: 0, action: "navigate", actionValue: "https://x.test", userStep: 1 })
+    await addTrailStep(P, trail, { idx: 1, action: "click", userStep: 2 })      // steps 3 and 4 were never recorded
+    const sess = await createAuthorSession(P, { name, objective: intent, baseUrl: "https://x.test", testCaseId: tc })
+    await updateAuthorSession(P, sess, { trailId: trail, status: sessionStatus })
+    await asp.setTrailTestCase(P, trail, await asp.getTestCase(P, tc))
+    const { runId, ownerId } = await startWalkOwned(P, trail, "manual", null)
+    for (const st of await listTrailSteps(P, trail)) await addRunStep(P, { runId, trailId: trail, stepId: st.id, idx: st.idx, tier: "none", verdict: "green", confidence: 1, healed: false })
+    await finishWalk(P, runId, { status: "green", llmCalls: 0 }, ownerId)
+    return (await asp.testCaseRuns(P, tc))[0]
+  }
+  const partial = await scenario("partial", "stalled")
+  expect(partial).toMatchObject({ steps: 4, passed: 2, failed: 2, notRun: 0, status: "red" })
+  const normal = await scenario("normal", "crystallized")
+  expect(normal).toMatchObject({ steps: 4, passed: 4, failed: 0, status: "green" })
+})
+
+test("live run of a partial draft: unrecorded steps are pending (not passed) until the run finishes, then failed", async () => {
+  const { addTrailStep, startWalkOwned, addRunStep, listTrailSteps } = await import("./lib/trails")
+  const intent = "1. Log in\n2. Enter the security code\n3. Select the company\n4. Wait for the dashboard"
+  const ap = await asp.createAutosimProject(P, { name: "Live" })
+  const tc = await asp.createTestCase(P, ap, { name: "live" })
+  const trail = await createTrail(P, { name: "live", intent, baseUrl: "https://x.test" })
+  await addTrailStep(P, trail, { idx: 0, action: "navigate", actionValue: "https://x.test", userStep: 1 })
+  await addTrailStep(P, trail, { idx: 1, action: "click", userStep: 2 })
+  const sess = await createAuthorSession(P, { name: "live", objective: intent, baseUrl: "https://x.test", testCaseId: tc })
+  await updateAuthorSession(P, sess, { trailId: trail, status: "stalled" })
+  await asp.setTrailTestCase(P, trail, await asp.getTestCase(P, tc))
+  const { runId } = await startWalkOwned(P, trail, "manual", null)               // still running
+  for (const st of await listTrailSteps(P, trail)) await addRunStep(P, { runId, trailId: trail, stepId: st.id, idx: st.idx, tier: "none", verdict: "green", confidence: 1, healed: false })
+  const live = (await asp.testCaseRuns(P, tc))[0]
+  expect(live.status).toBe("running")
+  expect(live.failed).toBe(0)
+  expect(live.passed).toBe(2)                                                    // steps 3 and 4 are NOT counted as passed while live
+  expect(live.notRun).toBe(2)
+})
+
+test("a rejected security code fails the step that submitted it (the click itself worked), so the user step shows failed", async () => {
+  const { addTrailStep, startWalkOwned, addRunStep, finishWalk, listTrailSteps, failRunStep } = await import("./lib/trails")
+  const intent = "1. Log in\n2. Enter the security code\n3. Select the company\n4. Wait for the dashboard"
+  const ap = await asp.createAutosimProject(P, { name: "Code" })
+  const tc = await asp.createTestCase(P, ap, { name: "code" })
+  const trail = await createTrail(P, { name: "code", intent, baseUrl: "https://x.test" })
+  await addTrailStep(P, trail, { idx: 0, action: "navigate", actionValue: "https://x.test", userStep: 1 })
+  await addTrailStep(P, trail, { idx: 1, action: "type", actionValue: "{{cred:user:otp}}", userStep: 2 })
+  await addTrailStep(P, trail, { idx: 2, action: "click", userStep: 2 })                       // Submit
+  await asp.setTrailTestCase(P, trail, await asp.getTestCase(P, tc))
+  const { runId, ownerId } = await startWalkOwned(P, trail, "manual", null)
+  const steps = await listTrailSteps(P, trail)
+  for (const st of steps) await addRunStep(P, { runId, trailId: trail, stepId: st.id, idx: st.idx, tier: "none", verdict: "green", confidence: 1, healed: false })
+  expect(await failRunStep(P, runId, steps[2].id, "code rejected")).toBe(true)                 // what the runner does when sign-in does not complete
+  expect(await failRunStep(P, runId, "no_such_step", "x")).toBe(false)
+  await finishWalk(P, runId, { status: "red", llmCalls: 0, summary: { error: "auth_incomplete" } }, ownerId)
+  const run = (await asp.testCaseRuns(P, tc))[0]
+  expect(run.status).toBe("red")
+  expect(run.passed).toBe(1)          // step 1 only
+  expect(run.failed).toBeGreaterThanOrEqual(1)   // step 2 (security code) now fails, and so do the never-reached steps
 })
