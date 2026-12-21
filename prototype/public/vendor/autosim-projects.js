@@ -735,25 +735,40 @@
   }
   // Step 2 "Use an existing path": pick a project (e.g. PX4 MVP), then one of ITS test cases. The chosen test
   // case's execution steps are copied into step 3.
+  // KD-3201: the wizard prefetches the module list (and the first module's test cases) the moment it opens,
+  // while the user is still typing the name, so step 1 -> 2 no longer waits on two serial server round trips.
+  // Returns the in-flight promise so step 1's duplicate-name check reuses it instead of fetching again.
+  // `w` pins the wizard that started a load: a late response from a closed wizard must not leak into a new one.
+  function wizStep2Live(w) { return wiz === w && w.step === 2 && w.mode === 'existing' }
   function wizLoadProjects() {
-    if (wiz.projects || wiz.loadingProjects) return
-    wiz.loadingProjects = true
-    api('GET', '/api/autosim-projects').then(function (d) {
-      wiz.projects = d.projects || []
-      if (!wiz.srcId && wiz.projects.length) wiz.srcId = wiz.projects[0].id
-    }).catch(function (e) { wiz.projects = []; wiz.projErr = e.message }).then(function () {
-      wiz.loadingProjects = false
-      if (wiz.step === 2) { wizRender(); wizLoadCases() }
+    var w = wiz
+    if (w.projects) return Promise.resolve()
+    if (w.projPromise) return w.projPromise
+    w.loadingProjects = true
+    w.projPromise = api('GET', '/api/autosim-projects').then(function (d) {
+      w.projects = d.projects || []; w.projectId = d.projectId || ''
+      if (!w.srcId && w.projects.length) w.srcId = w.projects[0].id
+    }).catch(function (e) { w.projects = []; w.projErr = e.message }).then(function () {
+      w.loadingProjects = false
+      if (wiz !== w) return
+      wizLoadCases()
+      if (wizStep2Live(w)) wizRender()
     })
+    return w.projPromise
   }
   function wizLoadCases() {
-    if (!wiz.srcId || (wiz.cases && wiz.cases.id === wiz.srcId) || wiz.loadingCases === wiz.srcId) return
-    var id = wiz.loadingCases = wiz.srcId
+    var w = wiz
+    if (!w.srcId) return
+    w.caseCache = w.caseCache || {}
+    if (w.caseCache[w.srcId]) { w.cases = w.caseCache[w.srcId]; return }   // switching back to a module already seen is instant
+    if (w.loadingCases === w.srcId) return
+    var id = w.loadingCases = w.srcId
     api('GET', '/api/autosim-projects/' + encodeURIComponent(id)).then(function (d) {
-      if (wiz.srcId === id) wiz.cases = { id: id, list: d.testCases || [] }
-    }).catch(function (e) { if (wiz.srcId === id) wiz.cases = { id: id, list: [], err: e.message } }).then(function () {
-      if (wiz.loadingCases === id) wiz.loadingCases = null
-      if (wiz.step === 2 && wiz.srcId === id) wizRender()
+      w.caseCache[id] = { id: id, list: d.testCases || [] }
+    }).catch(function (e) { w.caseCache[id] = { id: id, list: [], err: e.message } }).then(function () {
+      if (w.srcId === id) w.cases = w.caseCache[id]   // a failure is cached too, so a render never re-fires a failing request in a loop
+      if (w.loadingCases === id) w.loadingCases = null
+      if (wizStep2Live(w) && w.srcId === id) wizRender()
     })
   }
   function wizExistingHtml() {
@@ -828,14 +843,15 @@
       wiz.name = $('mwName').value.trim(); wiz.description = $('mwDesc').value.trim()
       if (!wiz.name) { $('mwErr').textContent = 'Module name is required.'; $('mwName').focus(); return }
       // Duplicate-name check happens here (step 1), not at the final save in step 3.
-      var nxt = $('mwNext'); if (nxt) nxt.disabled = true
-      try {
-        var ex = await api('GET', '/api/autosim-projects'); wiz.projects = ex.projects || []; wiz.projectId = ex.projectId || ''
-        var low = wiz.name.toLowerCase()
-        if (wiz.projects.some(function (p) { return String(p.name || '').trim().toLowerCase() === low })) { $('mwErr').textContent = 'A module named "' + wiz.name + '" already exists.'; if (nxt) nxt.disabled = false; $('mwName').focus(); return }
-      } catch (e) { /* lookup failed: fall through, the server still enforces uniqueness on save */ }
-      if (nxt) nxt.disabled = false
-      wiz.step = 2; wizRender(); return
+      // KD-3201: checked against the list prefetched when the wizard opened (usually already here, so this is
+      // instant); if it is still in flight we wait for that same request rather than starting a new one.
+      var nxt = $('mwNext'), w = wiz
+      if (!w.projects) { if (nxt) nxt.disabled = true; await wizLoadProjects(); if (nxt) nxt.disabled = false }
+      if (wiz !== w || w.step !== 1) return   // closed or moved on while waiting
+      var low = w.name.toLowerCase()
+      // A failed lookup leaves projects empty: fall through, the server still enforces uniqueness on save.
+      if ((w.projects || []).some(function (p) { return String(p.name || '').trim().toLowerCase() === low })) { $('mwErr').textContent = 'A module named "' + w.name + '" already exists.'; $('mwName').focus(); return }
+      w.step = 2; wizRender(); return
     }
     if (wiz.step === 2) {
       var steps = '', pickUrl = ''
@@ -1432,6 +1448,7 @@
     var bg = ensureWiz()
     wiz = { step: 1, name: '', description: '', mode: 'existing', pathId: 'checkout' }
     wizRender(); bg.classList.add('show'); $('mwName').focus()
+    wizLoadProjects()   // KD-3201: prefetch step 2's data while the user fills in step 1
   }
   function editProject(p) {
     openForm({
@@ -1912,7 +1929,9 @@
     function actionLi(i) {
       var st = d.steps[i], current = i === curIdx
       return '<li' + liClass(st.verdict, current) + '>' + pillFor(st.verdict, st.healed, current) + ' <span>' + esc(stepText(st)) + '</span>' +
-        (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') + '</li>'
+        (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') +
+        // KD-3262: the recorded reason for the failure, so a failed step says why.
+        (st.verdict === 'red' ? (st.message ? '<div class="asp-fail-msg" style="font-size:12px;color:var(--rose);margin-top:2px" title="' + esc(st.message) + '">' + esc(st.message) + '</div>' : '<div class="muted" style="font-size:12px;margin-top:2px">No reason was recorded for this failure.</div>') : '') + '</li>'
     }
     if (!d.steps.length) return putSteps(run, '<span class="muted">This AutoSim has no recorded steps.</span>')
     // KD-3155: recordings that know the test case's own steps list each of THOSE steps (as the user wrote them, judged by
@@ -1927,6 +1946,8 @@
         : (!idx.length && g.verdict ? ' <span class="muted" title="Nothing to replay for this step: it was done together with another step, or needs no browser action (the browser is closed automatically when the run ends).">(no browser action needed)</span>' : '')
       return '<li' + liClass(g.verdict, current) + '><div class="asp-ustep-head">' + pillFor(g.verdict, g.healed, current) +
         ' <span>' + esc(g.text || ('Step ' + g.n)) + '</span>' + note + '</div>' +
+        // KD-3262: a failed step shows why it failed, from its first failed action.
+        (g.verdict === 'red' ? (function () { var f = idx.map(function (i) { return d.steps[i] }).filter(function (a) { return a && a.verdict === 'red' && a.message })[0]; return f ? '<div class="asp-fail-msg" style="font-size:12px;color:var(--rose);margin:2px 0 0 26px">' + esc(f.message) + '</div>' : '' })() : '') +
         (idx.length ? '<ol class="asp-substeps">' + idx.map(actionLi).join('') + '</ol>' : '') + '</li>'
     }).join('') + '</ol>')
   }
@@ -2161,7 +2182,7 @@
     return '<tr class="asp-video-row"><td colspan="7"><div class="asp-video" style="padding:6px 0">' +
       '<video data-run-video="' + esc(r.runId) + '" controls preload="metadata" playsinline src="' + esc(src) + '" style="width:100%;max-width:880px;border-radius:12px;background:#111;display:block"></video>' +
       '<div class="muted" data-video-error style="display:none;color:var(--rose);margin-top:6px">This recording couldn’t play here. Download it to view.</div>' +
-      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download="' + esc(recordingFileName(r.trailName, r.startedAt, r.runId)) + '">Download recording</a></div>' +
+      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download>Download recording</a></div>' +
       '</div></td></tr>'
   }
 

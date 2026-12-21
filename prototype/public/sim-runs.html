@@ -651,6 +651,9 @@ if (window.top !== window.self) document.addEventListener('click', function (e) 
   if (!h || h.charAt(0) === '#' || /^javascript/i.test(h)) return   // in-page anchors stay in the frame
   if (h.charAt(0) === '/' || /^https?:\/\//i.test(h)) {
     e.preventDefault()
+    // KD-3308: a link back into the dashboard ("Open report" → /dashboard?…#triage/<id>) is routed in place by the shell, so
+    // the shell is not reloaded and its report widget keeps any running video / issue recording going.
+    try { if (window.parent && typeof window.parent.klavOpenFromFrame === 'function' && window.parent.klavOpenFromFrame(h)) return } catch (err) { }
     try { if (window.parent && typeof window.parent.klavOpenSimDetail === 'function' && window.parent.klavOpenSimDetail(h)) return } catch (err) { }
     window.top.location.href = h
   }
