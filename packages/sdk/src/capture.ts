@@ -711,6 +711,75 @@ function isOneLineOnPage(el: Element): boolean {
   } catch { return false }
 }
 
+function isCanvasBlank(canvas: HTMLCanvasElement): boolean {
+  const probe = document.createElement("canvas")
+  probe.width = probe.height = 16
+  const ctx = probe.getContext("2d")
+  if (!ctx) return false
+  ctx.drawImage(canvas, 0, 0, 16, 16)
+  return !ctx.getImageData(0, 0, 16, 16).data.some((v, i) => i % 4 === 3 && v > 0)
+}
+
+const GL_REDRAW_BUDGET_MS = 800 // how long a map gets to redraw before the capture goes on without it
+const MAX_GL_CANVASES = 4
+
+/**
+ * Pictures of the WebGL canvases (maps, 3D views) inside the capture. The browser clears a WebGL canvas once
+ * its frame is on screen, so an idle map reads back empty; it can only be read right after it draws. Map
+ * libraries redraw when their container resizes, so make the container 1px shorter for one frame and read the
+ * canvas as soon as that draw finishes. A canvas that doesn't redraw in time is left as it was (empty).
+ */
+export async function snapshotWebglCanvases(root: Element, height = Infinity): Promise<Map<Element, string>> {
+  const shots = new Map<Element, string>()
+  const targets = Array.from(root.querySelectorAll("canvas")).filter((c) => {
+    const r = c.getBoundingClientRect()
+    if (r.width < 50 || r.height < 50 || r.top + window.scrollY >= height) return false
+    // 300×150 = a canvas nobody has set up yet; asking it for a context would create one and break the page's own.
+    return !(c.width === 300 && c.height === 150)
+  })
+  await Promise.all(targets.slice(0, MAX_GL_CANVASES).map(async (canvas) => {
+    try {
+      if (!isCanvasBlank(canvas)) return // readable as it is
+      const gl = (canvas.getContext("webgl2") ?? canvas.getContext("webgl")) as unknown as Record<string, unknown> | null
+      if (!gl) return
+      const hooked = ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"].filter((n) => typeof gl[n] === "function")
+      const nudged: [HTMLElement, string | null][] = []
+      try {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, GL_REDRAW_BUDGET_MS)
+          let queued = false
+          for (const name of hooked) {
+            const draw = gl[name] as (...a: unknown[]) => unknown
+            gl[name] = (...args: unknown[]) => {
+              const out = draw.apply(gl, args)
+              // The microtask runs once the page's whole draw callback is done, before the browser clears the canvas.
+              if (!queued && !shots.has(canvas)) {
+                queued = true
+                queueMicrotask(() => {
+                  queued = false
+                  try { if (!isCanvasBlank(canvas)) { shots.set(canvas, canvas.toDataURL()); resolve() } } catch { resolve() }
+                })
+              }
+              return out
+            }
+          }
+          // The library watches its own container, a few levels above the canvas.
+          for (let el = canvas.parentElement; el && el !== document.body && nudged.length < 4; el = el.parentElement) {
+            const h = parseFloat(getComputedStyle(el).height)
+            if (!(h > 1)) continue
+            nudged.push([el, el.getAttribute("style")])
+            el.style.setProperty("height", `${h - 1}px`, "important")
+          }
+        })
+      } finally {
+        for (const name of hooked) delete gl[name] // back to the prototype's method
+        for (const [el, style] of nudged) style === null ? el.removeAttribute("style") : el.setAttribute("style", style)
+      }
+    } catch { /* a canvas we can't read must not abort the capture */ }
+  }))
+  return shots
+}
+
 /**
  * The renderer freezes every box at its on-page width, but text (and fractional borders) measure a hair
  * differently inside the SVG, so a label that exactly fits its box dropped its last word to a second line
@@ -719,7 +788,7 @@ function isOneLineOnPage(el: Element): boolean {
  * The renderer only hands us the clone, so `enter` (its filter, parent-first) stacks each live element and
  * `leave` (its per-clone hook, children-first) pops the matching one.
  */
-function lineKeeper(root: Element): { enter: (n: Node) => void; leave: (cloned: Node) => void } {
+function lineKeeper(root: Element): { enter: (n: Node) => void; leave: (cloned: Node) => Element | undefined } {
   const stack: Element[] = [root]
   let frameDoc: Node | null = null
   return {
@@ -727,11 +796,12 @@ function lineKeeper(root: Element): { enter: (n: Node) => void; leave: (cloned: 
     leave: (cloned) => {
       // A same-origin iframe is cloned as its inner <html>, which is reported twice: once for the inner
       // document (never entered) and once for the iframe itself. Skip the first.
-      if (stack[stack.length - 1]?.tagName === "IFRAME" && cloned.nodeName.toUpperCase() === "HTML" && cloned !== frameDoc) { frameDoc = cloned; return }
+      if (stack[stack.length - 1]?.tagName === "IFRAME" && cloned.nodeName.toUpperCase() === "HTML" && cloned !== frameDoc) { frameDoc = cloned; return undefined }
       const el = stack.pop()
       const style = (cloned as HTMLElement).style
-      if (!el || !style || !isOneLineOnPage(el)) return
+      if (!el || !style || !isOneLineOnPage(el)) return el
       style.setProperty("white-space", /^(pre|break-spaces)(?!-line)/.test(getComputedStyle(el).whiteSpace) ? "pre" : "nowrap")
+      return el
     },
   }
 }
@@ -924,6 +994,7 @@ export async function safeToPngWithScale(
   const explicitSize = (opts.width && opts.height)
     ? { width: opts.width, height: opts.height }
     : undefined
+  let glShots = new Map<Element, string>()
   // One DOM render pass. Throws on a renderer failure / non-PNG result (→ wireframe fallback below).
   const renderOnce = async (): Promise<string> => {
     skipped = 0
@@ -948,7 +1019,12 @@ export async function safeToPngWithScale(
       scale: pixelRatio,
       ...(explicitSize ?? {}),
       font: fontOption,
-      onCloneEachNode: (cloned: Node) => { lines.leave(cloned); keepSelectedOption(cloned); blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies) },
+      onCloneEachNode: (cloned: Node) => {
+        const live = lines.leave(cloned)
+        const shot = live && glShots.get(live)
+        if (shot && cloned instanceof HTMLImageElement) cloned.src = shot // the renderer clones a canvas as an <img>
+        keepSelectedOption(cloned); blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies)
+      },
       onCloneNode: makeXmlSafe,
       includeStyleProperties: capturedStyleProperties(node),
       maximumCanvasSize: MAX_CAPTURE_CANVAS_EDGE,
@@ -970,6 +1046,8 @@ export async function safeToPngWithScale(
   // (fonts/images not yet decoded) — the classic blank/white first-capture. Bounded + skipped when there's
   // nothing to wait for, so a normal page stays fast.
   await settleForCapture(node, SETTLE_BUDGET_MS)
+  // Not for the background Sim reviews (skipFonts): they repeat, and must not keep making the page redraw.
+  if (!opts.skipFonts) glShots = await snapshotWebglCanvases(node, explicitSize?.height).catch(() => glShots)
   try {
     let out = await renderOnce()
     // KLAVITYKLA-460: never silently seed a blank shot. If the render came back blank/near-uniform, settle
