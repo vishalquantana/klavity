@@ -1,0 +1,180 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Coded App Accessibility Bugs: Find and Fix Them · Klavity</title>
+<meta name="description" content="Vibe coded app accessibility bugs are missing semantics: unreachable div buttons, unnamed icon buttons, placeholder labels, failing contrast.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-accessibility-bugs">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Vibe Coded App Accessibility Bugs: Find and Fix Them"><meta property="og:description" content="Vibe coded app accessibility bugs are missing semantics: unreachable div buttons, unnamed icon buttons, placeholder labels, failing contrast.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-accessibility-bugs"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-accessibility-bugs.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Vibe Coded App Accessibility Bugs: Find and Fix Them"><meta name="twitter:description" content="Vibe coded app accessibility bugs are missing semantics: unreachable div buttons, unnamed icon buttons, placeholder labels, failing contrast."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-accessibility-bugs.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Vibe Coded App Accessibility Bugs: Find and Fix Them","description":"Vibe coded app accessibility bugs are missing semantics: unreachable div buttons, unnamed icon buttons, placeholder labels, failing contrast.","datePublished":"2026-12-21","dateModified":"2026-12-21","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-accessibility-bugs.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-accessibility-bugs","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Vibe Coded App Accessibility Bugs: Find and Fix Them","item":"https://klavity.in/blog/vibe-coded-app-accessibility-bugs"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-accessibility-bugs"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does AI-generated code have accessibility problems?","acceptedAnswer":{"@type":"Answer","text":"Because prompts describe appearance, not behaviour. The fastest way to a correct-looking control is a styled div with an onClick handler, which renders and behaves identically under a mouse but is not in the tab order, does not respond to Enter or Space, and reports no role to assistive technology."}},{"@type":"Question","name":"Can I find accessibility bugs without a screen reader?","acceptedAnswer":{"@type":"Answer","text":"Yes, for most of them. Tab through the page with the mouse untouched, run your browser's built-in Lighthouse accessibility audit or the axe DevTools extension, then check the page at 200% zoom and 320px width. That combination catches keyboard traps, missing names, contrast failures and reflow breakage."}},{"@type":"Question","name":"Which accessibility bug should I fix first in a vibe-coded app?","acceptedAnswer":{"@type":"Answer","text":"Anything a keyboard cannot operate in signup, login, checkout or your primary form, because that is a user who cannot complete the flow at all. Then accessible names on icon buttons and inputs, then colour contrast, then heading structure and live regions for validation errors."}},{"@type":"Question","name":"How do I stop my AI generator from producing these bugs again?","acceptedAnswer":{"@type":"Answer","text":"Ask for semantic elements — button, a href, label, dialog — or for components built on an accessible primitive library such as Radix UI or Headless UI, which handle focus management and ARIA wiring. Put a rule in your project rules file requiring keyboard-operable controls with accessible names so it applies to every future generation."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-21</div>
+    <h1>Vibe Coded App Accessibility Bugs: Find and Fix Them</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Keyboard tab order skipping an unreachable div button in a generated app">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="660" cy="70" r="150" fill="#6366f1" opacity="0.07"/>
+  <circle cx="120" cy="370" r="110" fill="#6366f1" opacity="0.05"/>
+
+  <rect x="60" y="60" width="430" height="300" rx="14" fill="#f5f0e8" opacity="0.05" stroke="#6366f1" stroke-opacity="0.35"/>
+  <line x1="60" y1="96" x2="490" y2="96" stroke="#6366f1" stroke-opacity="0.35"/>
+  <circle cx="82" cy="78" r="5" fill="#f87171" opacity="0.8"/>
+  <circle cx="99" cy="78" r="5" fill="#f5f0e8" opacity="0.3"/>
+  <circle cx="116" cy="78" r="5" fill="#f5f0e8" opacity="0.3"/>
+
+  <rect x="92" y="126" width="180" height="12" rx="6" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="92" y="148" width="300" height="8" rx="4" fill="#f5f0e8" opacity="0.14"/>
+
+  <rect x="92" y="186" width="150" height="40" rx="8" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <rect x="112" y="201" width="80" height="10" rx="5" fill="#4ade80" opacity="0.75"/>
+  <polyline points="258,206 276,206" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <polyline points="268,199 276,206 268,213" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="292" y="186" width="150" height="40" rx="8" fill="#f87171" opacity="0.12"/>
+  <rect x="292" y="186" width="150" height="40" rx="8" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="6 5"/>
+  <rect x="312" y="201" width="80" height="10" rx="5" fill="#f87171" opacity="0.7"/>
+  <path d="M292 186 L442 226 M442 186 L292 226" stroke="#f87171" stroke-width="1.6" opacity="0.55"/>
+
+  <rect x="92" y="262" width="350" height="44" rx="8" fill="none" stroke="#f5f0e8" stroke-opacity="0.2"/>
+  <rect x="110" y="279" width="120" height="10" rx="5" fill="#f5f0e8" opacity="0.12"/>
+  <circle cx="420" cy="284" r="9" fill="none" stroke="#f87171" stroke-width="2"/>
+  <line x1="420" y1="279" x2="420" y2="285" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="420" cy="290" r="1.4" fill="#f87171"/>
+
+  <path d="M490 206 C 540 206, 540 150, 585 150" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M490 206 C 540 206, 540 262, 585 262" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 6" opacity="0.6"/>
+
+  <rect x="585" y="126" width="46" height="46" rx="8" fill="#4ade80" opacity="0.14" stroke="#4ade80" stroke-width="2"/>
+  <polyline points="596,150 605,159 621,139" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="585" y="238" width="46" height="46" rx="8" fill="#f87171" opacity="0.14" stroke="#f87171" stroke-width="2"/>
+  <line x1="597" y1="250" x2="619" y2="272" stroke="#f87171" stroke-width="3" stroke-linecap="round"/>
+  <line x1="619" y1="250" x2="597" y2="272" stroke="#f87171" stroke-width="3" stroke-linecap="round"/>
+
+  <rect x="650" y="138" width="90" height="9" rx="4.5" fill="#4ade80" opacity="0.4"/>
+  <rect x="650" y="155" width="60" height="7" rx="3.5" fill="#f5f0e8" opacity="0.14"/>
+  <rect x="650" y="250" width="90" height="9" rx="4.5" fill="#f87171" opacity="0.4"/>
+  <rect x="650" y="267" width="68" height="7" rx="3.5" fill="#f5f0e8" opacity="0.14"/>
+
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Vibe coded app accessibility bugs come from AI generators producing visually correct markup with no semantics: clickable divs a keyboard cannot reach, icon buttons with no accessible name, placeholders standing in for labels, and auto-chosen colours that fail contrast. A keyboard pass, a Lighthouse or axe pass, and a 200% zoom pass find most of them in about ten minutes. Fix anything blocking signup, login or checkout first.</div>
+    <div class="prose"><p><strong>Vibe coded app accessibility bugs</strong> are the gaps AI code generators leave when they produce visually correct markup with no underlying semantics. The four that appear in almost every generated app: clickable <em>&lt;div&gt;</em>s a keyboard cannot reach, icon-only buttons with no accessible name, placeholder text used instead of a <em>&lt;label&gt;</em>, and auto-chosen colour pairs that fail contrast. None of them break the preview, so nothing in your build flags them — the app simply stops working for anyone using a keyboard, a screen reader, or a zoomed browser. You can find most of them in about ten minutes with a keyboard and your browser's own devtools, no assistive technology required.</p>
+
+<h2>Why does AI-generated code produce accessibility bugs?</h2>
+
+<p>Because the prompt is almost always about appearance. When you ask Cursor, Bolt, Lovable, v0 or Replit for "a pricing card with a toggle", the model optimises for the rendered pixels, and the quickest way to a correct-looking toggle is a styled <em>&lt;div&gt;</em> with an <em>onClick</em> handler. That renders identically to a real <em>&lt;button&gt;</em> and behaves identically under a mouse. It diverges the moment someone uses a keyboard: a plain <em>&lt;div&gt;</em> is not in the tab order, does not respond to Enter or Space, and reports no role to assistive technology.</p>
+
+<p>Two further pressures make it worse. AI output tends to be generated per-component rather than per-page, so each piece is locally plausible while the page as a whole ends up with three <em>&lt;h1&gt;</em>s and a heading level skipped in the middle. And utility-class styling makes it trivially easy to write <em>outline-none</em> or <em>focus:outline-none</em> to tidy up a focus ring, which removes the only visual indication a keyboard user has of where they are. The same pattern that drives <a href="/blog/vibe-coded-app-state-management-bugs">state management bugs</a> applies here: the generator is confident about the part it can see and silent about the contract it can't.</p>
+
+<h2>Which vibe coded app accessibility bugs show up most often?</h2>
+
+<p>These are the recurring patterns, each tied to the WCAG 2.2 success criterion it fails, and each checkable in a browser:</p>
+
+<table>
+  <tr><th>Pattern</th><th>What breaks</th><th>How to check it</th></tr>
+  <tr><td><em>&lt;div onClick&gt;</em> instead of <em>&lt;button&gt;</em></td><td>Not focusable, no Enter/Space, no role (2.1.1 Keyboard, 4.1.2 Name/Role/Value)</td><td>Tab through the page — if an action never receives focus, it isn't a button</td></tr>
+  <tr><td>Icon-only button with no label</td><td>Screen reader announces "button" with no name (4.1.2)</td><td>Inspect the element: no text content and no <em>aria-label</em></td></tr>
+  <tr><td><em>placeholder</em> used as the label</td><td>No programmatic name; the hint vanishes as soon as typing starts (3.3.2 Labels or Instructions)</td><td>Click into the field — if the only description disappears, it was a placeholder</td></tr>
+  <tr><td>Generated colour palette</td><td>Body text below 4.5:1, UI borders and icons below 3:1 (1.4.3, 1.4.11)</td><td>Devtools contrast checker on the colour swatch in the Styles pane</td></tr>
+  <tr><td>Removed focus ring</td><td>Keyboard users cannot see their position (2.4.7 Focus Visible)</td><td>Search the codebase for <em>outline-none</em> / <em>outline: none</em></td></tr>
+  <tr><td>Hand-rolled modal</td><td>Focus stays behind the overlay, Escape does nothing, no <em>role="dialog"</em></td><td>Open it, then Tab — if you reach links underneath, focus isn't trapped</td></tr>
+  <tr><td>Validation errors rendered silently</td><td>No <em>aria-live</em> region, so the error is never announced (4.1.3 Status Messages)</td><td>Submit an invalid form and check whether the error container has a live region</td></tr>
+  <tr><td>Decorative and meaningful images treated alike</td><td>Missing <em>alt</em>, or filler text like <em>alt="image"</em> (1.1.1 Non-text Content)</td><td>Grep for <em>&lt;img</em> and read every <em>alt</em> value out loud</td></tr>
+</table>
+
+<p>Notice that most of these are not design decisions. They are missing attributes — the kind of defect that is cheap to fix the week you ship and expensive to retrofit after an app has fifty generated components sharing the same bad pattern.</p>
+
+<h2>How do you find them without a screen reader?</h2>
+
+<p>Three passes, in this order, and you don't need to install anything:</p>
+
+<ol>
+  <li><strong>The keyboard pass.</strong> Put the mouse down. Tab from the top of the page to the bottom. Every interactive thing must receive focus, the focus indicator must be visible at each stop, the order must follow the visual layout, and Enter or Space must activate whatever is focused. Try to complete your core flow — sign up, add to cart, submit the form — using only the keyboard. Anything you can't reach is a confirmed bug, not a maybe.</li>
+  <li><strong>The automated pass.</strong> Run your browser's built-in audit (Lighthouse in Chromium's devtools has an accessibility category) or the axe DevTools extension on each distinct template. Automated tools reliably catch contrast, missing names, missing <em>alt</em>, invalid ARIA and duplicate IDs. They cannot judge whether alt text is <em>accurate</em> or whether focus order makes sense — that stays with you, as covered in <a href="/blog/ai-accessibility-testing">what AI accessibility testing catches and misses</a>.</li>
+  <li><strong>The zoom and reflow pass.</strong> Set the browser to 200% zoom and then to a 320px-wide viewport. Content should reflow without a horizontal scrollbar and nothing should be clipped (1.4.10 Reflow). AI-generated layouts with fixed pixel heights fail this constantly, which is the same root cause behind <a href="/blog/vibe-coded-app-mobile-responsive-bugs">mobile responsive bugs</a>.</li>
+</ol>
+
+<h2>What should you fix first?</h2>
+
+<p>Fix in order of who gets locked out. Blocking defects first: anything in a signup, login, checkout or primary form that a keyboard can't operate — that's a user who cannot complete your flow at all. Then naming: give every icon button and every input a real accessible name, because a screen reader user navigating a list of unnamed buttons is navigating blind. Then contrast, which affects the largest number of people including anyone outdoors on a phone. Then heading structure and live regions.</p>
+
+<p>The highest-leverage structural fix is to stop hand-rolling interactive components. Ask your generator for a real <em>&lt;button&gt;</em>, <em>&lt;a href&gt;</em>, <em>&lt;label&gt;</em> and <em>&lt;dialog&gt;</em>, or for components built on an accessible primitive library such as Radix UI or Headless UI, which handle focus management, keyboard interaction and ARIA wiring for you. Putting "use semantic HTML elements; every control must be keyboard operable and have an accessible name" into your project rules file changes what gets generated next time, instead of leaving you to repair it one component at a time.</p>
+
+<h2>How does Klavity fit into this?</h2>
+
+<p>Accessibility defects are the clearest example of the problem Klavity exists for: code shipping faster than anyone can verify it. <a href="/sims">Sims</a> drive your real flows as AI personas rather than as mouse scripts, so a flow that can't be completed without pointing and clicking surfaces as a failed run instead of as a complaint months later. <a href="/snap">Snap</a> gives a client or a tester a right-click bug report that carries the DOM, the console and the exact element, which is what turns "the menu doesn't work on my laptop" into a ticket a developer can act on. And <a href="/autosim">AutoSim</a> keeps those flows running as self-healing E2E tests, so a regenerated component that quietly drops a label gets caught on the next run. For the wider picture, see the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a> and our walkthrough of <a href="/blog/how-to-qa-a-vibe-coded-app">how to QA a vibe-coded app</a>.</p>
+
+<p>Accessibility isn't a separate workstream bolted on before launch. It is the part of quality that your preview window is structurally incapable of showing you — which makes it exactly the thing worth testing on purpose.</p>
+
+<p><strong><a href="/onboarding">Try Klavity free</a> — run your first AI persona test on your own app and see which flows a keyboard can't finish.</strong></p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Tab through your whole app with the mouse untouched</li><li>Give every icon button and input a real accessible name</li><li>Never ship outline-none without a replacement focus style</li><li>Ask your generator for semantic HTML, not styled divs</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Why does AI-generated code have accessibility problems?</summary><p>Because prompts describe appearance, not behaviour. The fastest way to a correct-looking control is a styled div with an onClick handler, which renders and behaves identically under a mouse but is not in the tab order, does not respond to Enter or Space, and reports no role to assistive technology.</p></details><details><summary>Can I find accessibility bugs without a screen reader?</summary><p>Yes, for most of them. Tab through the page with the mouse untouched, run your browser's built-in Lighthouse accessibility audit or the axe DevTools extension, then check the page at 200% zoom and 320px width. That combination catches keyboard traps, missing names, contrast failures and reflow breakage.</p></details><details><summary>Which accessibility bug should I fix first in a vibe-coded app?</summary><p>Anything a keyboard cannot operate in signup, login, checkout or your primary form, because that is a user who cannot complete the flow at all. Then accessible names on icon buttons and inputs, then colour contrast, then heading structure and live regions for validation errors.</p></details><details><summary>How do I stop my AI generator from producing these bugs again?</summary><p>Ask for semantic elements — button, a href, label, dialog — or for components built on an accessible primitive library such as Radix UI or Headless UI, which handle focus management and ARIA wiring. Put a rule in your project rules file requiring keyboard-operable controls with accessible names so it applies to every future generation.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

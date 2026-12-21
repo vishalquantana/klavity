@@ -1321,5 +1321,12 @@
     "excerpt": "AI API testing uses AI to generate, run and maintain checks on your endpoints - schema, auth and error paths - not just status codes.",
     "category": "Insights",
     "date": "2026-12-20"
+  },
+  {
+    "slug": "vibe-coded-app-accessibility-bugs",
+    "title": "Vibe Coded App Accessibility Bugs: Find and Fix Them",
+    "excerpt": "Vibe coded app accessibility bugs are missing semantics: unreachable div buttons, unnamed icon buttons, placeholder labels, failing contrast.",
+    "category": "Guides",
+    "date": "2026-12-21"
   }
 ]

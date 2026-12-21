@@ -3,6 +3,7 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+- [Vibe Coded App Accessibility Bugs: Find and Fix Them](https://klavity.in/blog/vibe-coded-app-accessibility-bugs) — Vibe coded app accessibility bugs are missing semantics: unreachable div buttons, unnamed icon buttons, placeholder labels, failing contrast.
 - [AI API Testing: Catch Broken Endpoints Before Clients Do](https://klavity.in/blog/ai-api-testing) — AI API testing uses AI to generate, run and maintain checks on your endpoints - schema, auth and error paths - not just status codes.
 - [What Is Prompt Injection? A QA Guide for AI Features](https://klavity.in/blog/what-is-prompt-injection) — Prompt injection is when untrusted text an AI feature reads gets treated as instructions to follow, letting a stranger redirect what your app does.
 - [testRigor Alternatives: 6 AI QA Tools, Honestly Compared](https://klavity.in/blog/testrigor-alternative) — The best testRigor alternative depends on who writes and maintains your tests. An honest comparison of six AI QA tools for agencies and solo builders.

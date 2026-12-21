@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Keyboard tab order skipping an unreachable div button in a generated app">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="660" cy="70" r="150" fill="#6366f1" opacity="0.07"/>
+  <circle cx="120" cy="370" r="110" fill="#6366f1" opacity="0.05"/>
+
+  <rect x="60" y="60" width="430" height="300" rx="14" fill="#f5f0e8" opacity="0.05" stroke="#6366f1" stroke-opacity="0.35"/>
+  <line x1="60" y1="96" x2="490" y2="96" stroke="#6366f1" stroke-opacity="0.35"/>
+  <circle cx="82" cy="78" r="5" fill="#f87171" opacity="0.8"/>
+  <circle cx="99" cy="78" r="5" fill="#f5f0e8" opacity="0.3"/>
+  <circle cx="116" cy="78" r="5" fill="#f5f0e8" opacity="0.3"/>
+
+  <rect x="92" y="126" width="180" height="12" rx="6" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="92" y="148" width="300" height="8" rx="4" fill="#f5f0e8" opacity="0.14"/>
+
+  <rect x="92" y="186" width="150" height="40" rx="8" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <rect x="112" y="201" width="80" height="10" rx="5" fill="#4ade80" opacity="0.75"/>
+  <polyline points="258,206 276,206" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <polyline points="268,199 276,206 268,213" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="292" y="186" width="150" height="40" rx="8" fill="#f87171" opacity="0.12"/>
+  <rect x="292" y="186" width="150" height="40" rx="8" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="6 5"/>
+  <rect x="312" y="201" width="80" height="10" rx="5" fill="#f87171" opacity="0.7"/>
+  <path d="M292 186 L442 226 M442 186 L292 226" stroke="#f87171" stroke-width="1.6" opacity="0.55"/>
+
+  <rect x="92" y="262" width="350" height="44" rx="8" fill="none" stroke="#f5f0e8" stroke-opacity="0.2"/>
+  <rect x="110" y="279" width="120" height="10" rx="5" fill="#f5f0e8" opacity="0.12"/>
+  <circle cx="420" cy="284" r="9" fill="none" stroke="#f87171" stroke-width="2"/>
+  <line x1="420" y1="279" x2="420" y2="285" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="420" cy="290" r="1.4" fill="#f87171"/>
+
+  <path d="M490 206 C 540 206, 540 150, 585 150" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M490 206 C 540 206, 540 262, 585 262" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 6" opacity="0.6"/>
+
+  <rect x="585" y="126" width="46" height="46" rx="8" fill="#4ade80" opacity="0.14" stroke="#4ade80" stroke-width="2"/>
+  <polyline points="596,150 605,159 621,139" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="585" y="238" width="46" height="46" rx="8" fill="#f87171" opacity="0.14" stroke="#f87171" stroke-width="2"/>
+  <line x1="597" y1="250" x2="619" y2="272" stroke="#f87171" stroke-width="3" stroke-linecap="round"/>
+  <line x1="619" y1="250" x2="597" y2="272" stroke="#f87171" stroke-width="3" stroke-linecap="round"/>
+
+  <rect x="650" y="138" width="90" height="9" rx="4.5" fill="#4ade80" opacity="0.4"/>
+  <rect x="650" y="155" width="60" height="7" rx="3.5" fill="#f5f0e8" opacity="0.14"/>
+  <rect x="650" y="250" width="90" height="9" rx="4.5" fill="#f87171" opacity="0.4"/>
+  <rect x="650" y="267" width="68" height="7" rx="3.5" fill="#f5f0e8" opacity="0.14"/>
+
+</svg>
