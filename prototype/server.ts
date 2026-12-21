@@ -166,7 +166,7 @@ import { MGMT_TOOLS } from "./lib/mcp/mgmt-tools"
 import { liveWatchSseResponse, openLiveWatchStream } from "./lib/trails-live-watch"
 import { normalizeTrailViewport } from "./lib/trails-viewport"
 import { seedDemoTrails } from "./lib/trails-demo-seed"
-import { listExpectations, getExpectation, setExpectationStatus, setExpectationEnforced, demoteExpectationToValidated, setExpectationAwaitingTrail, resumeAwaitingTrailExpectations, upsertExpectationFromTicket } from "./lib/expectations-db"
+import { listExpectations, getExpectation, setExpectationStatus, setExpectationEnforced, demoteExpectationToValidated, setExpectationAwaitingTrail, resumeAwaitingTrailExpectations, hasAwaitingTrailExpectations, upsertExpectationFromTicket } from "./lib/expectations-db"
 import { pickDefaultTrail, type TrailForPick } from "./lib/expectations"
 import { enrichExpectation } from "./lib/expectations-enrich"
 import { simSourceRef, buildExpectationOracle, type SimIdentity } from "./lib/sims-oracle"
@@ -1232,8 +1232,12 @@ async function trailsForEnforce(projectId: string): Promise<{
   const trails = await listTrails(projectId)
   const pick: TrailForPick[] = []
   const ui: Array<{ id: string; name: string; steps: Array<{ afterStepIdx: number; label: string }> }> = []
-  for (const t of trails) {
-    const steps = await listTrailSteps(projectId, t.id)
+  // KD-3187: fetch every Trail's steps concurrently — one sequential round trip per Trail made this
+  // O(trails × latency) against the remote DB. Order of pick/ui is unchanged (same trails order).
+  const allSteps = await Promise.all(trails.map((t) => listTrailSteps(projectId, t.id)))
+  for (let ti = 0; ti < trails.length; ti++) {
+    const t = trails[ti]
+    const steps = allSteps[ti]
     pick.push({ id: t.id, baseUrl: t.baseUrl, stepUrls: steps.map((s) => (s.action === "navigate" ? s.actionValue : null)) })
     // Step-position options: "after step N: <label>" (afterStepIdx = the step's idx; the assert
     // lands at idx+1). Only steps at idx >= 0 qualify — validateAssertionDraft rejects negatives.
@@ -11180,6 +11184,27 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       return p
     }
 
+    // KD-3187: batch-loaded findings for the list route (one `IN (…)` query per 400 ids instead of one query per
+    // source ref — 216 sequential-per-row round trips on a 67-guard project). Null = not prefetched (single-row GET).
+    const findingRowToSource = (row: any) => ({
+      title: row.title != null ? String(row.title) : null, urlPath: null,
+      groundedQuote: row.ground_quote != null ? String(row.ground_quote) : null,
+    })
+    let findingsPrefetch: { ids: Set<string>; rows: Map<string, ReturnType<typeof findingRowToSource>> } | null = null
+    const prefetchFindings = async (ids: string[]) => {
+      const uniq = Array.from(new Set(ids.filter(Boolean)))
+      const rows = new Map<string, ReturnType<typeof findingRowToSource>>()
+      for (let i = 0; i < uniq.length; i += 400) {
+        const chunk = uniq.slice(i, i + 400)
+        const r = await db!.execute({
+          sql: `SELECT id, title, ground_quote FROM findings WHERE project_id=? AND id IN (${chunk.map(() => "?").join(",")})`,
+          args: [projE.id, ...chunk],
+        })
+        for (const row of r.rows as any[]) rows.set(String(row.id), findingRowToSource(row))
+      }
+      findingsPrefetch = { ids: new Set(uniq), rows }
+    }
+
     // B.10 (KLA-250): shared source/step lookups for enrichExpectation, used by BOTH the list and
     // the single-row GET so cards render Trail name + step position (not raw ts_ UUIDs) and — for
     // Seen-once rows — a progress hint. Every lookup is best-effort (returns null on any error).
@@ -11197,13 +11222,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       },
       getFinding: async (id: string) => {
         try {
+          // KD-3187: the list route pre-loads every referenced finding in one batched query (findingsPrefetch);
+          // a prefetched id resolves from memory — a miss there is a genuine "not found", no extra round trip.
+          if (findingsPrefetch && findingsPrefetch.ids.has(id)) return findingsPrefetch.rows.get(id) ?? null
           const r = await db!.execute({ sql: "SELECT title, ground_quote FROM findings WHERE project_id=? AND id=?", args: [projE.id, id] })
           if (!r.rows.length) return null
-          const row = r.rows[0] as any
-          return {
-            title: row.title != null ? String(row.title) : null, urlPath: null,
-            groundedQuote: row.ground_quote != null ? String(row.ground_quote) : null
-          }
+          return findingRowToSource(r.rows[0] as any)
         } catch { return null }
       },
       getStep: async (stepId: string) => {
@@ -11225,6 +11249,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     // acts as the ORACLE for the expected behaviour: feedback.sim_id → personas.name/role. Cached
     // per-request; best-effort — any miss/error degrades to null so the row simply has no oracle.
     const simRefCache = new Map<string, SimIdentity | null>()
+    const personaMemo = new Map<string, Promise<any | null>>()
     const getSimForRef = async (feedbackId: string): Promise<SimIdentity | null> => {
       if (simRefCache.has(feedbackId)) return simRefCache.get(feedbackId)!
       let out: SimIdentity | null = null
@@ -11234,8 +11259,15 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const fb = await feedbackByIdMemo(feedbackId)
         const simId = fb?.simId ?? null
         if (simId) {
-          const p = await db!.execute({ sql: "SELECT name, role FROM personas WHERE id=? AND project_id=?", args: [String(simId), projE.id] })
-          const row = p.rows.length ? (p.rows[0] as any) : null
+          // KD-3187: many guards share the same Sim — read each persona once per request (Promise memo
+          // also collapses the concurrent Promise.all fan-out).
+          let pp = personaMemo.get(String(simId))
+          if (!pp) {
+            pp = db!.execute({ sql: "SELECT name, role FROM personas WHERE id=? AND project_id=?", args: [String(simId), projE.id] })
+              .then((p) => (p.rows.length ? (p.rows[0] as any) : null))
+            personaMemo.set(String(simId), pp)
+          }
+          const row = await pp
           out = { simId: String(simId), simName: row?.name != null ? String(row.name) : null, simRole: row?.role != null ? String(row.role) : null }
         }
       } catch { out = null }
@@ -11259,11 +11291,20 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // B.5 (KLA-245): lazily resume any awaiting-Trail expectations now covered by a Trail, so the
       // Enforce offer resurfaces on the next board load regardless of how the Trail was created.
       // Best-effort — a resume failure must never break the list.
+      // KD-3187: only when some row is actually awaiting a Trail — trailsForEnforce loads every Trail and all of its
+      // steps, which made EVERY Guards load take ~48s on a project with many AutoSims (and time out behind the proxy).
       try {
-        const { pick } = await trailsForEnforce(projE.id)
-        if (pick.length) await resumeAwaitingTrailExpectations(db!, projE.id, pick)
+        if (await hasAwaitingTrailExpectations(db!, projE.id)) {
+          const { pick } = await trailsForEnforce(projE.id)
+          if (pick.length) await resumeAwaitingTrailExpectations(db!, projE.id, pick)
+        }
       } catch (e) { console.warn("[expectations] awaiting-trail resume skipped:", String(e)) }
       const rows = await listExpectations(db!, projE.id, status)
+      // KD-3187: resolve every non-report source ref ("finding"/"autosim"/"sim" all read the findings table) in one
+      // batched query up front. Best-effort: on failure the per-ref lookup path still works as before.
+      try {
+        await prefetchFindings(rows.flatMap((r) => (r.sourceRefs || []).filter((s) => s && s.kind !== "snap").map((s) => String(s.id))))
+      } catch (e) { findingsPrefetch = null; console.warn("[expectations] findings prefetch skipped:", String(e)) }
       // B.10: enrich each row so the Guards board shows Trail name + step position and progress
       // hints without a follow-up fetch per card. Best-effort — never let one bad row break the list.
       const enrichedRows = await Promise.all(rows.map((r) => enrichExpectation(r, expEnrichLookups).catch(() => r)))
@@ -12481,6 +12522,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const approveLock = approveProj ? snapLocked(approveProj) : null
         if (approveLock) return json(approveLock, 402)
         if (trail.status !== "draft") return json({ error: `Trail is ${trail.status}, not draft` }, 409)
+        // KD-3222: activating a stalled partial draft files it under its test case (replacing that test case's previous AutoSim).
+        await (await import("./lib/autosim-projects")).stampPartialDraftOnApprove(projectId, trail.id).catch((e) => console.warn("[approve] test-case stamp skipped:", String(e)))
         await setTrailStatus(projectId, trail.id, "active")
         return json({ ok: true })
       }

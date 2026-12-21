@@ -72,6 +72,16 @@ describe("isUncapturable (DOM prune, KLAVITYKLA-393)", () => {
     }
   })
 
+  it("keeps a row scrolled above the page top (it holds the layout), drops an out-of-flow box parked there", () => {
+    const el = document.createElement("div")
+    document.body.appendChild(el)
+    el.getBoundingClientRect = () => ({ left: 0, top: -80, right: 100, bottom: -40, width: 100, height: 40, x: 0, y: -80, toJSON: () => ({}) }) as DOMRect
+    expect(isUncapturable(el)).toBe(false)
+    el.style.position = "absolute"
+    expect(isUncapturable(el)).toBe(true)
+    el.remove()
+  })
+
   it("keeps a closed <select>'s options (their zero rect must not read as off-page)", () => {
     expect(isUncapturable(document.createElement("option"))).toBe(false)
   })

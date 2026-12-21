@@ -866,6 +866,27 @@ export async function authorTrail(
         partialTrailId = r.trailId
       } catch { /* best-effort; a crystallize failure must never re-throw from stall */ }
     }
+    // KD-3222: a partial draft is activated by users, so the steps that DID run (and the one the run stopped at) are recorded as a
+    // run from the authoring pass itself, with the screencast as its replay video - same as a crystallized run (KD-3219/KD-3264),
+    // except the verdict is red and the last executed step is the failed one. Best-effort: never changes the stall outcome.
+    if (partialTrailId) {
+      try {
+        const { runId, ownerId } = await startWalkOwned(projectId, partialTrailId, "manual", null, authorStartedAt)
+        const pSteps = await listTrailSteps(projectId, partialTrailId)
+        const failedIdx = pSteps.length - 1
+        const reason = scrubLiterals(why, typedSecrets)
+        for (let i = 0; i < pSteps.length; i++) {
+          const st = pSteps[i]; const shot = trajShots[st.idx]; const note = trajNotes[st.idx]; const failed = i === failedIdx
+          await addRunStep(projectId, {
+            runId, trailId: partialTrailId, stepId: st.id, idx: st.idx, tier: "none", verdict: failed ? "red" : "green", confidence: 1, healed: false,
+            evidence: { action: st.action, selector: (st.target as any)?.resolvedSelector ?? null, checkpoint: st.checkpoint?.description ?? null, recordedDuringAuthoring: true, ...(failed ? { error: reason } : {}), ...(note ? { rationale: scrubLiterals(note, typedSecrets) } : {}), ...(shot ? { screenshotKey: shot } : {}) },
+          })
+        }
+        await finishWalk(projectId, runId, { status: "red", llmCalls, summary: { recordedDuringAuthoring: true, partial: true, failedStepIdx: pSteps[failedIdx]?.idx ?? null, reasons: [reason] } }, ownerId)
+        await Promise.race([recording.stop(), new Promise<void>((res) => setTimeout(res, 5000))])   // a hung browser must not block the stall
+        await recording.save({ projectId, runId, stepCount: pSteps.length, failedStep: pSteps[failedIdx]?.idx ?? null })
+      } catch (e) { console.warn("[trails-author] partial-run recording skipped:", String((e as any)?.message ?? e)) }
+    }
     // A resumable stop leaves the remote browser (and its login) open for a while so Resume continues inside it instead of
     // logging in again from step 1. Cancelled / failed runs are released at once.
     if (opts.keepAliveKey && finalStatus !== "failed" && handle?.keepAlive) { try { await handle.keepAlive(opts.keepAliveKey) } catch { /* then closeHandle() releases it */ } }

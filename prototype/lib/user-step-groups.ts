@@ -52,7 +52,7 @@ const asVerdict = (v: string | null): Verdict | null => (v && VERDICTS.has(v) ? 
  * Group a run's actions (in recorded order) by user step. Returns null when the recording has no step tags
  * (recorded before KD-3155, or not from a test case) so callers keep the per-action view.
  */
-export function groupByUserStep(actions: ActionResult[], stepTexts: string[] = []): UserStepResult[] | null {
+export function groupByUserStep(actions: ActionResult[], stepTexts: string[] = [], opts: { incomplete?: boolean; finished?: boolean } = {}): UserStepResult[] | null {
   if (!actions.some((a) => a.userStep != null)) return null
   // Untagged actions (e.g. the initial page load recorded before the first tagged action) belong to the step around them.
   const firstTag = actions.find((a) => a.userStep != null)!.userStep!
@@ -85,6 +85,10 @@ export function groupByUserStep(actions: ActionResult[], stepTexts: string[] = [
     if (g.actions !== 0) continue
     const later = groups.slice(i + 1).find((x) => x.actions > 0 && x.verdict != null)
     if (later) { g.verdict = later.verdict === "skip" ? "skip" : "green"; continue }
+    // KD-3222: when the script is an unfinished recording (a stalled partial draft), the trailing steps have no actions because the
+    // recording STOPPED before them - not because they need none. They were never run, so they must not inherit the earlier step's pass.
+    // never run because the recording stopped before them: pending while the run is live (never an inherited pass), FAILED once it finishes
+    if (opts.incomplete) { g.verdict = opts.finished === false ? null : "red"; continue }
     const earlier = groups.slice(0, i).reverse().find((x) => x.actions > 0)
     if (earlier && (earlier.verdict === "green" || earlier.verdict === "amber" || earlier.verdict === "skip")) g.verdict = "green"
   }

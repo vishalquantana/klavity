@@ -22,6 +22,16 @@ export const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP//
 // The renderer clones without yielding, so by the time a timeout can fire most of the work is done: a short
 // limit only swaps a nearly finished picture for the rough wireframe on heavy pages (PX4 dashboard).
 const CAPTURE_TIMEOUT_MS = 20_000
+/**
+ * Budget for a Sims live-review capture. The shared default (8s at the time) was sized for an interactive Snap, where a
+ * person is waiting; a Sims review runs in the background, and on a heavy page (PX4's Authority Console)
+ * the full-page DOM render needs longer. At 8s it was timing out and silently falling back to the
+ * fetch-free WIREFRAME painter — which draws boxes and some text but cannot reproduce card contents, so
+ * the Sims reviewed a page whose Pending Actions and Completed Actions cards looked empty and filed
+ * findings about it. Observed in the field: 20 consecutive "renderer unavailable (capture timed out after
+ * 8000ms)" warnings on one page.
+ */
+export const SIMS_CAPTURE_TIMEOUT_MS = 25_000
 // Clamp the render canvas to a browser-safe max edge so a very tall page produces a bounded (down-scaled)
 // image instead of an oversized/empty canvas — matches the prior html-to-image clamping behaviour.
 const MAX_CAPTURE_CANVAS_EDGE = 16_384
@@ -102,6 +112,9 @@ export function isUncapturable(node: Node): boolean {
   let style: CSSStyleDeclaration
   try { style = getComputedStyle(el) } catch { return false }
   if (style.display === "none" || Number(style.opacity) === 0) return true
+  // Only out-of-flow boxes: dropping a row scrolled above the page top would pull up the rows after it, on top of
+  // the shift applyScrollOffset() makes, leaving a scrolled card near the page top blank.
+  if (style.position !== "absolute" && style.position !== "fixed") return false
   let rect: DOMRect
   try { rect = el.getBoundingClientRect() } catch { return false }
   const sx = window.scrollX || window.pageXOffset || 0
@@ -490,10 +503,19 @@ export function isLigatureToken(text: string): boolean {
  *   - a KNOWN icon font (Material Icons/Symbols, FontAwesome, icomoon, Glyphicons, Ionicons…) whose face we
  *     did NOT successfully embed; OR
  *   - a GENERIC ligature element: an underscore-joined single token (classic icon ligature, e.g. "circle_call")
- *     in a NAMED (non-generic) font we couldn't embed.
+ *     in a NAMED (non-generic) font we couldn't embed — but ONLY when embedding was actually attempted.
  * Never blanks normal, multi-word, or successfully-embedded text. Pure + unit-tested. Conservative by design.
+ *
+ * `fontsAttempted: false` (the skipFonts callers — the Sims live review and the fast viewport preview) disables
+ * the GENERIC branch. That branch's whole safety valve is "unless we embedded this face", and under skipFonts
+ * nothing is ever embedded, so the valve can never open and the guess runs unchecked on real data. It erased
+ * genuine values from a PX4 review — the agreement references C-TEST_9, COMM-TEST_6, C-TEST_16 and C-JV_17 all
+ * vanished from the card while the "Current" beside each survived, because every one is an underscore-joined
+ * single token. A stray ligature word is a cosmetic blemish; silently deleting a record's identifier makes the
+ * Sim review a page that does not exist, so when there is no evidence we keep the text. The KNOWN-icon-font
+ * branch still applies: it matches on the family NAME, which needs no embedding evidence.
  */
-export function shouldBlankIconGlyph(opts: { fontFamily: string; text: string; embeddedFamilies?: Set<string> }): boolean {
+export function shouldBlankIconGlyph(opts: { fontFamily: string; text: string; embeddedFamilies?: Set<string>; fontsAttempted?: boolean }): boolean {
   const text = (opts.text || "").trim()
   if (!text) return false
   const fam = opts.fontFamily || ""
@@ -501,7 +523,8 @@ export function shouldBlankIconGlyph(opts: { fontFamily: string; text: string; e
   // If we embedded the face the text paints in, the glyph renders correctly → never blank.
   if (opts.embeddedFamilies && primary && opts.embeddedFamilies.has(primary)) return false
   if (isIconFontFamily(fam)) return true
-  // Generic: an underscore-joined ligature token in a NAMED (non-generic) font we didn't embed.
+  // Generic: an underscore-joined ligature token in a NAMED (non-generic) font we TRIED and failed to embed.
+  if (opts.fontsAttempted === false) return false
   if (primary && !GENERIC_FONT_KEYWORDS.has(primary) && text.includes("_") && isLigatureToken(text)) return true
   return false
 }
@@ -513,7 +536,7 @@ export function shouldBlankIconGlyph(opts: { fontFamily: string; text: string; e
  * is any normal text. The renderer has already copied computed styles inline onto the clone, so
  * `el.style.fontFamily` is authoritative. Never throws — one element must not abort the capture.
  */
-function blankUnrenderableIconGlyphs(cloned: Node, embeddedFamilies: Set<string>): void {
+function blankUnrenderableIconGlyphs(cloned: Node, embeddedFamilies: Set<string>, fontsAttempted: boolean): void {
   try {
     if (!cloned || cloned.nodeType !== 1) return
     const el = cloned as HTMLElement
@@ -522,7 +545,7 @@ function blankUnrenderableIconGlyphs(cloned: Node, embeddedFamilies: Set<string>
     if (!text.trim()) return
     const fam = el.style?.fontFamily || ""
     if (!fam) return
-    if (shouldBlankIconGlyph({ fontFamily: fam, text, embeddedFamilies }) && !paintGlyphAsImage(el, text.trim())) el.textContent = ""
+    if (shouldBlankIconGlyph({ fontFamily: fam, text, embeddedFamilies, fontsAttempted }) && !paintGlyphAsImage(el, text.trim())) el.textContent = ""
   } catch { /* a single element must never abort the capture */ }
 }
 
@@ -555,6 +578,96 @@ function paintGlyphAsImage(el: HTMLElement, text: string): boolean {
   el.style.backgroundPosition = "center"
   el.style.backgroundSize = `${size}px ${size}px`
   return true
+}
+
+/**
+ * Let a text box grow when its font will not be the one it was measured in.
+ *
+ * modern-screenshot inlines getComputedStyle onto every clone, so an inline-block carrying text is pinned to
+ * the exact pixel width that text occupies IN THE LIVE FACE. If that face cannot be embedded the clone paints
+ * in a wider fallback and the text no longer fits the box it was measured for, so it wraps inside itself.
+ *
+ * Measured on PX4: `<a class="auth-link" style="display:inline-block">C-TEST_9</a>` renders 66.13px wide in
+ * Ubuntu and is cloned with `width:66.125px`. Ubuntu arrives via fonts.googleapis.com — a cross-origin sheet
+ * whose cssRules throw, so collectFontFaceRules() finds no @font-face at all and nothing can be embedded. In
+ * the fallback the same string needs more than 66.125px, and the capture showed "C-" above "TEST_9".
+ *
+ * So: keep the measured width as a FLOOR, let the box size to its content, and stop a single token (no spaces)
+ * breaking at a hyphen. Applied only to leaf text elements whose face we did not embed — when the real face is
+ * embedded the pinned width is correct and is left exactly as it is.
+ */
+export function relaxPinnedTextWidth(cloned: Node, embeddedFamilies: Set<string>): void {
+  try {
+    if (!cloned || cloned.nodeType !== 1) return
+    const el = cloned as HTMLElement
+    if (el.childElementCount > 0) return               // only leaves: a container's width is real layout
+    const text = (el.textContent || "").trim()
+    if (!text) return
+    const width = el.style?.width || ""
+    if (!width.endsWith("px")) return                  // nothing pinned → nothing to relax
+    if (!(el.style.display || "").startsWith("inline-")) return  // block widths are genuine layout
+    const primary = primaryFontFamily(el.style.fontFamily || "")
+    if (primary && embeddedFamilies.has(primary)) return         // the real face renders: trust the measurement
+    el.style.minWidth = width
+    el.style.width = "auto"
+    if (!/\s/.test(text)) el.style.whiteSpace = "nowrap"        // one token must never break at its hyphen
+  } catch { /* one element must never abort the capture */ }
+}
+
+// ── Scroll-offset preservation ────────────────────────────────────────────────────────────────────────────
+/**
+ * A DOM clone does not carry scroll positions. `scrollTop` is a live property, not CSS, so nothing about it
+ * survives serialisation into the SVG — every scrolled container in the capture renders from its TOP-LEFT.
+ * Verified against a browser screenshot of the same page: where Chrome showed "Document row 4" at the top of
+ * a scrolled card, the DOM clone showed row 1. On a card whose rows are recycled as it scrolls, the top is
+ * empty by then, so the card captures BLANK — a user who scrolls a card to look at something gets a picture
+ * of content they are not looking at, or of nothing at all.
+ *
+ * Fix in two halves, because the clone hook only ever sees the clone: stamp each scrolled container on the
+ * LIVE tree first (one data attribute, removed again by the returned cleanup), then shift the matching clone's
+ * children by the same amount with a transform, which IS carried in CSS.
+ */
+const SCROLL_ATTR = "data-klav-scroll"
+
+export function stampScrollOffsets(root: HTMLElement): () => void {
+  const stamped: HTMLElement[] = []
+  try {
+    // NEVER the page itself. <html>/<body> carry the WINDOW scroll, and a full-page capture already spans the
+    // whole document from its top — compensating for window scroll as well shifts the entire page up by
+    // scrollY and leaves that much blank canvas at the bottom. Only INNER scrollers need the correction,
+    // because only their offset is otherwise lost.
+    const doc = typeof document !== "undefined" ? document : null
+    const isPageScroller = (el: Element) => el === doc?.documentElement || el === doc?.body
+    const all = [root, ...Array.from(root.querySelectorAll<HTMLElement>("*"))]
+    for (const el of all) {
+      if (isPageScroller(el)) continue
+      const top = el.scrollTop || 0
+      const left = el.scrollLeft || 0
+      if (top <= 0 && left <= 0) continue
+      el.setAttribute(SCROLL_ATTR, `${Math.round(top)},${Math.round(left)}`)
+      stamped.push(el)
+    }
+  } catch { /* best effort — a capture never fails because of this */ }
+  return () => { for (const el of stamped) { try { el.removeAttribute(SCROLL_ATTR) } catch { /* noop */ } } }
+}
+
+/** Shift a cloned scroller's contents to where the live one was scrolled to, then drop the marker. */
+export function applyScrollOffset(cloned: Node): void {
+  try {
+    if (!cloned || cloned.nodeType !== 1) return
+    const el = cloned as HTMLElement
+    const raw = el.getAttribute?.(SCROLL_ATTR)
+    if (!raw) return
+    el.removeAttribute(SCROLL_ATTR)
+    const [top, left] = raw.split(",").map((n) => Number(n) || 0)
+    if (!top && !left) return
+    // The children sit in normal flow inside the scroller, so one shared translation reproduces the scroll.
+    // Clipping still comes from the scroller's own inlined overflow, so nothing escapes the card.
+    for (const child of Array.from(el.children) as HTMLElement[]) {
+      const existing = child.style.transform
+      child.style.transform = `translate(${-left}px, ${-top}px)${existing ? " " + existing : ""}`
+    }
+  } catch { /* one element must never abort the capture */ }
 }
 
 // ── Font embedding (fix A) ────────────────────────────────────────────────────────────────────────────────
@@ -976,7 +1089,17 @@ export type WidgetCaptureQuality = "rendered" | "wireframe"
  */
 export async function safeToPngWithScale(
   node: HTMLElement,
-  opts: { filter?: (n: HTMLElement) => boolean; pixelRatio?: number; skipFonts?: boolean; width?: number; height?: number } = {},
+  opts: {
+    filter?: (n: HTMLElement) => boolean; pixelRatio?: number; skipFonts?: boolean
+    width?: number; height?: number; timeoutMs?: number
+    /**
+     * Allow the GENERIC icon-ligature guess (an underscore-joined token in a named font) to blank text.
+     * Defaults to "only when we attempted font embedding", which is the historical behaviour. The Sims path
+     * passes false outright: that guess once deleted real record identifiers (C-TEST_9, COMM-TEST_6…) from a
+     * reviewed page, and a stray ligature word costs far less than a Sim reviewing data that is not there.
+     */
+    blankGenericLigatures?: boolean
+  } = {},
 ): Promise<{ dataUrl: string; scale: number; quality: WidgetCaptureQuality; blank: boolean; partial: boolean; skippedImages: number }> {
   let skipped = 0
   const callerFilter = opts.filter
@@ -1023,10 +1146,14 @@ export async function safeToPngWithScale(
       ...(explicitSize ?? {}),
       font: fontOption,
       onCloneEachNode: (cloned: Node) => {
+        // Relax first: leave() has the last word on white-space, as it measured the live text.
+        relaxPinnedTextWidth(cloned, fontEmbed.embeddedFamilies)
         const live = lines.leave(cloned)
         const shot = live && glShots.get(live)
         if (shot && cloned instanceof HTMLImageElement) cloned.src = shot // the renderer clones a canvas as an <img>
-        keepSelectedOption(cloned); blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies)
+        keepSelectedOption(cloned)
+        blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies, opts.blankGenericLigatures ?? !opts.skipFonts)
+        applyScrollOffset(cloned)
       },
       onCloneNode: makeXmlSafe,
       includeStyleProperties: capturedStyleProperties(node),
@@ -1041,7 +1168,7 @@ export async function safeToPngWithScale(
         lines.enter(n)
         return true
       },
-    }), CAPTURE_TIMEOUT_MS)
+    }), opts.timeoutMs ?? CAPTURE_TIMEOUT_MS)
     if (!out.startsWith("data:image/png")) throw new Error("capture returned a non-PNG result")
     return out
   }
@@ -1051,6 +1178,8 @@ export async function safeToPngWithScale(
   await settleForCapture(node, SETTLE_BUDGET_MS)
   // Not for the background Sim reviews (skipFonts): they repeat, and must not keep making the page redraw.
   if (!opts.skipFonts) glShots = await snapshotWebglCanvases(node, explicitSize?.height).catch(() => glShots)
+  // Record where every container is scrolled to, so the clone can be shifted to match. Removed in `finally`.
+  const unstampScroll = stampScrollOffsets(node)
   try {
     let out = await renderOnce()
     // KLAVITYKLA-460: never silently seed a blank shot. If the render came back blank/near-uniform, settle
@@ -1086,6 +1215,9 @@ export async function safeToPngWithScale(
     // The wireframe already draws image placeholders (grey boxes) + carries the degraded 'wireframe' badge
     // + a Retake affordance, so it's not additionally flagged 'partial' (no cross-origin skip count here).
     return { ...fb, quality: "wireframe", blank, partial: false, skippedImages: 0 }
+  } finally {
+    // The live page must never keep our marker attribute, on success OR on the wireframe fallback path.
+    unstampScroll()
   }
 }
 
@@ -1153,30 +1285,47 @@ export function fullPageCaptureSize(): { width: number; height: number } {
  * Captures <html> (document.documentElement) so an inner-scroller layout's content is still included.
  */
 export async function safeToPngFullPage(
-  opts: { filter?: (n: HTMLElement) => boolean; pixelRatio?: number; skipFonts?: boolean } = {},
+  opts: { filter?: (n: HTMLElement) => boolean; pixelRatio?: number; skipFonts?: boolean; timeoutMs?: number; blankGenericLigatures?: boolean } = {},
 ): Promise<string> {
+  return (await safeToPngFullPageWithQuality(opts)).dataUrl
+}
+
+/**
+ * Full-page capture that also reports HOW it was produced. `quality: "wireframe"` means the DOM renderer
+ * failed or timed out and the fetch-free painter stood in: the image then shows boxes and partial text, not
+ * the page. safeToPngFullPage() drops that flag, which is how the Sims came to review wireframes of PX4
+ * without anything noticing — so the Sims path uses THIS and refuses a degraded shot.
+ */
+export async function safeToPngFullPageWithQuality(
+  opts: { filter?: (n: HTMLElement) => boolean; pixelRatio?: number; skipFonts?: boolean; timeoutMs?: number; blankGenericLigatures?: boolean } = {},
+): Promise<{ dataUrl: string; quality: WidgetCaptureQuality; blank: boolean; partial: boolean }> {
   const node = (typeof document !== "undefined" ? (document.documentElement ?? document.body) : null) as HTMLElement
   const { width, height } = fullPageCaptureSize()
+  // KD-3247 + the Sims degraded-capture guard, merged: fall back in order of fidelity AND report how the
+  // image was produced. safeToPngFullPage() keeps its never-blank contract (it unwraps .dataUrl), while the
+  // Sims path reads `quality` and still refuses a wireframe instead of reviewing boxes-and-partial-text.
   const full = await safeToPngWithScale(node, { ...opts, width, height })
-  if (!full.blank) return full.dataUrl
-  // KD-3247: the DOM render can come back EMPTY on some layouts (PX4 /index.php/Resources produced a 1920×3066
+  if (!full.blank) return { dataUrl: full.dataUrl, quality: full.quality, blank: full.blank, partial: full.partial }
+  // KD-3247: the DOM render can come back EMPTY on some layouts (PX4 /index.php/Resources produced a 1920x3066
   // fully-TRANSPARENT PNG that reads as pure white). That empty image used to be sent to /api/sim/review anyway,
   // so the Sims "saw" a blank page, filed false "Blank page" reports, and the Sim Report showed a blank
-  // screenshot. Never hand back a blank shot here — fall back in order of fidelity:
-  //   1. the visible viewport only (smaller render box — succeeds where the tall full-page render fails),
+  // screenshot. Never hand back a blank shot here - fall back in order of fidelity:
+  //   1. the visible viewport only (smaller render box - succeeds where the tall full-page render fails),
   //   2. the fetch-free painter (draws layout + text straight onto a canvas, no SVG/foreignObject render),
   //   3. otherwise THROW BlankCaptureError: callers skip this review (the watch loop retries on the next
   //      page change) instead of reviewing / storing an empty image.
   const vp = viewportCaptureSize()
   try {
     const view = await safeToPngWithScale(node, { ...opts, width: vp.width, height: vp.height })
-    if (!view.blank) return view.dataUrl
+    if (!view.blank) return { dataUrl: view.dataUrl, quality: view.quality, blank: view.blank, partial: view.partial }
   } catch { /* fall through to the painter */ }
   try {
     const fb = renderFetchFreeFallback(node, opts.filter, opts.pixelRatio ?? 1)
-    if (!(await isBlankCapture(fb.dataUrl))) return fb.dataUrl
+    // The painter is a WIREFRAME by construction: boxes and partial text, not the page. Reporting it as such is
+    // what lets the Sims path skip it while the reporter path still gets a usable image.
+    if (!(await isBlankCapture(fb.dataUrl))) return { dataUrl: fb.dataUrl, quality: "wireframe", blank: false, partial: true }
   } catch { /* fall through to the error */ }
-  warn("[Klavity] capture: page rendered blank (full page, viewport and fallback) — skipping this Sim review")
+  warn("[Klavity] capture: page rendered blank (full page, viewport and fallback) - skipping this Sim review")
   throw new BlankCaptureError()
 }
 

@@ -40896,18 +40896,46 @@
                 retEl.appendChild(card)
               })
             }
-            async function loadExpectations() {
-              var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
+            // KD-3187: never more than one board request in flight per project. A reload on #guards reaches this from two
+            // hooks (load() and this block's tail) and a sidebar click can land on top — each used to fire its own
+            // request concurrently. A call that arrives mid-flight is coalesced into ONE follow-up load after the current
+            // one finishes (not dropped: the in-flight response may predate a just-made Enforce/Retire change).
+            var _expInflight = {}, _expAgain = {}
+            function loadExpectations() {
+              var pid = projParam()
+              var key = pid || ""
+              if (_expInflight[key]) {
+                if (!_expAgain[key]) _expAgain[key] = _expInflight[key].then(function () { _expAgain[key] = null; return loadExpectations() })
+                return _expAgain[key]
+              }
+              var p = _loadExpectationsOnce(pid).catch(function () { })
+              _expInflight[key] = p
+              p.then(function () { if (_expInflight[key] === p) delete _expInflight[key] })
+              return p
+            }
+            async function _loadExpectationsOnce(pid) {
+              var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
               // #660: paint the last-cached guards board instantly (SWR) so entry/reload doesn't flash empty
               // 'Loading' columns, then revalidate from the network.
               var ck = "expectations:" + (pid || "")
               var cached = swrRead(ck)
               if (cached != null) { try { renderExpectations(cached) } catch (e) { } }
+              var failed = false
               try {
                 var r = await fetch("/api/expectations" + qs)
                 if (r.status === 401) { location.href = "/login"; return }
-                if (!r.ok) return; var d = await r.json(); var exps = d.expectations || []; renderExpectations(exps); swrWrite(ck, exps)
-              } catch (e) { }
+                if (!r.ok) failed = true
+                else { var d = await r.json(); var exps = d.expectations || []; renderExpectations(exps); swrWrite(ck, exps) }
+              } catch (e) { failed = true }
+              // KD-3187: with no cached board (hard refresh / after logout) a failed load used to leave the columns blank
+              // forever. Say so, with a retry, instead.
+              if (failed && cached == null) {
+                var candEl = $("expCand")
+                if (candEl) {
+                  candEl.innerHTML = '<div class="empty"><p>Couldn\'t load guards.</p><button class="btn btn-ghost btn-sm" type="button" data-exp-retry>Retry</button></div>'
+                  var rb = candEl.querySelector("[data-exp-retry]"); if (rb) rb.onclick = function () { candEl.innerHTML = ""; loadExpectations() }
+                }
+              }
             }
 
             // ── New Trail & wizard ────────────────────────────────────────────────────
@@ -41521,7 +41549,7 @@
                 $("drErr").textContent = ""; $("drErr").classList.add("hide")
                 try {
                   var ar = await fetch("/api/trails/" + encodeURIComponent(trailId) + "/approve" + qs, { method: "POST" })
-                  if (ar.ok) { closeDraftReview(); await render(await loadData()) }
+                  if (ar.ok) { closeDraftReview(); await render(await loadData()); try { if (window.klavAsp && typeof window.klavAsp.refresh === "function") await window.klavAsp.refresh() } catch (e) { } /* KD-3222: the AutoSim project / test case pages show the newly filed AutoSim */ }
                   else { var body = await ar.json().catch(function () { return {} }); $("drErr").textContent = body.error || "Activation failed."; $("drErr").classList.remove("hide"); $("drActivate").disabled = false; $("drActivate").textContent = "Activate AutoSim" }
                 } catch (e) { $("drErr").textContent = "Network error."; $("drErr").classList.remove("hide"); $("drActivate").disabled = false; $("drActivate").textContent = "Activate AutoSim" }
               }
