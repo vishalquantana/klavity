@@ -11812,6 +11812,55 @@
       background: #000
     }
 
+    /* KD-3325: a document attachment — a labelled link, since a PDF has no thumbnail to show inline. */
+    .tkt-cmt-att-doc {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 260px;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--ink-3);
+      color: var(--paper-dim);
+      font-size: 12.5px;
+      text-decoration: none
+    }
+
+    .tkt-cmt-att-doc:hover {
+      border-color: var(--indigo);
+      color: var(--paper)
+    }
+
+    .tkt-cmt-att-doc .nm {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap
+    }
+
+    .tkt-cmt-att-doc .ex {
+      flex: none;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: .04em;
+      color: var(--paper-faint)
+    }
+
+    /* the same, as a composer chip thumbnail */
+    .tkt-cmt-th-doc {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      width: 100%;
+      height: 100%;
+      color: var(--paper-faint);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: .04em
+    }
+
     /* Jira-style comments: avatar + bold name + time on one line, text, then plain Edit · Delete links */
     .tkt-tl-item.tkt-jc {
       gap: 12px;
@@ -27189,6 +27238,20 @@
           const ATTACH_IMG_MAX = 8 * 1024 * 1024             // SCREENSHOT_MAX_BYTES default (applies to every non-video file)
           const ATTACH_VIDEO_MAX = 100 * 1024 * 1024         // ATTACH_VIDEO_MAX_BYTES default
           const ATTACH_TOTAL_MAX = 120 * 1024 * 1024         // ATTACH_TOTAL_MAX_BYTES default
+          // KD-3325: a comment may also carry a document (PDF / Word / Excel), matching the new-ticket composer.
+          // Documents take ATTACH_IMG_MAX — the server caps every non-video file at SCREENSHOT_MAX_BYTES.
+          // KD-3325: a comment takes ANY file, like a ticket attachment. Only IMAGE and VIDEO have something to
+          // render inline — a PDF, spreadsheet, .txt or .zip has no frame, so everything else shows as a file card.
+          // Asking "is it media?" (rather than keeping an allowlist of document types) is what makes a type we have
+          // never heard of render correctly instead of as a broken <img>.
+          function attachIsMedia(type) {
+            return /^(image|video)\//i.test(String(type || ""))
+          }
+          // "report.pdf" → "PDF", "notes" → "FILE". Only ever used as a short badge on a file card.
+          function attachExtLabel(name) {
+            const m = /\.([a-z0-9]{1,6})$/i.exec(String(name || ""))
+            return (m ? m[1] : "file").toUpperCase()
+          }
           const _attachUploads = new Map()                   // ticketId → [{ id, file, name, size, status: "uploading"|"error", phase, pct, error }]
           const _attachCtx = new Map()                       // ticketId → { detailEl, t }: where to repaint (refreshed on every (re)wire)
           const _attachMsgs = new Map()                      // ticketId → { text, isErr }: the inline note under the block (skipped / rejected files…); survives re-renders
@@ -29314,6 +29377,13 @@
               if (/^video\//i.test(String(a.contentType || ""))) {
                 return '<video class="tkt-cmt-att-vid" src="' + esc(String(a.url)) + '" controls preload="metadata" playsinline title="' + name + '"></video>'
               }
+              // KD-3325: any non-media attachment (PDF, spreadsheet, .txt, .zip, anything). Not a <button> into
+              // the media preview — that renders only images and videos, so the file has to leave the page.
+              if (!attachIsMedia(a.contentType)) {
+                return '<a class="tkt-cmt-att-doc" href="' + esc(String(a.url)) + '" target="_blank" rel="noopener noreferrer" title="' + name + '">'
+                  + kicon("file-text", { size: 15 }) + '<span class="nm">' + name + '</span><span class="ex">'
+                  + esc(attachExtLabel(a.filename)) + '</span></a>'
+              }
               return '<button type="button" class="tkt-cmt-att-img" data-i="' + i + '" title="' + name + '"><img src="' + esc(String(a.url)) + '" alt="' + name + '" loading="lazy"></button>'
             }).join("") + '</div>'
           }
@@ -29465,7 +29535,11 @@
                     attsBox.classList.toggle("hide", !list.length)
                     attsBox.innerHTML = list.map(a => {
                       const isVid = /^video\//i.test(String(a.contentType || ""))
-                      const th = a.url ? (isVid ? '<video class="th" src="' + esc(String(a.url)) + '#t=0.1" muted preload="metadata" playsinline></video>'
+                      // KD-3325: same as the composer chips — a non-media file has no frame, so show the icon.
+                      const th = !attachIsMedia(a.contentType)
+                        ? '<span class="th tkt-cmt-th-doc">' + kicon("file-text", { size: 16 }) + "<span>"
+                          + esc(attachExtLabel(a.filename)) + "</span></span>"
+                        : a.url ? (isVid ? '<video class="th" src="' + esc(String(a.url)) + '#t=0.1" muted preload="metadata" playsinline></video>'
                         : '<img class="th" src="' + esc(String(a.url)) + '" alt="">') : ""
                       return '<span class="tkt-cmt-chip tkt-cmt-chip-p"><span class="pv">' + th + '</span>'
                         + '<span class="nm" title="' + esc(String(a.filename || "")) + '">' + esc(String(a.filename || "attachment")) + '</span>'
@@ -29535,7 +29609,7 @@
         <button class="btn btn-indigo btn-sm tkt-comment-submit">Save</button>
         <button type="button" class="btn btn-ghost btn-sm tkt-comment-cancel">Cancel</button>
         <button type="button" class="btn btn-ghost btn-sm tkt-cmt-attach" title="Attach images or videos (or paste / drop them)">${kicon('paperclip', { size: 13 })} Attach</button>
-        <input type="file" class="tkt-cmt-file" accept="image/*,video/*" multiple hidden>
+        <input type="file" class="tkt-cmt-file" multiple hidden>
         <span class="tkt-comment-hint muted" style="font-size:11px">@ to mention · ⌘↵ to send</span>
         <span class="tkt-comment-msg" style="color:var(--paper-faint)"></span>
       </div>
@@ -29749,7 +29823,11 @@
               chipsEl.classList.toggle("hide", !pendingFiles.length)
               chipsEl.innerHTML = pendingFiles.map((f, i) => {
                 const u = chipUrl(f), isVid = /^video\//i.test(f.type || "")
-                const th = !u ? "" : isVid
+                // A non-media file has no renderable frame — an <img> pointed at a PDF blob is just a broken icon.
+                const isFile = !attachIsMedia(f.type)
+                const th = isFile
+                  ? '<span class="th tkt-cmt-th-doc">' + kicon("file-text", { size: 16 }) + "<span>" + esc(attachExtLabel(f.name)) + "</span></span>"
+                  : !u ? "" : isVid
                   ? '<video class="th" src="' + esc(u) + '#t=0.1" muted preload="metadata" playsinline></video>'
                   : '<img class="th" src="' + esc(u) + '" alt="">'
                 return '<span class="tkt-cmt-chip tkt-cmt-chip-p"><button type="button" class="pv" data-pv="' + i + '" title="Preview ' + esc(f.name) + '" aria-label="Preview ' + esc(f.name) + '">' + th + '</button>'
@@ -29761,8 +29839,9 @@
             function addPending(list) {
               const problems = []
               for (const f of Array.prototype.slice.call(list || [])) {
-                const isImg = /^image\//i.test(f.type || ""), isVid = /^video\//i.test(f.type || "")
-                if (!isImg && !isVid) { problems.push(f.name + " is not an image or video"); continue }
+                const isVid = /^video\//i.test(f.type || "")
+                // KD-3325: no type check — any file may be attached, matching the ticket attachment endpoint.
+                // Only SIZE is enforced (below): video gets the 100MB tier, every other file the 8MB one.
                 if (pendingFiles.length >= ATTACH_MAX_FILES) { problems.push("at most " + ATTACH_MAX_FILES + " files per comment"); break }
                 if (pendingFiles.some(x => x.name === f.name && x.size === f.size)) continue
                 if (f.size > (isVid ? ATTACH_VIDEO_MAX : ATTACH_IMG_MAX)) { problems.push(f.name + " is too large (" + _attachFmtBytes(isVid ? ATTACH_VIDEO_MAX : ATTACH_IMG_MAX) + " max)"); continue }
@@ -29780,7 +29859,12 @@
               const pv = ev.target && ev.target.closest ? ev.target.closest("[data-pv]") : null
               if (pv) {   // enlarge the picked file before posting
                 const f = pendingFiles[Number(pv.getAttribute("data-pv"))]
-                if (f && chipUrl(f)) openMediaPreview({ url: chipUrl(f), name: f.name, kind: /^video\//i.test(f.type || "") ? "video" : "image" })
+                if (f && chipUrl(f)) {
+                  const vid = /^video\//i.test(f.type || "")
+                  // A non-media file opens in a new tab (the lightbox can only show an image or a video).
+                  if (!attachIsMedia(f.type)) window.open(chipUrl(f), "_blank", "noopener")
+                  else openMediaPreview({ url: chipUrl(f), name: f.name, kind: vid ? "video" : "image" })
+                }
                 return
               }
               const b = ev.target && ev.target.closest ? ev.target.closest("[data-rm]") : null
@@ -29789,7 +29873,8 @@
             })
             if (ta) ta.addEventListener("paste", ev => {
               const files = ev.clipboardData && ev.clipboardData.files ? Array.prototype.slice.call(ev.clipboardData.files) : []
-              const media = files.filter(f => /^(image|video)\//i.test(f.type || ""))
+              // KD-3325: any file, so Attach / drop / paste all behave the same.
+              const media = files.slice()
               if (media.length) { ev.preventDefault(); addPending(media) }   // pasted text still pastes normally
             })
             const cmtForm = wrap.querySelector(".tkt-comment-form")
