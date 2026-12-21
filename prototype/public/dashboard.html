@@ -41549,7 +41549,7 @@
                 $("drErr").textContent = ""; $("drErr").classList.add("hide")
                 try {
                   var ar = await fetch("/api/trails/" + encodeURIComponent(trailId) + "/approve" + qs, { method: "POST" })
-                  if (ar.ok) { closeDraftReview(); await render(await loadData()) }
+                  if (ar.ok) { closeDraftReview(); await render(await loadData()); try { if (window.klavAsp && typeof window.klavAsp.refresh === "function") await window.klavAsp.refresh() } catch (e) { } /* KD-3222: the AutoSim project / test case pages show the newly filed AutoSim */ }
                   else { var body = await ar.json().catch(function () { return {} }); $("drErr").textContent = body.error || "Activation failed."; $("drErr").classList.remove("hide"); $("drActivate").disabled = false; $("drActivate").textContent = "Activate AutoSim" }
                 } catch (e) { $("drErr").textContent = "Network error."; $("drErr").classList.remove("hide"); $("drActivate").disabled = false; $("drActivate").textContent = "Activate AutoSim" }
               }

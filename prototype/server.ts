@@ -12497,6 +12497,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const approveLock = approveProj ? snapLocked(approveProj) : null
         if (approveLock) return json(approveLock, 402)
         if (trail.status !== "draft") return json({ error: `Trail is ${trail.status}, not draft` }, 409)
+        // KD-3222: activating a stalled partial draft files it under its test case (replacing that test case's previous AutoSim).
+        await (await import("./lib/autosim-projects")).stampPartialDraftOnApprove(projectId, trail.id).catch((e) => console.warn("[approve] test-case stamp skipped:", String(e)))
         await setTrailStatus(projectId, trail.id, "active")
         return json({ ok: true })
       }

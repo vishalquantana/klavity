@@ -128,7 +128,8 @@ export async function gatherWalkReport(
     })), runSwap)
     const at = new Map(steps.map((s, i) => [s.stepId, i]))
     const acts = rows.map((r) => { const i = at.get(r.id); const rs = i == null ? null : steps[i]; return { ...r, step: i ?? null, verdict: rs ? String(rs.verdict) : null, healed: !!rs?.healed } })
-    const groups = groupByUserStep(acts, parseUserSteps(intent))
+    const incomplete = (await (await import("./autosim-projects")).incompleteTrailIds(projectId, [walk.trailId])).has(walk.trailId)   // KD-3222
+    const groups = groupByUserStep(acts, parseUserSteps(intent), { incomplete, finished: ["green", "amber", "red"].includes(String((walk as any).status)) })
     if (groups) userSteps = groups.map((g) => ({ n: g.n, text: g.text, verdict: g.verdict, actions: g.actionIdx.map((i) => ({ label: acts[i].label, step: acts[i].step })) }))
   } catch { /* best-effort: the per-action list below still renders */ }
 

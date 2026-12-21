@@ -65,14 +65,14 @@ function guardedTestOtpCode(name: string): string {
  * instead of process env. Never overwrites an existing code; skipped in production. The code is never logged or returned.
  */
 export type AdoptOtpResult = "saved" | "none" | "has-code" | "not-password" | "production" | "unknown-account"
-export async function adoptObjectiveOtpCode(projectId: string, accountName: string, objective: string): Promise<AdoptOtpResult> {
+export async function adoptObjectiveOtpCode(projectId: string, accountName: string, objective: string, opts: { overwrite?: boolean } = {}): Promise<AdoptOtpResult> {
   const code = extractObjectiveOtp(objective)
   if (!code) return "none"
   if (isProductionEnv()) return "production"
   const acc = await getTestAccountByName(projectId, accountName)
   if (!acc) return "unknown-account"
   if (acc.authShape !== "password") return "not-password"
-  if (acc.hasOtpCode) return "has-code"
+  if (acc.hasOtpCode && !opts.overwrite) return "has-code"   // KD-3222: only the explicit activation of a partial draft passes overwrite
   return (await setTestAccountOtpCode(projectId, acc.id, code)) ? "saved" : "unknown-account"
 }
 
