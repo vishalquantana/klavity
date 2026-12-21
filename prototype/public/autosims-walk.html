@@ -485,7 +485,7 @@ async function loadRecording(steps){
       +'<video id="recVideo" controls preload="metadata" playsinline style="width:100%;border-radius:12px;background:#111;max-height:420px" src="'+_vurl+'"></video>'
       +'<div class="rec-loading rnote" style="margin-top:6px;display:flex;align-items:center;gap:5px">'+window.kicon("loader",{size:13})+' Loading recording…</div>'
       +'<div class="rec-error rnote" style="margin-top:6px;display:none;align-items:center;gap:5px;color:var(--rose)">'+window.kicon("triangle-alert",{size:13})+' This recording couldn’t play here. Download it to view.</div>'
-      +'<a class="rec-dl" href="'+_vurl+'" data-when="'+esc(String(m.createdAt||''))+'" onclick="this.download=recFileName((document.getElementById(\'walkTitle\')||{}).textContent,Number(this.dataset.when)||0,walkId)" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:12px;color:var(--indigo);text-decoration:none">'+_dlSvg+' Download recording</a>'
+      +'<a class="rec-dl" href="'+_vurl+'" data-when="'+esc(String(m.createdAt||''))+'" download target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:12px;color:var(--indigo);text-decoration:none">'+_dlSvg+' Download recording</a>'
     +'</div>'
   } else {
     html+='<div class="no-replay"><p>Recording captured as frames (video encode unavailable).</p></div>'
