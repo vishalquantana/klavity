@@ -8,8 +8,10 @@ vi.mock("modern-screenshot", () => ({
 import { domToPng } from "modern-screenshot"
 import {
   isCrossOriginImageSrc,
+  capturedStyleProperties,
   isSingleLine,
   isUncapturable,
+  makeXmlSafe,
   pickFontFaces,
   TRANSPARENT_PIXEL,
   fullPageCaptureSize,
@@ -193,5 +195,24 @@ describe("isSingleLine (labels must not wrap in the capture)", () => {
     expect(isSingleLine([box(0, 24), box(5, 14)])).toBe(true)
     expect(isSingleLine([box(0, 15), box(14, 15)])).toBe(false) // tight line-height: lines overlap by 1px
     expect(isSingleLine([])).toBe(false)
+  })
+})
+
+describe("SVG stays valid and small (PX4 dashboard blank capture)", () => {
+  it("cleans markup that HTML tolerates but XML rejects", () => {
+    const holder = document.createElement("div")
+    holder.innerHTML = '<span xmlns="http://www.w3.org/2000/xmlns/" v-on:click="a" title="keep">x</span><o:p class="c">y<b>z</b></o:p>'
+    makeXmlSafe(holder)
+    expect(holder.innerHTML).toBe('<span title="keep">x</span><span class="c">y<b>z</b></span>')
+  })
+
+  it("copies visible properties but not CSS variables or motion", () => {
+    const el = document.createElement("div")
+    el.style.setProperty("--token", "1px")
+    el.style.color = "red"
+    const names = capturedStyleProperties(document.body.appendChild(el))
+    expect(names).toContain("color")
+    expect(names?.some((n) => /^(--|transition|animation)/.test(n))).toBe(false)
+    el.remove()
   })
 })

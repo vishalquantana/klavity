@@ -19,7 +19,9 @@ import { domToPng } from "modern-screenshot"
 // transparent gap rather than breaking the capture.
 export const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
 
-const CAPTURE_TIMEOUT_MS = 8_000
+// The renderer clones without yielding, so by the time a timeout can fire most of the work is done: a short
+// limit only swaps a nearly finished picture for the rough wireframe on heavy pages (PX4 dashboard).
+const CAPTURE_TIMEOUT_MS = 20_000
 // Clamp the render canvas to a browser-safe max edge so a very tall page produces a bounded (down-scaled)
 // image instead of an oversized/empty canvas — matches the prior html-to-image clamping behaviour.
 const MAX_CAPTURE_CANVAS_EDGE = 16_384
@@ -125,11 +127,12 @@ function renderFetchFreeFallback(
   node: HTMLElement,
   filter?: (n: HTMLElement) => boolean,
   requestedPixelRatio = 1,
+  size?: { width: number; height: number }, // page-top box to paint; defaults to the whole node
 ): { dataUrl: string; scale: number } {
   try {
     const rootRect = node.getBoundingClientRect()
-    const cssWidth = Math.max(1, Math.ceil(Math.max(node.scrollWidth, node.clientWidth, rootRect.width)))
-    const cssHeight = Math.max(1, Math.ceil(Math.max(node.scrollHeight, node.clientHeight, rootRect.height)))
+    const cssWidth = Math.max(1, Math.ceil(size?.width ?? Math.max(node.scrollWidth, node.clientWidth, rootRect.width)))
+    const cssHeight = Math.max(1, Math.ceil(size?.height ?? Math.max(node.scrollHeight, node.clientHeight, rootRect.height)))
     const wantedRatio = Math.max(0.1, requestedPixelRatio)
     const edgeRatio = Math.min(MAX_FALLBACK_EDGE / cssWidth, MAX_FALLBACK_EDGE / cssHeight)
     const pixelRatio = Math.min(wantedRatio, edgeRatio, Math.sqrt(MAX_FALLBACK_PIXELS / (cssWidth * cssHeight)))
@@ -733,6 +736,60 @@ function lineKeeper(root: Element): { enter: (n: Node) => void; leave: (cloned: 
   }
 }
 
+/**
+ * The capture is serialised as XML, which is stricter than HTML: a stray `xmlns` (PX4 stores
+ * `<span xmlns="http://www.w3.org/2000/xmlns/">` in its data), a prefixed attribute (`v-on:click`) or a prefixed
+ * tag (`<o:p>` pasted from Word) makes the browser reject the whole SVG → blank shot. Clean the finished clone:
+ * drop those attributes and turn those tags into spans; neither changes how HTML looks (styles are inline).
+ * SVG elements keep theirs (xlink:href matters there).
+ */
+export function makeXmlSafe(root: Node): void {
+  if (!(root instanceof Element)) return
+  for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+    if (!(el instanceof HTMLElement)) continue
+    for (const name of el.getAttributeNames()) if (name === "xmlns" || name.includes(":")) el.removeAttribute(name)
+    if (!el.localName.includes(":") || el === root) continue
+    const span = el.ownerDocument.createElement("span")
+    for (const a of Array.from(el.attributes)) span.setAttribute(a.name, a.value)
+    span.append(...Array.from(el.childNodes))
+    el.replaceWith(span)
+  }
+}
+
+// Properties that can't change a still picture: CSS variables (computed values are already resolved), logical
+// duplicates of physical ones (inline-size = width), and motion / interaction.
+const UNUSED_STYLE = /^(--|animation|transition|scroll-|overscroll|view-|cursor|caret|pointer-events|touch-action|user-select|will-change)|(^|-)(block|inline)(-|$)/
+
+/**
+ * The style properties worth copying onto each clone. Every one is read for every element, so this list sets
+ * the capture's speed: PX4's ~100 variables per element alone made a 29 MB SVG and ran past the timeout.
+ */
+export function capturedStyleProperties(root: Element): string[] | null {
+  try {
+    const names = Array.from(getComputedStyle(root)).filter((n) => !UNUSED_STYLE.test(n))
+    return names.length ? names : null
+  } catch { return null }
+}
+
+/**
+ * For a capture that stops at `height` (Snap), true for elements that can be skipped because they and their
+ * parent are both entirely below it. The parent itself stays, at its frozen size, so nothing above moves.
+ * Kept: empty-height wrappers (they often hold an open dialog) and anything containing what is on screen now.
+ */
+function belowCapture(height: number | undefined): (n: Node) => boolean {
+  const doc = document.documentElement
+  if (!height || height >= doc.scrollHeight) return () => false
+  const onScreen: Element[] = []
+  try {
+    for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.1, 0.5, 0.9]) onScreen.push(...document.elementsFromPoint(innerWidth * fx, innerHeight * fy))
+  } catch { return () => false } // no hit-testing → skip nothing
+  const below = (el: Element) => { const r = el.getBoundingClientRect(); return r.height > 0 && r.top + window.scrollY >= height }
+  return (n) => {
+    const el = n as Element
+    return n.nodeType === 1 && !!el.parentElement && below(el) && below(el.parentElement) && !onScreen.some((s) => el.contains(s))
+  }
+}
+
 function escapeRegExp(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") }
 
 /** Replace a raw url() token (quoted or not) in an @font-face cssText with an embedded data: URL. */
@@ -886,18 +943,21 @@ export async function safeToPngWithScale(
     //       truly pixel-perfect shot. The fast viewport preview (skipFonts) also uses `font:false`.
     const fontOption = (!opts.skipFonts && fontEmbed.cssText) ? { cssText: fontEmbed.cssText } : false as const
     const lines = lineKeeper(node)
+    const isBelow = belowCapture(explicitSize?.height)
     const out = await withTimeout(domToPng(node, {
       scale: pixelRatio,
       ...(explicitSize ?? {}),
       font: fontOption,
       onCloneEachNode: (cloned: Node) => { lines.leave(cloned); keepSelectedOption(cloned); blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies) },
+      onCloneNode: makeXmlSafe,
+      includeStyleProperties: capturedStyleProperties(node),
       maximumCanvasSize: MAX_CAPTURE_CANVAS_EDGE,
       fetch: { placeholderImage: TRANSPARENT_PIXEL },
       filter: (n: Node) => {
         // Caller filter first (cheapest, e.g. "exclude the widget host"), then the O(1) subtree prunes that
         // cut node count on big pages, then the cross-origin <img> skip (keeps the CSP-spam counter).
         if (callerFilter && !callerFilter(n as HTMLElement)) return false
-        if (isUncapturable(n)) return false
+        if (isUncapturable(n) || isBelow(n)) return false
         if (isBlockedCrossOriginImg(n)) { skipped++; return false }
         lines.enter(n)
         return true
@@ -938,7 +998,7 @@ export async function safeToPngWithScale(
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     warn(`[Klavity] capture: renderer unavailable (${reason}); using fetch-free fallback`)
-    const fb = renderFetchFreeFallback(node, callerFilter, pixelRatio)
+    const fb = renderFetchFreeFallback(node, callerFilter, pixelRatio, explicitSize)
     // The fetch-free painter draws layout/text, but on a near-empty (or unpaintable) page it can still be
     // blank — surface that so the caller can go sharp rather than seed an empty wireframe.
     const blank = await isBlankCapture(fb.dataUrl)
