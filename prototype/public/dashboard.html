@@ -30471,6 +30471,9 @@
           // the board URL (…/dashboard?project=…#tickets) to restore when the page closes or the user hits Back.
           let _tktBoardReturnUrl = null
           let _fromSimRun = null   // { run, ticket }: set when a report is opened from a Sim run (?fromRun=<id>); that ticket's page then offers "Back to Sim run"
+          // KD-3308: "Open report" on Sim run history now opens the report in place (window.klavOpenFromFrame), with no page
+          // load to read ?fromRun= from — it hands the run over here instead.
+          window.klavSetFromSimRun = function (run, ticket) { _fromSimRun = run && ticket ? { run: String(run), ticket: String(ticket) } : null }
           let _tktBoardScrollY = 0
           let _tktOriginContext = "tickets"
           // #736: keep the browser Back/Forward buttons honest across the clean /t/<id> URL. Popping OFF a ticket
@@ -37936,6 +37939,31 @@
                   window.scrollTo(0, 0);
                 }
                 window.klavOpenSimDetail = function (href) { if (!isDetailHref(href)) return false; open(href, true); return true; };   // called from inside the frame ("Open in Studio", "Edit")
+                // KD-3308: a link from inside the frame back into THIS dashboard ("Open report" on Sim run history →
+                // /dashboard?project=…#triage/<id>) used to load the whole shell again via window.top.location.href. That
+                // reload tore down the shell's report widget, so a running video / issue recording stopped. Route it in
+                // place instead — the same deep-link handling a fresh load does — so the shell (and the recording) stays.
+                // Returns false for anything it can't route here (another project, another page) → normal navigation.
+                window.klavOpenFromFrame = function (href) {
+                  var u; try { u = new URL(href, location.href); } catch (e) { return false; }
+                  if (u.origin !== location.origin || !/^\/dashboard\/?$/.test(u.pathname)) return false;
+                  var linkPid = u.searchParams.get('project');
+                  var curPid = typeof curProjId === 'function' ? curProjId() : null;
+                  if (linkPid && curPid && linkPid !== curPid) return false;   // switching project needs a real load
+                  var h = (u.hash || '').replace(/^#/, '');
+                  var tri = h.match(/^triage\/(.+)$/);
+                  var view = tri ? 'triage' : h;
+                  if (!tri && VIEWS.indexOf(view) < 0) return false;
+                  window.klavCloseSimDetail();
+                  if (tri) {
+                    var fid = decodeURIComponent(tri[1]);
+                    window._pendingTriageFocus = fid;   // renderTriage opens it once the list is in
+                    if (typeof window.klavSetFromSimRun === 'function') window.klavSetFromSimRun(u.searchParams.get('fromRun'), fid);   // keeps "Back to Sim run"
+                  }
+                  setView(view);
+                  window.scrollTo(0, 0);
+                  return true;
+                };
                 window.klavCloseSimDetail = function () {
                   var wasOpen = isOpen();
                   document.body.classList.remove('sim-detail-open');
