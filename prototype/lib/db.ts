@@ -1577,6 +1577,25 @@ export async function applySchema(c: Client) {
   }
   if (needCol("test_accounts", "autosim_project_id")) await c.execute("ALTER TABLE test_accounts ADD COLUMN autosim_project_id TEXT").catch((e: any) =>
     console.warn("test_accounts.autosim_project_id ALTER skipped:", e?.message || e))
+  // Per-workspace module number, shown on the Modules board as MOD-001. Assigned in creation order
+  // and never reused, so deleting a module leaves the others' numbers where they were — a number in
+  // a ticket keeps pointing at the same module. Backfilled once, by created_at.
+  if (needCol("autosim_projects", "seq")) {
+    await c.execute("ALTER TABLE autosim_projects ADD COLUMN seq INTEGER").catch((e: any) =>
+      console.warn("autosim_projects.seq ALTER skipped:", e?.message || e))
+  }
+  // New rows get their number at INSERT, so this only ever has work to do the first time the column
+  // appears. Probe first: an established DB then does a single cheap read and no write on boot.
+  const unnumbered = await c.execute("SELECT 1 FROM autosim_projects WHERE seq IS NULL LIMIT 1")
+    .catch((e: any) => { console.warn("autosim_projects.seq probe skipped:", e?.message || e); return null })
+  if (unnumbered?.rows.length) {
+    await c.execute(`UPDATE autosim_projects SET seq = (
+        SELECT COUNT(*) FROM autosim_projects b
+         WHERE b.project_id = autosim_projects.project_id
+           AND (b.created_at < autosim_projects.created_at
+                OR (b.created_at = autosim_projects.created_at AND b.id <= autosim_projects.id)))
+      WHERE seq IS NULL`).catch((e: any) => console.warn("autosim_projects.seq backfill skipped:", e?.message || e))
+  }
   // The user's own free-text "Reference name" (any charset). `name` stays the sanitized a-z0-9_- lookup
   // key {{cred:<name>:field}} placeholders are resolved by — existing rows' name already satisfies that
   // charset, so NULL here just falls back to name (see test-accounts.ts row2acc) with nothing to backfill.

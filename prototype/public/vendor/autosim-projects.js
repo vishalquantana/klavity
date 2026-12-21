@@ -7,7 +7,7 @@
 // The dashboard calls window.klavAsp.sync() whenever the AutoSims view is shown.
 (function () {
   var PAGE = 12
-  var listState = { q: '', sort: 'updated', page: 1 }
+  var listState = { q: '', sort: 'updated', page: 1, view: 'cards', env: 'all' }   // view: Cards | Table, remembered per browser
   var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1 }
   // Categorization labels (distinct from Test Case Groups, which are user-named folders): a fixed QA
   // taxonomy so every test case is organized the same way, with no setup required.
@@ -119,6 +119,114 @@
     '#aspRoot .stat .n{font:500 20px var(--display)}',
     '#aspRoot .stat .k{font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint)}',
     '#aspRoot .meta{font:11px var(--mono);color:var(--paper-faint);margin-bottom:10px}',
+    // ── Modules board (Cards + Table) ──────────────────────────────────────────
+    '#aspRoot .mb-head{align-items:flex-start;margin-bottom:18px}',
+    '#aspRoot .mb-head h1{letter-spacing:-.01em}',
+    '#aspRoot .asp-cta{display:inline-flex;align-items:center;justify-content:center;gap:12px;height:40px;background:var(--paper);color:var(--ink-2);border-radius:8px;padding:8px 16px;flex-shrink:0}',
+    '#aspRoot .asp-cta:hover{opacity:.9}',
+    // Workspace totals. Four equal tiles that wrap to two, then one, on narrow screens.
+    '#aspRoot .mb-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}',
+    '#aspRoot .mb-kpi{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink-2);border:1px solid var(--line);border-radius:14px;padding:14px 16px}',
+    '#aspRoot .mb-kpi-k{font:10px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--paper-faint)}',
+    '#aspRoot .mb-kpi-v{font:600 24px var(--body);color:var(--paper);margin-top:3px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:6px}',
+    '#aspRoot .mb-kpi-v span{font:500 11.5px var(--body);color:var(--paper-faint);letter-spacing:0}',
+    '#aspRoot .mb-kpi-ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;flex-shrink:0}',
+    '#aspRoot .mb-kpi-ic.i-ind{background:rgba(99,102,241,.12);color:var(--indigo)}',
+    '#aspRoot .mb-kpi-ic.i-amb{background:rgba(217,131,36,.14);color:var(--amber)}',
+    '#aspRoot .mb-kpi-ic.i-grn{background:rgba(15,157,107,.13);color:var(--green)}',
+    // Toolbar: layout toggle · search · sort · environment.
+    '#aspRoot .mb-bar{align-items:center;gap:10px}',
+    '#aspRoot .mb-seg{display:inline-flex;gap:2px;background:rgba(99,102,241,.07);border:1px solid rgba(99,102,241,.10);border-radius:10px;padding:3px}',
+    '#aspRoot .mb-seg button{border:0;background:none;font:600 12.5px var(--body);color:var(--paper-dim);padding:5px 14px;border-radius:7px;cursor:pointer}',
+    '#aspRoot .mb-seg button[aria-selected=true]{background:var(--ink-2);color:var(--indigo);box-shadow:0 1px 2px rgba(25,20,15,.08)}',
+    '#aspRoot .mb-search{display:flex;align-items:center;gap:7px;flex:1;min-width:200px;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;padding-left:11px;color:var(--paper-faint)}',
+    '#aspRoot .mb-search:focus-within{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.14)}',
+    '#aspRoot .mb-search svg{flex-shrink:0}',
+    '#aspRoot .mb-search input[type=search]{flex:1;min-width:0;border:0;background:none;padding:8px 10px 8px 0}',
+    '#aspRoot .mb-search input[type=search]:focus{outline:none}',
+    // Both triggers are the same width so the pair reads as one control; the popup is sized to its
+    // own options instead, so a long environment name is never clipped to fit the trigger.
+    '#aspRoot .mb-dd{position:relative;flex-shrink:0}',
+    '#aspRoot .mb-dd-btn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:178px;height:40px;padding:0 12px;background:var(--ink-2);border:1px solid var(--line);border-radius:8px;font:500 13px var(--body);color:var(--paper);cursor:pointer}',
+    '#aspRoot .mb-dd-btn:hover{border-color:var(--paper-faint)}',
+    '#aspRoot .mb-dd.open .mb-dd-btn{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.14)}',
+    '#aspRoot .mb-dd-btn>svg{color:var(--paper-faint);flex-shrink:0;transition:transform .15s}',
+    '#aspRoot .mb-dd.open .mb-dd-btn>svg{transform:rotate(180deg)}',
+    '#aspRoot .mb-dd-cur{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .mb-dd-pop{position:absolute;z-index:40;top:calc(100% + 6px);right:0;min-width:100%;width:max-content;max-width:min(340px,80vw);background:var(--ink-2);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(25,20,15,.16);padding:6px;animation:mbDdIn .12s ease-out}',
+    '@keyframes mbDdIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}',
+    '#aspRoot .mb-dd-search{display:flex;align-items:center;gap:7px;padding:0 9px;margin-bottom:4px;border:1px solid var(--line);border-radius:8px;color:var(--paper-faint)}',
+    '#aspRoot .mb-dd-search:focus-within{border-color:var(--indigo)}',
+    '#aspRoot .mb-dd-search input{flex:1;min-width:0;border:0;background:none;border-radius:0;padding:7px 0;font-size:13px}',
+    '#aspRoot .mb-dd-search input:focus{outline:none}',
+    '#aspRoot .mb-dd-list{max-height:264px;overflow-y:auto;display:flex;flex-direction:column;gap:1px}',
+    '#aspRoot .mb-dd-opt{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;border:0;background:none;text-align:left;font:500 13px var(--body);color:var(--paper);padding:8px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}',
+    // display:flex above outranks the browser's own [hidden]{display:none}, so a filtered-out
+    // option would stay on screen without this. Filtering sets .hidden; this is what obeys it.
+    '#aspRoot .mb-dd-opt[hidden]{display:none}',
+    '#aspRoot .mb-dd-opt:hover,#aspRoot .mb-dd-opt:focus-visible{background:var(--ink-3);outline:none}',
+    '#aspRoot .mb-dd-opt[aria-selected=true]{color:var(--indigo);font-weight:600}',
+    '#aspRoot .mb-dd-opt>svg{color:var(--indigo);flex-shrink:0}',
+    '#aspRoot .mb-dd-empty{padding:12px 10px;font-size:12.5px;color:var(--paper-faint);text-align:center}',
+    // Cards.
+    '#aspRoot .mb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(336px,1fr));gap:14px}',
+    '#aspRoot .mb-card{display:flex;flex-direction:column;background:var(--ink-2);border:1px solid var(--line);border-top:3px solid var(--line);border-radius:10px;padding:24px;transition:box-shadow .15s,border-color .15s}',
+    '#aspRoot .mb-card:hover{box-shadow:0 6px 20px rgba(25,20,15,.07)}',
+    // A failing module is the one thing on this page that must be visible without reading: red edge + red glyph.
+    '#aspRoot .mb-card.t-bad{border-top-color:var(--rose)}',
+    '#aspRoot .mb-card-top{display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}',
+    '#aspRoot .mb-card-ic{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;flex-shrink:0;background:rgba(99,102,241,.12);color:var(--indigo)}',
+    '#aspRoot .t-bad .mb-card-ic{background:rgba(219,39,119,.12);color:var(--rose)}',
+    '#aspRoot .t-warn .mb-card-ic{background:rgba(217,131,36,.14);color:var(--amber)}',
+    '#aspRoot .t-ok .mb-card-ic{background:rgba(15,157,107,.13);color:var(--green)}',
+    '#aspRoot .mb-card-id{min-width:0;flex:1}',
+    '#aspRoot .mb-card-id h3{font:600 15px var(--body);margin:0;word-break:break-word}',
+    '#aspRoot .mb-card-id h3 a{color:var(--paper);text-decoration:none}',
+    '#aspRoot .mb-card-id h3 a:hover{color:var(--indigo)}',
+    '#aspRoot .mb-code{font:10.5px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--paper-faint);margin-top:3px}',
+    '#aspRoot .mb-desc{color:var(--paper-dim);font-size:12.5px;line-height:1.5;margin:0 0 12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:calc(2 * 1.5 * 12.5px)}',
+    '#aspRoot .mb-tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}',
+    '#aspRoot .mb-tile{background:var(--ink-3);border-radius:4px;padding:13px 12px}',
+    '#aspRoot .mb-tile-k{font:9.5px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--paper-faint)}',
+    '#aspRoot .mb-tile-v{display:flex;align-items:baseline;gap:6px;margin-top:2px;min-width:0}',
+    '#aspRoot .mb-tile-v b{font:600 16px var(--body);color:var(--paper);letter-spacing:-.01em}',
+    '#aspRoot .mb-tile-v span{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    // Tone is colour only — the words next to it already say what happened.
+    '#aspRoot .tn-idle{color:var(--paper-faint)}',
+    '#aspRoot .tn-ok{color:var(--green)}',
+    '#aspRoot .tn-warn{color:var(--amber)}',
+    '#aspRoot .tn-bad{color:var(--rose)}',
+    // Exactly one line, always: a long author name must not wrap and shift the footer of one card
+    // out of step with the card beside it.
+    '#aspRoot .mb-meta{display:grid;grid-template-columns:minmax(0,auto) minmax(0,auto);justify-content:space-between;gap:10px;font:500 10.5px var(--body);letter-spacing:.01em;color:var(--paper-faint);margin-bottom:10px}',
+    '#aspRoot .mb-meta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .mb-meta span:last-child{text-align:right}',
+    '#aspRoot .mb-acts{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:2px}',
+    '#aspRoot .mb-act{display:inline-flex;align-items:center;gap:6px;border:0;background:var(--ink-3);color:var(--paper);font:600 12px var(--body);height:32px;padding:0 13px;border-radius:8px;cursor:pointer;transition:filter .15s}',
+    '#aspRoot .mb-act:hover{filter:brightness(.96)}',
+    '#aspRoot .mb-act[data-edit]{background:rgba(99,102,241,.11)}',
+    '#aspRoot .mb-act[data-run]{background:rgba(15,157,107,.13)}',
+    '#aspRoot .mb-act[data-run] svg{color:var(--green)}',
+    '#aspRoot .mb-act.is-bad{background:rgba(219,39,119,.11)}',
+    '#aspRoot .mb-act.is-bad svg{color:var(--rose)}',
+    '#aspRoot .mb-view{display:inline-flex;align-items:center;gap:8px;margin-left:auto;background:var(--indigo);color:#fff;font:600 12px var(--body);height:32px;padding:0 14px;border-radius:8px;text-decoration:none;white-space:nowrap}',
+    '#aspRoot .mb-view:hover{background:var(--indigo-deep,var(--indigo))}',
+    // Table — the same rows, one line each.
+    '#aspRoot .mb-table{border-radius:14px}',
+    '#aspRoot .mb-table th{padding:11px 12px;white-space:nowrap}',
+    '#aspRoot .mb-table td{padding:12px;vertical-align:top}',
+    '#aspRoot .mb-table .mb-td-mod{min-width:280px;width:40%}',
+    '#aspRoot .mb-table .mb-row-mod{display:flex;align-items:flex-start;gap:10px}',
+    '#aspRoot .mb-table .mb-desc{margin:3px 0 0;max-width:46ch}',
+    '#aspRoot .mb-table .mb-code{margin-top:4px}',
+    '#aspRoot .mb-cell{display:flex;flex-direction:column;gap:2px;white-space:nowrap}',
+    '#aspRoot .mb-cell b{font:600 14px var(--body);color:var(--paper)}',
+    '#aspRoot .mb-cell span{font-size:11px;color:var(--paper-faint)}',
+    '#aspRoot .mb-cell-act span:first-child{color:var(--paper);font-weight:500}',
+    '#aspRoot .mb-table .mb-acts{padding-top:0;margin-top:0;justify-content:flex-end}',
+    '#aspRoot .mb-table .mb-td-acts{text-align:right}',
+    '#aspRoot .mb-table tr.t-bad .mb-card-ic{background:rgba(219,39,119,.12);color:var(--rose)}',
+    '@media (max-width:760px){#aspRoot .mb-bar{align-items:stretch}#aspRoot .mb-search{order:-1;flex-basis:100%}}',
     '#aspRoot .asp-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto}',
     '#aspRoot .asp-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font:600 13px var(--body);color:var(--paper-dim);cursor:pointer;white-space:nowrap}',
     '#aspRoot .asp-tab[aria-selected=true]{color:var(--paper);border-bottom-color:var(--indigo)}',
@@ -681,44 +789,357 @@
   }
   function bindPager(key, fn) { document.querySelectorAll('[data-pg-' + key + ']').forEach(function (b) { b.onclick = function () { fn(Number(b.getAttribute('data-pg-' + key))) } }) }
 
+  // ── Modules board ─────────────────────────────────────────────────────────────
+  // Two views over the same rows: Cards (default) and Table. Every number on them is derived
+  // server-side in lib/autosim-projects.ts — nothing here invents a value it was not given.
+  var MB_VIEW_KEY = 'klav.modules.view'
+  function mbSvg(d, size) {
+    return '<svg width="' + (size || 16) + '" height="' + (size || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'
+  }
+  var IC = {
+    modules: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    cases: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+    sims: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    health: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    box: '<path d="m21 16-9 5-9-5V8l9-5 9 5z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    chev: '<path d="m6 9 6 6 6-6"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    play: '<path d="m6 3 14 9-14 9z"/>',
+    rerun: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  }
+
+  // Same wording as the dashboard's own relative clock (KLA-833): every unit spelled so "min" and
+  // "mo" can never be read as each other.
+  function ago(ts) {
+    if (!ts) return ''
+    var s = Math.max(0, Math.floor((Date.now() - Number(ts)) / 1000))
+    if (s < 45) return 'just now'
+    var m = Math.floor(s / 60); if (m < 60) return m + ' min ago'
+    var h = Math.floor(s / 3600); if (h < 24) return h + (h === 1 ? ' hr ago' : ' hrs ago')
+    var d = Math.floor(s / 86400); if (d < 7) return d + (d === 1 ? ' day ago' : ' days ago')
+    var w = Math.floor(d / 7); if (d < 30) return w + (w === 1 ? ' wk ago' : ' wks ago')
+    var mo = Math.floor(d / 30); if (mo < 12) return mo + (mo === 1 ? ' mo ago' : ' mos ago')
+    var y = Math.floor(d / 365); return y + (y === 1 ? ' yr ago' : ' yrs ago')
+  }
+  function num(n) { return String(Number(n) || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',') }
+  function pct(n, d) { return d > 0 ? Math.round((Number(n) / Number(d)) * 1000) / 10 : 0 }
+  /** The module's number, in the order modules were created: MOD-001, MOD-002, ... The server
+   *  assigns it once and never reuses it, so deleting a module does not renumber the rest.
+   *  Padded to three digits and allowed to grow past 999. '' when the row has no number yet. */
+  function modCode(p) {
+    var n = Math.floor(Number(p && p.seq) || 0)
+    if (n < 1) return ''
+    var d = String(n)
+    while (d.length < 3) d = '0' + d
+    return 'MOD-' + d
+  }
+  /** The person, short enough for a card: the local part of an email, else whatever was stored. */
+  function modWho(by) {
+    var v = String(by == null ? '' : by).trim()
+    if (!v) return ''
+    var at = v.indexOf('@')
+    return at > 0 ? v.slice(0, at) : v
+  }
+  /** The module's start environments: one host, or how many when its test cases span several. */
+  function modEnvLabel(p) {
+    var e = (p && p.envs) || []
+    return e.length === 0 ? '' : e.length === 1 ? e[0] : e.length + ' envs'
+  }
+  function modSubtitle(p) {
+    var code = modCode(p), env = modEnvLabel(p)
+    return code && env ? code + ' \u00b7 ' + env : (code || env)
+  }
+
+  // ── The four per-module tiles. Each returns { v, note, tone }; tone drives colour only. ──
+  // Read from the most alarming bucket down, so a module with a failing test case says so first.
+  // "All passing" needs EVERY test case to have passed its latest Walk, not just the ones that ran.
+  function testCaseTile(p) {
+    var n = p.testCaseCount
+    if (p.testCasesFailing > 0) return { v: n, note: '(' + p.testCasesFailing + ' Fail / ' + p.testCasesPassing + ' Pass)', tone: 'bad' }
+    if (p.testCasesFlaky > 0) return { v: n, note: '(' + p.testCasesFlaky + ' flaky)', tone: 'warn' }
+    if (n > 0 && p.testCasesPassing === n) return { v: n, note: '(All passing)', tone: 'ok' }
+    if (p.testCasesPassing > 0) return { v: n, note: '(' + p.testCasesPassing + ' passing)', tone: 'ok' }
+    return { v: n, note: n ? '(Not run yet)' : '(None yet)', tone: 'idle' }
+  }
+  /** The whole picture behind the TEST CASES note, including the ones that have never run — the
+   *  Fail / Pass split alone does not account for them. */
+  function modCaseTitle(p) {
+    var bucketed = p.testCasesFailing + p.testCasesFlaky + p.testCasesPassing
+    return p.testCaseCount + (p.testCaseCount === 1 ? ' test case' : ' test cases') + ' \u00b7 ' +
+      p.testCasesFailing + ' failing \u00b7 ' + p.testCasesFlaky + ' flaky \u00b7 ' + p.testCasesPassing + ' passing \u00b7 ' +
+      Math.max(0, p.testCaseCount - bucketed) + ' not run yet'
+  }
+  // Walks in flight win — that is the module's live state. Otherwise the pass rate over every
+  // finished Walk. With no Walks at all there is no rate to show, so show the AutoSim count.
+  function autosimTile(p) {
+    if (p.runsActive > 0) return { v: p.runsActive, note: 'queued', tone: 'warn' }
+    if (p.runsFinished > 0) {
+      var r = pct(p.runsPassed, p.runsFinished)
+      return { v: r + '%', note: 'pass', tone: r >= 95 ? 'ok' : r >= 80 ? 'warn' : 'bad' }
+    }
+    return { v: p.trailCount, note: p.trailCount === 1 ? 'AutoSim' : 'AutoSims', tone: 'idle' }
+  }
+  // Credentials: the Test Accounts this module's AutoSims log in with.
+  function credentialTile(p) {
+    return { v: p.credentialCount, note: p.credentialCount === 1 ? 'login' : 'logins', tone: 'idle' }
+  }
+  function moduleTone(p) {
+    if (p.testCasesFailing > 0) return 'bad'
+    if (p.runsActive > 0 || p.testCasesFlaky > 0) return 'warn'
+    if (p.testCaseCount > 0 && p.testCasesPassing === p.testCaseCount) return 'ok'
+    return 'idle'
+  }
+  /** What the AUTOSIMS tile is not showing, kept in its tooltip so no measured number is lost. */
+  function modRunTitle(p) {
+    return p.trailCount + (p.trailCount === 1 ? ' AutoSim' : ' AutoSims') + ' \u00b7 ' +
+      p.runsFinished + ' finished Walks, ' + p.runsPassed + ' passed \u00b7 ' +
+      p.runsActive + ' in flight \u00b7 ' + p.runsToday + ' started in the last 24 hrs'
+  }
+
+  // ── Dropdown ──────────────────────────────────────────────────────────────────
+  // A listbox, not a native <select>: the triggers can then be a matched pair while each popup
+  // sizes itself to its own options, and a long list can be filtered. Keyboard and screen-reader
+  // behaviour is carried by role=listbox/option + aria-expanded, which a styled <select> loses.
+  // A dropdown gets a search box when it has at least this many options, unless the caller opts
+  // out with search:false. Sort opts out: its four options are a fixed vocabulary you read, not a
+  // set you hunt through. Env keeps it — that list grows with the workspace.
+  var DD_SEARCH_MIN = 2
+  function ddLabel(opts, value) {
+    var hit = null
+    opts.forEach(function (o) { if (String(o.value) === String(value)) hit = o })
+    return hit ? hit.label : (opts[0] ? opts[0].label : '')
+  }
+  function ddOptionsHtml(opts, value) {
+    return opts.map(function (o) {
+      var on = String(o.value) === String(value)
+      return '<button type="button" role="option" class="mb-dd-opt" data-dd-v="' + esc(o.value) + '" aria-selected="' + on + '">' +
+        '<span>' + esc(o.label) + '</span>' + (on ? mbSvg(IC.check, 15) : '') + '</button>'
+    }).join('')
+  }
+  function mbDropdownHtml(key, label, opts, value, cfg) {
+    cfg = cfg || {}
+    var prefix = cfg.prefix || ''
+    return '<div class="mb-dd" data-dd="' + esc(key) + '" data-dd-prefix="' + esc(prefix) + '">' +
+      '<button type="button" class="mb-dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="' + esc(label) + '">' +
+      '<span class="mb-dd-cur">' + esc(prefix + ddLabel(opts, value)) + '</span>' + mbSvg(IC.chev, 15) + '</button>' +
+      '<div class="mb-dd-pop" role="listbox" aria-label="' + esc(label) + '" hidden>' +
+      (cfg.search !== false && opts.length >= DD_SEARCH_MIN
+        ? '<div class="mb-dd-search">' + mbSvg(IC.search, 14) +
+        '<input type="text" data-dd-q placeholder="' + esc(cfg.searchPlaceholder || 'Search') + '" aria-label="' + esc(cfg.searchPlaceholder || 'Search') + '"></div>'
+        : '') +
+      '<div class="mb-dd-list">' + ddOptionsHtml(opts, value) + '</div>' +
+      '<div class="mb-dd-empty" hidden>No matches</div></div></div>'
+  }
+  /** Move the tick and the trigger text to `value` without re-rendering, so handlers survive. */
+  function ddSetValue(key, opts, value) {
+    var root = document.querySelector('#aspRoot .mb-dd[data-dd="' + key + '"]'); if (!root) return
+    root.querySelector('.mb-dd-cur').textContent = (root.getAttribute('data-dd-prefix') || '') + ddLabel(opts, value)
+    root.querySelectorAll('.mb-dd-opt').forEach(function (o) {
+      var on = o.getAttribute('data-dd-v') === String(value)
+      o.setAttribute('aria-selected', String(on))
+      var mark = o.querySelector('svg')
+      if (on && !mark) o.insertAdjacentHTML('beforeend', mbSvg(IC.check, 15))
+      if (!on && mark) mark.remove()
+    })
+  }
+  function ddCloseAll(except) {
+    document.querySelectorAll('#aspRoot .mb-dd').forEach(function (d) {
+      if (d === except) return
+      d.classList.remove('open')
+      var pop = d.querySelector('.mb-dd-pop'); if (pop) pop.hidden = true
+      var b = d.querySelector('.mb-dd-btn'); if (b) b.setAttribute('aria-expanded', 'false')
+    })
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#aspRoot .mb-dd')) ddCloseAll(null)
+  })
+  function bindDropdown(key, onPick) {
+    var root = document.querySelector('#aspRoot .mb-dd[data-dd="' + key + '"]'); if (!root) return
+    var btn = root.querySelector('.mb-dd-btn'), pop = root.querySelector('.mb-dd-pop')
+    var q = root.querySelector('[data-dd-q]'), empty = root.querySelector('.mb-dd-empty')
+    var opts = function () { return [].slice.call(root.querySelectorAll('.mb-dd-opt')) }
+    var filter = function () {
+      var t = (q ? q.value : '').trim().toLowerCase(), n = 0
+      opts().forEach(function (o) {
+        var hit = !t || o.textContent.toLowerCase().indexOf(t) >= 0
+        o.hidden = !hit; if (hit) n++
+      })
+      if (empty) empty.hidden = n > 0
+    }
+    var open = function (on) {
+      ddCloseAll(root)
+      root.classList.toggle('open', on); pop.hidden = !on; btn.setAttribute('aria-expanded', String(on))
+      if (!on) return
+      if (q) { q.value = ''; filter(); q.focus() }
+      else { var sel = root.querySelector('.mb-dd-opt[aria-selected=true]'); (sel || opts()[0] || btn).focus() }
+    }
+    btn.onclick = function (e) { e.stopPropagation(); open(pop.hidden) }
+    if (q) q.oninput = filter
+    opts().forEach(function (o) {
+      o.onclick = function () { open(false); btn.focus(); onPick(o.getAttribute('data-dd-v')) }
+    })
+    root.onkeydown = function (e) {
+      if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); open(false); btn.focus(); return }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      e.preventDefault()
+      if (pop.hidden) { open(true); return }
+      var vis = opts().filter(function (o) { return !o.hidden }); if (!vis.length) return
+      var step = e.key === 'ArrowDown' ? 1 : -1, i = vis.indexOf(document.activeElement)
+      vis[i < 0 ? (step > 0 ? 0 : vis.length - 1) : (i + step + vis.length) % vis.length].focus()
+    }
+  }
+  var SORT_OPTS = [
+    { value: 'updated', label: 'Last updated' }, { value: 'created', label: 'Newest' },
+    { value: 'name', label: 'Name' }, { value: 'trails', label: 'Most AutoSims' },
+  ]
+  function envDdOptions(envs) {
+    return [{ value: 'all', label: 'All (' + envs.length + ')' }]
+      .concat(envs.map(function (h) { return { value: h, label: h } }))
+  }
+
+  function mbTile(label, t, title) {
+    return '<div class="mb-tile"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="mb-tile-k">' + esc(label) + '</div>' +
+      '<div class="mb-tile-v"><b>' + esc(t.v) + '</b><span class="tn-' + t.tone + '">' + esc(t.note) + '</span></div></div>'
+  }
+  /** The four workspace totals above the list. Sums the rows it is given, so it always agrees
+   *  with what is on screen when a filter is on. */
+  function moduleKpis(rows) {
+    var tc = 0, sims = 0, fin = 0, pass = 0
+    rows.forEach(function (p) { tc += p.testCaseCount; sims += p.trailCount; fin += p.runsFinished; pass += p.runsPassed })
+    return [
+      { k: 'Total modules', v: num(rows.length), ic: IC.modules, tone: 'ind' },
+      { k: 'Total test cases', v: num(tc), ic: IC.cases, tone: 'ind' },
+      { k: 'Total AutoSims', v: num(sims), ic: IC.sims, tone: 'amb' },
+      // No finished Walk means there is no rate to report: say so rather than print a 0%.
+      fin ? { k: 'Total health', v: pct(pass, fin) + '%', note: 'pass rate', ic: IC.health, tone: 'grn' }
+        : { k: 'Total health', v: '\u2014', note: 'no Walks yet', ic: IC.health, tone: 'grn' },
+    ]
+  }
+  function kpiStripHtml(rows) {
+    return '<div class="mb-strip">' + moduleKpis(rows).map(function (s) {
+      return '<div class="mb-kpi"><div class="mb-kpi-txt"><div class="mb-kpi-k">' + esc(s.k) + '</div>' +
+        '<div class="mb-kpi-v">' + esc(s.v) + (s.note ? '<span>' + esc(s.note) + '</span>' : '') + '</div></div>' +
+        '<span class="mb-kpi-ic i-' + s.tone + '">' + mbSvg(s.ic, 18) + '</span></div>'
+    }).join('') + '</div>'
+  }
+
+  function modActionsHtml(p, tone) {
+    var s = { asp: p.id }
+    return '<button type="button" class="mb-act" data-edit="' + esc(p.id) + '">Edit</button>' +
+      '<button type="button" class="mb-act' + (tone === 'bad' ? ' is-bad' : '') + '" data-run="' + esc(p.id) + '" ' +
+      'title="Open this module&#39;s test cases, where a run is started">' +
+      mbSvg(tone === 'bad' ? IC.rerun : IC.play, 13) + (tone === 'bad' ? 'Rerun' : 'Run') + '</button>' +
+      '<a class="mb-view" href="' + esc(urlFor(s)) + '" data-asp-nav="' + esc(JSON.stringify(s)) + '">View Module' + mbSvg(IC.arrow, 14) + '</a>'
+  }
+
+  function moduleCardHtml(p) {
+    var s = { asp: p.id }, tone = moduleTone(p)
+    return '<article class="mb-card t-' + tone + '">' +
+      '<div class="mb-card-top"><span class="mb-card-ic">' + mbSvg(tone === 'bad' ? IC.alert : IC.box, 17) + '</span>' +
+      '<div class="mb-card-id"><h3>' + navLink(s, p.name) + '</h3>' +
+      '<div class="mb-code">' + esc(modSubtitle(p)) + '</div></div></div>' +
+      '<p class="mb-desc">' + (p.description ? esc(p.description) : '<span class="muted">No description</span>') + '</p>' +
+      '<div class="mb-tiles">' + mbTile('Groups', { v: p.groupCount, note: p.groupCount === 1 ? 'group' : 'groups', tone: 'idle' }) +
+      mbTile('Test cases', testCaseTile(p), modCaseTitle(p)) +
+      mbTile('AutoSims', autosimTile(p), modRunTitle(p)) +
+      mbTile('Credentials', credentialTile(p)) + '</div>' +
+      '<div class="mb-meta"><span>Updated ' + esc(ago(p.updatedAt)) + '</span>' +
+      '<span>Created ' + esc(fmtDate(p.createdAt)) + (modWho(p.createdBy) ? ' by ' + esc(modWho(p.createdBy)) : '') + '</span></div>' +
+      '<div class="mb-acts">' + modActionsHtml(p, tone) + '</div></article>'
+  }
+
+  function moduleRowHtml(p) {
+    var s = { asp: p.id }, tone = moduleTone(p)
+    var cell = function (t) { return '<td><div class="mb-cell"><b>' + esc(t.v) + '</b><span class="tn-' + t.tone + '">' + esc(t.note) + '</span></div></td>' }
+    return '<tr class="t-' + tone + '">' +
+      '<td class="mb-td-mod"><div class="mb-row-mod"><span class="mb-card-ic">' + mbSvg(tone === 'bad' ? IC.alert : IC.box, 16) + '</span>' +
+      '<div class="mb-card-id"><h3>' + navLink(s, p.name) + '</h3>' +
+      '<div class="mb-desc">' + (p.description ? esc(p.description) : '<span class="muted">No description</span>') + '</div>' +
+      '<div class="mb-code">' + esc(modSubtitle(p)) + '</div></div></div></td>' +
+      '<td>' + esc(p.groupCount) + '</td>' +
+      cell(testCaseTile(p)) +
+      '<td title="' + esc(modRunTitle(p)) + '"><div class="mb-cell"><b>' + esc(autosimTile(p).v) + '</b><span class="tn-' + autosimTile(p).tone + '">' + esc(autosimTile(p).note) + '</span></div></td>' +
+      cell(credentialTile(p)) +
+      '<td><div class="mb-cell mb-cell-act"><span>Updated ' + esc(ago(p.updatedAt)) + '</span>' +
+      '<span>Created ' + esc(fmtDate(p.createdAt)) + (modWho(p.createdBy) ? ' by ' + esc(modWho(p.createdBy)) : '') + '</span></div></td>' +
+      '<td class="mb-td-acts"><div class="mb-acts">' + modActionsHtml(p, tone) + '</div></td></tr>'
+  }
+  function moduleTableHtml(rows) {
+    return '<div class="table-wrap mb-table"><table><thead><tr>' +
+      ['Module', 'Groups', 'Test cases', 'AutoSims', 'Credentials', 'Activity', 'Actions']
+        .map(function (h) { return '<th>' + h + '</th>' }).join('') +
+      '</tr></thead><tbody>' + rows.map(moduleRowHtml).join('') + '</tbody></table></div>'
+  }
+
+  /** Every distinct start-environment host across the modules, for the Env filter. */
+  function envOptions(rows) {
+    var seen = {}
+    rows.forEach(function (p) { (p.envs || []).forEach(function (h) { seen[h] = 1 }) })
+    return Object.keys(seen).sort()
+  }
+
   async function renderList() {
-    crumbs(['<span>Modules</span>'])   // top level: the AUTOSIMS tab above already goes back, no back link
+    crumbs(['<span>AUTOSIMS</span>'])   // top level: the AUTOSIMS tab above already goes back, no back link
     var d = await api('GET', '/api/autosim-projects')
     role = d.role; listData = d.projects
+    try { var v = localStorage.getItem(MB_VIEW_KEY); if (v === 'cards' || v === 'table') listState.view = v } catch (e) { }
+    var envs = envOptions(listData)
+    if (listState.env !== 'all' && envs.indexOf(listState.env) < 0) listState.env = 'all'
     $('aspMain').innerHTML =
-      '<div class="head"><div><h1>Modules &amp; Test Cases</h1><p class="lead">Group AutoSims into modules and test cases. Each module keeps its own login credentials.</p></div>' +
-      '<button class="btn btn-indigo" id="aspNewProj">+ New module</button></div>' +
-      '<div class="toolbar"><input type="search" id="aspPq" placeholder="Search modules" aria-label="Search modules" value="' + esc(listState.q) + '">' +
-      '<select id="aspPsort" aria-label="Sort"><option value="updated">Last updated</option><option value="created">Newest</option><option value="name">Name</option><option value="trails">Most AutoSims</option></select></div>' +
-      '<div id="aspPlist"></div>'
-    $('aspPsort').value = listState.sort
+      '<div class="head mb-head"><div><h1>Modules</h1><p class="lead">Group AutoSims into modules and test cases. ' +
+      'Each module keeps its own test cases, login credentials and start environments.</p></div>' +
+      '<button class="btn asp-cta" id="aspNewProj">' + mbSvg('<path d="M12 5v14M5 12h14"/>', 15) + 'New Module</button></div>' +
+      '<div id="aspKpis"></div>' +
+      '<div class="toolbar mb-bar">' +
+      '<div class="mb-seg" role="tablist" aria-label="Module layout">' +
+      ['cards', 'table'].map(function (v) {
+        return '<button type="button" role="tab" data-mb-view="' + v + '" aria-selected="' + (listState.view === v) + '">' + (v === 'cards' ? 'Cards' : 'Table') + '</button>'
+      }).join('') + '</div>' +
+      '<div class="mb-search">' + mbSvg(IC.search, 15) +
+      '<input type="search" id="aspPq" placeholder="Search modules by name or description" aria-label="Search modules" value="' + esc(listState.q) + '"></div>' +
+      mbDropdownHtml('sort', 'Sort modules', SORT_OPTS, listState.sort, { search: false }) +
+      mbDropdownHtml('env', 'Filter by environment', envDdOptions(envs), listState.env, { prefix: 'Env: ', searchPlaceholder: 'Search environments' }) +
+      '</div><div id="aspPlist"></div>'
     $('aspPq').addEventListener('input', function () { listState.q = this.value; listState.page = 1; drawList() })
-    $('aspPsort').addEventListener('change', function () { listState.sort = this.value; drawList() })
+    bindDropdown('sort', function (v) { listState.sort = v; ddSetValue('sort', SORT_OPTS, v); drawList() })
+    bindDropdown('env', function (v) { listState.env = v; ddSetValue('env', envDdOptions(envs), v); listState.page = 1; drawList() })
     $('aspNewProj').addEventListener('click', openModuleWizard)
+    $('aspMain').querySelectorAll('[data-mb-view]').forEach(function (b) {
+      b.onclick = function () {
+        listState.view = b.getAttribute('data-mb-view')
+        try { localStorage.setItem(MB_VIEW_KEY, listState.view) } catch (e) { }
+        $('aspMain').querySelectorAll('[data-mb-view]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)) })
+        drawList()
+      }
+    })
     drawList()
   }
   function drawList() {
     var q = listState.q.trim().toLowerCase()
-    var rows = listData.filter(function (p) { return !q || (p.name + ' ' + p.description).toLowerCase().indexOf(q) >= 0 })
+    var rows = listData.filter(function (p) {
+      if (q && (p.name + ' ' + p.description).toLowerCase().indexOf(q) < 0) return false
+      return listState.env === 'all' || (p.envs || []).indexOf(listState.env) >= 0
+    })
     rows.sort({ updated: function (a, b) { return b.updatedAt - a.updatedAt }, created: function (a, b) { return b.createdAt - a.createdAt }, name: function (a, b) { return a.name.localeCompare(b.name) }, trails: function (a, b) { return b.trailCount - a.trailCount } }[listState.sort])
+    $('aspKpis').innerHTML = kpiStripHtml(rows)
     if (!listData.length) { $('aspPlist').innerHTML = '<div class="empty">No modules yet. Create one to start organising your AutoSims into test cases.</div>'; return }
-    if (!rows.length) { $('aspPlist').innerHTML = '<div class="empty">No modules match "' + esc(listState.q) + '".</div>'; return }
+    if (!rows.length) { $('aspPlist').innerHTML = '<div class="empty">No modules match these filters.</div>'; return }
     var pages = Math.max(1, Math.ceil(rows.length / PAGE)); listState.page = Math.min(listState.page, pages)
-    $('aspPlist').innerHTML = '<div class="asp-grid">' + rows.slice((listState.page - 1) * PAGE, listState.page * PAGE).map(function (p) {
-      var s = { asp: p.id }
-      return '<div class="asp-card"><h3>' + navLink(s, p.name) + '</h3>' +
-        '<div class="desc">' + (p.description ? esc(p.description) : '<span class="muted">No description</span>') + '</div>' +
-        '<div class="stats">' + stat(p.groupCount, 'Groups') + stat(p.testCaseCount, 'Test cases') + stat(p.trailCount, 'AutoSims') + '</div>' +
-        '<div class="meta">Created ' + esc(fmtDate(p.createdAt)) + ' · Updated ' + esc(fmtDate(p.updatedAt)) + '</div>' +
-        '<div class="actions"><a class="btn btn-ghost btn-sm" href="' + esc(urlFor(s)) + '" data-asp-nav="' + esc(JSON.stringify(s)) + '">View</a>' +
-        '<button class="btn btn-ghost btn-sm" data-edit="' + esc(p.id) + '">Edit</button>' +
-        '<button class="btn btn-ghost btn-sm btn-danger" data-del="' + esc(p.id) + '">Delete</button></div></div>'
-    }).join('') + '</div>' + pager(listState.page, pages, rows.length, 'p')
+    var page = rows.slice((listState.page - 1) * PAGE, listState.page * PAGE)
+    $('aspPlist').innerHTML = (listState.view === 'table'
+      ? moduleTableHtml(page)
+      : '<div class="mb-grid">' + page.map(moduleCardHtml).join('') + '</div>') + pager(listState.page, pages, rows.length, 'p')
     var byId = function (id) { return listData.find(function (p) { return p.id === id }) }
     $('aspPlist').querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { editProject(byId(b.dataset.edit)) } })
-    $('aspPlist').querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { deleteProject(byId(b.dataset.del), true) } })
+    $('aspPlist').querySelectorAll('[data-run]').forEach(function (b) { b.onclick = function () { go({ asp: b.dataset.run, tab: 'test-cases' }) } })
     bindPager('p', function (n) { listState.page = n; drawList() })
   }
+
   // ── New module wizard (steps 1-2 of 4) ─────────────────────────────────────────
   // 1 = name + description, 2 = which path to add. Steps 3-4 (test case form, run view) plug in at wizNext.
   var WIZ_PATHS = [   // TODO: replace with the paths AutoSims already knows once that list has an API

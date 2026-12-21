@@ -39,6 +39,23 @@ export interface AutosimProject {
   groupCount: number; testCaseCount: number; trailCount: number
   /** F-01: steps every test case in this project starts with (e.g. log in, security code, choose company). "" = none. */
   setupSteps: string
+  /** Per-workspace module number in creation order, shown as MOD-001. Never reused: deleting a
+   *  module leaves every other number unchanged. 0 only if the seq migration has not run yet. */
+  seq: number
+  /** Modules board: Test Accounts (credentials) this module's AutoSims log in with. */
+  credentialCount: number
+  /** Finished Walks (green/amber/red) of this module's AutoSims, and how many of those were green. */
+  runsFinished: number; runsPassed: number
+  /** Walks in flight right now: queued, running, paused or resuming. */
+  runsActive: number
+  /** Walks started in the last 24 hours (finished or not). */
+  runsToday: number
+  /** Test cases bucketed by the verdict of their most recent FINISHED Walk. A test case that has
+   *  never finished a Walk is in none of these three, so they need not add up to testCaseCount. */
+  testCasesPassing: number; testCasesFailing: number; testCasesFlaky: number
+  /** Distinct hosts this module's test cases start on, for the Env filter. Only
+   *  {@link listAutosimProjects} fills this; every other reader gets []. */
+  envs: string[]
 }
 export interface TestCaseGroup { id: string; autosimProjectId: string; name: string; description: string; createdAt: number; updatedAt: number }
 export interface TestCase {
@@ -63,17 +80,44 @@ export interface LinkedTrail { id: string; name: string; status: string; baseUrl
 const s = (v: any) => (v == null ? "" : String(v))
 const now = () => Date.now()
 
+// Walks of every AutoSim in the module, filtered by `cond`. 'green' | 'amber' | 'red' are the
+// finished verdicts; 'queued' | 'running' | 'paused' | 'resuming' are still in flight.
+const RUNS_WHERE = (cond: string) => `(SELECT COUNT(*) FROM trail_runs tr
+    JOIN trails r ON r.id=tr.trail_id AND r.project_id=tr.project_id
+    WHERE tr.project_id=p.project_id AND r.autosim_project_id=p.id AND ${cond})`
+// Test cases whose MOST RECENT finished Walk ended on `verdict`. A test case that has never finished
+// one matches no verdict, so these three counts can total less than the module's test case count.
+const TC_VERDICT = (verdict: string) => `(SELECT COUNT(*) FROM autosim_test_cases t
+    WHERE t.project_id=p.project_id AND t.autosim_project_id=p.id
+      AND (SELECT tr.status FROM trail_runs tr
+             JOIN trails r ON r.id=tr.trail_id AND r.project_id=tr.project_id
+             WHERE tr.project_id=t.project_id AND r.test_case_id=t.id AND tr.status IN ('green','amber','red')
+             ORDER BY tr.started_at DESC LIMIT 1)='${verdict}')`
+
 const PROJECT_SELECT = `SELECT p.*,
   (SELECT COUNT(*) FROM autosim_test_case_groups g WHERE g.project_id=p.project_id AND g.autosim_project_id=p.id) AS group_count,
   (SELECT COUNT(*) FROM autosim_test_cases t WHERE t.project_id=p.project_id AND t.autosim_project_id=p.id) AS tc_count,
-  (SELECT COUNT(*) FROM trails r WHERE r.project_id=p.project_id AND r.autosim_project_id=p.id AND r.status!='archived') AS trail_count
+  (SELECT COUNT(*) FROM trails r WHERE r.project_id=p.project_id AND r.autosim_project_id=p.id AND r.status!='archived') AS trail_count,
+  (SELECT COUNT(*) FROM test_accounts a WHERE a.project_id=p.project_id AND a.autosim_project_id=p.id) AS cred_count,
+  ${RUNS_WHERE("tr.status IN ('green','amber','red')")} AS runs_finished,
+  ${RUNS_WHERE("tr.status='green'")} AS runs_passed,
+  ${RUNS_WHERE("tr.status IN ('queued','running','paused','resuming')")} AS runs_active,
+  ${RUNS_WHERE("tr.started_at > (CAST(strftime('%s','now') AS INTEGER)*1000 - 86400000)")} AS runs_today,
+  ${TC_VERDICT("green")} AS tc_passing,
+  ${TC_VERDICT("red")} AS tc_failing,
+  ${TC_VERDICT("amber")} AS tc_flaky
   FROM autosim_projects p`
 
 const rowToProject = (r: any): AutosimProject => ({
   id: s(r.id), name: s(r.name), description: s(r.description),
   createdBy: r.created_by ? s(r.created_by) : null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
   groupCount: Number(r.group_count || 0), testCaseCount: Number(r.tc_count || 0), trailCount: Number(r.trail_count || 0),
-  setupSteps: s(r.setup_steps),
+  setupSteps: s(r.setup_steps), seq: Number(r.seq || 0),
+  credentialCount: Number(r.cred_count || 0),
+  runsFinished: Number(r.runs_finished || 0), runsPassed: Number(r.runs_passed || 0),
+  runsActive: Number(r.runs_active || 0), runsToday: Number(r.runs_today || 0),
+  testCasesPassing: Number(r.tc_passing || 0), testCasesFailing: Number(r.tc_failing || 0), testCasesFlaky: Number(r.tc_flaky || 0),
+  envs: [],
 })
 const rowToGroup = (r: any): TestCaseGroup => ({
   id: s(r.id), autosimProjectId: s(r.autosim_project_id), name: s(r.name), description: s(r.description),
@@ -100,9 +144,34 @@ const rowToTrail = (r: any): LinkedTrail => ({
 
 // ponytail: returns all rows; the UI searches/paginates client-side. Add LIMIT/OFFSET + q here if a
 // single Klavity project ever holds thousands of AutoSim projects.
+/** Host of a test case's start URL, for the Modules board's Env filter. "" when there is no usable
+ *  host — a blank, a relative path, or anything URL() will not parse. Never throws. */
+export function startUrlHost(url: string | null | undefined): string {
+  const raw = String(url ?? "").trim()
+  if (!raw) return ""
+  try { return new URL(raw).hostname.toLowerCase() } catch { return "" }
+}
+
 export async function listAutosimProjects(projectId: string): Promise<AutosimProject[]> {
-  const r = await db!.execute({ sql: `${PROJECT_SELECT} WHERE p.project_id=? ORDER BY p.updated_at DESC`, args: [projectId] })
-  return r.rows.map(rowToProject)
+  const [r, u] = await db!.batch([
+    { sql: `${PROJECT_SELECT} WHERE p.project_id=? ORDER BY p.updated_at DESC`, args: [projectId] },
+    // One pass over the project's test cases, so the Env filter costs a single extra read rather than
+    // a correlated subquery per module. Hosts are grouped in TS: SQLite has no URL parser.
+    { sql: `SELECT autosim_project_id, start_url FROM autosim_test_cases WHERE project_id=? AND start_url IS NOT NULL AND start_url<>''`, args: [projectId] },
+  ], "read")
+  const byProject = new Map<string, Set<string>>()
+  for (const row of u.rows as any[]) {
+    const host = startUrlHost(row.start_url)
+    if (!host) continue
+    const key = s(row.autosim_project_id)
+    if (!byProject.has(key)) byProject.set(key, new Set())
+    byProject.get(key)!.add(host)
+  }
+  return r.rows.map((row) => {
+    const p = rowToProject(row)
+    p.envs = [...(byProject.get(p.id) ?? [])].sort()
+    return p
+  })
 }
 
 export async function getAutosimProject(projectId: string, id: string): Promise<AutosimProject | null> {
@@ -113,8 +182,9 @@ export async function getAutosimProject(projectId: string, id: string): Promise<
 export async function createAutosimProject(projectId: string, input: { name: string; description?: string; createdBy?: string }): Promise<string> {
   const id = "asp_" + crypto.randomUUID(); const t = now()
   await db!.execute({
-    sql: `INSERT INTO autosim_projects (id,project_id,name,description,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`,
-    args: [id, projectId, input.name, input.description ?? "", input.createdBy ?? null, t, t],
+    sql: `INSERT INTO autosim_projects (id,project_id,name,description,created_by,created_at,updated_at,seq)
+          VALUES (?,?,?,?,?,?,?,(SELECT COALESCE(MAX(seq),0)+1 FROM autosim_projects WHERE project_id=?))`,
+    args: [id, projectId, input.name, input.description ?? "", input.createdBy ?? null, t, t, projectId],
   })
   return id
 }
