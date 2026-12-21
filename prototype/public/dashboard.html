@@ -4819,7 +4819,7 @@
       /* Ticket gets every spare pixel: the detail columns are sized to their content (Status fits the longest
          pill, "READY FOR DEPLOYMENT" ≈ 146px; Priority "Medium" + dot ≈ 50px; Source badge ≈ 50px; Created fits
          "reported 23 hrs ago" ≈ 104px and is right-aligned so it sits flush with the row's right edge). */
-      grid-template-columns: 15px minmax(0, 1fr) 148px 72px 72px 64px 76px;
+      grid-template-columns: 15px minmax(0, 1fr) 148px 72px 72px 72px 64px 76px;
       column-gap: 10px
     }
 
@@ -4947,7 +4947,7 @@
 
     @container tktlist (max-width: 1050px) {
       .tkt-list-row.tl-grid {
-        grid-template-columns: 15px minmax(0, 1fr) 148px 72px 72px 76px
+        grid-template-columns: 15px minmax(0, 1fr) 148px 72px 72px 72px 76px
       }
 
       .tkt-list-row.tl-grid .tl-c-src {
@@ -4955,12 +4955,15 @@
       }
     }
 
+    /* Assignee and Reporter are the two people columns — they go together, so the narrow layout never
+       shows one person without the other (and this breakpoint drops exactly what it dropped before). */
     @container tktlist (max-width: 850px) {
       .tkt-list-row.tl-grid {
         grid-template-columns: 15px minmax(0, 1fr) 148px 72px 76px
       }
 
-      .tkt-list-row.tl-grid .tl-c-asg {
+      .tkt-list-row.tl-grid .tl-c-asg,
+      .tkt-list-row.tl-grid .tl-c-rep {
         display: none
       }
     }
@@ -9454,6 +9457,36 @@
       gap: 6px;
       flex-wrap: wrap;
       margin-top: 8px
+    }
+
+    /* The two people on a card, as avatars rather than addresses (see kbCardMetaHtml): the same circles the
+   list view's Assignee/Reporter columns use, sized down for the denser card. The small "from" / "→" cue
+   stands in for the column heading a card doesn't have, so the pair is still readable at a glance. */
+    .kb-card-meta .kb-who {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0
+    }
+
+    .kb-card-meta .kb-who-cue {
+      font-size: 10.5px;
+      color: var(--paper-faint)
+    }
+
+    .kb-card-meta .kb-av {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      flex: none;
+      font-family: var(--mono);
+      font-size: 8.5px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      color: #fff;
+      cursor: default
     }
 
     /* KLA-775: a hairline divider separates the "what" (title/summary above) from the chips/labels row.
@@ -33242,7 +33275,7 @@
             colHead.className = "tkt-list-row tl-grid tl-colhead"
             colHead.setAttribute("aria-hidden", "true")
             colHead.innerHTML = '<span></span><span>Ticket</span><span>Status</span><span class="tl-c-pri">Priority</span>' +
-              '<span class="tl-c-asg">Assignee</span><span class="tl-c-src">Source</span><span class="tl-c-age">Created</span>'
+              '<span class="tl-c-asg">Assignee</span><span class="tl-c-rep">Reporter</span><span class="tl-c-src">Source</span><span class="tl-c-age">Created</span>'
             wrap.appendChild(colHead)
 
             const listDiv = document.createElement("div")
@@ -33274,6 +33307,7 @@
               const pri = t.priority || "medium"   // KD-236: unset = the canonical default, same as the detail page
               const priLabel = pri.charAt(0).toUpperCase() + pri.slice(1)
               const asg = String(t.assignee || "").trim()
+              const rep = String(t.reporterEmail || "").trim()
               let createdFull = ""
               try { if (t.createdAt) createdFull = "Created " + exactCreatedWhen(t.createdAt) } catch (e) { createdFull = "" }   // same format as the board (KD-160)
 
@@ -33292,6 +33326,13 @@
                 '<div class="tl-cell tl-c-asg">' +
                   (asg ? '<span class="tl-av" style="background:' + col(asg) + '" title="' + esc(asg) + '" aria-label="Assignee: ' + esc(asg) + '">' + esc(initials(asg)) + '</span>'
                        : '<span class="tl-av tl-av-none" title="Unassigned" aria-label="Unassigned">?</span>') +
+                '</div>' +
+                // Reporter = who FILED it (reporterEmail is COALESCE(contact_email, actor_email), the same
+                // value the "Reported by" filter matches on). Same avatar treatment as Assignee so the two
+                // people columns read alike; a widget report with no email is "–", not the Unassigned "?".
+                '<div class="tl-cell tl-c-rep">' +
+                  (rep ? '<span class="tl-av" style="background:' + col(rep) + '" title="' + esc(rep) + '" aria-label="Reporter: ' + esc(rep) + '">' + esc(initials(rep)) + '</span>'
+                       : '<span class="tl-av tl-av-none" title="Anonymous — no reporter email" aria-label="Reported anonymously">–</span>') +
                 '</div>' +
                 // Source shows just the badge (compact column); a Sim ticket names its Sim on hover.
                 '<div class="tl-cell tl-c-src"' + (t.simName ? ' title="Sim: ' + esc(t.simName) + '"' : '') + '>' + srcChipHtml(t) + '</div>' +
@@ -33487,9 +33528,22 @@
             // KLA-775: the per-card STATUS chip is dropped from the board card face — the kanban column the card
             // sits in already communicates its status, so the chip was redundant clutter. (Other views build
             // their own status label; this only affects the board card meta row.)
-            const assignee = t.assignee ? `<span class="muted" style="font-size:11px">→ ${esc(t.assignee)}</span>` : ""
+            // The two people on a card: who filed it and who owns it. "from" mirrors the list view's Reporter
+            // column (reporterEmail = COALESCE(contact_email, actor_email), the value the "Reported by" filter
+            // matches), and reads distinctly from the "→" that has always meant "assigned to". Anonymous
+            // widget reports carry no email, so they simply show nothing rather than an empty marker.
+            // Shown as avatars, like the list view's Assignee/Reporter columns — a full address per line
+            // dominated the card and pushed the title around. A card has no column headings to say which
+            // person is which, so each keeps a short cue: "from" for who filed it, and the "→" that has
+            // always meant "assigned to" here. Full address on hover. Anonymous/unassigned simply omit
+            // their side, exactly as the assignee line did before.
+            const whoHtml = (email, cue, role) => `<span class="kb-who" title="${esc(role)}: ${esc(email)}">` +
+              `<span class="kb-who-cue">${cue}</span>` +
+              `<span class="kb-av" style="background:${col(email)}" aria-label="${esc(role)}: ${esc(email)}">${esc(initials(email))}</span></span>`
+            const reporter = t.reporterEmail ? whoHtml(String(t.reporterEmail).trim(), "from", "Reported by") : ""
+            const assignee = t.assignee ? whoHtml(String(t.assignee).trim(), "→", "Assigned to") : ""
             const lblHtml = (t.labels || []).map(l => `<span class="lbl-chip" style="background:${esc(l.color)}22;color:${esc(l.color)};border-color:${esc(l.color)}44">${esc(l.name)}</span>`).join("")
-            return `${srcChipHtml(t)}${sevChip}${assignee}${recurBadgeHtml(t)}${lblHtml ? '<span class="lbl-chips" style="margin-left:auto">' + lblHtml + '</span>' : ""}`
+            return `${srcChipHtml(t)}${sevChip}${reporter}${assignee}${recurBadgeHtml(t)}${lblHtml ? '<span class="lbl-chips" style="margin-left:auto">' + lblHtml + '</span>' : ""}`
           }
           // #704: after moving cards between columns, recompute each column's count badge + restore the "—"
           // empty placeholder (or drop it) — cheaply, without a full board rebuild.
