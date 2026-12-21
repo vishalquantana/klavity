@@ -11674,6 +11674,17 @@
       border-color: var(--indigo)
     }
 
+    /* KD-3237: a posted comment keeps the line breaks the author typed. The body inherits .tkt-tl-text,
+       whose default white-space:normal COLLAPSES newlines into spaces — a numbered / bulleted list the
+       author entered on separate lines then rendered as one run-on paragraph. The text itself was never
+       the problem: insertTicketComment() only .trim()s, so the newlines are stored and returned intact.
+       pre-wrap matches what the other ticket text blocks already do (.tkt-obs, .tkt-bug-b,
+       .tkt-rec-tx-plain) and what ticket.html's own .cmt .txt has always done. Scoped to the COMMENT
+       class, not .tkt-tl-text, so generated single-line activity rows are left alone. */
+    .tkt-cmt-body {
+      white-space: pre-wrap
+    }
+
     /* KD-217: images / videos on a comment — chips under the composer, thumbnails and clips in the posted comment */
     .tkt-cmt-body:empty {
       display: none
