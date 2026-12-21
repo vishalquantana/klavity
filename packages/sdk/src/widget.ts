@@ -1,6 +1,6 @@
 // packages/sdk/src/widget.ts
 import { injectSimStyles } from "@klavity/core/sim"
-import { safeToPng, safeToPngWithScale, safeToPngWithQuality, safeToPngFullPage, safeToPngViewport, hasUncapturableEmbeds, fullPageCaptureSize } from "./capture"
+import { safeToPng, safeToPngWithScale, safeToPngWithQuality, safeToPngFullPage, safeToPngFullPageWithQuality, safeToPngViewport, hasUncapturableEmbeds, fullPageCaptureSize, SIMS_CAPTURE_TIMEOUT_MS } from "./capture"
 import { buildModal, installRegionDrag, isEditableTarget, isLinkTarget, walkRunsInThisTab, type ModalController, type PickedTarget, type CaptureQuality, type ShotCapture } from "@klavity/core/modal"
 import { safeRemove } from "@klavity/core"
 import { splitForLargeUpload, offloadLargeFiles, fetchTransport, LargeUploadError } from "@klavity/core/large-upload"
@@ -41,7 +41,7 @@ import {
 } from "./evidence-session"
 import { SimsLive, type LiveObservation } from "./sims-live"  // side-effecting: auto-installs window.KlavitySims on load
 import { startSimsWatch, type SimsWatchController } from "./sims-watch"
-import { openSelectSimsModal, createSelectSimsApi, managedSigOf, planManagedSync, isSimRunning, type ManagedSim, type ManagedSimAction } from "./sims-select-modal"
+import { openSelectSimsModal, createSelectSimsApi, managedSigOf, planManagedSync, planLandingReview, isSimRunning, type ManagedSim, type ManagedSimAction } from "./sims-select-modal"
 
 const HOST_ID = "klavity-widget-host"
 // Screenshot capture filter: exclude ALL Klavity-injected chrome so the widget never captures
@@ -2572,8 +2572,56 @@ async function mount() {
       fetch: (input, init) => fetchWithTimeout(input, init),
     })
   }
+  /**
+   * The page image for a Sims review, or null when the render degraded. On a heavy page the full-page DOM
+   * render can exceed the renderer budget; capture.ts then falls back to the fetch-free WIREFRAME painter,
+   * which draws boxes and partial text. That is not the page — a Sim reviewing it reports empty cards that
+   * are full on screen. Returning null makes the caller skip the review instead of paying for a false one.
+   */
+  async function simsPageCapture(): Promise<string | null> {
+    const shot = await safeToPngFullPageWithQuality({
+      filter: notKlavityChrome,
+      timeoutMs: SIMS_CAPTURE_TIMEOUT_MS,
+      // Fonts ARE embedded (no skipFonts). Without the page's own face the clone renders in a fallback with
+      // different metrics, and text that fits on screen wraps in the capture — PX4's agreement references
+      // broke as "C-" / "TEST_9" across two lines. The Sim then reviews a layout the user never saw.
+      // Pinned to 1x: dropping skipFonts would otherwise raise the default ratio to the device DPR, and a
+      // 1920x4214 page at 2x is a 4x canvas that would eat the capture budget we just widened.
+      pixelRatio: 1,
+      // Never let the generic icon-ligature guess delete record identifiers (see capture.ts).
+      blankGenericLigatures: false,
+    })
+    if (shot.quality === "wireframe" || shot.blank) {
+      try { console.warn(`[Klavity] Sims: skipping review — capture degraded (${shot.quality}${shot.blank ? ", blank" : ""})`) } catch { /* noop */ }
+      return null
+    }
+    return shot.dataUrl
+  }
+
   // Signature of the running set — lets a sync skip no-op re-applies. null until the first sync.
   let _managedSig: string | null = null
+
+  // The last page this TAB reviewed. A full-page navigation and a refresh both start a new JS context, so _managedSig is
+  // null in either case and the two are indistinguishable from memory alone — which is why planManagedSync's deliberate
+  // "no review on reload" rule also swallowed real navigations and left the new page unanalysed. sessionStorage survives a
+  // page load and dies with the tab, exactly the scope needed (same mechanism record-bridge.ts already uses to carry a
+  // recording across pages). pathname+search only: an anchor jump is the same page, and SPA routes are the watcher's job.
+  const SIMS_LAST_PAGE_KEY = "klav:sims:last-page"
+  // Includes the hash: a hash route is a distinct view (the dashboard's own nav uses #tickets / #sims / …), and this must
+  // agree with sims-live's pageKeyOf or a reload of #sims would be mistaken for one of #tickets.
+  function simsPageKey(): string {
+    try {
+      const h = location.hash && location.hash !== "#" ? location.hash : ""
+      return (location.pathname || "/") + (location.search || "") + h
+    } catch { return "/" }
+  }
+  /** The page this tab last reviewed, or null when storage is unreadable (then the landing planner changes nothing). */
+  function simsLastReviewedPage(): string | null {
+    try { return sessionStorage.getItem(SIMS_LAST_PAGE_KEY) ?? "" } catch { return null }
+  }
+  function markSimsPageReviewed(): void {
+    try { sessionStorage.setItem(SIMS_LAST_PAGE_KEY, simsPageKey()) } catch { /* storage blocked — keep prior behaviour */ }
+  }
 
   // Run / Stop can also change OUTSIDE this page — the dashboard Sims tab, another tab, or before a reload. Re-read the server
   // state on load, when the tab regains focus, on a light poll while Sims run here, and when the dashboard announces a change
@@ -2587,7 +2635,17 @@ async function mount() {
       const sims = await managedSimsApi().load()
       const plan = planManagedSync(_managedSig, sims)
       if (plan.kind === "skip") { _managedSig = plan.sig; return }
-      applyManagedSims(sims, { action: plan.fresh.length ? "run" : "stop", applied: plan.fresh })
+      // A FIRST sync on a page this tab has not reviewed is a navigation, not a refresh: the running Sims must review it.
+      // Refreshing the same page still reviews nothing, which is what the original rule was protecting. planManagedSync is
+      // untouched; the landing decision is a separate pure planner fed by this tab's stored page.
+      const applied = planLandingReview({
+        firstSync: _managedSig === null,
+        lastPage: simsLastReviewedPage(),
+        pageNow: simsPageKey(),
+        fresh: plan.fresh,
+        running: sims.filter(isSimRunning).map((s) => s.id),
+      })
+      applyManagedSims(sims, { action: applied.length ? "run" : "stop", applied })
     } catch { /* best-effort: the page keeps its current Sims */ }
     finally { _managedSyncing = false }
   }
@@ -2667,7 +2725,12 @@ async function mount() {
       backendUrl: cfg.backendUrl,
       projectId: cfg.projectId,
       simIds: running.map((s) => s.id),
-      captureViewport: () => safeToPngFullPage({ skipFonts: true, filter: notKlavityChrome }),
+      // FULL PAGE. A viewport-only capture was tried to explain a mangled PX4 render, but measurement
+      // disproved that: modern-screenshot bakes getComputedStyle onto every cloned node, so the clone's
+      // geometry is identical whatever render box it is given (verified at 1280x800 vs 1280x1959 — same
+      // heights, same tops, scrollers still clipped). Render size is not the cause, and the Sims are meant
+      // to review the whole page, so full page it is.
+      captureViewport: simsPageCapture,
       bearerToken: getToken() || undefined,
       runScope: "widget",
     })
@@ -2677,6 +2740,9 @@ async function mount() {
     if (change.action === "run") {
       const fresh = change.applied.filter((id) => running.some((s) => s.id === id))
       if (fresh.length) {
+        // Remember the page BEFORE the review runs: an immediate refresh must not buy a second AI call, and marking it
+        // here (rather than on success) keeps a failed review from re-firing on every subsequent sync tick.
+        markSimsPageReviewed()
         const start = () => void bootReview(fresh)
         const ric = (window as any).requestIdleCallback as undefined | ((cb: () => void, o?: { timeout: number }) => void)
         setTimeout(() => (ric ? ric(start, { timeout: 1200 }) : start()), 350)
@@ -2695,6 +2761,8 @@ async function mount() {
     try {
       const benchStart = benchNow()
       const captureStart = benchNow()
+      // The page this boot review is for, captured up front so its findings group under it.
+      const bootHref = typeof location !== "undefined" ? location.href : ""
       const targetViewport = {
         scrollX: window.scrollX || 0,
         scrollY: window.scrollY || 0,
@@ -2702,11 +2770,13 @@ async function mount() {
         height: window.innerHeight || 1,
       }
       const shot = await Promise.race([
-        // Boot review captures the FULL page (whole scrollHeight), not just the viewport, so the Sim's
-        // first reaction covers the entire page — bounded by MAX_FULLPAGE_CAPTURE_HEIGHT. (KLAVITYKLA-404)
-        safeToPngFullPage({ skipFonts: true, filter: notKlavityChrome }),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("capture timeout")), 10_000)),
+        // FULL PAGE (KLAVITYKLA-404), matching the watch loop: the Sim's first reaction covers the whole
+        // page, bounded by MAX_FULLPAGE_CAPTURE_HEIGHT.
+        simsPageCapture(),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("capture timeout")), SIMS_CAPTURE_TIMEOUT_MS + 5_000)),
       ])
+      // Degraded render — don't spend an AI review on a wireframe of the page.
+      if (shot == null) { runStatus("completed"); return }
       const captureMs = benchNow() - captureStart
       const body: Record<string, unknown> = {
         url: location.href,
@@ -2758,6 +2828,8 @@ async function mount() {
           region: r.region,
           suggestedBug: r.suggestedBug,
           targetViewport,
+          // Group this review's findings under the page it was taken on (see sims-live pageKeyOf).
+          pageUrl: bootHref,
         }))
         observations += liveObs.length
         _issueCount += liveObs.length

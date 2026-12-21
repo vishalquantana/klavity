@@ -13,7 +13,7 @@ import { projectEntitlement } from "./lib/entitlement"
 import { logAudit, queryAuditLog, auditRowsToCsv, type AuditAction } from "./lib/audit-log"
 import { buildMemberExport, membersToCsv, MEMBER_EXPORT_FIELDS } from "./lib/member-export"
 import { isMaskingEnabled, maskMemberExportRow, maskDeep, maskWalkReportData } from "./lib/data-masking"
-import { initDb, db, createOtp, verifyOtp, upsertUser, createSession, getSession, deleteSession, ensureAccount, setAccountDomain, markAccountOnboarded, isAccountOnboarded, membershipsFor, hasAnyMembership, membersOf, roleIn, listPersonas, listPersonasForProject, setPersonaGlobal, setPersonaActive, upsertPersona, deletePersona, insertPersonaEdit, listPersonaEdits, insertScreenshot, insertFeedback, updateFeedbackReportGeo, insertActivity, notifyAssigneeOfTicketUpdate, listNotifications, countUnreadNotifications, markNotificationsRead, updateFeedbackTracker, advanceFeedbackToOpenIfNew, listActivity, listFeedback, dashboardCounts, projectAccess, listProjects, createProject, renameProject, renameAccount, projectById, membersOfProject, addProjectMember, removeProjectMember, upsertTicketAssignmentInvite, hasPendingTicketAssignmentInvite, acceptPendingTicketAssignmentInvites, insertTranscript, listTranscripts, listTraits, listTraitEvents, insertTrait, updateTrait, insertTraitEvent, logTraitEdit, hasReconcileRun, markReconcileRun, rebuildInsightsJson, ensureTraitsSeeded, listMonitoredUrls, addMonitoredUrl, setMonitoredUrlEnabled, setMonitoredUrlPattern, removeMonitoredUrl, getExtensionTokenEmail, getExtensionTokenInfo, issueExtensionToken, issueCIToken, issueCITokenNamed, listCITokens, revokeCITokenById, matchMonitored, getConsent, setConsent, getReviewMode, setReviewMode, tryConsumeReviewBudget, reviewGate, reviewDedupeKey, reviewDay, screenshotById, recordAiCall, opsTotals, opsDaily, opsByProject, opsByTypeModel, opsReplayCogs, opsRecentCalls, opsTodaySpend, opsTenantCostSummary, getModelWeights, setModelWeights, listConnectors, getConnectorById, createConnector, updateConnector, removeConnector, listAutoCopyConnectors, touchConnectorHeartbeat, updateFeedbackMeta, feedbackById, feedbackByPageUrl, distinctReportedPages, publicReportStatus, resolveFeedbackRef, resolveWorkspaceTicket, isReservedSlug, prettyTicketPath, projectAliasInfo, type PublicReportStatus, addTicketExport, listTicketExports, exportsForFeedbackIds, findExportByExternalKey, findPriorSuccessfulExport, getExportPolicy, setExportPolicy, normalizeExportPolicy, getProjectLabelRules, setProjectLabelRules, EXPORT_POLICIES, getSnapRouting, setSnapRouting, normalizeSnapRouting, SNAP_ROUTINGS, normalizeShareMode, createExportRequest, getExportRequestById, listPendingExportRequests, resolveExportRequest, recordConnectorPendingMappings, clearConnectorPendingMapping, enqueueExportOutbox, listDueExportOutbox, listExportOutboxForProject, markExportOutboxDone, bumpExportOutboxAttempt, markExportOutboxInFlight, listStaleInFlightExportOutbox, markExportOutboxNeedsReview, requeueExportOutbox, pauseExportOutbox, resumePausedExportOutbox, insertTicketComment, listTicketComments, updateTicketComment, deleteTicketComment, ticketActivityTimeline, getRecentlyResolvedTraits, type RecentlyResolvedTrait, transcriptById, sourceTranscriptsForSim, originAllowedForProject, findFeedbackByIssueKey, listRecentFeedbackForDedup, bumpFeedbackRecurrence, insertFeedbackOccurrence, listFeedbackOccurrences, mergeFeedbackClusters, splitOccurrenceToNewTicket, addDedupExclusion, excludedDedupIds, DEFAULT_AI_CALL_EST_USD, tryReserveDailySpend, reconcileDailySpend, tryReserveFreeToolSpend, reconcileFreeToolSpend, getProjectModalConfig, setProjectModalConfig, setProjectInstructions, isAccountPro, setAccountPlan, accountPlan, isAccountUnlimited, getWidgetConfig, getWidgetNotifyEmail, setWidgetConfig, getBugNotifyConfig, setBugNotifyConfig, getProjectDedupEnabled, setProjectDedupEnabled, recordWidgetPing, latestWidgetPing, setFeedbackContactEmail, upsertProjectContact, listProjectContacts, exportUserData, eraseUser, computeDashboardInsights, listTriageFeedback, listFeedbackForSim, simAcceptRate, recordSimDismissEvents, listTicketsPaginated, listProjectReporters, resolveAutosimAuthSetupToken, registerAutosimAuthConfig, getAutosimAuthConfigEncrypted, createAutosimAuthSetupToken, previousSimRunForUrl, usagePeriod, getAccountUsage, accountBillingState, updateAccountBillingState, accountIdForStripeCustomer, accountIdForStripeSubscription, accountIdForOwnerEmail, insertPendingSimMatch, listPendingSimMatches, getPendingSimMatch, confirmPendingSimMatch, rejectPendingSimMatch, insertPendingTranscript, getPendingTranscript, deletePendingTranscript, listInboxForProjects, setProjectTrailsAutofile, setUserAttribution, recordPartnerCodeRedemption, listPartnerCodeRedemptions, countPartnerCodeRedemptions, accountIdForAiCall, getAccountUsageByProject, tenantTodaySpendByProject, agencyClientOutcomes, accountIdForProject, countAccountAutosimFlows, setFeedbackWalkthroughSummary, appendFeedbackAttachments, renameFeedbackTitle, appendObservationIfUnchanged, accountRole, accountMembersRaw, issueManagementTokenNamed, listManagementTokens, revokeManagementTokenById, listProjectsForAccount, accountMembersRaw } from "./lib/db"
+import { initDb, db, createOtp, verifyOtp, upsertUser, createSession, getSession, deleteSession, ensureAccount, setAccountDomain, markAccountOnboarded, isAccountOnboarded, membershipsFor, hasAnyMembership, membersOf, roleIn, listPersonas, listPersonasForProject, setPersonaGlobal, setPersonaActive, upsertPersona, deletePersona, insertPersonaEdit, listPersonaEdits, insertScreenshot, insertFeedback, updateFeedbackReportGeo, insertActivity, notifyAssigneeOfTicketUpdate, listNotifications, countUnreadNotifications, markNotificationsRead, updateFeedbackTracker, advanceFeedbackToOpenIfNew, listActivity, listFeedback, dashboardCounts, projectAccess, listProjects, createProject, renameProject, renameAccount, projectById, membersOfProject, addProjectMember, removeProjectMember, upsertTicketAssignmentInvite, hasPendingTicketAssignmentInvite, acceptPendingTicketAssignmentInvites, insertTranscript, listTranscripts, listTraits, listTraitEvents, insertTrait, updateTrait, insertTraitEvent, logTraitEdit, hasReconcileRun, markReconcileRun, rebuildInsightsJson, ensureTraitsSeeded, listMonitoredUrls, addMonitoredUrl, setMonitoredUrlEnabled, setMonitoredUrlPattern, removeMonitoredUrl, getExtensionTokenEmail, getExtensionTokenInfo, issueExtensionToken, issueCIToken, issueCITokenNamed, listCITokens, revokeCITokenById, matchMonitored, getConsent, setConsent, getReviewMode, setReviewMode, tryConsumeReviewBudget, reviewGate, reviewDedupeKey, reviewDay, screenshotById, recordAiCall, opsTotals, opsDaily, opsByProject, opsByTypeModel, opsReplayCogs, opsRecentCalls, opsTodaySpend, opsTenantCostSummary, getModelWeights, setModelWeights, listConnectors, getConnectorById, createConnector, updateConnector, removeConnector, listAutoCopyConnectors, touchConnectorHeartbeat, updateFeedbackMeta, feedbackById, feedbackByPageUrl, distinctReportedPages, publicReportStatus, resolveFeedbackRef, resolveWorkspaceTicket, isReservedSlug, prettyTicketPath, projectAliasInfo, type PublicReportStatus, addTicketExport, listTicketExports, exportsForFeedbackIds, findExportByExternalKey, findPriorSuccessfulExport, getExportPolicy, setExportPolicy, normalizeExportPolicy, getProjectLabelRules, setProjectLabelRules, EXPORT_POLICIES, getSnapRouting, setSnapRouting, normalizeSnapRouting, SNAP_ROUTINGS, normalizeShareMode, createExportRequest, getExportRequestById, listPendingExportRequests, resolveExportRequest, recordConnectorPendingMappings, clearConnectorPendingMapping, enqueueExportOutbox, listDueExportOutbox, listExportOutboxForProject, markExportOutboxDone, bumpExportOutboxAttempt, markExportOutboxInFlight, listStaleInFlightExportOutbox, markExportOutboxNeedsReview, requeueExportOutbox, pauseExportOutbox, resumePausedExportOutbox, insertTicketComment, listTicketComments, updateTicketComment, deleteTicketComment, ticketActivityTimeline, getRecentlyResolvedTraits, type RecentlyResolvedTrait, transcriptById, sourceTranscriptsForSim, originAllowedForProject, findFeedbackByIssueKey, listRecentFeedbackForDedup, bumpFeedbackRecurrence, insertFeedbackOccurrence, listFeedbackOccurrences, mergeFeedbackClusters, splitOccurrenceToNewTicket, addDedupExclusion, excludedDedupIds, DEFAULT_AI_CALL_EST_USD, tryReserveDailySpend, reconcileDailySpend, tryReserveFreeToolSpend, reconcileFreeToolSpend, getProjectModalConfig, setProjectModalConfig, setProjectInstructions, isAccountPro, setAccountPlan, accountPlan, isAccountUnlimited, getWidgetConfig, getWidgetNotifyEmail, setWidgetConfig, getBugNotifyConfig, setBugNotifyConfig, getProjectDedupEnabled, setProjectDedupEnabled, recordWidgetPing, latestWidgetPing, setFeedbackContactEmail, upsertProjectContact, listProjectContacts, exportUserData, eraseUser, computeDashboardInsights, listTriageFeedback, listTriagePage, countTriageByLane, TRIAGE_LANES, listFeedbackForSim, simAcceptRate, recordSimDismissEvents, listTicketsPaginated, listProjectReporters, resolveAutosimAuthSetupToken, registerAutosimAuthConfig, getAutosimAuthConfigEncrypted, createAutosimAuthSetupToken, previousSimRunForUrl, usagePeriod, getAccountUsage, accountBillingState, updateAccountBillingState, accountIdForStripeCustomer, accountIdForStripeSubscription, accountIdForOwnerEmail, insertPendingSimMatch, listPendingSimMatches, getPendingSimMatch, confirmPendingSimMatch, rejectPendingSimMatch, insertPendingTranscript, getPendingTranscript, deletePendingTranscript, listInboxForProjects, setProjectTrailsAutofile, setUserAttribution, recordPartnerCodeRedemption, listPartnerCodeRedemptions, countPartnerCodeRedemptions, accountIdForAiCall, getAccountUsageByProject, tenantTodaySpendByProject, agencyClientOutcomes, accountIdForProject, countAccountAutosimFlows, setFeedbackWalkthroughSummary, appendFeedbackAttachments, renameFeedbackTitle, appendObservationIfUnchanged, accountRole, accountMembersRaw, issueManagementTokenNamed, listManagementTokens, revokeManagementTokenById, listProjectsForAccount, accountMembersRaw } from "./lib/db"
 import { countFoundingAccounts, liveFeedbackId, deleteTicketsBulk, invalidateDashboardCache, notifyTicketsDeleted } from "./lib/db"
 import { listDeletedTickets, restoreDeletedTicket, RETENTION_DAYS as DELETED_TICKETS_RETENTION_DAYS } from "./lib/deleted-tickets"
 import { projectAccessAndRow } from "./lib/db" // KLA-833: access + project row in one DB round-trip (hot /api/projects/:id/* block)
@@ -82,6 +82,7 @@ import { ticketViewAccess, grantTicketViewer } from "./lib/ticket-viewers"
 import { runRetentionSweep } from "./lib/retention"
 import { SCREENSHOTS, resolveScreenshotConfig, mbLabel } from "./lib/screenshot-config"
 import { videoMimeFromName, isVideoAttachment } from "./lib/attachment-video"
+import { docContentType } from "./lib/attachment-doc"
 import { buildIssueHtml, escapeHtml, sanitizeClientContext, clientContextLines, sanitizeReporter, sanitizeClientInfo, reporterLines, clientInfoLines, buildLogAttachmentText, LOG_ATTACHMENT_FILENAME, redactSensitiveUrlsInText } from "./lib/feedback"
 import { evaluateLabelRules, hostConventionEnv } from "./lib/label-rules"
 import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
@@ -166,7 +167,7 @@ import { MGMT_TOOLS } from "./lib/mcp/mgmt-tools"
 import { liveWatchSseResponse, openLiveWatchStream } from "./lib/trails-live-watch"
 import { normalizeTrailViewport } from "./lib/trails-viewport"
 import { seedDemoTrails } from "./lib/trails-demo-seed"
-import { listExpectations, getExpectation, setExpectationStatus, setExpectationEnforced, demoteExpectationToValidated, setExpectationAwaitingTrail, resumeAwaitingTrailExpectations, upsertExpectationFromTicket } from "./lib/expectations-db"
+import { listExpectations, getExpectation, setExpectationStatus, setExpectationEnforced, demoteExpectationToValidated, setExpectationAwaitingTrail, resumeAwaitingTrailExpectations, hasAwaitingTrailExpectations, upsertExpectationFromTicket } from "./lib/expectations-db"
 import { pickDefaultTrail, type TrailForPick } from "./lib/expectations"
 import { enrichExpectation } from "./lib/expectations-enrich"
 import { simSourceRef, buildExpectationOracle, type SimIdentity } from "./lib/sims-oracle"
@@ -230,22 +231,24 @@ import { fetchIdpMetadata, parseIdpMetadata, validateIdpMetadata, buildAuthnRequ
 // ── KD-217: images / videos on a ticket comment ──────────────────────────────────────────────────────────────────────────
 // Short-lived read URLs for a comment's stored files (same 1 h presign the ticket attachments use).
 function signCommentAttachments(atts: CommentAttachment[] | undefined | null): CommentAttachment[] {
-  return (atts || []).map((a) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600) } catch { return null } })() }))
+  return (atts || []).map((a) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600, (a as any).filename ? String((a as any).filename) : undefined) } catch { return null } })() }))
 }
-// Validate then store the files of a comment. Only images and videos are accepted (what the ticket asks for); at most 5 files, the same
+// Validate then store the files of a comment. ANY file type is accepted, the same as a ticket attachment; at most 5 files, the same
 // per-file / total size caps as ticket attachments, every size checked BEFORE anything is uploaded so a rejected request leaves no
 // orphan objects. Uploads run in parallel and keep their order.
 async function uploadCommentFiles(files: File[]): Promise<{ attachments: CommentAttachment[]; error?: string; status?: number }> {
   const picked = files.filter((f) => f.size > 0).slice(0, 5)
-  const isImage = (f: File) => /^image\//i.test(f.type || "")
-  for (const f of picked) {
-    if (!isImage(f) && !isVideoAttachment(f.type, f.name)) return { attachments: [], error: "Only images and videos can be attached to a comment (" + f.name + ").", status: 400 }
-  }
+  // KD-3325: there is no TYPE gate. A comment used to allow only image/* and video/*, which rejected PDFs,
+  // spreadsheets, Word files and .txt with "is not an image or video" — while the ticket attachment endpoint
+  // next door has always taken any file. Comments now match it. Only SIZE is enforced, below.
   const videoMax = Number(process.env.ATTACH_VIDEO_MAX_BYTES) || 100 * 1024 * 1024
   const totalMax = Number(process.env.ATTACH_TOTAL_MAX_BYTES) || 120 * 1024 * 1024
   let total = 0
   for (const f of picked) {
-    const cap = isImage(f) ? SCREENSHOTS.maxBytes : videoMax
+    // Video is the only 100MB tier; EVERY other file is capped at SCREENSHOT_MAX_BYTES. Keyed off the VIDEO
+    // predicate (it used to be `isImage(f) ? screenshot : video`, which read "not an image" as "is a video") —
+    // otherwise dropping the type gate would have silently put every PDF on the 100MB tier.
+    const cap = isVideoAttachment(f.type, f.name) ? videoMax : SCREENSHOTS.maxBytes
     if (f.size > cap) return { attachments: [], error: "File " + f.name + " exceeds " + mbLabel(cap) + ".", status: 400 }
     total += f.size
     if (total > totalMax) return { attachments: [], error: "Attachments exceed the " + mbLabel(totalMax) + " total limit.", status: 400 }
@@ -254,7 +257,9 @@ async function uploadCommentFiles(files: File[]): Promise<{ attachments: Comment
     try {
       const generic = !f.type || f.type === "application/octet-stream"
       const videoMime = videoMimeFromName(f.name || "")
-      const type = (generic && videoMime) ? videoMime : (f.type || "application/octet-stream")
+      // A browser often reports no type for a .txt / .csv / Office file; name it from the extension so it opens
+      // instead of downloading as an opaque blob. docContentType() never overrides a type the client DID send.
+      const type = (generic && videoMime) ? videoMime : docContentType(f.type, f.name)
       const up = await uploadAttachment(new Uint8Array(await f.arrayBuffer()), f.name || "attachment", type)
       return { key: up.key, filename: up.filename, contentType: up.contentType, size: f.size }
     } catch (e: any) {
@@ -1226,8 +1231,12 @@ async function trailsForEnforce(projectId: string): Promise<{
   const trails = await listTrails(projectId)
   const pick: TrailForPick[] = []
   const ui: Array<{ id: string; name: string; steps: Array<{ afterStepIdx: number; label: string }> }> = []
-  for (const t of trails) {
-    const steps = await listTrailSteps(projectId, t.id)
+  // KD-3187: fetch every Trail's steps concurrently — one sequential round trip per Trail made this
+  // O(trails × latency) against the remote DB. Order of pick/ui is unchanged (same trails order).
+  const allSteps = await Promise.all(trails.map((t) => listTrailSteps(projectId, t.id)))
+  for (let ti = 0; ti < trails.length; ti++) {
+    const t = trails[ti]
+    const steps = allSteps[ti]
     pick.push({ id: t.id, baseUrl: t.baseUrl, stepUrls: steps.map((s) => (s.action === "navigate" ? s.actionValue : null)) })
     // Step-position options: "after step N: <label>" (afterStepIdx = the step's idx; the assert
     // lands at idx+1). Only steps at idx >= 0 qualify — validateAssertionDraft rejects negatives.
@@ -11155,6 +11164,27 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       return p
     }
 
+    // KD-3187: batch-loaded findings for the list route (one `IN (…)` query per 400 ids instead of one query per
+    // source ref — 216 sequential-per-row round trips on a 67-guard project). Null = not prefetched (single-row GET).
+    const findingRowToSource = (row: any) => ({
+      title: row.title != null ? String(row.title) : null, urlPath: null,
+      groundedQuote: row.ground_quote != null ? String(row.ground_quote) : null,
+    })
+    let findingsPrefetch: { ids: Set<string>; rows: Map<string, ReturnType<typeof findingRowToSource>> } | null = null
+    const prefetchFindings = async (ids: string[]) => {
+      const uniq = Array.from(new Set(ids.filter(Boolean)))
+      const rows = new Map<string, ReturnType<typeof findingRowToSource>>()
+      for (let i = 0; i < uniq.length; i += 400) {
+        const chunk = uniq.slice(i, i + 400)
+        const r = await db!.execute({
+          sql: `SELECT id, title, ground_quote FROM findings WHERE project_id=? AND id IN (${chunk.map(() => "?").join(",")})`,
+          args: [projE.id, ...chunk],
+        })
+        for (const row of r.rows as any[]) rows.set(String(row.id), findingRowToSource(row))
+      }
+      findingsPrefetch = { ids: new Set(uniq), rows }
+    }
+
     // B.10 (KLA-250): shared source/step lookups for enrichExpectation, used by BOTH the list and
     // the single-row GET so cards render Trail name + step position (not raw ts_ UUIDs) and — for
     // Seen-once rows — a progress hint. Every lookup is best-effort (returns null on any error).
@@ -11172,13 +11202,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       },
       getFinding: async (id: string) => {
         try {
+          // KD-3187: the list route pre-loads every referenced finding in one batched query (findingsPrefetch);
+          // a prefetched id resolves from memory — a miss there is a genuine "not found", no extra round trip.
+          if (findingsPrefetch && findingsPrefetch.ids.has(id)) return findingsPrefetch.rows.get(id) ?? null
           const r = await db!.execute({ sql: "SELECT title, ground_quote FROM findings WHERE project_id=? AND id=?", args: [projE.id, id] })
           if (!r.rows.length) return null
-          const row = r.rows[0] as any
-          return {
-            title: row.title != null ? String(row.title) : null, urlPath: null,
-            groundedQuote: row.ground_quote != null ? String(row.ground_quote) : null
-          }
+          return findingRowToSource(r.rows[0] as any)
         } catch { return null }
       },
       getStep: async (stepId: string) => {
@@ -11200,6 +11229,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
     // acts as the ORACLE for the expected behaviour: feedback.sim_id → personas.name/role. Cached
     // per-request; best-effort — any miss/error degrades to null so the row simply has no oracle.
     const simRefCache = new Map<string, SimIdentity | null>()
+    const personaMemo = new Map<string, Promise<any | null>>()
     const getSimForRef = async (feedbackId: string): Promise<SimIdentity | null> => {
       if (simRefCache.has(feedbackId)) return simRefCache.get(feedbackId)!
       let out: SimIdentity | null = null
@@ -11209,8 +11239,15 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const fb = await feedbackByIdMemo(feedbackId)
         const simId = fb?.simId ?? null
         if (simId) {
-          const p = await db!.execute({ sql: "SELECT name, role FROM personas WHERE id=? AND project_id=?", args: [String(simId), projE.id] })
-          const row = p.rows.length ? (p.rows[0] as any) : null
+          // KD-3187: many guards share the same Sim — read each persona once per request (Promise memo
+          // also collapses the concurrent Promise.all fan-out).
+          let pp = personaMemo.get(String(simId))
+          if (!pp) {
+            pp = db!.execute({ sql: "SELECT name, role FROM personas WHERE id=? AND project_id=?", args: [String(simId), projE.id] })
+              .then((p) => (p.rows.length ? (p.rows[0] as any) : null))
+            personaMemo.set(String(simId), pp)
+          }
+          const row = await pp
           out = { simId: String(simId), simName: row?.name != null ? String(row.name) : null, simRole: row?.role != null ? String(row.role) : null }
         }
       } catch { out = null }
@@ -11234,11 +11271,20 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // B.5 (KLA-245): lazily resume any awaiting-Trail expectations now covered by a Trail, so the
       // Enforce offer resurfaces on the next board load regardless of how the Trail was created.
       // Best-effort — a resume failure must never break the list.
+      // KD-3187: only when some row is actually awaiting a Trail — trailsForEnforce loads every Trail and all of its
+      // steps, which made EVERY Guards load take ~48s on a project with many AutoSims (and time out behind the proxy).
       try {
-        const { pick } = await trailsForEnforce(projE.id)
-        if (pick.length) await resumeAwaitingTrailExpectations(db!, projE.id, pick)
+        if (await hasAwaitingTrailExpectations(db!, projE.id)) {
+          const { pick } = await trailsForEnforce(projE.id)
+          if (pick.length) await resumeAwaitingTrailExpectations(db!, projE.id, pick)
+        }
       } catch (e) { console.warn("[expectations] awaiting-trail resume skipped:", String(e)) }
       const rows = await listExpectations(db!, projE.id, status)
+      // KD-3187: resolve every non-report source ref ("finding"/"autosim"/"sim" all read the findings table) in one
+      // batched query up front. Best-effort: on failure the per-ref lookup path still works as before.
+      try {
+        await prefetchFindings(rows.flatMap((r) => (r.sourceRefs || []).filter((s) => s && s.kind !== "snap").map((s) => String(s.id))))
+      } catch (e) { findingsPrefetch = null; console.warn("[expectations] findings prefetch skipped:", String(e)) }
       // B.10: enrich each row so the Guards board shows Trail name + step position and progress
       // hints without a follow-up fetch per card. Best-effort — never let one bad row break the list.
       const enrichedRows = await Promise.all(rows.map((r) => enrichExpectation(r, expEnrichLookups).catch(() => r)))
@@ -11846,7 +11892,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const obj = await getObjectBytes(m.webmKey)
         try { const { recordS3Egress } = await import("./lib/cost-events"); void recordS3Egress({ projectId, bytes: obj.bytes.byteLength, meta: { kind: "autosim_recording", runId } }) } catch { }
         const ct = obj.contentType?.startsWith("video/") ? obj.contentType : "video/webm"
-        return new Response(obj.bytes, { headers: { "Content-Type": ct, "Cache-Control": "private,max-age=86400", "Accept-Ranges": "bytes" } })
+        // KD-3277: name the file <testcase_name>_<UUID>.webm so the native player's 3-dot "Download" (and the Download link)
+        // save it under a meaningful name. UUID = the one in the storage key (<ts>-<uuid>.webm); falls back to the runId.
+        const _walk = await getWalk(projectId, runId).catch(() => null)
+        const _trail = _walk ? await getTrail(projectId, _walk.trailId).catch(() => null) : null
+        const { recordingDownloadName } = await import("./lib/s3")
+        const dlName = recordingDownloadName(_trail?.name, m.webmKey, runId)
+        const { contentDispositionInline } = await import("./lib/s3")
+        return new Response(obj.bytes, { headers: { "Content-Type": ct, "Content-Disposition": contentDispositionInline(dlName), "Cache-Control": "private,max-age=86400", "Accept-Ranges": "bytes" } })
       } catch (e) {
         return json(oops(e, "trails-recording-video"), 500)
       }
@@ -12456,6 +12509,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const approveLock = approveProj ? snapLocked(approveProj) : null
         if (approveLock) return json(approveLock, 402)
         if (trail.status !== "draft") return json({ error: `Trail is ${trail.status}, not draft` }, 409)
+        // KD-3222: activating a stalled partial draft files it under its test case (replacing that test case's previous AutoSim).
+        await (await import("./lib/autosim-projects")).stampPartialDraftOnApprove(projectId, trail.id).catch((e) => console.warn("[approve] test-case stamp skipped:", String(e)))
         await setTrailStatus(projectId, trail.id, "active")
         return json({ ok: true })
       }
@@ -14329,7 +14384,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // KLAVITYKLA-438 "Record me": stored recordings + a short-lived presigned playback URL each, so
           // the ticket drawer can play the clip. Additive/minimal — does not touch title/triage (#452).
           recordings: Array.isArray(fbRow.recordings)
-            ? fbRow.recordings.map((r: any) => ({ ...r, url: (() => { try { return presignGet(String(r.key), 3600) } catch { return null } })() }))
+            ? fbRow.recordings.map((r: any) => ({ ...r, url: (() => { try { return presignGet(String(r.key), 3600, r.filename ? String(r.filename) : undefined) } catch { return null } })() }))
             : [],
           // PX4 #425 + KLAVITYKLA-480: uploaded file attachments, each with a short-lived presigned URL and
           // (for video uploads) the transcript fields (transcript_status/transcript_json/transcript_reason)
@@ -14337,7 +14392,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // available to the AI/report context + dashboard (dashboard render is a follow-up). Additive:
           // non-video attachments simply carry no transcript fields.
           attachments: Array.isArray(fbRow.attachments)
-            ? fbRow.attachments.map((a: any) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600) } catch { return null } })() }))
+            ? fbRow.attachments.map((a: any) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600, a.filename ? String(a.filename) : undefined) } catch { return null } })() }))
             : [],
           // #638: the reporter's captured console/network logs (sanitized + redacted at intake by
           // sanitizeClientContext, same allow-listed shape already used for the external-connector
@@ -16082,8 +16137,29 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       }
 
       // GET /api/projects/:id/triage — un-triaged feedback queue (any project member)
+      // KD-3322: ?lane=<urgent|high|medium|low>[&before=<createdAt>&beforeId=<id>][&limit=N] returns ONE page of one
+      // board lane ({ triage, hasMore }) so a swim lane can load more reports as it is scrolled. Without `lane` the
+      // response is the unchanged first page (newest 200) plus `laneTotals`, every lane's full count.
       if (req.method === "GET" && sub === "/triage") {
-        const triage = await listTriageFeedback(proj.id)
+        const laneParam = String(url.searchParams.get("lane") || "").toLowerCase()
+        const lane = (TRIAGE_LANES as string[]).includes(laneParam) ? (laneParam as any) : null
+        if (laneParam && !lane) return json({ error: "lane must be one of " + TRIAGE_LANES.join(", ") }, 400)
+        let hasMore: boolean | undefined
+        let laneTotals: Record<string, number> | undefined
+        let triage: any[]
+        if (lane) {
+          const beforeTs = Number(url.searchParams.get("before"))
+          const beforeId = url.searchParams.get("beforeId")
+          const page = await listTriagePage(proj.id, {
+            lane,
+            before: Number.isFinite(beforeTs) && beforeTs > 0 && beforeId ? { createdAt: beforeTs, id: beforeId } : undefined,
+            limit: Math.min(100, Math.max(1, Number(url.searchParams.get("limit")) || 30)),
+          })
+          triage = page.items; hasMore = page.hasMore
+        } else {
+          const [rows, totals] = await Promise.all([listTriageFeedback(proj.id), countTriageByLane(proj.id).catch(() => null)])
+          triage = rows; if (totals) laneTotals = totals
+        }
         // KD-1074: attach the project key + workspace slug so Sim Reports render as <KEY>-SIM-<n> and link to
         // /<slug>/<KEY>-SIM-<n> (one lookup per request — every item belongs to this project).
         const alias = await projectAliasInfo(proj.id).catch(() => ({ slug: null, ticketKey: null, projectName: null }))
@@ -16100,7 +16176,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           if (/png/i.test(s.contentType) && queued < 25) { queued++; queueSimThumb(s.id, async () => (await getObjectBytes(s.s3Key)).bytes) }
           return null
         }
-        return json({ triage: triage.map((t: any) => ({ ...t, slug: t.slug ?? alias.slug, ticketKey: t.ticketKey ?? alias.ticketKey, screenshotThumbUrl: thumbUrlFor(t.screenshotId) })) })
+        return json({
+          triage: triage.map((t: any) => ({ ...t, slug: t.slug ?? alias.slug, ticketKey: t.ticketKey ?? alias.ticketKey, screenshotThumbUrl: thumbUrlFor(t.screenshotId) })),
+          ...(laneTotals ? { laneTotals } : {}),
+          ...(hasMore !== undefined ? { hasMore } : {}),
+        })
       }
 
       // ── KLA-255: needsConfirm / pending sim-match queue ───────────────────────────────────────

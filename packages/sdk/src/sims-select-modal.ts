@@ -72,6 +72,35 @@ export function managedSigOf(sims: ManagedSim[]): string {
  * `prevSig` is null before the first sync. `fresh` = Sims that just started running and should review the page now — empty on
  * the first sync (a reload restores the running Sims without an extra AI review).
  */
+/**
+ * Which Sims should review the page right now, on top of any that were just started elsewhere (`fresh`).
+ *
+ * A full-page navigation and a refresh both begin a new JS context, so `planManagedSync` sees prevSig === null either way
+ * and returns no fresh Sims — deliberately, to avoid buying an AI review on every refresh. The side effect was that a real
+ * navigation was treated as a refresh and the newly opened page went unreviewed until the user scrolled. The tab's last
+ * reviewed page tells the two apart; the caller reads it from sessionStorage and passes it in, so this stays pure.
+ *
+ * `lastPage === null` (storage unreadable) keeps the old behaviour: nothing extra runs.
+ */
+export function planLandingReview(opts: {
+  /** First sync of this JS context (widget's _managedSig === null). */
+  firstSync: boolean
+  /** Page this tab last reviewed, or null when unknown/unreadable. */
+  lastPage: string | null
+  /** Page we are on now (pathname + search). */
+  pageNow: string
+  /** Sims newly started elsewhere — already reviewed by the existing path. */
+  fresh: string[]
+  /** Every Sim currently running. */
+  running: string[]
+}): string[] {
+  if (opts.fresh.length) return opts.fresh
+  if (!opts.firstSync) return []
+  if (opts.lastPage === null) return []            // storage blocked → behave exactly as before
+  if (opts.lastPage === opts.pageNow) return []    // a refresh of the same page → no extra review
+  return opts.running                              // landed on a page this tab has not reviewed → review it
+}
+
 export function planManagedSync(prevSig: string | null, sims: ManagedSim[]):
   { kind: 'skip'; sig: string } | { kind: 'apply'; sig: string; fresh: string[] } {
   const sig = managedSigOf(sims)
