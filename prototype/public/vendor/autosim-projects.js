@@ -1912,7 +1912,9 @@
     function actionLi(i) {
       var st = d.steps[i], current = i === curIdx
       return '<li' + liClass(st.verdict, current) + '>' + pillFor(st.verdict, st.healed, current) + ' <span>' + esc(stepText(st)) + '</span>' +
-        (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') + '</li>'
+        (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') +
+        // KD-3262: the recorded reason for the failure, so a failed step says why.
+        (st.verdict === 'red' ? (st.message ? '<div class="asp-fail-msg" style="font-size:12px;color:var(--rose);margin-top:2px" title="' + esc(st.message) + '">' + esc(st.message) + '</div>' : '<div class="muted" style="font-size:12px;margin-top:2px">No reason was recorded for this failure.</div>') : '') + '</li>'
     }
     if (!d.steps.length) return putSteps(run, '<span class="muted">This AutoSim has no recorded steps.</span>')
     // KD-3155: recordings that know the test case's own steps list each of THOSE steps (as the user wrote them, judged by
@@ -1927,6 +1929,8 @@
         : (!idx.length && g.verdict ? ' <span class="muted" title="Nothing to replay for this step: it was done together with another step, or needs no browser action (the browser is closed automatically when the run ends).">(no browser action needed)</span>' : '')
       return '<li' + liClass(g.verdict, current) + '><div class="asp-ustep-head">' + pillFor(g.verdict, g.healed, current) +
         ' <span>' + esc(g.text || ('Step ' + g.n)) + '</span>' + note + '</div>' +
+        // KD-3262: a failed step shows why it failed, from its first failed action.
+        (g.verdict === 'red' ? (function () { var f = idx.map(function (i) { return d.steps[i] }).filter(function (a) { return a && a.verdict === 'red' && a.message })[0]; return f ? '<div class="asp-fail-msg" style="font-size:12px;color:var(--rose);margin:2px 0 0 26px">' + esc(f.message) + '</div>' : '' })() : '') +
         (idx.length ? '<ol class="asp-substeps">' + idx.map(actionLi).join('') + '</ol>' : '') + '</li>'
     }).join('') + '</ol>')
   }

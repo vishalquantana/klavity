@@ -510,3 +510,13 @@ test("(objective-kd3295b) the report renders a multi-line objective as escaped p
   expect(one).not.toContain('class="kr-objective"')
   expect(one).toContain("<strong>Objective:</strong> log in and reach dashboard")
 })
+
+test("KD-3262: a failed step in the report says why (failed check + AI explanation), not just a code", () => {
+  const data = makeData()
+  data.steps = [{ ...data.steps[0], verdict: "red", diagnosis: "regression",
+    evidence: { action: "assert", reason: "vision_regression", checkpoint: "Contact name is displayed under Contact Details", rationale: "The page shows the Contact Console list, not the Contact Details panel." } } as any]
+  const html = renderWalkReportHtml(data, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect(html).toContain("Check failed: Contact name is displayed under Contact Details")
+  expect(html).toContain("The page shows the Contact Console list")
+  expect(html).not.toMatch(/>vision_regression</)
+})
