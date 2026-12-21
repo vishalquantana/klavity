@@ -189,6 +189,7 @@ import { validateAssertionDraft, normalizeCheckpointInput } from "./lib/assertio
 import { buildRecurrenceMemory, listProjectRecurringIssues } from "./lib/recurrence-memory"
 import { findKnownIssue } from "./lib/known-issue"
 import { publishBlogPost, SLUG_RE, type PublishInput } from "./lib/blog-publish"
+import { htmlCacheKey } from "./lib/blog-html-cache"
 import { getExtractModel } from "./lib/extract-model"
 import { parseJSON } from "./lib/parse-json"
 import { EXTRACT_SYS as EXTRACT_SYS_PROMPT, normalizeExtractedPersonas } from "./lib/extract-pipeline"
@@ -1675,6 +1676,7 @@ async function dashboardPage(req?: Request, me?: string | null, bootTicket?: { i
 // __CAL_BOOKING_URL__ from CAL_BOOKING_URL (KLAVITYKLA-331 — founder booking CTA).
 // Cached per path — refreshes on process restart (i.e. every deploy).
 const _htmlCache = new Map<string, string>()
+const _blogHtmlKeys = new Map<string, string>()   // blog page path -> its current cache key (see htmlCacheKey)
 const _PH_KEY = process.env.KLAV_POSTHOG_KEY || ""
 // PostHog session replay is gated to roughly the first ~50 tool users (KLAVITYKLA-329).
 // The gate flag ("1"/"0") is substituted into app-page HTML for the client SDK to read.
@@ -1709,16 +1711,24 @@ export function normalizeCalBookingUrl(raw?: string | null): string {
 }
 export const CAL_BOOKING_URL = normalizeCalBookingUrl(process.env.CAL_BOOKING_URL)
 async function htmlPage(path: string, extraHeaders?: Record<string, string>): Promise<Response> {
-  if (!_htmlCache.has(path)) {
+  // Blog pages are keyed by file mtime (a blog-only deploy updates them on disk without restarting); everything else by path.
+  let cacheKey = path
+  if (path.startsWith(SITE + "/blog/")) {
+    cacheKey = htmlCacheKey(path, SITE + "/blog/", Bun.file(path).lastModified)
+    const prevKey = _blogHtmlKeys.get(path)
+    if (prevKey && prevKey !== cacheKey) _htmlCache.delete(prevKey)
+    _blogHtmlKeys.set(path, cacheKey)
+  }
+  if (!_htmlCache.has(cacheKey)) {
     const raw = await Bun.file(path).text()
     let out = raw
     if (_PH_KEY) out = out.replaceAll("__POSTHOG_KEY__", _PH_KEY)
     out = out.replaceAll("__CAL_BOOKING_URL__", CAL_BOOKING_URL)
     // Leave __POSTHOG_REPLAY__ in the cached template; substituted per-response (see below)
     // so the session-replay volume gate re-evaluates as the tool-user count grows.
-    _htmlCache.set(path, out)
+    _htmlCache.set(cacheKey, out)
   }
-  let body = _htmlCache.get(path)!.replaceAll("__POSTHOG_REPLAY__", await posthogReplayFlag())
+  let body = _htmlCache.get(cacheKey)!.replaceAll("__POSTHOG_REPLAY__", await posthogReplayFlag())
   // KLAVITYKLA-366: pages carrying the Founding band get the spot count substituted per response
   // (the template stays cached with placeholders intact). Server-rendered rather than fetched from
   // the client on purpose — a JS-disabled or slow visitor must never see a founding CTA we've
