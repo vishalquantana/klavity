@@ -1230,6 +1230,9 @@ export async function walkTrail(projectId: string, trailId: string, opts: WalkOp
           authStopMessage = w.message
           walkVerdict = "red"
           redReasons.push(`Sign-in did not complete after step ${step.idx + 1}: ${w.message}`)
+          // KD-3222: the Submit click worked but the code was rejected / sign-in never finished -> that step FAILED (not "passed").
+          try { const { failRunStep } = await import("./trails"); await failRunStep(projectId, runId, step.id, w.message) } catch { /* best-effort */ }
+          const lastSum = stepSummaries[stepSummaries.length - 1]; if (lastSum && lastSum.stepId === step.id) { lastSum.verdict = "red"; (lastSum as any).outcome = "failed" }
           redFailureKind = worseFailureKind(redFailureKind, failureKindForExpectationFailure())
           break
         }

@@ -92,7 +92,7 @@ test("Extract Sims with nothing loaded says what to do (the hidden paste box can
 test("Adding a Sim shows the design's 'Sim created!' popup view, which stays until closed (closing reloads the list); the old 'put them to work' panel is never shown", () => {
   expect(DASH).toContain('id="smCreatedT">Sim created!</h2>')
   expect(DASH).toContain("It will appear in your Sims list shortly.")
-  const f = block(DASH, "function showSuccessPanel(addedName, addedCount, merged, simId)", 1800)
+  const f = block(DASH, "function showSuccessPanel(addedName, addedCount, merged, simId, opts)", 1800)
   expect(f).toContain('ov.classList.add("sm-modal-created")')
   expect(f).not.toContain("setTimeout(")                            // KD-2862: no auto-close
   expect(f).toContain('out.querySelector(".sm-sim:not(.added)")')   // suggestions still waiting → toast only, popup view last
@@ -106,7 +106,7 @@ test("Adding a Sim shows the design's 'Sim created!' popup view, which stays unt
 
 // ── Presets: adding a preset Sim gets the same "Sim created!" popup as Describe, even with other presets unadded ──
 function runShowSuccess(source: string, unaddedCards: boolean, args: [string | null, number, boolean, string | null]) {
-  const start = DASH.indexOf("function showSuccessPanel(addedName, addedCount, merged, simId)")
+  const start = DASH.indexOf("function showSuccessPanel(addedName, addedCount, merged, simId, opts)")
   const end = DASH.indexOf("function hideSuccessPanel()", start)
   const body = DASH.slice(start, end)
   const els: Record<string, any> = { smCreated: { hidden: true }, smCreatedT: {}, smCreatedN: {}, smCreatedS: {}, smCreatedClose: { focus: () => { } } }

@@ -75,6 +75,18 @@ describe("KD-3155: results by the test case's own steps", () => {
     expect(overallFromGroups(failed)).toBe("red")
   })
 
+  test("KD-3222: an UNFINISHED recording's trailing steps were never run -> failed, never inherited as passed", () => {
+    const texts = parseUserSteps(OBJECTIVE)   // 4 steps; only 1-2 were recorded
+    const g = groupByUserStep([A(1, "green"), A(2, "green")], texts, { incomplete: true })!
+    expect(g.map((x) => x.verdict)).toEqual(["green", "green", "red", "red"])
+    expect(overallFromGroups(g)).toBe("red")
+    // while the run is still live the unrecorded steps are pending (null), never an inherited pass; they fail only once it finishes
+    expect(groupByUserStep([A(1, "green"), A(2, "green")], texts, { incomplete: true, finished: false })!.map((x) => x.verdict)).toEqual(["green", "green", null, null])
+    // a step that a LATER step ran still counts as done; and without the flag the old inheritance is unchanged
+    expect(groupByUserStep([A(1, "green"), A(3, "green")], texts, { incomplete: true })![1].verdict).toBe("green")
+    expect(groupByUserStep([A(1, "green"), A(2, "green")], texts)!.map((x) => x.verdict)).toEqual(["green", "green", "green", "green"])
+  })
+
   test("recordings without step tags keep the per-action view", () => {
     expect(groupByUserStep([A(null, "green"), A(null, "red")], parseUserSteps(OBJECTIVE))).toBeNull()
   })

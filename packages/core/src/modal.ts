@@ -678,8 +678,8 @@ export interface ModalCallbacks {
   // Fired whenever those results change (analysed, edited, selection toggled, cleared → null) so the host can
   // keep them across minimize / navigation.
   onMultiIssuesChange?: (snapshot: MultiIssuesSnapshot | null) => void
-  // KD-3151: run "Report Multiple Issues" as a prompt-free walkthrough (mark an issue + type a note, see
-  // walkthrough.ts) instead of a screen recording. Takes priority over onSplitRecording.
+  // KD-3151: where the screen can't be recorded, run "Report Multiple Issues" as a prompt-free walkthrough (mark
+  // an issue + type a note, see walkthrough.ts). Recording (onRecord + onSplitRecording) takes priority.
   allowWalkthrough?: boolean
   // KD-3151: a saved walkthrough to continue: active → the bar comes straight back; finished → its pictures
   // are put back on the tickets restored from initialMultiIssues.
@@ -1041,9 +1041,10 @@ export function buildModal(
   // KLAVITYKLA-438: "Record me" recordings. Enabled only when the host opted in AND provided onRecord.
   const recordingEnabled = !!(callbacks.allowRecording && callbacks.onRecord)
   // KD-995: the "Report Multiple Issues" card needs recording AND the host's split analysis (AI assist on).
-  // KD-3151: or just the prompt-free walkthrough, which needs no recorder.
-  const walkEnabled = callbacks.allowWalkthrough === true
-  const multiEnabled = walkEnabled || (recordingEnabled && !!callbacks.onSplitRecording)
+  // KD-3151: without a recorder it falls back to the prompt-free walkthrough of marked issues.
+  const multiRecordEnabled = recordingEnabled && !!callbacks.onSplitRecording
+  const walkEnabled = callbacks.allowWalkthrough === true && !multiRecordEnabled
+  const multiEnabled = walkEnabled || multiRecordEnabled
   // KLA-505: pick the dictation engine for the Voice button — prefer the server STT endpoint (onDictate +
   // MediaRecorder) over the flaky Web Speech backend; fall back to Web Speech; else hide the button.
   const voiceMode = pickDictationMode({
@@ -3061,13 +3062,12 @@ export function buildModal(
     if (!btn || !st) return
     const label = multiState === 'recording' ? 'Stop &amp; analyse recording'
       : multiState === 'processing' ? 'AI is analysing…'
-      : walkEnabled ? (multiState === 'done' ? 'Start a new walkthrough' : 'Start walkthrough')
-      : multiState === 'done' ? 'Record another walkthrough' : 'Start Recording'
+      : multiState === 'done' ? 'Start a new walkthrough' : 'Start walkthrough'
     btn.innerHTML = `${multiState === 'processing' ? '<span class="kl-enh-loader"></span>' : icon(walkEnabled ? 'mouse-pointer-2' : 'monitor', { size: 15 })}<span>${label}</span>`
     btn.disabled = multiState === 'processing' || multiState === 'recording'
     st.classList.toggle('kl-rec', multiState === 'recording')
     st.classList.toggle('kl-ok', multiState === 'done')
-    if (multiState === 'recording') { st.hidden = false; st.textContent = 'Recording screen and microphone…' }
+    if (multiState === 'recording') { st.hidden = false; st.textContent = 'Recording…' }
     else if (multiState === 'done' && multiItems) {
       const n = multiItems.length
       st.hidden = false
@@ -3213,7 +3213,9 @@ export function buildModal(
     if (!usable.length) {
       // Keep the clip as a normal recording (it is already in the gallery) — nothing is lost.
       multiRec = null; multiItems = null; multiOriginal = null; multiState = 'idle'
-      multiNotice = "We couldn't pick out separate issues in this recording — it's attached, so you can describe it and submit it as one report."
+      multiNotice = rec.screenOnly
+        ? "This recording has no narration, so AI couldn't split it into tickets. It's attached, so you can describe it and submit it as one report."
+        : "We couldn't pick out separate issues in this recording — it's attached, so you can describe it and submit it as one report."
       paintMultiCard()
       return
     }
@@ -5069,11 +5071,11 @@ export function buildModal(
   if (multiEnabled) {
     paintMultiCard()
     shadowRoot.getElementById('klavity-multi-start')?.addEventListener('click', () => { void startMulti() })
-    if (walkEnabled && callbacks.initialWalk?.active) void runWalkthrough(callbacks.initialWalk.issues)
+    if (callbacks.initialWalk?.active) void runWalkthrough(callbacks.initialWalk.issues)
     else if (callbacks.initialMultiRecordingId) resumeMulti(callbacks.initialMultiRecordingId)
     else if (multiEnabled && callbacks.initialMultiIssues) restoreMulti(callbacks.initialMultiIssues)
     // KD-3151: a host that doesn't save the review itself still gets its tickets back from the marked issues.
-    else if (walkEnabled && callbacks.initialWalk?.issues.length) showWalkTickets(callbacks.initialWalk.issues)
+    else if (callbacks.initialWalk?.issues.length) showWalkTickets(callbacks.initialWalk.issues)
   }
 
   // Region capture button — only rendered when the host provides onRegionCapture

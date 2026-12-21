@@ -60,7 +60,7 @@ describe('Report Multiple Issues survives Minimize → Resume', () => {
       initialRecordings: [rec], initialMultiIssues: snap, onMultiIssuesChange: (s: any) => changes.push(s) } as any)
     await flush()
     expect(q(c, '#klavity-multi-status')!.textContent).toContain('3 issues identified and ready for review')
-    expect(q(c, '#klavity-multi-start')!.textContent).toContain('Record another walkthrough')
+    expect(q(c, '#klavity-multi-start')!.textContent).toContain('Start a new walkthrough')
     expect(onSplitRecording).not.toHaveBeenCalled()
     expect(onEnhance).not.toHaveBeenCalled()                         // write-ups were already done
     expect(changes).toEqual([])                                      // restoring isn't echoed back as a change
@@ -86,7 +86,7 @@ describe('Report Multiple Issues survives Minimize → Resume', () => {
     const snap: MultiIssuesSnapshot = { recordingId: 'gone', original: null, items: [{ ...ISSUES[0], id: 'x', selected: true }] }
     const c = buildModal('bug', { onCaptureFull: async () => 'x', allowRecording: true, onRecord: async () => rec, onSplitRecording: async () => ISSUES, onSubmit: ok, initialRecordings: [rec], initialMultiIssues: snap } as any)
     await flush()
-    expect(q(c, '#klavity-multi-start')!.textContent).toContain('Start Recording')
+    expect(q(c, '#klavity-multi-start')!.textContent).toContain('Start walkthrough')
     c.close()
   })
   it("minimized ON the review → Resume reopens the review (not the composer); closing it is saved", async () => {

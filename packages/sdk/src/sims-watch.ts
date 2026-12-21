@@ -191,7 +191,9 @@ const DEFAULT_MIN_INTERVAL_MS = 30_000   // 30s between AI review calls
 const DEFAULT_SCROLL_DEBOUNCE_MS = 700
 const DEFAULT_MUTATION_DEBOUNCE_MS = 800
 const MAX_SEEN_HASHES = 200              // cap the client-side dedup set (memory guard)
-const CAPTURE_TIMEOUT_MS = 10_000       // abort a hung captureViewport() after 10s
+// Abort a hung captureViewport(). Must stay ABOVE capture.ts's own SIMS_CAPTURE_TIMEOUT_MS, or this race
+// kills the render before the renderer can give up and report, and every heavy page looks like a hang.
+const CAPTURE_TIMEOUT_MS = 30_000
 const REVIEW_FETCH_TIMEOUT_MS = 45_000   // abort a stalled /api/sim/review before busy stays true
 
 // Safety cap on mutation-triggered reviews for a live-mutating page.
@@ -231,7 +233,12 @@ export interface SimsWatchOptions {
    * Widget: `() => safeToPng(document.body, { skipFonts: true })`
    * Extension: `() => captureVisibleTab()`
    */
-  captureViewport: () => Promise<string>
+  /**
+   * Returns the page image, or NULL to abandon this review. Null is how the widget refuses a capture that
+   * degraded to the fetch-free wireframe: reviewing one costs an AI call and produces findings about a
+   * picture of boxes rather than the page.
+   */
+  captureViewport: () => Promise<string | null>
   /** Bearer token for Klavity API auth (widget session token or account token). */
   bearerToken?: string
   /**
@@ -269,6 +276,10 @@ export function startSimsWatch(opts: SimsWatchOptions): SimsWatchController {
 
   let stopped = false
   let busy = false
+  // Bumped each time a run is actually allowed to start. A run only commits its result, clears `busy` or nulls `fetchAbort`
+  // while its captured token still matches: once a navigation preempts it, the superseded run's late capture/fetch result is
+  // discarded instead of painted over the page the user is now on.
+  let runToken = 0
   // lastReviewAt=0 means "never reviewed"; Date.now() >> minInterval so the first trigger runs.
   let lastReviewAt = 0
   const seenHashes = new Set<string>()
@@ -319,7 +330,15 @@ export function startSimsWatch(opts: SimsWatchOptions): SimsWatchController {
 
   // ── Core review pipeline ─────────────────────────────────────────────────────────────────
   async function runReview(trigger: TriggerKind): Promise<void> {
-    if (stopped || busy) return
+    if (stopped) return
+    if (busy) {
+      // A navigation landing while the PREVIOUS route's review is still in flight must not be dropped: that review is for a
+      // page the user has already left. Abort it and take over. Scroll/mutation describe the page that is already running,
+      // so they still defer, exactly as before.
+      if (trigger !== 'navigation') return
+      fetchAbort?.abort()
+      fetchAbort = null
+    }
     // Cap: stop unbounded mutation-triggered reviews on a live-mutating page once
     // we've had MAX_MUTATION_REVIEWS_NO_NEW at this pathname with nothing new.
     // Navigation/scroll are never capped and reset the counter (see resetMutationCap).
@@ -346,8 +365,15 @@ export function startSimsWatch(opts: SimsWatchOptions): SimsWatchController {
     const epoch = trigger === 'mutation' ? mutationEpoch : 0
     const hash = computeContentHash(scrollY, docHeight, viewportW, viewportH, title, urlPath, epoch)
 
-    if (shouldSkipReview(hash, seenHashes, lastReviewAt, Date.now(), minInterval)) return
+    // A route change is a genuinely different page, not the same content being re-billed, so it bypasses the min-interval
+    // throttle. That throttle fires once per signal and never reschedules, so a navigation it refused was lost for good —
+    // which is why a newly opened page stayed unanalysed until the user scrolled. The seenHashes check below still applies,
+    // so navigating BACK to an identical, already-reviewed page still costs no AI call.
+    const effectiveMinInterval = trigger === 'navigation' ? 0 : minInterval
+    if (shouldSkipReview(hash, seenHashes, lastReviewAt, Date.now(), effectiveMinInterval)) return
 
+    // This run is committed to start: claim the generation token.
+    const myRun = ++runToken
     busy = true
     lastReviewAt = Date.now()
     let fetchTimedOut = false
@@ -377,14 +403,25 @@ export function startSimsWatch(opts: SimsWatchOptions): SimsWatchController {
         ),
       ])
       const captureMs = benchNow() - captureStart
-      if (stopped) { busy = false; return }
+      // The widget returns null when the render degraded (wireframe). Spend nothing on it: un-mark the hash
+      // so the next signal retries this page, and leave the panel as it was.
+      if (screenshotDataUrl == null) {
+        seenHashes.delete(hash)
+        if (myRun === runToken) { busy = false; runStatus('completed') }
+        return
+      }
+      // A navigation during the capture supersedes this run: drop its screenshot and un-mark the hash so the abandoned page
+      // is not remembered as reviewed. Only the run that still owns the token may clear `busy`.
+      if (stopped || myRun !== runToken) { seenHashes.delete(hash); if (myRun === runToken) busy = false; return }
 
+      // The page this review belongs to, captured BEFORE the request so a navigation mid-flight cannot change it.
+      const reviewHref = typeof location !== 'undefined' ? location.href : ''
       const ac = new AbortController()
       fetchAbort = ac
       const fetchTimer = setTimeout(() => { fetchTimedOut = true; ac.abort() }, REVIEW_FETCH_TIMEOUT_MS)
 
       const body: Record<string, unknown> = {
-        url: typeof location !== 'undefined' ? location.href : '',
+        url: reviewHref,
         screenshotDataUrl,
         domSig: hash,
         adhoc: true,
@@ -409,7 +446,9 @@ export function startSimsWatch(opts: SimsWatchOptions): SimsWatchController {
         })
       } finally {
         clearTimeout(fetchTimer)
-        fetchAbort = null
+        // Only null OUR controller: a navigation that preempted us has already installed its own, and clearing that would
+        // leave the new run unabortable.
+        if (myRun === runToken) fetchAbort = null
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data: {
@@ -418,6 +457,9 @@ export function startSimsWatch(opts: SimsWatchOptions): SimsWatchController {
         timing?: { simReview?: { totalMs?: number; receiveToReviewDoneMs?: number; reviewMs?: number } }
       } = await res.json()
       const networkMs = benchNow() - networkStart
+      // The answer arrived after the user left this page: never render it. Un-mark the hash so the abandoned page can be
+      // reviewed properly if it is visited again.
+      if (myRun !== runToken) { seenHashes.delete(hash); return }
       if (!data?.ok || !Array.isArray(data.reviews)) { busy = false; runStatus('failed'); return }
 
       // Deliver each Sim review to the presence UI layer (sims-live.ts / window.KlavitySims).
@@ -438,6 +480,9 @@ export function startSimsWatch(opts: SimsWatchOptions): SimsWatchController {
           region: r.region,
           suggestedBug: r.suggestedBug,
           targetViewport,
+          // The page this review was FOR, not wherever the user happens to be when it renders: the panel groups and
+          // de-duplicates per page, so this must be the reviewed route.
+          pageUrl: reviewHref,
         }))
         observations += liveObs.length
         for (const o of liveObs) {
@@ -463,12 +508,13 @@ export function startSimsWatch(opts: SimsWatchOptions): SimsWatchController {
       )
     } catch (e) {
       // AbortError without our timeout flag = intentional teardown via stop(); don't retry or log.
-      if (e instanceof Error && e.name === 'AbortError' && !fetchTimedOut) { busy = false; return }
+      if (e instanceof Error && e.name === 'AbortError' && !fetchTimedOut) { if (myRun === runToken) busy = false; return }
       // Capture timeout, review timeout, or network error — un-mark the hash so the next signal can retry.
       seenHashes.delete(hash)
-      if (!stopped) runStatus('failed')
+      if (!stopped && myRun === runToken) runStatus('failed')
     } finally {
-      busy = false
+      // A preempted run must never clear the flag the run that replaced it is holding.
+      if (myRun === runToken) busy = false
     }
   }
 

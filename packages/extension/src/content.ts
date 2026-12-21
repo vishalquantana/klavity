@@ -498,8 +498,7 @@ async function openComposer(
     onRecord: (composer.record && recordingSupported())
       ? (onPhase?: (phase: 'consent' | 'recording' | 'preview') => void) => recordMe({ onPhase })
       : undefined,
-    // KD-3151 (ext↔widget parity): "Report Multiple Issues" as a walkthrough of marked issues — pictures come
-    // from captureVisibleTab, so nothing prompts.
+    // KD-3151 (ext↔widget parity): "Report Multiple Issues" records; marking issues is the no-recorder fallback.
     allowWalkthrough: composer.record && config.reportClarity === true,
     initialWalk: session?.walk ?? undefined,
     onWalkChange: session ? (walk) => {

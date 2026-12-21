@@ -335,6 +335,19 @@ export async function mergeRunStepEvidence(projectId: string, runStepId: string,
   })
 }
 
+/** KD-3222: a step whose own action succeeded (the click on Submit) but whose consequence did not (the sign-in never completed, the code
+ *  was rejected) is FAILED, not passed. Flips that step's row to red and records why; a no-op when the row does not exist. */
+export async function failRunStep(projectId: string, runId: string, stepId: string, reason: string): Promise<boolean> {
+  const r = await db!.execute({ sql: `SELECT id, evidence_json FROM run_steps WHERE project_id=? AND run_id=? AND step_id=? ORDER BY created_at DESC LIMIT 1`, args: [projectId, runId, stepId] })
+  if (!r.rows.length) return false
+  const existing = pj<Record<string, unknown>>((r.rows[0] as any).evidence_json) ?? {}
+  await db!.execute({
+    sql: `UPDATE run_steps SET verdict='red', evidence_json=? WHERE project_id=? AND id=?`,
+    args: [j({ ...existing, failedAfterAction: true, error: reason }), projectId, String((r.rows[0] as any).id)],
+  })
+  return true
+}
+
 /**
  * End a Walk. R8 (D1): a terminal state is final. The UPDATE only transitions a row that is still 'running' or 'paused', in ONE statement, so exactly
  * one of {worker finish, parent worker-death end, stale reaper, boot sweep} wins and the loser can never overwrite the winner.

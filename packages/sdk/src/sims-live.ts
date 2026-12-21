@@ -76,6 +76,12 @@ export interface LiveObservation {
   region?: ObservationRegion | null
   /** Captured client viewport so delayed reviews can re-anchor after scrolling. */
   targetViewport?: ObservationViewport | null
+  /**
+   * The page this observation was found on (href at review time), set by sims-watch. Findings are grouped and de-duplicated
+   * per page, so the same wording on two routes is two findings. Optional: an older host that does not send it falls back to
+   * the page the finding arrives on, which is the same value in every case except a stale cross-navigation response.
+   */
+  pageUrl?: string | null
 }
 
 export interface DeployOpts {
@@ -162,6 +168,10 @@ interface Finding {
   entry: SimEntry
   obs: LiveObservation
   rowEl: HTMLElement | null
+  /** Page this finding belongs to (pathname+search). Rows stay grouped under it for the life of the deploy. */
+  page: string
+  /** Readable name for that page, shown on the group header. */
+  pageLabel: string
 }
 const findings = new Map<string, Finding>()
 let findingSeq = 0
@@ -219,9 +229,45 @@ function normalizeObservationText(text: string): string {
   return String(text || '').trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
-/** Stable dedup key for an observation within a Sim. */
+/**
+ * Identity of a page for grouping and dedup: pathname + search + hash.
+ *
+ * The hash IS part of the identity, because hash routing is how many apps — the Klavity dashboard included — switch views:
+ * its left nav pushes `/dashboard?project=p1#tickets`, `…#sims`, and so on, with the pathname unchanged. Excluding the hash
+ * collapsed every one of those tabs into a single group and let one tab's findings de-duplicate another's. sims-watch
+ * already treats a hashchange as a navigation and puts the hash in its content hash, so this matches the engine.
+ *
+ * The cost is that a pure in-page anchor (`#section-4`) also reads as its own page. That is the safer error: an extra
+ * group is visible and harmless, whereas merging two real routes hides findings.
+ */
+export function pageKeyOf(href?: string | null): string {
+  const raw = String(href ?? '') || (typeof location !== 'undefined' ? location.href : '')
+  try {
+    const u = new URL(raw, typeof location !== 'undefined' ? location.href : 'http://localhost/')
+    const hash = u.hash && u.hash !== '#' ? u.hash : ''
+    return (u.pathname || '/') + (u.search || '') + hash
+  } catch { return raw || '/' }
+}
+
+/**
+ * Readable name for a page group. A hash route names the view ("…/dashboard#sim-reports" → "Sim Reports"); otherwise the
+ * last meaningful path segment, de-slugged and title-cased ("/admin/task-management" → "Task Management"); "Home" at the root.
+ */
+export function pageLabelOf(href?: string | null): string {
+  const key = pageKeyOf(href)
+  const hashAt = key.indexOf('#')
+  const seg = hashAt >= 0 && hashAt < key.length - 1
+    ? key.slice(hashAt + 1)
+    : (key.split('#')[0]!.split('?')[0] || '/').split('/').filter(Boolean).pop()
+  if (!seg) return 'Home'
+  const words = decodeURIComponent(seg).replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[-_+]+/g, ' ').trim()
+  if (!words) return 'Home'
+  return words.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 48)
+}
+
+/** Stable dedup key for an observation within a Sim, SCOPED TO THE PAGE it was seen on. */
 function observationKey(simId: string, obs: LiveObservation): string {
-  return `${simId}::${normalizeObservationText(obs.text)}`
+  return `${pageKeyOf(obs.pageUrl)}::${simId}::${normalizeObservationText(obs.text)}`
 }
 
 // KD-1459: the widget's reviews are adhoc, so the server skips its near-dup filter, and the watch engine
@@ -231,8 +277,8 @@ function observationKey(simId: string, obs: LiveObservation): string {
 // text (0.8) counts, so two Sims' distinct takes on one element both stay.
 const NEAR_DUP_SAME_SIM = 0.55
 const NEAR_DUP_OTHER_SIM = 0.8
-/** Every observation already shown or handled this deploy, for near-dup checks. */
-const seenObservationTexts: Array<{ simId: string; grams: Set<string> }> = []
+/** Every observation already shown or handled this deploy, for near-dup checks. Carries its page so one route's findings never suppress another's. */
+const seenObservationTexts: Array<{ simId: string; page: string; grams: Set<string> }> = []
 
 function trigramSet(text: string): Set<string> {
   const norm = String(text || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -253,13 +299,17 @@ function trigramSim(a: Set<string>, b: Set<string>): number {
 /** True when this observation rewords one already shown or handled (see thresholds above). */
 function isNearDuplicate(simId: string, obs: LiveObservation): boolean {
   const grams = trigramSet(obs.text)
-  return seenObservationTexts.some(s =>
+  const page = pageKeyOf(obs.pageUrl)
+  // Same page only: "the primary button's label is unclear" on /dashboard must not silence the same remark on /reports —
+  // they are two real findings about two pages. Before this scoping, the first page to report a generic issue hid every
+  // later page's version of it, which read as "the new page was never analysed".
+  return seenObservationTexts.some(s => s.page === page &&
     trigramSim(grams, s.grams) >= (s.simId === simId ? NEAR_DUP_SAME_SIM : NEAR_DUP_OTHER_SIM))
 }
 
 function rememberObservation(simId: string, obs: LiveObservation): void {
   seenObservationKeys.add(observationKey(simId, obs))
-  seenObservationTexts.push({ simId, grams: trigramSet(obs.text) })
+  seenObservationTexts.push({ simId, page: pageKeyOf(obs.pageUrl), grams: trigramSet(obs.text) })
 }
 
 function emitLiveDock(active: boolean): void {
@@ -503,6 +553,25 @@ const PANEL_CSS = `
   /* ── empty / reviewing state ── */
   .ksl-empty { color: var(--fg-4); font-size: 13px; text-align: center; padding: 40px 18px; line-height: 1.5; }
   .ksl-empty .ksl-empty-title { color: var(--fg-2); font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  /* Page group header: findings stay grouped under the page they were found on. Styled as a section divider, not a card,
+     so it never competes with the finding rows. Opaque (--surface) because it is sticky — rows must not show through. */
+  .ksl-pagegroup {
+    position: sticky; top: -12px; z-index: 2; display: flex; align-items: center; gap: 8px;
+    margin: 4px -14px 0; padding: 7px 14px 6px;
+    background: var(--surface); border-bottom: 1px solid var(--line-soft);
+    font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  }
+  .ksl-pagegroup:first-child { margin-top: -4px; }
+  .ksl-pagegroup-name { color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ksl-pagegroup-count {
+    flex: none; min-width: 16px; padding: 1px 6px; border-radius: 999px;
+    background: var(--surface-3); color: var(--fg-2); text-align: center; letter-spacing: 0;
+  }
+  .ksl-pagegroup-here {
+    flex: none; margin-left: auto; color: var(--accent-3); font-weight: 600;
+    text-transform: none; letter-spacing: 0; opacity: .85;
+  }
+  .ksl-pagegroup.is-current .ksl-pagegroup-name { color: var(--accent-3); }
   .ksl-shimmer {
     display: inline-block; margin-top: 12px; height: 8px; width: 70%; border-radius: 6px;
     background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 40%, var(--accent-glow) 50%, var(--surface-3) 60%, var(--surface-2) 100%);
@@ -1568,11 +1637,45 @@ function renderList(): void {
     return
   }
 
-  items.forEach(f => {
-    const row = buildRow(f)
-    f.rowEl = row
-    panelListEl!.appendChild(row)
-  })
+  // Group by page, newest page last-seen first is NOT used: groups keep the order their first finding arrived in, so the
+  // list never reshuffles under the reader. The page currently open is marked so it is easy to spot after navigating.
+  const groups: Array<{ page: string; label: string; items: Finding[] }> = []
+  const byPage = new Map<string, { page: string; label: string; items: Finding[] }>()
+  for (const f of items) {
+    let g = byPage.get(f.page)
+    if (!g) { g = { page: f.page, label: f.pageLabel, items: [] }; byPage.set(f.page, g); groups.push(g) }
+    g.items.push(f)
+  }
+  const here = pageKeyOf(typeof location !== 'undefined' ? location.href : '')
+  const multi = groups.length > 1
+  for (const g of groups) {
+    // One page and it is the page you are on: no header needed — that is the panel's existing look, unchanged.
+    if (multi || g.page !== here) {
+      const head = document.createElement('div')
+      head.className = 'ksl-pagegroup' + (g.page === here ? ' is-current' : '')
+      head.setAttribute('role', 'presentation')
+      const name = document.createElement('span')
+      name.className = 'ksl-pagegroup-name'
+      name.textContent = g.label
+      name.title = g.page
+      const count = document.createElement('span')
+      count.className = 'ksl-pagegroup-count'
+      count.textContent = String(g.items.length)
+      head.append(name, count)
+      if (g.page === here) {
+        const dot = document.createElement('span')
+        dot.className = 'ksl-pagegroup-here'
+        dot.textContent = 'this page'
+        head.appendChild(dot)
+      }
+      panelListEl!.appendChild(head)
+    }
+    for (const f of g.items) {
+      const row = buildRow(f)
+      f.rowEl = row
+      panelListEl!.appendChild(row)
+    }
+  }
   // rows not in the current filtered view have no live DOM node
   const shown = new Set(items.map(i => i.id))
   findings.forEach(f => { if (!shown.has(f.id)) f.rowEl = null })
@@ -1640,7 +1743,9 @@ function drawTransientHalo(targetEl: HTMLElement, accent: string): void {
 
 function addFinding(entry: SimEntry, obs: LiveObservation): void {
   const id = `f_${entry.simId}_${++findingSeq}`
-  findings.set(id, { id, entry, obs, rowEl: null })
+  // The page is resolved ONCE, when the finding arrives, and never changes: navigating elsewhere must not re-label
+  // or drop a finding already reported for an earlier route.
+  findings.set(id, { id, entry, obs, rowEl: null, page: pageKeyOf(obs.pageUrl), pageLabel: pageLabelOf(obs.pageUrl) })
 
   if (panelOpen) {
     renderList()

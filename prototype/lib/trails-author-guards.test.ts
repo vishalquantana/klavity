@@ -2,7 +2,9 @@
 import { test, expect, describe } from "bun:test"
 import {
   originOf, trustedOriginsFromEnv, checkNavigationOrigin, domStateKey, clickRepeatKey, isRepeatedClick,
+  normalizeExpectText, assertRepeatKey, findPassedAssert, verifiedCheckpointNote,
   classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, isTextEntryField,
+  type PassedAssert,
 } from "./trails-author-guards"
 
 const BASE = "http://px4mvp.local/"
@@ -80,6 +82,94 @@ test("isRepeatedClick: a changed page state, another control, or another page is
   expect(isRepeatedClick(last, clickRepeatKey("#other", "http://x/list"), domStateKey(domA))).toBe(false)
   expect(isRepeatedClick(last, clickRepeatKey("#sel", "http://x/next"), domStateKey(domA))).toBe(false)
   expect(isRepeatedClick(null, key, domStateKey(domA))).toBe(false)
+})
+
+// ── 3. repeated checks ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+const DASH = "http://x/dashboard"
+const domDash = "<main><h1 data-kref=\"e3\">Dashboard</h1><a data-kref=\"e7\">Dashboard</a></main>"
+/** The check that already passed: the Dashboard landing check from the reported login run. */
+function dashPassed(over: Partial<PassedAssert> = {}): PassedAssert {
+  return {
+    key: assertRepeatKey("#dash-heading", DASH, "Dashboard"),
+    domKey: domStateKey(domDash),
+    description: "User is on Dashboard page after successful login",
+    ...over,
+  }
+}
+
+test("normalizeExpectText: case, padding and collapsed whitespace do not make a different check", () => {
+  expect(normalizeExpectText("  Dashboard  ")).toBe("dashboard")
+  expect(normalizeExpectText("Welcome\n   back")).toBe("welcome back")
+  expect(normalizeExpectText(null)).toBe("")
+  expect(assertRepeatKey("#a", DASH, " Dashboard ")).toBe(assertRepeatKey("#a", DASH, "dashboard"))
+})
+
+test("findPassedAssert: the reported case - the same check on an unchanged page is a repeat", () => {
+  const passed = [dashPassed()]
+  const key = assertRepeatKey("#dash-heading", DASH, "Dashboard")
+  expect(findPassedAssert(passed, key, domStateKey(domDash))?.description).toBe("User is on Dashboard page after successful login")
+})
+
+test("findPassedAssert: a renumbered kref is deduplicated because the caller passes the STABILIZED selector", () => {
+  // The loop never passes the raw `[data-kref="e9"]`: persistSelector = stableSelector() ?? fingerprint.domPath ?? the raw selector,
+  // all element-derived. So one element named by two different kref numbers arrives here as one key.
+  const passed = [dashPassed()]
+  expect(findPassedAssert(passed, assertRepeatKey("#dash-heading", DASH, "Dashboard"), domStateKey(domDash))).not.toBeNull()
+  // A genuinely different stabilized selector is a different check, and runs.
+  expect(findPassedAssert(passed, assertRepeatKey("#other-heading", DASH, "Dashboard"), domStateKey(domDash))).toBeNull()
+})
+
+test("findPassedAssert: the same expected text on a DIFFERENT element is NOT merged (two table rows are two checks)", () => {
+  const rows = "<tr id=r1><td>Completed</td></tr><tr id=r2><td>Completed</td></tr>"
+  const url = "http://x/orders"
+  const passed: PassedAssert[] = [{
+    key: assertRepeatKey("#r1 td", url, "Completed"),
+    domKey: domStateKey(rows),
+    description: "row 1 status is Completed",
+  }]
+  expect(findPassedAssert(passed, assertRepeatKey("#r2 td", url, "Completed"), domStateKey(rows))).toBeNull()
+})
+
+test("findPassedAssert: two structurally identical widgets are NOT merged (their shared 4-level domPath is never the key)", () => {
+  // fingerprintBody() builds domPath from the element's last 4 levels only, so panel A and panel B share it. Keying on that merged two
+  // different assertions; the stabilized selector keeps them apart.
+  const url = "http://x/report", dom = domStateKey("<section id=panelA>Completed</section><section id=panelB>Completed</section>")
+  const passed: PassedAssert[] = [{ key: assertRepeatKey("#panelA .status", url, "Completed"), domKey: dom, description: "panel A status is Completed" }]
+  expect(findPassedAssert(passed, assertRepeatKey("#panelB .status", url, "Completed"), dom)).toBeNull()
+})
+
+test("findPassedAssert: a changed page, another page, or a different expected text re-opens the check", () => {
+  const passed = [dashPassed()]
+  const key = assertRepeatKey("#dash-heading", DASH, "Dashboard")
+  // DOM changed since it passed - a legitimate re-verification after a mutation.
+  expect(findPassedAssert(passed, key, domStateKey(domDash + "<div>new widget</div>"))).toBeNull()
+  // Another page.
+  expect(findPassedAssert(passed, assertRepeatKey("#dash-heading", "http://x/reports", "Dashboard"), domStateKey(domDash))).toBeNull()
+  // Same element, different expected text = a different assertion.
+  expect(findPassedAssert(passed, assertRepeatKey("#dash-heading", DASH, "Reports"), domStateKey(domDash))).toBeNull()
+  // Nothing has passed yet.
+  expect(findPassedAssert([], key, domStateKey(domDash))).toBeNull()
+})
+
+test("findPassedAssert: a visibility check (no expected text) dedupes on the same element, and never across elements", () => {
+  const passed: PassedAssert[] = [{ key: assertRepeatKey("#banner", DASH, ""), domKey: domStateKey(domDash), description: "the banner is visible" }]
+  expect(findPassedAssert(passed, assertRepeatKey("#banner", DASH, ""), domStateKey(domDash))).not.toBeNull()
+  expect(findPassedAssert(passed, assertRepeatKey("#sidebar", DASH, ""), domStateKey(domDash))).toBeNull()
+})
+
+test("findPassedAssert: krefs renumbering alone is not a page change (domStateKey masks them)", () => {
+  const passed = [dashPassed()]
+  const renumbered = domDash.replace('data-kref="e3"', 'data-kref="e11"').replace('data-kref="e7"', 'data-kref="e12"')
+  expect(findPassedAssert(passed, assertRepeatKey("#dash-heading", DASH, "Dashboard"), domStateKey(renumbered))).not.toBeNull()
+})
+
+test("verifiedCheckpointNote: concise, names the page, and allows re-checking after a change", () => {
+  const n = verifiedCheckpointNote("User is on Dashboard page after successful login", DASH)!
+  expect(n).toContain("User is on Dashboard page after successful login")
+  expect(n).toContain(DASH)
+  expect(n).toContain("Do NOT check it again")
+  expect(n.toLowerCase()).toContain("navigate")
+  expect(verifiedCheckpointNote("   ", DASH)).toBeNull()
 })
 
 // ── 4. secret redaction ───────────────────────────────────────────────────────────────────────────────────────────────────────────

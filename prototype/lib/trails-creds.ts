@@ -25,7 +25,7 @@ export function testOtpEnvAllowed(): boolean {
   return e === "development" || e === "test"
 }
 
-/** Production, by either switch (NODE_ENV or KLAV_ENV; case-insensitive; "prod" counts). Stored test codes are refused here. */
+/** Production, by either switch (NODE_ENV or KLAV_ENV; case-insensitive; "prod" counts). Codes are not auto-saved from an objective here. */
 function isProductionEnv(): boolean {
   const n = (process.env.NODE_ENV ?? "").trim().toLowerCase()
   const k = (process.env.KLAV_ENV ?? "").trim().toLowerCase()
@@ -65,14 +65,14 @@ function guardedTestOtpCode(name: string): string {
  * instead of process env. Never overwrites an existing code; skipped in production. The code is never logged or returned.
  */
 export type AdoptOtpResult = "saved" | "none" | "has-code" | "not-password" | "production" | "unknown-account"
-export async function adoptObjectiveOtpCode(projectId: string, accountName: string, objective: string): Promise<AdoptOtpResult> {
+export async function adoptObjectiveOtpCode(projectId: string, accountName: string, objective: string, opts: { overwrite?: boolean } = {}): Promise<AdoptOtpResult> {
   const code = extractObjectiveOtp(objective)
   if (!code) return "none"
   if (isProductionEnv()) return "production"
   const acc = await getTestAccountByName(projectId, accountName)
   if (!acc) return "unknown-account"
   if (acc.authShape !== "password") return "not-password"
-  if (acc.hasOtpCode) return "has-code"
+  if (acc.hasOtpCode && !opts.overwrite) return "has-code"   // KD-3222: only the explicit activation of a partial draft passes overwrite
   return (await setTestAccountOtpCode(projectId, acc.id, code)) ? "saved" : "unknown-account"
 }
 
@@ -111,10 +111,10 @@ export const resolveCredRefs: CredResolver = async (projectId, value) => {
       } else if (sec.authShape === "password") {
         // Password-type account whose login ends with a second-factor "security code" (PX4: email -> password -> code).
         // 1) A test security code stored ON the account (set by an admin) wins: it is explicit per-account configuration, so
-        //    replays do not depend on process env. Refused in production.
+        //    replays do not depend on process env. Allowed in EVERY environment, production included: the code is
+        //    explicit, per-account, encrypted configuration, and testing a QA site from a production server needs it.
         // 2) Otherwise the guarded local test configuration (env); the /opsadmin gate does not apply to this path.
         if (sec.otpCode) {
-          if (isProductionEnv()) throw new Error(notPermittedMessage(name))
           resolved = sec.otpCode
         } else {
           resolved = guardedTestOtpCode(name)

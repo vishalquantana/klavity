@@ -2,7 +2,7 @@
 import { test, expect } from "bun:test"
 import { createClient } from "@libsql/client"
 import { applySchema } from "./db"
-import { upsertExpectation, listExpectations, listExpectationMatchCandidates, getExpectation, setExpectationEnforced, setExpectationStatus, demoteExpectationToValidated, SOURCE_REFS_MAX, EXP_MATCH_CANDIDATES_MAX } from "./expectations-db"
+import { upsertExpectation, listExpectations, listExpectationMatchCandidates, getExpectation, setExpectationEnforced, setExpectationStatus, demoteExpectationToValidated, setExpectationAwaitingTrail, hasAwaitingTrailExpectations, SOURCE_REFS_MAX, EXP_MATCH_CANDIDATES_MAX } from "./expectations-db"
 import { listNearMisses, nearMissSummary } from "./expectations-nearmiss"
 
 async function fresh() { const c = createClient({ url: "file::memory:" }); await applySchema(c); return c }
@@ -218,4 +218,20 @@ test("B.11: nearMissSummary reports count + score stats + samples per project", 
   const empty = await nearMissSummary(c, "p-empty")
   expect(empty.count).toBe(0)
   expect(empty.samples.length).toBe(0)
+})
+
+// KD-3187: the Guards list only runs the expensive awaiting-Trail resume (every Trail + all its steps) when a row
+// actually awaits a Trail — this probe is the gate, so it must be true exactly for validated+awaiting rows.
+test("hasAwaitingTrailExpectations is true only for a validated row awaiting a Trail, scoped to the project", async () => {
+  const c = await fresh()
+  expect(await hasAwaitingTrailExpectations(c, "p1")).toBe(false)
+  const a = await upsertExpectation(c, { projectId: "p1", title: "Checkout total wrong", dedupKey: "k1", source: { kind: "snap", id: "s1" } })
+  await upsertExpectation(c, { projectId: "p1", title: "Checkout total wrong", dedupKey: "k1", source: { kind: "sim", id: "s2" } })   // → validated
+  expect((await getExpectation(c, a.id))!.status).toBe("validated")
+  expect(await hasAwaitingTrailExpectations(c, "p1")).toBe(false)   // validated but not awaiting
+  await setExpectationAwaitingTrail(c, a.id, true)
+  expect(await hasAwaitingTrailExpectations(c, "p1")).toBe(true)
+  expect(await hasAwaitingTrailExpectations(c, "p2")).toBe(false)   // other project unaffected
+  await setExpectationAwaitingTrail(c, a.id, false)
+  expect(await hasAwaitingTrailExpectations(c, "p1")).toBe(false)
 })
