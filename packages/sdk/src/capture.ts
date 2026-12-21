@@ -739,14 +739,17 @@ export async function snapshotWebglCanvases(root: Element, height = Infinity): P
   })
   await Promise.all(targets.slice(0, MAX_GL_CANVASES).map(async (canvas) => {
     try {
-      if (!isCanvasBlank(canvas)) return // readable as it is
+      // Readable now can mean "a map that is drawing this very frame" and empty by the time it is cloned: keep it now.
+      if (!isCanvasBlank(canvas)) { shots.set(canvas, canvas.toDataURL()); return }
       const gl = (canvas.getContext("webgl2") ?? canvas.getContext("webgl")) as unknown as Record<string, unknown> | null
       if (!gl) return
       const hooked = ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"].filter((n) => typeof gl[n] === "function")
       const nudged: [HTMLElement, string | null][] = []
       try {
         await new Promise<void>((resolve) => {
-          setTimeout(resolve, GL_REDRAW_BUDGET_MS)
+          // A busy page can use up the budget before the browser draws at all, so allow two real frames after it
+          // (with a hard stop, as a hidden tab gets no frames).
+          setTimeout(() => { void nextFrame().then(nextFrame).then(resolve); setTimeout(resolve, GL_REDRAW_BUDGET_MS) }, GL_REDRAW_BUDGET_MS)
           let queued = false
           for (const name of hooked) {
             const draw = gl[name] as (...a: unknown[]) => unknown
