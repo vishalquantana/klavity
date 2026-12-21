@@ -290,6 +290,23 @@ export async function stampTrailFromAuthorSession(projectId: string, sessionId: 
   })
 }
 
+/** KD-3222: a stalled recording leaves a PARTIAL DRAFT trail that is deliberately not filed under the test case (KD-2255: a failed
+ *  re-record must not replace the working AutoSim). When the user explicitly activates that draft ("Review partial draft" -> Activate)
+ *  it must become the test case's AutoSim, otherwise the trail goes active but the test case still shows no AutoSim. Called by the
+ *  approve route. No-op (false) for a trail with no author session / no test case, one already linked, or another project's session. */
+export async function stampPartialDraftOnApprove(projectId: string, trailId: string): Promise<boolean> {
+  const t = await db!.execute({ sql: `SELECT test_case_id FROM trails WHERE project_id=? AND id=?`, args: [projectId, trailId] })
+  if (!t.rows.length || t.rows[0].test_case_id) return false
+  const r = await db!.execute({
+    sql: `SELECT a.id FROM author_sessions a JOIN autosim_test_cases c ON c.id=a.test_case_id AND c.project_id=a.project_id
+          WHERE a.project_id=? AND a.trail_id=? AND a.test_case_id IS NOT NULL ORDER BY a.created_at DESC LIMIT 1`,
+    args: [projectId, trailId],
+  })
+  if (!r.rows.length) return false
+  await stampTrailFromAuthorSession(projectId, s(r.rows[0].id), trailId)
+  return true
+}
+
 /** Make `trailId` the test case's one AutoSim, archiving the previous one (history is kept). */
 async function fileTrailUnderTestCase(projectId: string, tcId: string, apId: string, trailId: string): Promise<void> {
   await db!.batch([
