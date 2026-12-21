@@ -230,7 +230,7 @@ import { fetchIdpMetadata, parseIdpMetadata, validateIdpMetadata, buildAuthnRequ
 // ── KD-217: images / videos on a ticket comment ──────────────────────────────────────────────────────────────────────────
 // Short-lived read URLs for a comment's stored files (same 1 h presign the ticket attachments use).
 function signCommentAttachments(atts: CommentAttachment[] | undefined | null): CommentAttachment[] {
-  return (atts || []).map((a) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600) } catch { return null } })() }))
+  return (atts || []).map((a) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600, (a as any).filename ? String((a as any).filename) : undefined) } catch { return null } })() }))
 }
 // Validate then store the files of a comment. Only images and videos are accepted (what the ticket asks for); at most 5 files, the same
 // per-file / total size caps as ticket attachments, every size checked BEFORE anything is uploaded so a rejected request leaves no
@@ -11887,7 +11887,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const obj = await getObjectBytes(m.webmKey)
         try { const { recordS3Egress } = await import("./lib/cost-events"); void recordS3Egress({ projectId, bytes: obj.bytes.byteLength, meta: { kind: "autosim_recording", runId } }) } catch { }
         const ct = obj.contentType?.startsWith("video/") ? obj.contentType : "video/webm"
-        return new Response(obj.bytes, { headers: { "Content-Type": ct, "Cache-Control": "private,max-age=86400", "Accept-Ranges": "bytes" } })
+        // KD-3277: name the file <testcase_name>_<UUID>.webm so the native player's 3-dot "Download" (and the Download link)
+        // save it under a meaningful name. UUID = the one in the storage key (<ts>-<uuid>.webm); falls back to the runId.
+        const _walk = await getWalk(projectId, runId).catch(() => null)
+        const _trail = _walk ? await getTrail(projectId, _walk.trailId).catch(() => null) : null
+        const { recordingDownloadName } = await import("./lib/s3")
+        const dlName = recordingDownloadName(_trail?.name, m.webmKey, runId)
+        const { contentDispositionInline } = await import("./lib/s3")
+        return new Response(obj.bytes, { headers: { "Content-Type": ct, "Content-Disposition": contentDispositionInline(dlName), "Cache-Control": "private,max-age=86400", "Accept-Ranges": "bytes" } })
       } catch (e) {
         return json(oops(e, "trails-recording-video"), 500)
       }
@@ -14372,7 +14379,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // KLAVITYKLA-438 "Record me": stored recordings + a short-lived presigned playback URL each, so
           // the ticket drawer can play the clip. Additive/minimal — does not touch title/triage (#452).
           recordings: Array.isArray(fbRow.recordings)
-            ? fbRow.recordings.map((r: any) => ({ ...r, url: (() => { try { return presignGet(String(r.key), 3600) } catch { return null } })() }))
+            ? fbRow.recordings.map((r: any) => ({ ...r, url: (() => { try { return presignGet(String(r.key), 3600, r.filename ? String(r.filename) : undefined) } catch { return null } })() }))
             : [],
           // PX4 #425 + KLAVITYKLA-480: uploaded file attachments, each with a short-lived presigned URL and
           // (for video uploads) the transcript fields (transcript_status/transcript_json/transcript_reason)
@@ -14380,7 +14387,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // available to the AI/report context + dashboard (dashboard render is a follow-up). Additive:
           // non-video attachments simply carry no transcript fields.
           attachments: Array.isArray(fbRow.attachments)
-            ? fbRow.attachments.map((a: any) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600) } catch { return null } })() }))
+            ? fbRow.attachments.map((a: any) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600, a.filename ? String(a.filename) : undefined) } catch { return null } })() }))
             : [],
           // #638: the reporter's captured console/network logs (sanitized + redacted at intake by
           // sanitizeClientContext, same allow-listed shape already used for the external-connector

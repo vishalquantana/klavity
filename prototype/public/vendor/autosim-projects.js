@@ -2161,7 +2161,7 @@
     return '<tr class="asp-video-row"><td colspan="7"><div class="asp-video" style="padding:6px 0">' +
       '<video data-run-video="' + esc(r.runId) + '" controls preload="metadata" playsinline src="' + esc(src) + '" style="width:100%;max-width:880px;border-radius:12px;background:#111;display:block"></video>' +
       '<div class="muted" data-video-error style="display:none;color:var(--rose);margin-top:6px">This recording couldn’t play here. Download it to view.</div>' +
-      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download="' + esc(recordingFileName(r.trailName, r.startedAt, r.runId)) + '">Download recording</a></div>' +
+      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download>Download recording</a></div>' +
       '</div></td></tr>'
   }
 
