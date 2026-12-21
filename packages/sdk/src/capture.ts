@@ -685,6 +685,54 @@ function keepSelectedOption(cloned: Node): void {
   for (const o of Array.from(sel.options || [])) o.toggleAttribute("selected", o.value === v)
 }
 
+/** True when these text/inline boxes all sit on one visual line (icons and labels of different heights included). */
+export function isSingleLine(rects: ArrayLike<{ top: number; bottom: number; width: number; height: number }>): boolean {
+  let maxTop = -Infinity, minBottom = Infinity, minHeight = Infinity
+  for (const r of Array.from(rects)) {
+    if (r.width <= 0 || r.height <= 0) continue
+    maxTop = Math.max(maxTop, r.top); minBottom = Math.min(minBottom, r.bottom); minHeight = Math.min(minHeight, r.height)
+  }
+  // Tight line-heights let neighbouring lines overlap a little, so a small overlap still counts as two lines.
+  return minHeight !== Infinity && minBottom - maxTop > minHeight * 0.3
+}
+
+/** Does this live element hold text/inline content that the page shows on one line? */
+function isOneLineOnPage(el: Element): boolean {
+  try {
+    const inline = Array.from(el.childNodes).some((c) =>
+      c.nodeType === 3 ? !!c.textContent?.trim() : c.nodeType === 1 && getComputedStyle(c as Element).display.startsWith("inline"))
+    if (!inline) return false
+    const range = el.ownerDocument.createRange()
+    range.selectNodeContents(el)
+    return isSingleLine(range.getClientRects())
+  } catch { return false }
+}
+
+/**
+ * The renderer freezes every box at its on-page width, but text (and fractional borders) measure a hair
+ * differently inside the SVG, so a label that exactly fits its box dropped its last word to a second line
+ * and pushed the layout below it down. Text that is on one line on the page must stay on one line.
+ *
+ * The renderer only hands us the clone, so `enter` (its filter, parent-first) stacks each live element and
+ * `leave` (its per-clone hook, children-first) pops the matching one.
+ */
+function lineKeeper(root: Element): { enter: (n: Node) => void; leave: (cloned: Node) => void } {
+  const stack: Element[] = [root]
+  let frameDoc: Node | null = null
+  return {
+    enter: (n) => { if (n.nodeType === 1) stack.push(n as Element) },
+    leave: (cloned) => {
+      // A same-origin iframe is cloned as its inner <html>, which is reported twice: once for the inner
+      // document (never entered) and once for the iframe itself. Skip the first.
+      if (stack[stack.length - 1]?.tagName === "IFRAME" && cloned.nodeName.toUpperCase() === "HTML" && cloned !== frameDoc) { frameDoc = cloned; return }
+      const el = stack.pop()
+      const style = (cloned as HTMLElement).style
+      if (!el || !style || !isOneLineOnPage(el)) return
+      style.setProperty("white-space", /^(pre|break-spaces)(?!-line)/.test(getComputedStyle(el).whiteSpace) ? "pre" : "nowrap")
+    },
+  }
+}
+
 function escapeRegExp(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") }
 
 /** Replace a raw url() token (quoted or not) in an @font-face cssText with an embedded data: URL. */
@@ -837,11 +885,12 @@ export async function safeToPngWithScale(
     //       (skip the doomed native re-fetch → no CSP spam) and still steer the reporter to Screen for a
     //       truly pixel-perfect shot. The fast viewport preview (skipFonts) also uses `font:false`.
     const fontOption = (!opts.skipFonts && fontEmbed.cssText) ? { cssText: fontEmbed.cssText } : false as const
+    const lines = lineKeeper(node)
     const out = await withTimeout(domToPng(node, {
       scale: pixelRatio,
       ...(explicitSize ?? {}),
       font: fontOption,
-      onCloneEachNode: (cloned: Node) => { keepSelectedOption(cloned); blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies) },
+      onCloneEachNode: (cloned: Node) => { lines.leave(cloned); keepSelectedOption(cloned); blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies) },
       maximumCanvasSize: MAX_CAPTURE_CANVAS_EDGE,
       fetch: { placeholderImage: TRANSPARENT_PIXEL },
       filter: (n: Node) => {
@@ -850,6 +899,7 @@ export async function safeToPngWithScale(
         if (callerFilter && !callerFilter(n as HTMLElement)) return false
         if (isUncapturable(n)) return false
         if (isBlockedCrossOriginImg(n)) { skipped++; return false }
+        lines.enter(n)
         return true
       },
     }), CAPTURE_TIMEOUT_MS)

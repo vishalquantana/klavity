@@ -8,6 +8,7 @@ vi.mock("modern-screenshot", () => ({
 import { domToPng } from "modern-screenshot"
 import {
   isCrossOriginImageSrc,
+  isSingleLine,
   isUncapturable,
   pickFontFaces,
   TRANSPARENT_PIXEL,
@@ -183,5 +184,14 @@ describe("pickFontFaces", () => {
     const doc = { fonts: [{ family: "Ubuntu", weight: "700", style: "normal", unicodeRange: "U+0-FF", status: "loaded" }] } as unknown as Document
     const out = pickFontFaces(faces, doc)
     expect(out[0]).toMatchObject({ weight: "700", range: "U+0-FF" })
+  })
+})
+
+describe("isSingleLine (labels must not wrap in the capture)", () => {
+  const box = (top: number, height: number) => ({ top, bottom: top + height, width: 50, height })
+  it("treats an icon beside its label as one line, and stacked text as two", () => {
+    expect(isSingleLine([box(0, 24), box(5, 14)])).toBe(true)
+    expect(isSingleLine([box(0, 15), box(14, 15)])).toBe(false) // tight line-height: lines overlap by 1px
+    expect(isSingleLine([])).toBe(false)
   })
 })
