@@ -8,6 +8,7 @@
 //   delete project      → its groups + test cases are deleted; Trails and Test Accounts are UNLINKED
 // Nothing here ever deletes a Trail, a walk, or a credential.
 import { db } from "./db"
+import { stepFailureMessage } from "./step-failure-message"
 import { RECORDING_PENDING_TTL_MS } from "./trails-recording"
 import { groupByUserStep, overallFromGroups, parseUserSteps, type UserStepResult } from "./user-step-groups"
 import { paramsFromJson, runSwapFromJson, swapValues, type TestParam } from "./test-params"
@@ -424,6 +425,8 @@ export interface RunStepRow {
   idx: number; action: string; value: string | null; target: string | null; checkpoint: string | null
   /** null = not reached yet (run still going, or it stopped before this step). */
   verdict: string | null; healed: boolean; diagnosis: string | null
+  /** KD-3262: why a red step failed, in plain words (null when its evidence records none). */
+  message: string | null
   /** KD-3155: the test case's own numbered step this action belongs to (null = recorded before step tags). */
   userStep: number | null
 }
@@ -438,7 +441,7 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
   })
   if (!own.rows.length) return null
   const r = await db!.execute({
-    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, ts.user_step, rs.verdict, rs.healed, rs.diagnosis, tr.param_swap_json
+    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, ts.user_step, rs.verdict, rs.healed, rs.diagnosis, rs.evidence_json, tr.param_swap_json
           FROM trail_runs tr
           JOIN trail_steps ts ON ts.trail_id=tr.trail_id AND ts.project_id=tr.project_id
           LEFT JOIN run_steps rs ON rs.run_id=tr.id AND rs.step_id=ts.id AND rs.project_id=tr.project_id
@@ -455,6 +458,7 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
       target: t ? (t.accessibleName || t.text || t.testId || (t.inputType ? t.inputType + " field" : null) || t.role || null) : null,
       checkpoint: c ? (c.description || null) : null,
       verdict: x.verdict == null ? null : s(x.verdict), healed: Number(x.healed) === 1, diagnosis: x.diagnosis == null ? null : s(x.diagnosis),
+      message: x.verdict == null || s(x.verdict) !== "red" ? null : stepFailureMessage(x.evidence_json),
       userStep: x.user_step == null ? null : Number(x.user_step),
     }
   }), swap)

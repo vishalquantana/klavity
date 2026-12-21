@@ -4,6 +4,7 @@ import type { Trail, Walk, RunStep, Finding, WalkJudgment } from "./trails-types
 import { resolveBranding, brandingFooterHtml, type ResolvedBranding } from "./trails-branding"
 import { SCREENSHOT_WITHHELD_NOTICE } from "./data-masking"
 import { groupByUserStep, parseUserSteps } from "./user-step-groups"
+import { stepFailureMessage } from "./step-failure-message"
 
 // ---------------------------------------------------------------------------
 // Exported types
@@ -301,9 +302,13 @@ export function renderWalkReportHtml(
       ? `<div style="margin-top:6px;font-size:12px;color:#6b7280"><strong>Checkpoint:</strong> ${esc(checkpoint)}</div>`
       : ""
 
-    const rationaleHtml = rationale
-      ? `<div style="margin-top:6px;font-size:12px;color:#6b7280">${esc(rationale)}</div>`
-      : ""
+    // KD-3262: a FAILED step says why, in words (the failed check and the AI's explanation, or the recorded error) - not a bare code.
+    const failMsg = sVerdict === "red" ? stepFailureMessage(ev) : null
+    const rationaleHtml = failMsg
+      ? `<div style="margin-top:6px;font-size:12px;color:#b91c1c">${esc(failMsg)}</div>`
+      : rationale
+        ? `<div style="margin-top:6px;font-size:12px;color:#6b7280">${esc(rationale)}</div>`
+        : ""
 
     return `
     <tr style="border-bottom:1px solid #f3f4f6">
