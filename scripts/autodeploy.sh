@@ -28,6 +28,9 @@ HEALTH_SLEEP="${KLAV_HEALTH_SLEEP:-2}"
 CADDYFILE="${CADDYFILE:-/etc/caddy/Caddyfile}"
 STATE_FILE="${ZDT_STATE:-/var/lib/klav/active-slot}"
 
+# Branch the prod loop follows. This hotfix line deploys hotfix-from-specific-commit, NOT master.
+DEPLOY_BRANCH="${KLAV_DEPLOY_BRANCH:-hotfix-from-specific-commit}"
+
 # Drain caps: how long to wait for the OLD slot to go idle before stopping it, and how often to poll.
 DRAIN_MAX_SECS="${DRAIN_MAX_SECS:-120}"
 DRAIN_POLL_SECS="${DRAIN_POLL_SECS:-2}"
@@ -37,14 +40,6 @@ PORT_blue=4317
 PORT_green=4318
 
 log() { echo "[$(date '+%F %T')] [autodeploy] $*"; }
-
-# -- AUTO-DEPLOY DISABLED on this branch ----------------------------------------------
-# The prod loop runs this script every ~12s and it would fetch + hard-reset the box to
-# origin/master. On this hotfix branch that is switched off: the script does nothing unless a
-# human sets KLAV_MANUAL_DEPLOY=1 (e.g. `KLAV_MANUAL_DEPLOY=1 bash scripts/autodeploy.sh`).
-if [ "${KLAV_MANUAL_DEPLOY:-0}" != "1" ]; then
-  exit 0
-fi
 
 slot_port() {
   case "$1" in
@@ -220,17 +215,17 @@ git config --global --add safe.directory "$REPO" 2>/dev/null || true
 
 previous="$(git rev-parse HEAD)"
 
-git fetch -q origin master
-target="$(git rev-parse origin/master)"
-# Nothing new on origin/master -> exit silently. This loop runs every ~12s; without this
+git fetch -q origin "$DEPLOY_BRANCH"
+target="$(git rev-parse "origin/$DEPLOY_BRANCH")"
+# Nothing new on origin/$DEPLOY_BRANCH -> exit silently. This loop runs every ~12s; without this
 # guard it would ZDT-flip the blue/green slots on EVERY tick (constant restarts). Only
 # deploy when there is an actual new commit to ship.
 if [ "$previous" = "$target" ]; then
   exit 0
 fi
-log "deploying origin/master ${target:0:12} from ${previous:0:12}"
+log "deploying origin/$DEPLOY_BRANCH ${target:0:12} from ${previous:0:12}"
 
-git reset -q --hard origin/master
+git reset -q --hard "origin/$DEPLOY_BRANCH"
 log "checked out $(git rev-parse HEAD | cut -c1-12); installing prototype dependencies"
 ( cd "$REPO/prototype" && "$BUN_BIN" install )
 
