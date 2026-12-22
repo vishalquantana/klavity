@@ -198,7 +198,9 @@
     '#aspModWiz .mw-body input:focus,#aspModWiz .mw-body textarea:focus,#aspModWiz .mw-body select:focus{outline:none;border-color:var(--indigo);box-shadow:0 0 0 2px rgba(99,102,241,.25)}',
     '#aspModWiz .mw-body textarea{min-height:120px;resize:vertical}',
     '#aspModWiz .mw-field{margin-bottom:18px}',
-    '#aspModWiz .mw-err{color:var(--rose);font-size:13px;min-height:18px;padding:0 24px}',
+    // KD-3315: flex-shrink:0 - in the scrolling form column a long error (e.g. a parameter the server couldn't understand) was squeezed to
+    // its 18px min-height and its text ran under the Cancel / Run test case buttons. It now takes the height it needs.
+    '#aspModWiz .mw-err{color:var(--rose);font-size:13px;min-height:18px;padding:0 24px;flex-shrink:0}',
     '#aspModWiz .mw-foot{display:flex;justify-content:flex-end;gap:12px;padding:16px 24px 20px;border-top:1px solid var(--line)}',
     '#aspModWiz .mw-foot .btn{padding:10px 20px;border-radius:12px;font-weight:700}',
     '#aspModWiz .mw-head2{display:flex;align-items:flex-start;gap:14px;padding:22px 24px 14px}',
