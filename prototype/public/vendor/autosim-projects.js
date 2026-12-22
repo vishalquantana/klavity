@@ -2052,7 +2052,11 @@
     if (auto) {
       $('aspRun').onclick = async function () {
         var b = this; b.disabled = true; b.textContent = 'Starting…'
-        try { await api('POST', '/api/trails/' + encodeURIComponent(auto.id) + '/walk'); toast('Run started'); await drawRuns(tc, tcBase) }
+        try {
+          await api('POST', '/api/trails/' + encodeURIComponent(auto.id) + '/walk'); toast('Run started')
+          // KD-3104: the run has started; don't hold the button on "Starting…" for the runs-list refetch (a 2nd round trip).
+          drawRuns(tc, tcBase).catch(function () { /* drawRuns shows its own error in the list */ })
+        }
         catch (e) { toast(e.status === 409 ? (e.message.indexOf('paused') >= 0 ? e.message : 'Another AutoSim run is in progress. Try again when it finishes.') : e.message, true) }
         finally { b.disabled = false; b.textContent = 'Run' }
       }
