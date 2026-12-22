@@ -304,6 +304,15 @@
     '#aspModWiz .mw-shot{position:relative;align-self:start;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--ink-3)}#aspModWiz .mw-sgrid .mw-shot img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;max-width:none;border:0;border-radius:0}#aspModWiz .mw-shot .mw-noshot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px}',
     '#aspModWiz .mw-expand{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:9px;background:rgba(0,0,0,.55);color:#fff;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}',
     '#aspModWiz .mw-noshot{padding:40px 12px;text-align:center;color:var(--paper-dim);font-size:13px}@media (max-width:760px){#aspModWiz .mw-sgrid{grid-template-columns:1fr}}',
+    // KD-3209: minimize the run (execution) view to a card, and maximize it back to the popup.
+    '#aspModWiz .mw-winbtns{display:inline-flex;gap:6px;flex-shrink:0}#aspModWiz .mw-winbtn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:none;color:var(--paper-dim);border-radius:10px;cursor:pointer;line-height:0;padding:0}#aspModWiz .mw-winbtn:hover{color:var(--paper);border-color:var(--indigo)}#aspModWiz .mw-winbtn:focus-visible{outline:2px solid var(--indigo);outline-offset:2px}',
+    // Minimized: the backdrop goes away and stops catching clicks, so the page behind stays usable; the run shrinks to a live card bottom-right, above the floating help button.
+    '#aspModWiz.mw-min{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none;padding:0;align-items:flex-end;justify-content:flex-end}#aspModWiz.mw-min .mw.mw-wide{pointer-events:auto;width:min(440px,calc(100vw - 32px));height:auto;max-height:none;margin:0 16px 84px 0;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden}',
+    '#aspModWiz.mw-min .mw-split{display:block;height:auto;min-height:0}#aspModWiz.mw-min .mw-right{padding:0;overflow:visible}#aspModWiz.mw-min .mw-runpane{border:0;box-shadow:none;border-radius:0;max-height:none}#aspModWiz.mw-min .mw-rhead{padding:12px 14px;gap:10px;border-bottom:0}#aspModWiz.mw-min .mw-rtitle h3{font-size:15px}#aspModWiz.mw-min .mw-rtitle div{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    // KD-3209: the New test case form (step 3) minimizes too. Its right side gets the run view's header bar (title + Minimize) in the same
+    // bordered pane, so both screens look alike. Minimized it becomes the same card as the run view; the typed input stays in the (hidden) form.
+    '#aspModWiz .mw-prevpane .mw-prev{flex:1;min-height:0;height:auto;border:0;border-radius:0;background:rgba(99,102,241,.04)}#aspModWiz.mw-min .mw:not(.mw-running) .mw-left,#aspModWiz.mw-min .mw-prevpane .mw-prev{display:none}#aspModWiz.mw-min .mw-right{display:block}',
+    '#aspModWiz.mw-min .mw-rstate,#aspModWiz.mw-min #mwRunCancel,#aspModWiz.mw-min .mw-rfoot,#aspModWiz.mw-min .mw-rbody>:not(.mw-barrow){display:none}#aspModWiz.mw-min .mw-rbody{padding:0 14px 12px;overflow:visible}#aspModWiz.mw-min .mw-barrow .mw-bar{height:8px}',
     '#aspModWiz .mw-report{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:12px;background:var(--ink)}#aspModWiz .mw-rsum{display:flex;gap:28px;flex-wrap:wrap}#aspModWiz .mw-rsum>div{display:grid;gap:4px}#aspModWiz .mw-rsum span{font-size:12px;color:var(--paper-dim)}#aspModWiz .mw-rsum b{font:700 14.5px var(--body)}',
     '#aspModWiz .mw-ract{display:flex;gap:10px;flex-wrap:wrap}#aspModWiz .mw-pdf{display:inline-flex;align-items:center;gap:7px}',
     '#aspModWiz .mw-verdict{font-size:13.5px}#aspModWiz .mw-verdict b{font-weight:800}#aspModWiz .v-green{color:var(--green)}#aspModWiz .v-red{color:var(--rose)}#aspModWiz .v-amber{color:var(--amber)}#aspModWiz .mw-sharemsg{font-size:12.5px;align-self:center}#aspModWiz .mw-activated{color:var(--green);font-weight:700;align-self:center}',
@@ -486,7 +495,7 @@
     '@media (prefers-reduced-motion:reduce){#aspModalBg .asp-spin{animation-duration:2s}}',
     '@media (max-width:640px){#aspRoot .kv{grid-template-columns:1fr}.asp-switch{padding:14px 16px 0}}',
   ]
-  css.textContent = CSS_RULES.join('\n') + '\n' + CSS_RULES.filter(function (l) { return l.indexOf('#aspModWiz') > -1 }).map(function (l) { return l.split('#aspModWiz ').join('#ntBg ') }).join('\n') +
+  css.textContent = CSS_RULES.join('\n') + '\n' + CSS_RULES.filter(function (l) { return l.indexOf('#aspModWiz') > -1 }).map(function (l) { return l.replace(/#aspModWiz(?=[ .])/g, '#ntBg') }).join('\n') +   // KD-3209: also copies the #aspModWiz.mw-min (minimized card) rules
     '\n#ntBg #ntProgress.mw-runpane:empty{display:none}#ntBg #ntProgress.mw-runpane{margin:0;height:auto;max-height:86vh;min-height:0}#ntBg .mw-runpane .mw-rbody{flex:1 1 auto;min-height:0;overflow-y:auto}#ntBg .mw-right{min-height:0}'
   document.head.appendChild(css)
 
@@ -731,6 +740,8 @@
   var WIZ_ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-left:6px"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
   function wizClose() {
     var bg = $('aspModWiz'); if (bg) bg.classList.remove('show')
+    wizSetView(null)   // KD-3209: the next wizard opens at normal size
+    wizForget()        // closed on purpose: a refresh must not bring it back
     clearInterval(wiz.tick); wiz.gen = (wiz.gen || 0) + 1   // stop the live poll/timer; a run in progress keeps going server-side
   }
   // Step 2 "Use an existing path": pick a project (e.g. PX4 MVP), then one of ITS test cases. The chosen test
@@ -801,7 +812,9 @@
     box.innerHTML = h
     box.classList.toggle('mw-wide', wiz.step >= 3)
     box.classList.toggle('mw-running', wiz.step === 4)   // run view: form panel hidden, run screen takes the whole popup
+    wizSetView(wiz.step >= 3 ? wiz.view : null)   // KD-3209: minimize applies to the New test case form and the run view
     if (wiz.step === 4) { wizRender4(); return }
+    if (wiz.step === 3) wizBindWin(box)
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
     if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
       if ($('mwTcGroup')) $('mwTcGroup').onchange = function () {
@@ -984,7 +997,7 @@
         // KD-3155: "Execute without credentials" is the user's answer to "which test account?" - the server must not ask it.
         without_credentials: tc.exec !== 'creds'
       })
-      wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRender4()
+      wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRemember(); wizRender4()
       wizPoll(gen)
     } catch (err) {
       wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4()
@@ -1024,12 +1037,56 @@
       try {
         var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
         if (wiz.gen !== gen) return
-        wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
-        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+        wizApply(s, gen)
         wizRender4()
       } catch (err) { if (++fails >= (err.network ? 10 : 5)) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
   }
+  // Copies a polled /api/trails/author/:id session into wiz.run.
+  function wizApply(s, gen) {
+    wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
+    if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+  }
+  // KD-3209 (refresh): a browser refresh used to drop the run view, and the dashboard's old New AutoSim dialog then
+  // reattached to the run instead (unlocked form, not linked to the test case). The run view now remembers its run in
+  // this tab's sessionStorage (no passwords) and reopens itself after a refresh, still live, or with the result if
+  // the run ended meanwhile. Forgotten when the popup closes.
+  var WIZ_RUN_KEY = 'klav.wizRun'
+  function wizRemember() {
+    try {
+      var r = wiz.run; if (wiz.step !== 4 || !r || !r.sid || !wiz.created) return
+      var tc = Object.assign({}, wiz.tc)
+      if (tc.newCred) tc.newCred = { name: tc.newCred.name || '' }   // never the password
+      if (wiz.standalone) { tc._groupLabel = groupName(tc.group); var a = wizAccs().find(function (x) { return x.id === tc.cred }); tc._credLabel = a ? a.displayName || '' : '' }
+      sessionStorage.setItem(WIZ_RUN_KEY, JSON.stringify({ sid: r.sid, at: Date.now(), project: pid(), standalone: !!wiz.standalone, autosim: !!wiz.autosim, created: wiz.created, tc: tc, startedAt: r.startedAt }))
+    } catch (e) { }
+  }
+  function wizForget() { try { sessionStorage.removeItem(WIZ_RUN_KEY) } catch (e) { } }
+  var wizRestoring = null
+  // Resolves true when it reopened the run view (the dashboard then must not reattach the run into its own dialog).
+  function wizRestore() {
+    if (wizRestoring) return wizRestoring
+    wizRestoring = (async function () {
+      var saved = null; try { saved = JSON.parse(sessionStorage.getItem(WIZ_RUN_KEY) || 'null') } catch (e) { }
+      if (!saved || !saved.sid || !saved.created) return false
+      if (saved.project !== pid() || Date.now() - (saved.at || 0) > 6 * 3600 * 1000) { wizForget(); return false }
+      var s
+      try { s = await api('GET', '/api/trails/author/' + encodeURIComponent(saved.sid)) }
+      catch (e) { if (e.status === 404) wizForget(); return false }
+      var bg = ensureWiz()
+      var gen = ((wiz && wiz.gen) || 0) + 1
+      // Comes back minimized (the card bottom-right): the page the user refreshed stays usable; Maximize opens the full view.
+      wiz = { step: 4, view: 'min', standalone: saved.standalone, autosim: saved.autosim, tc: saved.tc, created: saved.created, gen: gen,
+        run: { sid: saved.sid, status: 'running', steps: [], startedAt: saved.startedAt || s.createdAt || Date.now(), open: {}, error: '' } }
+      wizApply(s, gen)
+      if (s.status !== 'running' && s.updatedAt) wiz.run.endedAt = s.updatedAt   // ended during the refresh: its real end time
+      wizRender(); bg.classList.add('show')
+      if (wiz.run.status === 'running') wizPoll(gen)
+      return true
+    })()
+    return wizRestoring
+  }
+  window.klavAspReattach = wizRestore
   // The finished recording's verification run is a real run of the test case: fetch its row (result, steps,
   // duration) so the report summary here matches the test case's Execution results table.
   async function wizLoadResult(gen) {
@@ -1059,7 +1116,7 @@
       r.steps = []   // they are in r.prior now; the resumed session's own log arrives with the next poll
       r.sid = d.sessionId; r.status = 'running'; r.canResume = false; r.error = ''; r.stall = ''; r.endedAt = null
       var T = r.stepT || {}, ks = Object.keys(T).map(Number).sort(function (x, y) { return y - x }); if (ks.length && T[ks[0]].e != null) delete T[ks[0]].e   // re-open the step that stopped
-      wizRender4(); wizPoll(gen)
+      wizRemember(); wizRender4(); wizPoll(gen)
     } catch (e) {
       // The server's plain-language refusal is shown as is (not paused / too old / no checkpoint / already resumed / another AutoSim running).
       r.resumeErr = e.status ? (/^Request failed \(\d+\)$/.test(e.message) ? "Couldn't resume (" + e.status + '). Please start a new run.' : e.message) : 'Network error - try again.'
@@ -1071,14 +1128,15 @@
   function wizEditSteps() {
     var pane = $('mwRunPane'), log = pane ? pane.innerHTML : ''
     clearInterval(wiz.tick); wiz.gen = (wiz.gen || 0) + 1
-    wiz.step = 3; wiz.run = null; wiz.dirty = true
+    wiz.step = 3; wiz.run = null; wiz.dirty = true; wizForget()
     wizRender()
     var right = document.querySelector('#aspModWizBox .mw-right')
     if (right && log) {
       right.innerHTML = '<div class="mw-runpane">' + log + '</div>'
       right.querySelectorAll('.mw-rfoot,.mw-pause').forEach(function (e) { e.remove() })
       right.querySelectorAll('[id]').forEach(function (e) { e.removeAttribute('id') })
-      right.querySelectorAll('button').forEach(function (b) { b.disabled = true })
+      right.querySelectorAll('button:not([data-mwwin])').forEach(function (b) { b.disabled = true })
+      wizBindWin(right)   // KD-3209: the old log is read-only, but Minimize must still work on this screen
     }
     var close = function () { var c = wiz.created; wizClose(); if (ux) uxClose(); go(wiz.autosim ? { asp: c.apId, tc: c.tcId } : { asp: c.apId, tab: 'test-cases' }) }   // the test case already exists: show it
     if ($('mwCancel')) $('mwCancel').onclick = close
@@ -1135,9 +1193,37 @@
     var nu = box.querySelector('.mw-rbody'); if (nu && top) nu.scrollTop = top
     if (pane) box.scrollTop = pane
   }
+  // KD-3209: window control for the run (execution) view. wiz.view: null (the popup) | 'min' (a small live card
+  // bottom-right, no backdrop, so the page behind stays usable while the test runs). The popup shows only Minimize;
+  // the card shows only Maximize, which brings the popup back. The run keeps polling in both states.
+  var WIZ_MIN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>'
+  var WIZ_MAX = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>'
+  function wizWinBtns() {
+    var b = function (act, label, icon) { return '<button type="button" class="mw-winbtn" data-mwwin="' + act + '" aria-label="' + label + '" title="' + label + '">' + icon + '</button>' }
+    return '<span class="mw-winbtns">' + (wiz.view === 'min' ? b('max', 'Maximize', WIZ_MAX) : b('min', 'Minimize', WIZ_MIN)) + '</span>'
+  }
+  function wizSetView(v) {
+    wiz.view = v === 'min' ? 'min' : null
+    var bg = $('aspModWiz'), box = $('aspModWizBox'); if (!bg || !box) return
+    bg.classList.toggle('mw-min', wiz.view === 'min')
+    box.setAttribute('aria-modal', wiz.view === 'min' ? 'false' : 'true')   // minimized it no longer blocks the page
+  }
+  // Wires the Minimize / Maximize button. The run view redraws itself; the form only swaps the button, so nothing typed is lost.
+  function wizBindWin(root) {
+    root.querySelectorAll('[data-mwwin]').forEach(function (b) {
+      b.onclick = function () {
+        var act = b.dataset.mwwin, box = $('aspModWizBox')
+        wizSetView(act === 'min' ? 'min' : null)   // Maximize = back to the popup
+        if (wiz.step === 4) wizRender4()
+        else { var span = b.closest('.mw-winbtns'); if (span) { span.outerHTML = wizWinBtns(); wizBindWin(box) } }
+        var again = box && box.querySelector('.mw-winbtn'); if (again) again.focus()   // keep keyboard focus in the controls
+      }
+    })
+  }
   function wizRender4() {
     var pane = $('mwRunPane'); if (!pane) return
     setRunHtml(pane, wizRunHtml())
+    wizBindWin(pane)
     pane.querySelectorAll('[data-mwstep]').forEach(function (b) { b.onclick = function () { var k = b.dataset.mwstep; wiz.run.open[k] = b.getAttribute('aria-expanded') !== 'true'; wizRender4() } })
     if ($('mwRunCancel')) $('mwRunCancel').onclick = wizCancelRun
     if ($('mwRunResume')) $('mwRunResume').onclick = wizResume
@@ -1238,7 +1324,7 @@
     var head = '<div class="mw-rhead"><span class="' + (running ? 'mw-spin' : good ? 'mw-ricon ok' : 'mw-ricon bad') + '">' + (running ? '' : good ? WIZ_CHECK : '!') + '</span>' +
       '<div class="mw-rtitle"><h3>' + (running ? 'Running test case' : good ? 'Test case recorded' : r.status === 'error' ? 'Could not run' : 'Run stopped') + '</h3><div>' + esc(wiz.tc.name) + '</div></div>' +
       '<div class="mw-rstate">' + (running ? 'Running ...<br>Step ' + (curG ? curG.i + 1 : 1) + ' of ' + n : '') + '</div>' +
-      (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Cancel run</button>' : '') + '</div>'
+      (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Cancel run</button>' : '') + wizWinBtns() + '</div>'
     var bar = '<div class="mw-barrow"><div class="mw-bar' + (good ? ' ok' : nFail ? ' bad' : '') + '"><i style="width:' + pct + '%"></i></div><b>' + pct + '%</b></div>' +
       '<div class="mw-counts"><span class="c-ok"><i class="ci ok">' + WIZ_CHECK + '</i>' + nDone + ' Completed</span>' + (nRun ? '<span class="c-run"><i class="ci run"></i>' + nRun + ' In Progress</span>' : '') + (nFail ? '<span class="c-bad"><i class="ci bad">' + WIZ_X_ICON + '</i>' + nFail + ' Failed</span>' : '') +
       '<span class="c-pend"><i class="ci pend"></i>' + nPend + ' Pending</span><span class="mw-vdiv"></span><span class="mw-el">Elapsed time: <b id="mwElapsed">00:00:00</b></span></div>'
@@ -1314,9 +1400,22 @@
       r.status = s.status || 'running'; r.steps = s.steps || []; r.limitMs = s.limitMs; r.stall = ctx.stall || s.stallReason || ''
       r.verdict = s.verificationVerdict; r.redCause = s.redCause || null; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
       r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = Date.now()
+      // KD-3209: Minimize / Maximize here too. The dialog's backdrop carries the state (mw-min), so a resumed run
+      // (a new session) keeps it; the dialog clears it when it closes or opens again.
+      var bg = box.closest('.modal-bg'), modal = box.closest('.modal')
+      st.view = bg && bg.classList.contains('mw-min') ? 'min' : null
       wiz = st
       box.classList.add('mw-runpane')
       setRunHtml(box, wizRunHtml())
+      box.querySelectorAll('[data-mwwin]').forEach(function (b) {
+        b.onclick = function () {
+          var min = b.dataset.mwwin === 'min'
+          if (bg) bg.classList.toggle('mw-min', min)
+          if (modal) modal.setAttribute('aria-modal', min ? 'false' : 'true')   // minimized it no longer blocks the page
+          window.klavRunPane(box, s, ctx)
+          var again = box.querySelector('.mw-winbtn'); if (again) again.focus()   // keep keyboard focus in the controls
+        }
+      })
       clearInterval(st.tick); st.tick = null   // wizRunHtml arms a global tick for the wizard; this dialog runs its own below
       var tickNt = function () {
         var el = box.querySelector('#mwElapsed'); if (el) el.textContent = fmtClock((r.endedAt || Date.now()) - r.startedAt)
@@ -1337,8 +1436,8 @@
       '<div class="mw-lock"><span class="mw-lockic">' + WIZ_LOCK + '</span><span><b>Running in progress</b><span>Test case details are locked and cannot be edited.</span></span></div>' +
       ro('Test case name', tc.name) + ro('Start URL', tc.url) + '<div class="mw-hint" style="margin-top:-8px">Where the AutoSim opens the browser.</div>' + ro('Execution steps', tc.steps, true) +
       '<div class="mw-hint" style="margin-top:-8px">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div>' +
-      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
-      ro('Group', (wiz.standalone ? groupName(tc.group) : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
+      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? (((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') || tc._credLabel || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
+      ro('Group', (wiz.standalone ? groupName(tc.group) || tc._groupLabel : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
       (wiz.standalone && !wiz.autosim ? ro('Category', categoryLabel(tc.category)) : '') +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
@@ -1397,8 +1496,9 @@
       (wiz.standalone && !wiz.autosim ? sel('mwTcCategory', 'Category', Object.keys(CATEGORY).map(function (k) { return [k, CATEGORY[k]] }), tc.category || 'functional') : '') +
       '<div class="mw-err" id="mwErr" role="alert"></div>' +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel">Cancel</button><button type="submit" class="mw-saveclose" id="mwNext"' + (wiz.autosim ? ' style="display:none"' : '') + '>Save &amp; Close</button><button type="button" class="btn btn-indigo" id="mwRun"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
-      '<div class="mw-right"><div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>' +
-      '<h3>Run test case to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you run the test case.</p><div class="mw-hintpill">&#9655; Click &ldquo;Run test case&rdquo; to start</div></div></div></form>'
+      '<div class="mw-right"><div class="mw-runpane mw-prevpane"><div class="mw-rhead"><div class="mw-rtitle"><h3>' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h3><div>Not run yet</div></div>' + wizWinBtns() + '</div>' +
+      '<div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>' +
+      '<h3>Run test case to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you run the test case.</p><div class="mw-hintpill">&#9655; Click &ldquo;Run test case&rdquo; to start</div></div></div></div></form>'
   }
   function ensureWiz() {
     var bg = $('aspModWiz')
@@ -1407,7 +1507,11 @@
       bg.innerHTML = '<div class="modal mw" id="aspModWizBox" role="dialog" aria-modal="true" aria-labelledby="aspModWizTitle"></div>'
       document.body.appendChild(bg)
       // KD-3155: no close on a backdrop click (it lost the wizard's input or hid a running test case) - only the close button / Close / Esc.
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('show')) wizClose() })
+      // KD-3209: minimized, Esc belongs to the page the user went back to: it must not close the run.
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || !bg.classList.contains('show') || wiz.view === 'min') return
+        wizClose()
+      })
     }
     return bg
   }
@@ -1472,7 +1576,7 @@
   }
   // A document is a resumable draft while it still has extracted test cases nobody has added yet.
   function draftDocs() { return (cur.reqDocs || []).filter(function (d) { return d.scenarioCount > 0 && d.testCaseCount < d.scenarioCount }) }
-  function groupName(gid) { var g = cur.groups.find(function (x) { return x.id === gid }); return g ? g.name : '' }
+  function groupName(gid) { var g = ((cur && cur.groups) || []).find(function (x) { return x.id === gid }); return g ? g.name : '' }
 
   async function renderProject(apId, tab) {
     await loadProject(apId)
@@ -3031,5 +3135,6 @@
   // Returns true when it navigated; false when the list is already showing (nothing to do).
   function home() { var s = state(); if (!s.asp || s.asp === 'list') return false; go({ asp: 'list' }); return true }
   window.klavAsp = { sync: sync, refresh: refresh, home: home, params: PARAMS }
+  wizRestore()   // a run that was open in this tab before a refresh
   if (document.body && document.body.getAttribute('data-view') === 'autosims') sync()
 })()
