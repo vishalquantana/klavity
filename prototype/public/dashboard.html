@@ -22161,7 +22161,7 @@
         if (tl && tl.querySelector(".tg-evidence:not(.hide)")) return true   // reviewer reading evidence
         const single = $("ticketSingle")
         if (single && single.children.length) return true                    // a ticket detail is open
-        if (document.querySelector(".modal-bg.open, .modal-bg.show, .sm-ov.show, .upgrade-wall.show")) return true
+        if (document.querySelector(".modal-bg.open, .modal-bg.show:not(.mw-min), .sm-ov.show, .upgrade-wall.show")) return true   // KD-3209: a minimized test run no longer pauses the page
         const ae = document.activeElement
         if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return true
       } catch (e) { }
@@ -41564,7 +41564,7 @@
               var acc = document.getElementById("ntAcc"); if (acc) acc.value = ctx.cred && ctx.cred !== "-" ? ctx.cred : ""
               ntBusy(false)
               document.getElementById("ntProgress").innerHTML = ""
-              document.getElementById("ntBg").classList.add("show")
+              ntRestoreSize(); document.getElementById("ntBg").classList.add("show")
             }
             // Cancel button: the only way to close the New AutoSim dialog. If an AutoSim is running, warn first —
             // closing stops it (otherwise it kept running unseen and blocked the next "Create AutoSim" with
@@ -41585,10 +41585,17 @@
               }
               closeNtDialog()
             }
+            // KD-3209: the run view can be minimized to a card (vendor/autosim-projects.js klavRunPane). The dialog
+            // always opens at full size, and closing it forgets the minimized state.
+            function ntRestoreSize() {
+              var bg = document.getElementById("ntBg"); bg.classList.remove("mw-min")
+              var m = bg.querySelector(".modal"); if (m) m.setAttribute("aria-modal", "true")
+            }
             function closeNtDialog() {
               ntPollGen++; ntRunningSessionId = null   // stop this dialog's poll loop
               if (typeof stopAuthorLive === "function") stopAuthorLive()
               ntBusy(false)
+              ntRestoreSize()
               document.getElementById("ntBg").classList.remove("show")
               // Back on the test case page → refresh so the new AutoSim shows up there.
               if (ntTestCaseId && window.klavAsp) window.klavAsp.refresh()
@@ -41694,6 +41701,9 @@
             }
             async function reattachActiveAuthorSession() {
               try {
+                // KD-3209 (refresh): a run started in the test case popup (vendor/autosim-projects.js) reopens there, not in this dialog.
+                if (document.readyState === "loading") await new Promise(function (res) { document.addEventListener("DOMContentLoaded", res, { once: true }) })
+                if (window.klavAspReattach && await window.klavAspReattach()) return
                 var r = await fetch("/api/trails/author/active" + projQ()); if (!r.ok) return
                 var s = await r.json(); if (!s || !s.id) return
                 document.getElementById("ntName").value = s.name || ""
@@ -41702,7 +41712,7 @@
                 document.getElementById("ntGo").disabled = true
                 var box = document.getElementById("ntProgress")
                 box.innerHTML = '<div class="nt-live">Reattaching to running AutoSim…</div>'
-                document.getElementById("ntBg").classList.add("show"); pollAuthor(s.id, box)
+                ntRestoreSize(); document.getElementById("ntBg").classList.add("show"); pollAuthor(s.id, box)
               } catch (e) { }
             }
 
@@ -41736,7 +41746,7 @@
               document.getElementById("ntGo").disabled = true
               var box = document.getElementById("ntProgress")
               box.innerHTML = '<div class="nt-live">Resuming AutoSim from checkpoint...</div>'
-              document.getElementById("ntBg").classList.add("show")
+              ntRestoreSize(); document.getElementById("ntBg").classList.add("show")
               loadResumableDrafts() // refresh the banner (this session is now running, not stalled)
               pollAuthor(rd.sessionId, box)
             }
