@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Local disposable fixture for the replay sign-in waiting tests (lib/trails-runner-auth-wait.e2e.test.ts).
+     Password page -> (slow) code page -> (slow) "pending actions" page with a COMPLETE button. No network, no real data.
+     ?mode=slow   (default) the code page appears ~1.5 s after Login, the app ~0.8 s after Submit
+     ?mode=stuck  Login does nothing visible (the page never leaves the password screen)
+     ?mode=disabled like slow, but the COMPLETE button is disabled (its click can never succeed - used to prove business clicks are not retried)
+     ?mode=reject Login shows an "Invalid password" alert -->
+<html><head><meta charset="utf-8"><title>Slow login fixture</title></head>
+<body>
+<div id="app"></div>
+<script>
+  var mode = new URLSearchParams(location.search).get("mode") || "slow"
+  var app = document.getElementById("app")
+  function passwordPage() {
+    app.innerHTML = '<h1>Sign in</h1><form onsubmit="return false"><input id="pw" type="password" aria-label="Password"><button id="login" type="button">Login</button></form><div id="msg"></div>'
+    document.getElementById("login").addEventListener("click", function () {
+      if (mode === "stuck") return
+      if (mode === "reject") { setTimeout(function () { document.getElementById("msg").innerHTML = '<div role="alert">Invalid password, please try again</div>' }, 300); return }
+      setTimeout(codePage, 1500)
+    })
+  }
+  function codePage() {
+    app.innerHTML = '<h1>Security Authentication</h1><form onsubmit="return false"><input id="code" type="text" aria-label="Verification code" placeholder="Verification code"><button id="submit" type="button">Submit</button></form>'
+    document.getElementById("submit").addEventListener("click", function () { setTimeout(appPage, 800) })
+  }
+  function appPage() {
+    app.innerHTML = '<h1>Pending Actions</h1><button id="complete" type="button"' + (mode === "disabled" ? ' disabled' : '') + '>COMPLETE</button><p id="status">Completed: 0</p>'
+    document.getElementById("complete").addEventListener("click", function () { document.getElementById("status").textContent = "Completed: 1"; document.getElementById("status").id = "done" })
+  }
+  passwordPage()
+</script>
+</body></html>

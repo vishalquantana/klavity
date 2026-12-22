@@ -264,6 +264,7 @@ describe('recordMe overlay teardown', () => {
     const p = recordMe({ deps })
     const card = document.querySelector('[data-klavity-ui="recorder"]') as HTMLElement
     expect(card).not.toBeNull()
+    ;(card.querySelector('#klr-mic') as HTMLInputElement).checked = true
     ;(card.querySelector('#klr-start') as HTMLButtonElement).click()
     await tick()
     // now in the recording panel (Stop button present) with live tracks
@@ -458,6 +459,27 @@ describe('#639 camera OFF by default (opt-in)', () => {
     expect(r.hadCamera).toBe(true)
   })
 
+  it('KD-3151: asks for nothing until Start, then only the screen; the mic prompt needs its box ticked', async () => {
+    for (const mic of [false, true]) {
+      document.querySelectorAll('[data-klavity-ui="recorder"]').forEach((n) => n.remove())
+      const deps = makeDeps({}, { screen: new FakeStream(1, 0), user: new FakeStream(0, 1) })
+      const p = recordMe({ deps })
+      const host = document.querySelector('[data-klavity-ui="recorder"]') as HTMLElement
+      const box = host.querySelector('#klr-mic') as HTMLInputElement
+      expect(box.checked).toBe(false)
+      expect(deps.mediaDevices.getDisplayMedia).not.toHaveBeenCalled()
+      box.checked = mic
+      ;(host.querySelector('#klr-start') as HTMLButtonElement).click()
+      await new Promise((r) => setTimeout(r, 5))
+      expect(deps.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(1)
+      const gum = deps.mediaDevices.getUserMedia as any
+      expect(gum).toHaveBeenCalledTimes(mic ? 1 : 0)
+      if (mic) expect(gum.mock.calls[0][0].video).toBe(false)
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await p
+    }
+  })
+
   it('consent panel: camera checkbox is UNCHECKED by default, CHECKED when opts.defaultCamera', async () => {
     document.querySelectorAll('[data-klavity-ui="recorder"]').forEach((n) => n.remove())
     const deps = makeDeps({}, { screen: new FakeStream(1, 0), user: new FakeStream(1, 1) })
@@ -497,5 +519,180 @@ describe('#640 prefer Entire Screen (tab-switch capture)', () => {
     expect((host.textContent || '')).toContain('Entire Screen')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await p
+  })
+})
+
+describe('WebM duration injection on recording stop', () => {
+  it('injects duration into a valid WebM blob when stopped', async () => {
+    let clock = 1000
+    const deps = makeDeps({ now: () => clock })
+    const ctrl = await startRecording({}, deps)
+    const rec = FakeMediaRecorder._instances[FakeMediaRecorder._instances.length - 1]
+
+    // Construct a minimal WebM chunk with EBML + unknown Segment + Info (no duration)
+    const ebml = new Uint8Array([
+      0x1a, 0x45, 0xdf, 0xa3, 0x97,
+      0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01,
+      0x42, 0xf2, 0x81, 0x04, 0x42, 0xf3, 0x81, 0x08,
+      0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d,
+    ])
+    const segHdr = new Uint8Array([0x18, 0x53, 0x80, 0x67, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])
+    const info = new Uint8Array([0x15, 0x49, 0xa9, 0x66, 0x87, 0x2a, 0xd7, 0xb1, 0x83, 0x0f, 0x42, 0x40])
+    const total = new Uint8Array(ebml.length + segHdr.length + info.length)
+    total.set(ebml, 0)
+    total.set(segHdr, ebml.length)
+    total.set(info, ebml.length + segHdr.length)
+
+    rec.ondataavailable?.({ data: new Blob([total], { type: 'video/webm' }) })
+    clock = 36000 // 35 seconds elapsed
+    ctrl.stop()
+    const r = await ctrl.done
+
+    expect(r.durationMs).toBe(35000)
+    const buf = new Uint8Array(await r.blob.arrayBuffer())
+    // Should have Duration tag 0x44 0x89 0x88
+    let foundDur = false
+    for (let i = 0; i < buf.length - 10; i++) {
+      if (buf[i] === 0x44 && buf[i + 1] === 0x89 && buf[i + 2] === 0x88) {
+        const val = new DataView(buf.buffer, buf.byteOffset + i + 3, 8).getFloat64(0, false)
+        expect(val).toBe(35000)
+        foundDur = true
+        break
+      }
+    }
+    expect(foundDur).toBe(true)
+  })
+})
+
+describe('screen sharing tab switching & mute/unmute stability', () => {
+  it('screen-only walkthrough routes native screenTrack directly to MediaRecorder', async () => {
+    const screen = new FakeStream(1, 0)
+    const expectedTrack = screen.getVideoTracks()[0]
+    const deps = makeDeps({}, { screen })
+    const ctrl = await startRecording({ wantCamera: false, wantMic: false }, deps)
+    const rec = FakeMediaRecorder._instances[FakeMediaRecorder._instances.length - 1]
+
+    // In screen-only mode, MediaRecorder receives the native screenTrack directly.
+    // This bypasses intermediate canvas & RAF loop, ensuring tab/app switching never freezes.
+    expect(rec.stream.getTracks()).toContain(expectedTrack)
+
+    rec.pushChunk(100)
+    ctrl.stop()
+    const r = await ctrl.done
+    expect(r.screenOnly).toBe(true)
+    expect(r.bytes).toBe(100)
+  })
+
+  it('handles track mute and unmute events during tab switching without interrupting recording', async () => {
+    const screen = new FakeStream(1, 0)
+    const screenTrack = screen.getVideoTracks()[0] as any
+    const deps = makeDeps({}, { screen })
+    const onState = vi.fn()
+    const ctrl = await startRecording({ wantCamera: false, onState }, deps)
+    const rec = FakeMediaRecorder._instances[FakeMediaRecorder._instances.length - 1]
+
+    expect(ctrl.state()).toBe('recording')
+
+    // Simulate tab switch: Chromium temporarily fires 'mute' on the video track
+    screenTrack.emit('mute')
+    expect(ctrl.state()).toBe('recording') // must NOT stop or pause
+    expect(onState).not.toHaveBeenCalledWith('stopped')
+
+    rec.pushChunk(500)
+
+    // Simulate switching back to the active tab: Chromium fires 'unmute'
+    screenTrack.emit('unmute')
+    expect(ctrl.state()).toBe('recording') // still recording smoothly
+
+    rec.pushChunk(500)
+    ctrl.stop()
+    const r = await ctrl.done
+
+    expect(ctrl.state()).toBe('stopped')
+    expect(r.bytes).toBe(1000)
+  })
+
+  it('camera PiP mode arms watchdog timer and remains active across mute and unmute', async () => {
+    const screen = new FakeStream(1, 0)
+    const screenTrack = screen.getVideoTracks()[0] as any
+    const intervals: Array<{ cb: () => void; ms: number }> = []
+    const deps = makeDeps({
+      setInterval: (cb: () => void, ms: number) => {
+        intervals.push({ cb, ms })
+        return intervals.length as any
+      },
+    }, { screen })
+
+    const ctrl = await startRecording({ wantCamera: true }, deps)
+    const rec = FakeMediaRecorder._instances[FakeMediaRecorder._instances.length - 1]
+
+    // Watchdog interval timer should be registered to handle background tabs where RAF is paused
+    expect(intervals.length).toBeGreaterThanOrEqual(1)
+
+    // Fire mute & unmute during PiP
+    screenTrack.emit('mute')
+    expect(ctrl.state()).toBe('recording')
+
+    // Trigger watchdog tick
+    for (const item of intervals) {
+      try { item.cb() } catch { /* no-op */ }
+    }
+
+    screenTrack.emit('unmute')
+    expect(ctrl.state()).toBe('recording')
+
+    rec.pushChunk(800)
+    ctrl.stop()
+    const r = await ctrl.done
+    expect(r.hadCamera).toBe(true)
+    expect(r.bytes).toBe(800)
+  })
+})
+
+
+describe('startRecording — recorder-window options (PX4)', () => {
+  it('defaults are unchanged: Entire Screen pre-selected, no capture controller, no onChunk needed', async () => {
+    const deps = makeDeps()
+    const ctrl = await startRecording({}, deps)
+    const c = (deps.mediaDevices.getDisplayMedia as any).mock.calls[0][0]
+    expect(c.video.displaySurface).toBe('monitor')
+    expect('controller' in c).toBe(false)
+    ctrl.stop(); await ctrl.done
+  })
+
+  it('preferSurface + focusCapturedSurface pre-select the tab and request Conditional Focus', async () => {
+    const setFocusBehavior = vi.fn()
+    const prev = (globalThis as any).CaptureController
+    ;(globalThis as any).CaptureController = class { setFocusBehavior = setFocusBehavior }
+    try {
+      const deps = makeDeps()
+      const ctrl = await startRecording({ preferSurface: 'browser', focusCapturedSurface: true }, deps)
+      const c = (deps.mediaDevices.getDisplayMedia as any).mock.calls[0][0]
+      expect(c.video.displaySurface).toBe('browser')
+      expect(c.controller).toBeDefined()
+      expect(setFocusBehavior).toHaveBeenCalledWith('focus-captured-surface')
+      ctrl.stop(); await ctrl.done
+    } finally { (globalThis as any).CaptureController = prev }
+  })
+
+  it('focusCapturedSurface is a no-op where CaptureController does not exist', async () => {
+    const prev = (globalThis as any).CaptureController
+    delete (globalThis as any).CaptureController
+    try {
+      const deps = makeDeps()
+      const ctrl = await startRecording({ focusCapturedSurface: true }, deps)
+      expect('controller' in (deps.mediaDevices.getDisplayMedia as any).mock.calls[0][0]).toBe(false)
+      ctrl.stop(); await ctrl.done
+    } finally { if (prev) (globalThis as any).CaptureController = prev }
+  })
+
+  it('onChunk receives each piece in order', async () => {
+    const deps = makeDeps()
+    const got: number[] = []
+    const ctrl = await startRecording({ onChunk: (b) => got.push(b.size) }, deps)
+    const rec = FakeMediaRecorder._instances[FakeMediaRecorder._instances.length - 1]
+    rec.pushChunk(10); rec.pushChunk(20)
+    expect(got).toEqual([10, 20])
+    ctrl.stop(); await ctrl.done
   })
 })

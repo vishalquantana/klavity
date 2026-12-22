@@ -6,13 +6,14 @@
 //   regression → RED + a grounded 'regression' finding via production Tier-2 vision wiring
 // Pointing baseUrl at the bundled public/ dir makes seedDemoTrails build
 // `${baseUrl}/trails-demo/<variant>/landing.html` resolve to the real served copies — no network.
-import { test, expect, beforeAll } from "bun:test"
+import { test, test as bunTest, expect, beforeAll } from "bun:test"
 import { tmpdir } from "node:os"; import { join, resolve } from "node:path"; import { pathToFileURL } from "node:url"
 const file = join(tmpdir(), `klav-trigger-e2e-${Date.now()}-${Math.random().toString(36).slice(2)}.db`)
 process.env.TURSO_DATABASE_URL = "file:" + file
 delete process.env.TURSO_AUTH_TOKEN
 const { reconnectDb, applySchema, migrateV2 } = await import("./db")
 beforeAll(async () => { const db = reconnectDb("file:" + file); await applySchema(db); await migrateV2(db) })
+const { inProcessWalkBlocked } = await import("./test-walk")   // hermetic local-disk storage (see test-walk.ts); must precede the first s3 import
 const T = await import("./trails")
 const { seedDemoTrails, DEMO_TRAIL_NAMES } = await import("./trails-demo-seed")
 const { runWalkNow } = await import("./trails-trigger")
@@ -37,6 +38,8 @@ const waitDone = async (runId: string) => {
 
 let trailIds: Record<string, string>
 beforeAll(async () => { trailIds = (await seedDemoTrails(PROJ, PUBLIC_ORIGIN)).trailIds })
+// The regression test counts vision calls by replacing globalThis.fetch IN THIS PROCESS. On bun+win32 the walk runs in the Node worker (a different process), so the mock is never seen: skipped there with the reason, runs on Linux CI.
+const testVisionMock = ((await inProcessWalkBlocked()) ? ((name: string, ...rest: any[]) => (bunTest.skip as any)(`${name} (skipped on bun+win32: the vision fetch mock lives in this process, the walk runs in the Node worker)`, ...rest)) : test) as typeof test
 
 test("baseline demo trail → GREEN with a saved replay (≥1 segment)", async () => {
   const { runId } = await runWalkNow(PROJ, trailIds[DEMO_TRAIL_NAMES.baseline])
@@ -58,7 +61,7 @@ test("drift demo trail → AMBER with a fromSelector→toSelector heal-diff in e
   expect((healed!.evidence as any).toSelector).toBeTruthy()
 }, 60000)
 
-test("regression demo trail → production Tier-2 vision runs and records a grounded finding", async () => {
+testVisionMock("regression demo trail → production Tier-2 vision runs and records a grounded finding", async () => {
   const prevKey = process.env.OPENROUTER_API_KEY
   const prevFlag = process.env.KLAV_AUTOSIM_VISION_SELFHEAL
   const prevCap = process.env.OPS_DAILY_CAP_USD

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script src="/project-history.js"></script>
 <script type="text/javascript">
     (function(c,l,a,r,i,t,y){
         c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
@@ -9,7 +10,7 @@
     })(window, document, "clarity", "script", "xyncb9awww");
 </script>
 
-<script>(function(){try{var t=localStorage.getItem('klav-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<script>(function(){try{var t=localStorage.getItem('klav-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('embed');}catch(e){}window.addEventListener('storage',function(e){if(e.key!=='klav-theme')return;if(e.newValue==='dark')document.documentElement.setAttribute('data-theme','dark');else document.documentElement.removeAttribute('data-theme')});})();</script>
 <script>!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.people.toString()+" (stub)"},o="capture identify alias people.set people.set_once set_config register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags getFeatureFlag getFeatureFlagPayload reloadFeatureFlags group updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures getActiveMatchingSurveys getSurveys onSessionId".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);posthog.init("__POSTHOG_KEY__",{api_host:"https://us.i.posthog.com",person_profiles:"identified_only",respect_dnt:true,session_recording:{maskAllInputs:true,maskTextSelector:"*"},disable_session_recording:"__POSTHOG_REPLAY__"!=="1"})</script>
 <script>document.addEventListener("DOMContentLoaded",function(){fetch("/api/me",{credentials:"include"}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.email&&window.posthog){posthog.identify(d.email);if(d.internal&&posthog.people)posthog.people.set({is_internal:true})}}).catch(function(){})});</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -34,6 +35,10 @@ a{color:inherit;text-decoration:none}
 .back:hover{color:var(--paper)}
 .right{margin-left:auto}
 .wrap{max-width:1040px;margin:0 auto;padding:28px 24px 80px}
+/* embed mode: shown inside the dashboard shell (which has the sidebar + top bar), so drop our own bar */
+html.embed .bar{display:none}
+html.embed body::after{display:none}
+html.embed .wrap{max-width:none;padding-top:8px}
 .muted{color:var(--paper-faint)}
 .mono{font-family:var(--mono)}
 
@@ -84,6 +89,11 @@ a{color:inherit;text-decoration:none}
 .fb-m .tag{font-family:var(--mono);font-size:10px;background:var(--ink-3);padding:2px 7px;border-radius:5px;color:var(--paper-dim)}
 .tag.sev-high{color:var(--rose)} .tag.sev-medium{color:var(--amber)}
 .outsum{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:13px}
+/* KD-3245: the outcome chips are filters */
+button.oc{border:1px solid transparent;cursor:pointer;font:inherit;font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase}
+button.oc:hover{filter:brightness(1.08)}
+button.oc.all{background:var(--ink-3);color:var(--paper-dim)}
+button.oc[aria-pressed="true"]{border-color:currentColor;box-shadow:0 0 0 1px currentColor inset}
 
 /* transcripts */
 .tx{padding:12px 0;border-top:1px solid var(--line)}
@@ -111,6 +121,13 @@ a{color:inherit;text-decoration:none}
 .tx-add-msg{font-size:12px;color:var(--paper-faint);flex:1;min-width:0}
 .tx-add-msg.ok{color:var(--green)}
 .tx-add-msg.bad{color:var(--rose)}
+.sim-edit-box{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--ink-2);margin:14px 0}
+.sim-edit-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+@media(max-width:640px){.sim-edit-row{grid-template-columns:1fr}}
+.sim-edit-group{display:flex;flex-direction:column;gap:5px}
+.sim-edit-group label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--paper-faint)}
+.sim-edit-group input, .sim-edit-group textarea{background:var(--ink);border:1px solid var(--line);border-radius:8px;color:var(--paper);font-family:var(--body);font-size:13px;padding:8px 10px;outline:none;transition:border-color 150ms ease}
+.sim-edit-group input:focus, .sim-edit-group textarea:focus{border-color:rgba(99,102,241,.55)}
 </style>
 </head>
 <body>
@@ -126,6 +143,22 @@ a{color:inherit;text-decoration:none}
 
 <script>
 const $ = (id) => document.getElementById(id)
+// Inside the dashboard iframe, links to other pages open in the top frame (so they don't load nested).
+if (window.top !== window.self) document.addEventListener('click', function (e) {
+  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null
+  if (!a) return
+  var h = a.getAttribute('href')
+  if (!h || h.charAt(0) === '#' || /^javascript/i.test(h)) return
+  if (h.charAt(0) === '/' || /^https?:\/\//i.test(h)) {
+    e.preventDefault()
+    // Studio / another Sim: let the shell swap its frame in place (a full reload flashed the dashboard)
+    // KD-3308: a link back into the dashboard ("Open report" → /dashboard?…#triage/<id>) is routed in place by the shell, so
+    // the shell is not reloaded and its report widget keeps any running video / issue recording going.
+    try { if (window.parent && typeof window.parent.klavOpenFromFrame === 'function' && window.parent.klavOpenFromFrame(h)) return } catch (err) { }
+    try { if (window.parent && typeof window.parent.klavOpenSimDetail === 'function' && window.parent.klavOpenSimDetail(h)) return } catch (err) { }
+    window.top.location.href = h
+  }
+})
 const COLORS = ["#6366f1","#e8a24a","#10b981","#ec4899","#06b6d4","#8b5cf6"]
 const col = (s) => COLORS[[...String(s||"")].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORS.length]
 const initials = (e) => String(e||"").slice(0,2).toUpperCase()
@@ -135,7 +168,9 @@ const fmtDate = (ts) => ts ? new Date(Number(ts)).toLocaleDateString(undefined,{
 
 // /sim/<id> + ?project=<pid>
 const SIM_ID = decodeURIComponent((location.pathname.match(/^\/sim\/([^/]+)/) || [,""])[1] || "")
-const PROJECT_ID = new URLSearchParams(location.search).get("project") || ""
+// `let`: load()'s 404 fallback re-points this at the project that actually holds the Sim, so later
+// project-scoped calls (Add transcript, edits) hit the same project (KD-3244).
+let PROJECT_ID = new URLSearchParams(location.search).get("project") || ""
 const pq = (p) => PROJECT_ID ? p + (p.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(PROJECT_ID) : p
 
 const OUTCOME = {
@@ -146,8 +181,11 @@ const OUTCOME = {
 const ic = (name) => (window.kicon ? kicon(name, { size: 13 }) : "")
 
 document.querySelector('.brand .spark').innerHTML = ic('zap')
-$("backLink").innerHTML = ic('chevron-left') + " Dashboard"
-$("backLink").setAttribute("href", PROJECT_ID ? "/dashboard?project=" + encodeURIComponent(PROJECT_ID) : "/dashboard")
+// Back to the Sims tab this page was opened from (not the Overview), keeping the project.
+const SIMS_URL = (PROJECT_ID ? "/dashboard?project=" + encodeURIComponent(PROJECT_ID) : "/dashboard") + "#sims"
+$("backLink").innerHTML = ic('chevron-left') + " Sims"
+$("backLink").setAttribute("href", SIMS_URL)
+$("backLink").setAttribute("aria-label", "Back to Sims")
 
 function traitsCard(traits) {
   if (!traits.length) return `<div class="card"><div class="empty">No traits configured yet — this Sim's persona has no extracted pains/wants/loves.</div></div>`
@@ -162,12 +200,26 @@ function traitsCard(traits) {
     </div>`).join("") + `</div>`
 }
 
+// KD-3245: clicking an outcome chip (Confirmed / Dismissed / In triage) filters the list to that status; clicking it again, or "All", clears it.
+let fbAll = [], fbFilter = null
+function setFbFilter(k) {
+  fbFilter = (k && k !== fbFilter) ? k : null
+  const host = document.getElementById("fbWrap")
+  if (host) host.innerHTML = feedbackCard(fbAll)
+}
+window.setFbFilter = setFbFilter
+
 function feedbackCard(feedback) {
+  fbAll = feedback
   if (!feedback.length) return `<div class="card"><div class="empty">This Sim hasn't filed any feedback yet.</div></div>`
-  const counts = feedback.reduce((a,f)=>{a[f.outcome]=(a[f.outcome]||0)+1;return a},{})
-  const sum = ["confirmed","dismissed","pending"].filter(k=>counts[k]).map(k =>
-    `<span class="oc ${k}">${ic(OUTCOME[k].icon)} ${counts[k]} ${esc(OUTCOME[k].label.toLowerCase())}</span>`).join("")
-  return `<div class="outsum">${sum}</div><div class="card">` + feedback.map(f => {
+  const pick = (f) => OUTCOME[f.outcome] ? f.outcome : "pending"   // unknown outcomes count as in triage, like the badge
+  const kinds = ["confirmed","dismissed","pending"]
+  const byKind = feedback.reduce((a,f)=>{const k=pick(f);a[k]=(a[k]||0)+1;return a},{})
+  if (fbFilter && !byKind[fbFilter]) fbFilter = null
+  const sum = `<button type="button" class="oc all" aria-pressed="${fbFilter?"false":"true"}" onclick="setFbFilter(null)">All ${feedback.length}</button>` + kinds.filter(k=>byKind[k]).map(k =>
+    `<button type="button" class="oc ${k}" aria-pressed="${fbFilter===k?"true":"false"}" onclick="setFbFilter('${k}')">${ic(OUTCOME[k].icon)} ${byKind[k]} ${esc(OUTCOME[k].label.toLowerCase())}</button>`).join("")
+  const shown = fbFilter ? feedback.filter(f => pick(f) === fbFilter) : feedback
+  return `<div class="outsum">${sum}</div><div class="card">` + shown.map(f => {
     const o = OUTCOME[f.outcome] || OUTCOME.pending
     return `
     <div class="fb">
@@ -228,11 +280,11 @@ async function load() {
       const pr = await fetch('/api/projects', { signal: ctrl.signal }).then(x => x.ok ? x.json() : {}).catch(() => ({}))
       for (const p of (pr.projects || [])) {
         const attempt = await fetch('/api/sims/' + encodeURIComponent(SIM_ID) + '/profile?project=' + encodeURIComponent(p.id), { signal: ctrl.signal })
-        if (attempt.ok) { r = attempt; break }
+        if (attempt.ok) { r = attempt; PROJECT_ID = String(p.id); break }
       }
     }
     if (r.status === 401) { location.href = "/login"; return }
-    if (r.status === 404) { $("root").innerHTML = `<div class="err">Sim not found — it may belong to a different project. <a href="/dashboard">← Back to Dashboard</a></div>`; return }
+    if (r.status === 404) { $("root").innerHTML = `<div class="err">Sim not found — it may belong to a different project. <a href="${SIMS_URL}">← Back to Sims</a></div>`; return }
     if (!r.ok) { $("root").innerHTML = `<div class="err">Couldn't load this Sim (${r.status}).</div>`; return }
     data = await r.json()
   } catch (e) {
@@ -243,8 +295,38 @@ async function load() {
     clearTimeout(tmo)
   }
 
+  // Persona core: what this Sim validates (watchFor) plus the goals / mood / voice that drive its reviews.
+  function coreCard(core) {
+    const c = core && typeof core === "object" ? core : null
+    const list = v => (Array.isArray(v) ? v : []).map(x => String(x || "").trim()).filter(Boolean)
+    const watch = c ? list(c.watchFor) : [], goals = c ? list(c.goals) : []
+    if (!c || (!watch.length && !goals.length && !c.temperament && !c.voice && !c.expertise)) {
+      return `<div class="card" id="simCoreCard" style="margin-bottom:10px"><div class="tt" style="opacity:.7">No validations were generated for this Sim.</div></div>`
+    }
+    const row = (label, html) => html ? `<div class="trait"><span class="k want">${label}</span><div class="tb"><div class="tt">${html}</div></div></div>` : ""
+    const ul = a => a.length ? `<ul style="margin:0;padding-left:18px">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""
+    return `<div class="card" id="simCoreCard" style="margin-bottom:10px">
+      ${row("validates", ul(watch))}
+      ${row("goals", ul(goals))}
+      ${row("expertise", c.expertise ? esc(c.expertise) : "")}
+      ${row("mood", c.temperament ? esc(c.temperament) : "")}
+      ${row("voice", c.voice ? "&ldquo;" + esc(c.voice) + "&rdquo;" : "")}
+    </div>`
+  }
+  // QA Sims only: the persisted, mandatory screenshot-inspection rules (read-only).
+  function validationsCard(sim) {
+    const rules = sim && sim.personaKind === "qa" && sim.validations && Array.isArray(sim.validations.rules) ? sim.validations.rules : []
+    if (!rules.length) return ""
+    return `<div class="card" id="simValidationsCard" data-testid="sim-validations" style="margin-bottom:10px">
+      <div class="tt" style="font-weight:600;margin-bottom:6px">SIM Validations <span style="opacity:.6;font-weight:400">&middot; always checked on the screenshot, never edited</span></div>
+      ${rules.map(r => `<div class="trait"><span class="k want">${esc(r.title)}</span><div class="tb"><div class="tt">${(r.checks || []).map(esc).join("; ")}${r.limits ? `<div style="opacity:.7;margin-top:2px">${esc(r.limits)}</div>` : ""}</div></div></div>`).join("")}
+    </div>`
+  }
   const s = data.sim || {}
-  const studioUrl = pq('/app?sim=' + encodeURIComponent(SIM_ID))
+  // KD-1458: "Open in Studio" lands on the Sims Studio page itself; "Edit" deep-links to this Sim's edit view.
+  // KD-3242: ?focus= makes the Studio scroll straight to this Sim in its list (?sim= is the edit view).
+  const studioUrl = pq('/app?focus=' + encodeURIComponent(SIM_ID))
+  const editUrl = pq('/app?sim=' + encodeURIComponent(SIM_ID))
   // v3 vocabulary (JTBD 3.7): resolve the two-axis simClass (User/Client), preferring the explicit
   // field and falling back to the legacy type shim (internal maps to user, else client). NEVER label a
   // v3 user-class Sim as client — the old type-only pill did exactly that.
@@ -265,16 +347,40 @@ async function load() {
           <span class="pill">${(data.feedback||[]).length} report${(data.feedback||[]).length===1?"":"s"}</span>
         </div>
         <div class="hero-acts">
-          <a class="kbtn kbtn-indigo" href="${studioUrl}">${ic('pencil')} Open in Studio</a>
+          <button class="kbtn" id="simEditToggleBtn" onclick="simEditToggle()">${ic('pencil')} Edit name &amp; description</button>
+          <a class="kbtn kbtn-indigo" href="${studioUrl}">${ic('sparkles')} Open in Studio</a>
         </div>
       </div>
     </div>
-    ${s.summary ? `<div class="summary">${esc(s.summary)}</div>` : `<div style="height:18px"></div>`}
+    <div id="simEditBox" class="sim-edit-box" style="display:none">
+      <div class="sim-edit-row">
+        <div class="sim-edit-group">
+          <label for="simEditName">Name</label>
+          <input id="simEditName" type="text" value="${esc(s.name || "")}" placeholder="Sim name" />
+        </div>
+        <div class="sim-edit-group">
+          <label for="simEditRole">Role</label>
+          <input id="simEditRole" type="text" value="${esc(s.role || "")}" placeholder="Role / Title" />
+        </div>
+      </div>
+      <div class="sim-edit-group" style="margin-bottom:12px">
+        <label for="simEditSummary">Description / Summary</label>
+        <textarea id="simEditSummary" rows="3" placeholder="What describes this Sim and how they evaluate your product?">${esc(s.summary || "")}</textarea>
+      </div>
+      <div class="tx-add-foot">
+        <span class="tx-add-msg" id="simEditMsg"></span>
+        <button class="kbtn kbtn-sm" onclick="simEditCancel()">Cancel</button>
+        <button class="kbtn kbtn-sm kbtn-indigo" id="simEditSaveBtn" onclick="simEditSubmit()">${ic('check')} Save changes</button>
+      </div>
+    </div>
+    ${s.summary ? `<div class="summary" id="simSummaryView">${esc(s.summary)}</div>` : `<div style="height:18px"></div>`}
 
     <div class="cols">
       <div>
         <div class="sec">
-          <div class="sec-h">${ic('dna')} Persona &amp; trait config <span class="ct mono">${(data.traits||[]).length}</span><a class="kbtn kbtn-sm" href="${studioUrl}" style="margin-left:10px">${ic('pencil')} Edit</a></div>
+          <div class="sec-h">${ic('dna')} Persona &amp; trait config <span class="ct mono">${(data.traits||[]).length}</span><a class="kbtn kbtn-sm" href="${editUrl}" style="margin-left:10px">${ic('pencil')} Edit</a></div>
+          ${coreCard(s.core)}
+          ${validationsCard(s)}
           ${insights.length ? `<div class="card" style="margin-bottom:10px">${insights.map(i=>`<div class="trait"><span class="k ${["pain","want","love"].includes(i.kind)?i.kind:"pain"}">${esc(i.kind||"note")}</span><div class="tb"><div class="tt">${esc(i.text)}</div>${i.quote?`<div class="tq">“${esc(i.quote)}”</div>`:``}</div></div>`).join("")}</div>` : ``}
           ${traitsCard(data.traits || [])}
         </div>
@@ -297,7 +403,7 @@ async function load() {
       <div>
         <div class="sec">
           <div class="sec-h">${ic('bug')} Feedback &amp; triage outcomes <span class="ct mono">${(data.feedback||[]).length}</span></div>
-          ${feedbackCard(data.feedback || [])}
+          <div id="fbWrap">${feedbackCard(data.feedback || [])}</div>
         </div>
       </div>
     </div>`
@@ -326,7 +432,7 @@ async function txAddSubmit() {
   try {
     const r = await fetch(pq('/api/transcripts'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transcript: text })
+      body: JSON.stringify({ transcript: text, simId: SIM_ID })
     })
     if (!r.ok) { const d = await r.json().catch(()=>({})); m.textContent = d.error || 'Error adding transcript.'; m.className = 'tx-add-msg bad'; return }
     m.textContent = 'Saved! Refreshing…'; m.className = 'tx-add-msg ok'
@@ -336,6 +442,61 @@ async function txAddSubmit() {
 window.txAddToggle = txAddToggle
 window.txAddCancel = txAddCancel
 window.txAddSubmit = txAddSubmit
+
+function simEditToggle() {
+  const b = document.getElementById('simEditBox')
+  if (b) {
+    const isShown = b.style.display !== 'none'
+    b.style.display = isShown ? 'none' : 'block'
+    if (!isShown) {
+      const n = document.getElementById('simEditName')
+      if (n) { n.focus(); n.select() }
+    }
+  }
+}
+function simEditCancel() {
+  const b = document.getElementById('simEditBox')
+  const m = document.getElementById('simEditMsg')
+  if (b) b.style.display = 'none'
+  if (m) { m.textContent = ''; m.className = 'tx-add-msg' }
+}
+async function simEditSubmit() {
+  const n = document.getElementById('simEditName')
+  const r = document.getElementById('simEditRole')
+  const sum = document.getElementById('simEditSummary')
+  const m = document.getElementById('simEditMsg')
+  const btn = document.getElementById('simEditSaveBtn')
+  if (!n || !m) return
+  const name = n.value.trim()
+  if (!name) { m.textContent = 'Name is required.'; m.className = 'tx-add-msg bad'; return }
+  const role = r ? r.value.trim() : ''
+  const summary = sum ? sum.value.trim() : ''
+  m.textContent = 'Saving…'; m.className = 'tx-add-msg'
+  if (btn) btn.disabled = true
+  try {
+    const res = await fetch(pq('/api/personas/' + encodeURIComponent(SIM_ID)), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, role, summary })
+    })
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      m.textContent = errData.error || 'Failed to save changes.'
+      m.className = 'tx-add-msg bad'
+      if (btn) btn.disabled = false
+      return
+    }
+    m.textContent = 'Saved! Refreshing…'; m.className = 'tx-add-msg ok'
+    setTimeout(load, 500)
+  } catch (err) {
+    m.textContent = 'Network error: ' + (err && err.message || 'please try again.')
+    m.className = 'tx-add-msg bad'
+    if (btn) btn.disabled = false
+  }
+}
+window.simEditToggle = simEditToggle
+window.simEditCancel = simEditCancel
+window.simEditSubmit = simEditSubmit
 
 load()
 </script>

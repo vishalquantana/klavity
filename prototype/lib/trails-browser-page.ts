@@ -7,9 +7,12 @@
 // to Playwright getByRole/getByText/networkidle), but its REMOTE/Steel connect now bridges through
 // puppeteer-core: Playwright's connectOverCDP HANGS against Steel, so puppeteer connects first and
 // hands Playwright the resolved devtools endpoint. See acquirePlaywrightBrowser + createSteelSession.
+import { visibleErrorTextsInPage } from "./trails-app-error"
 import type { Fingerprint, NetworkMock as TrailNetworkMock, TrailViewport } from "./trails-types"
 import { KREF_SNAPSHOT_CAP } from "./trails-snapshot"
-import { clickWithTransitionFallback } from "./trails-click"
+import { clickWithTransitionFallback, selectOptionAnyWidget, gotoPastRedirect } from "./trails-click"
+import { SteelPolicyError, assertSteelEndpointAllowed, detectEnvironment, describeProvider, resolveBrowserProvider, localFallbackAllowed } from "./steel-provider"
+export { SteelPolicyError } from "./steel-provider"
 // KLA-786 (dialog-capture): keep at most the last N captured dialogs per page so an alert-spamming page
 // can't grow the buffer unbounded between drains. The author loop drains every loop-top, so N need only
 // cover a burst within one action.
@@ -82,7 +85,7 @@ export function matchesMock(pattern: string | RegExp, requestUrl: string): boole
 // ── Page-context evaluate bodies (run in the browser; NO module-scope closures). Shared verbatim by
 //    both drivers — Playwright and Puppeteer both serialize a function to the page identically. ──────
 /* eslint-disable */
-function krefSnapshotBody(): string {
+export function krefSnapshotBody(): string {
   document.querySelectorAll("[data-kref]").forEach((el) => el.removeAttribute("data-kref"))
   let n = 0
   const lines: string[] = []
@@ -147,7 +150,58 @@ function krefSnapshotBody(): string {
     if (t === "option") return "option"
     if (/^h[1-6]$/.test(t)) return "heading"
     if (t === "img" && el.getAttribute("alt")) return "img"
+    // Dropdown panel without ARIA (Bootstrap "dropdown-menu", CSS-module "_add_dropdown_menu_x1y2"):
+    // emit it as a container so its items nest under it.
+    if (/dropdown[-_]?menu/i.test(el.getAttribute("class") || "")) return "menu"
     return null
+  }
+  // Clickable elements with no semantic role (<a> without href, <div onclick>, Bootstrap data-toggle,
+  // React onClick divs). Without a ref the model cannot target them and picks a look-alike (PX4: nav
+  // "Projects" instead of the header Add menu's "Project"). Wrappers of other clickables are skipped.
+  const CLICKABLE_INSIDE = "a,button,input,select,textarea,[role],[onclick],[data-toggle],[data-bs-toggle],[tabindex]"
+  const reactClick = (el: Element): boolean => {
+    for (const k of Object.keys(el)) {
+      if (k.startsWith("__reactProps$") || k.startsWith("__reactEventHandlers$")) {
+        const p = (el as any)[k]
+        return !!(p && (p.onClick || p.onMouseDown || p.onPointerDown))
+      }
+    }
+    return false
+  }
+  const handlers = new Set<Element>()
+  const wrappers = new Set<Element>()
+  if (document.body) {
+    document.body.querySelectorAll("*").forEach((el) => { if (reactClick(el)) handlers.add(el) })
+    for (const el of [...Array.from(handlers), ...Array.from(document.body.querySelectorAll(CLICKABLE_INSIDE))]) {
+      for (let p = el.parentElement; p && !wrappers.has(p); p = p.parentElement) wrappers.add(p)
+    }
+  }
+  const isPointer = (el: Element | null) => { try { return !!el && getComputedStyle(el as HTMLElement).cursor === "pointer" } catch { return false } }
+  const isUntypedClickable = (el: Element): boolean => {
+    if (wrappers.has(el)) return false
+    const t = el.tagName.toLowerCase()
+    const explicit = t === "a" || handlers.has(el) || el.hasAttribute("onclick") || el.hasAttribute("data-toggle") ||
+      el.hasAttribute("data-bs-toggle") || el.hasAttribute("aria-haspopup") ||
+      (el.hasAttribute("tabindex") && el.getAttribute("tabindex") !== "-1")
+    return explicit || (isPointer(el) && !isPointer(el.parentElement)) // cursor is inherited: outermost only
+  }
+  const inMenu = (el: Element) => !!el.closest('[class*="dropdown-menu"],[class*="dropdown_menu"],[class*="dropdownMenu"],[role="menu"],[role="listbox"]')
+  const LABEL_TAGS = new Set(["span", "div", "i", "b", "strong", "small", "em", "font"])
+  const ownText = (el: Element): string => Array.from(el.childNodes)
+    .filter((c) => c.nodeType === 3).map((c) => c.textContent || "").join(" ").trim().replace(/\s+/g, " ")
+  // Compact HTML identity so the model can check WHICH element a label belongs to (nav link vs dropdown item),
+  // not just what it looks like in the screenshot.
+  const htmlHint = (el: Element): string => {
+    let h = "<" + el.tagName.toLowerCase()
+    const cls = (el.getAttribute("class") || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => c.slice(0, 28))
+    if (cls.length) h += "." + cls.join(".")
+    const href = el.getAttribute("href")
+    if (href && !/^javascript:|^#$/i.test(href)) {
+      let p = href
+      try { const u = new URL(href, location.href); p = u.origin === location.origin ? u.pathname + u.search : u.host + u.pathname } catch {}
+      h += ` href=${p.slice(0, 50)}`
+    }
+    return clean(h + ">")
   }
   const labelFor = (el: Element): string => {
     const id = el.getAttribute("id")
@@ -171,15 +225,47 @@ function krefSnapshotBody(): string {
         el.getAttribute("name") || el.getAttribute("title") || ""
     return clean(cand.replace(/\s+/g, " ").slice(0, 80))
   }
-  const walk = (el: Element, depth: number) => {
+  // Dropdown HTML: select2/chosen hide the real <select> (field label + options) behind a span that just
+  // reads "Select", so two dropdowns look identical. Read the backing <select> and expose its field and
+  // options. Same resolution as selectCheckBody / trails-click selectOptionAnyWidget (page bodies can't share).
+  const backingSelect = (el: Element): HTMLSelectElement | null => {
+    if (el.tagName === "SELECT") return el as HTMLSelectElement
+    const inner = el.querySelector("select"); if (inner) return inner
+    const prev = el.closest(".select2-container, .chosen-container")?.previousElementSibling
+    if (prev?.tagName === "SELECT") return prev as HTMLSelectElement
+    for (const id of [el.id, el.getAttribute("aria-labelledby"), el.querySelector("[id^='select2-']")?.id]) {
+      const m = id?.match(/^select2-(.+)-container$/); const s = m && document.getElementById(m[1])
+      if (s?.tagName === "SELECT") return s as HTMLSelectElement
+    }
+    return null
+  }
+  const fieldOf = (s: Element): string => {
+    let t = labelFor(s) || s.getAttribute("aria-label") || ""
+    for (let p = s.parentElement, i = 0; !t && p && i < 3; p = p.parentElement, i++) t = (p.querySelector("label")?.textContent || "").trim()
+    return clean((t || s.getAttribute("name") || s.id || "").replace(/\s+/g, " ").slice(0, 60))
+  }
+  const dropdownInfo = (el: Element): string => {
+    const s = backingSelect(el); if (!s) return ""
+    const opts = Array.from(s.options).map((o) => clean((o.text || "").trim().replace(/\s+/g, " ").slice(0, 40))).filter(Boolean)
+    const field = fieldOf(s)
+    return (field && field !== nameOf(el) ? ` {field: "${field}"}` : "") +
+      (opts.length ? ` {options: ${opts.slice(0, 15).map((o) => `"${o}"`).join(" | ")}${opts.length > 15 ? ` | …+${opts.length - 15} more` : ""}}` : "")
+  }
+  const walk = (el: Element, depth: number, inCtl = false) => {
     if (truncated) return
     for (const child of Array.from(el.children)) {
       if (truncated) return
       const t = child.tagName.toLowerCase()
       if (SKIP.has(t)) continue
       let emitted = false
+      let refd = false
       if (visible(child)) {
-        const role = roleOf(child)
+        let role = roleOf(child)
+        let clickable = false
+        if (!role && isUntypedClickable(child) && nameOf(child)) {
+          role = inMenu(child) ? "menuitem" : "button"
+          clickable = true
+        }
         const indent = "  ".repeat(Math.min(depth, 6))
         if (role) {
           let line = `${indent}${clean(role.replace(/\s+/g, " "))} "${nameOf(child)}"`
@@ -197,13 +283,24 @@ function krefSnapshotBody(): string {
             }
             else if (typeof iv.value === "string" && iv.value.length) line += ` {filled: ${iv.value.length} chars}`
           }
-          if (INTERACTIVE.has(t) || child.getAttribute("role")) {
+          if (role === "combobox" || role === "listbox") line += dropdownInfo(child)
+          if (clickable || INTERACTIVE.has(t) || child.getAttribute("role")) {
             const ref = `e${++n}`
             child.setAttribute("data-kref", ref)
             line += ` [ref=${ref}]`
+            refd = true
+            if (clickable || t === "a") line += " " + htmlHint(child)
           }
           push(line)
           emitted = true
+        } else if (!inCtl && LABEL_TAGS.has(t) && /^.{2,30}$/.test(ownText(child)) && !inNoticeContext(child)) {
+          // Short visible label in a generic container whose click handler we cannot see (jQuery/delegated
+          // listeners): give it a ref so the model can click it like a person; the click bubbles to the handler.
+          const ref = `e${++n}`
+          child.setAttribute("data-kref", ref)
+          push(`${indent}text "${clean(ownText(child))}" [ref=${ref}] ${htmlHint(child)}`)
+          emitted = true
+          refd = true
         } else {
           const isNotice = inNoticeContext(child)
           if (TEXTUAL.has(t) || isNotice) {
@@ -215,11 +312,184 @@ function krefSnapshotBody(): string {
           }
         }
       }
-      walk(child, emitted ? depth + 1 : depth)
+      walk(child, emitted ? depth + 1 : depth, inCtl || refd)
     }
   }
-  walk(document.body, 0)
+  // Mid-navigation the new document can exist before <body> is parsed; emit an empty snapshot so the author
+  // loop's empty-snapshot re-capture kicks in instead of throwing "Cannot read properties of null".
+  if (document.body) walk(document.body, 0)
   return lines.join("\n")
+}
+
+export type TargetCheck = { ok: boolean; html: string; candidates: string[] }
+/**
+ * HTML cross-check before a click: does the element the model picked actually carry the label it
+ * says it is clicking? Compares normalized visible text / aria-label / title / value / alt / own label
+ * EXACTLY (so "Projects" ≠ "Project"); on mismatch returns the element's HTML plus the visible
+ * elements whose HTML text IS that label, with their location, so the model can re-pick.
+ */
+export function targetCheckBody(arg: { selector: string; label: string }): TargetCheck {
+  const norm = (s: string | null | undefined) => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+  const want = norm(arg.label)
+  const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s).replace(/<<<|>>>/g, "·")
+  const describe = (el: Element): string => {
+    // Never leak field contents (passwords, OTPs) into model context: drop value/style attrs, no text for fields.
+    const shell = el.cloneNode(false) as Element
+    for (const a of ["value", "style", "srcdoc"]) shell.removeAttribute(a)
+    const open = shell.outerHTML.replace(/<\/[^>]+>$/, "")
+    const isField = /^(input|textarea|select)$/i.test(el.tagName)
+    const txt = isField ? "" : ((el as HTMLElement).innerText || el.textContent || "").trim().replace(/\s+/g, " ")
+    const r = el.getBoundingClientRect()
+    const where = r.top < window.innerHeight * 0.15 ? "top" : r.top > window.innerHeight * 0.85 ? "bottom" : "middle"
+    const side = r.left < window.innerWidth * 0.33 ? "left" : r.left > window.innerWidth * 0.66 ? "right" : "center"
+    const ctx: string[] = []
+    for (let p = el.parentElement, i = 0; p && p !== document.body && i < 3; p = p.parentElement, i++) {
+      const c = (p.getAttribute("class") || "").trim().split(/\s+/)[0]
+      ctx.push(p.tagName.toLowerCase() + (p.id ? "#" + p.id : c ? "." + c.slice(0, 28) : ""))
+    }
+    return `${clip(open, 160)}${clip(txt, 40)} (${where}-${side}${ctx.length ? ", inside " + ctx.join(" < ") : ""})`
+  }
+  const names = (el: Element): string[] => {
+    const h = el as HTMLElement & { value?: string; alt?: string }
+    const out = [h.innerText, el.textContent, el.getAttribute("aria-label"), el.getAttribute("title"), h.value, h.alt, el.getAttribute("placeholder")]
+    // multi-line innerText (icon line + label line, badge counts): any single line may be the label
+    for (const line of (h.innerText || "").split("\n")) out.push(line)
+    for (const n of Array.from(el.childNodes)) if (n.nodeType === 3) out.push(n.textContent)
+    if (el.id) { try { out.push(document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent) } catch {} }
+    out.push(el.closest("label")?.textContent)
+    // KD-2255: a form field is also known by its name/id and by the unlinked <label> beside it in its own
+    // field group (PX4: <label>Project Name</label><input name="project_name">). select2 boxes answer for the
+    // hidden <select> behind them. A group with more than one field is skipped so a neighbour's label can't match.
+    let ctl: Element | null = /^(input|textarea|select)$/i.test(el.tagName) ? el : null
+    if (!ctl && (el.getAttribute("role") === "combobox" || /select2-selection/.test(el.getAttribute("class") || ""))) {
+      const prev = el.closest(".select2-container")?.previousElementSibling
+      if (prev?.tagName === "SELECT") ctl = prev
+    }
+    if (ctl) {
+      out.push(ctl.getAttribute("name"), ctl.id)
+      for (let p = ctl.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) {
+        if (p.querySelectorAll("input:not([type=hidden]),select,textarea").length > 1) break
+        const l = p.querySelector("label"); if (l) { out.push(l.textContent); break }
+      }
+    }
+    return out.map(norm).filter(Boolean)
+  }
+  const el = document.querySelector(arg.selector)
+  if (!el) return { ok: true, html: "", candidates: [] }
+  if (!want || names(el).includes(want)) return { ok: true, html: "", candidates: [] }
+  // A checkbox/radio has no visible text, so the model names it by role ("checkbox", "1st check box on the page"). That is a
+  // correct description of an <input type=checkbox>, not a mismatch (PX4 Pending Actions rejected it 4 times).
+  const inType = el.tagName === "INPUT" ? ((el as HTMLInputElement).type || "").toLowerCase() : ""
+  if ((inType === "checkbox" && /\bcheck ?box\b/.test(want)) || (inType === "radio" && /\bradio\b/.test(want))) {
+    // But NEVER let a "select all" / header checkbox stand in for "the 1st check box": completing after it acts on EVERY row
+    // (a live run on qa2 did exactly that). A row checkbox is not in a header and not an all-rows toggle.
+    const hay = `${el.id} ${el.getAttribute("name") || ""} ${el.getAttribute("class") || ""} ${el.getAttribute("aria-label") || ""}`
+    const isAllToggle = /select[_ -]?all|check[_ -]?all|toggle[_ -]?all|\ball[_-]?(rows|items)\b/i.test(hay) || !!el.closest("thead, th") || (el as HTMLInputElement).disabled
+    if (!isAllToggle) {
+      if (!/\b(1st|first)\b/.test(want)) return { ok: true, html: "", candidates: [] }
+      // "1st/first check box": it must be the first VISIBLE row checkbox of ITS OWN table (not of the whole page: hidden modal
+      // or filter checkboxes elsewhere in the DOM must not make the genuine first row look like the second).
+      const scope: ParentNode = el.closest("table") || document
+      const rowBoxes = Array.from(scope.querySelectorAll('input[type="checkbox"]')).filter((c) => {
+        const h = `${c.id} ${c.getAttribute("name") || ""} ${c.getAttribute("class") || ""}`
+        return !/select[_ -]?all|check[_ -]?all|toggle[_ -]?all/i.test(h) && !c.closest("thead, th") && !(c as HTMLInputElement).disabled
+          && (c as HTMLElement).getClientRects().length > 0
+      })
+      if (rowBoxes[0] === el) return { ok: true, html: "", candidates: [] }
+    }
+  }
+  const visible = (e: Element) => {
+    const r = e.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return false
+    const s = getComputedStyle(e); return s.display !== "none" && s.visibility !== "hidden" && s.opacity !== "0"
+  }
+  const cands: string[] = []
+  const all = Array.from(document.body.querySelectorAll("*"))
+  for (const c of all) {
+    if (cands.length >= 6) break
+    if (c === el || !visible(c) || /^(script|style|svg|path|html|body)$/i.test(c.tagName)) continue
+    if (!names(c).includes(want)) continue
+    // innermost match only (skip ancestors whose child also matches)
+    if (Array.from(c.children).some((k) => visible(k) && names(k).includes(want))) continue
+    cands.push(describe(c))
+  }
+  return { ok: false, html: describe(el), candidates: cands }
+}
+
+/**
+ * HTML cross-check before a `select`: does the chosen dropdown (or the hidden <select> behind a select2/chosen
+ * widget) really contain the option? On mismatch, name the chosen field, its closest options, and the fields
+ * whose HTML does contain it. Custom widgets with no <select> can't be verified here and pass.
+ */
+export function selectCheckBody(arg: { selector: string; value: string }): TargetCheck {
+  const ok = { ok: true, html: "", candidates: [] as string[] }
+  const backingSelect = (el: Element): HTMLSelectElement | null => {
+    if (el.tagName === "SELECT") return el as HTMLSelectElement
+    const inner = el.querySelector("select"); if (inner) return inner
+    const prev = el.closest(".select2-container, .chosen-container")?.previousElementSibling
+    if (prev?.tagName === "SELECT") return prev as HTMLSelectElement
+    for (const id of [el.id, el.getAttribute("aria-labelledby"), el.querySelector("[id^='select2-']")?.id]) {
+      const m = id?.match(/^select2-(.+)-container$/); const s = m && document.getElementById(m[1])
+      if (s?.tagName === "SELECT") return s as HTMLSelectElement
+    }
+    return null
+  }
+  const fieldOf = (s: Element): string => {
+    let t = ""
+    if (s.id) { try { t = (document.querySelector(`label[for="${CSS.escape(s.id)}"]`)?.textContent || "").trim() } catch {} }
+    t = t || (s.closest("label")?.textContent || "").trim() || s.getAttribute("aria-label") || ""
+    for (let p = s.parentElement, i = 0; !t && p && i < 3; p = p.parentElement, i++) t = (p.querySelector("label")?.textContent || "").trim()
+    return (t || s.getAttribute("name") || s.id || "?").replace(/\s+/g, " ").slice(0, 60).replace(/<<<|>>>/g, "·")
+  }
+  const texts = (s: HTMLSelectElement) => Array.from(s.options).map((o) => (o.text || "").trim().replace(/\s+/g, " "))
+  const want = arg.value.trim()
+  const has = (s: HTMLSelectElement) => Array.from(s.options).some((o) => (o.text || "").trim().replace(/\s+/g, " ") === want || o.value === want)
+  const el = document.querySelector(arg.selector)
+  const s = el && backingSelect(el)
+  if (!s || has(s)) return ok
+  const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")
+  const near = texts(s).filter((t) => t && (norm(t).includes(norm(want)) || norm(want).includes(norm(t)))).slice(0, 5)
+  const html = `field "${fieldOf(s)}" (options: ${texts(s).filter(Boolean).slice(0, 10).map((t) => `"${t.slice(0, 40)}"`).join(", ")})` +
+    (near.length ? `; closest options here: ${near.map((t) => `"${t}"`).join(", ")} — use the exact text` : "")
+  const candidates = Array.from(document.querySelectorAll("select")).filter((x) => x !== s && has(x)).slice(0, 5).map((x) => `field "${fieldOf(x)}"`)
+  return { ok: false, html, candidates }
+}
+
+const freshKref = () => `e${90000 + Math.floor(Math.random() * 9999)}` // outside the e1… range a snapshot assigns
+
+/** Page-side (Puppeteer has no Playwright engine): resolve `base:has-text("T")`, `:text("T")`, `text=T`
+ *  (plus a trailing `:visible`) to its single visible match and tag it with `data-kref`. */
+function pwSelectorKrefBody(arg: { selector: string; id: string }): { selector: string | null; count: number } {
+  let sel = arg.selector.trim().replace(/:visible\b/g, "")
+  let base = "*", want = "", exact = false
+  const t = sel.match(/^text=(["']?)(.*)\1$/s)
+  const m = sel.match(/^(.*?):(has-text|text-is|text)\((["'])(.*)\3\)\s*$/s)
+  // Role shorthand the model also invents: heading=Onboarding, button="Save" (dev: three SyntaxErrors in a row stalled a passing run).
+  const r = sel.match(/^(heading|button|link|textbox|checkbox|dialog|row|cell)=(["']?)(.+)\2$/is)
+  if (t) { want = t[2]; exact = !!t[1] } else if (m) { base = m[1].trim() || "*"; want = m[4]; exact = m[2] === "text-is" } else if (r) { base = r[1]; want = r[3] } else return { selector: null, count: 0 }
+  // The model often writes an ARIA role where CSS wants a tag: heading:has-text("Completed Actions"). "heading" is not an
+  // element, so it matched 0 and three misses in a row stalled the run. Map the common roles to the elements that carry them.
+  const ROLE_BASE: Record<string, string> = {
+    heading: 'h1,h2,h3,h4,h5,h6,[role="heading"]',
+    button: 'button,[role="button"],input[type="button"],input[type="submit"]',
+    link: 'a,[role="link"]',
+    textbox: 'input:not([type]),input[type="text"],input[type="email"],input[type="password"],textarea,[role="textbox"]',
+    checkbox: 'input[type="checkbox"],[role="checkbox"]',
+    dialog: '[role="dialog"],dialog,.modal',
+    row: 'tr,[role="row"]',
+    cell: 'td,th,[role="cell"]',
+  }
+  base = ROLE_BASE[base.toLowerCase()] ?? base
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase()
+  const w = norm(want)
+  const hit = (el: Element) => { const x = norm((el as HTMLElement).innerText ?? el.textContent ?? ""); return exact ? x === w : x.includes(w) }
+  const visible = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden" }
+  let els: Element[]
+  try { els = Array.from(document.querySelectorAll(base)).filter(hit) } catch { return { selector: null, count: 0 } }
+  if (base === "*") els = els.filter((e) => !Array.from(e.children).some(hit)) // innermost element carrying the text
+  if (els.length > 1) { const v = els.filter(visible); if (v.length) els = v }
+  if (els.length !== 1) return { selector: null, count: els.length }
+  els[0].setAttribute("data-kref", arg.id)
+  return { selector: `[data-kref="${arg.id}"]`, count: 1 }
 }
 
 function fingerprintBody(el: Element): Fingerprint {
@@ -239,10 +509,34 @@ function fingerprintBody(el: Element): Fingerprint {
     accessibleName: accName || undefined, text: text || undefined,
     testId: el.getAttribute("data-testid") || undefined, domPath: path,
     inputType: tag === "input" ? ((el as HTMLInputElement).type || undefined) : undefined,
+    allToggle: tag === "input" && (el as HTMLInputElement).type === "checkbox"
+      && (/select[_ -]?all|check[_ -]?all|toggle[_ -]?all|\ball[_-]?(rows|items)\b/i.test(`${el.id} ${el.getAttribute("name") || ""} ${el.getAttribute("class") || ""} ${el.getAttribute("aria-label") || ""}`)
+        || !!el.closest("thead, th")) || undefined,
   }
 }
 
-function stableSelectorBody(el: Element): string | null {
+// A selector is POSITIONAL when it depends on sibling order (`:nth-of-type`, `:nth-child`, `:first-child`...), which drifts when a list,
+// sidebar or table gains/loses/reorders items. Quoted text (names, has-text) is ignored so a label like "a:nth-child(2)" can't trip it.
+// Lets a later Trail-quality check find positional-only steps without storing extra metadata on the fingerprint.
+export function isPositionalSelector(sel: string): boolean {
+  const bare = sel.replace(/"(?:\\.|[^"\\])*"/g, '""')
+  return /:(nth-of-type|nth-child|nth-last-child|nth-last-of-type|first-child|last-child|first-of-type|last-of-type|only-child|only-of-type)\b/.test(bare)
+}
+
+// A selector produced by the role + accessible-name tiers (`role=link[name="X"s]`, optionally scoped `tr:has-text("Y") >> role=…`).
+// These are Playwright selector-engine strings: replay resolves them with page.locator(), the Puppeteer author adapter never executes them.
+const SEMANTIC_TAIL = /role=([a-z]+)\[name="((?:\\.|[^"\\])*)"s\]$/
+function isSemanticSelector(sel: string): boolean { return SEMANTIC_TAIL.test(sel) && (sel.startsWith("role=") || sel.includes(" >> role=")) }
+
+// Large-page safeguard: the scoped (`container:has-text(…) >> role=…`) tier costs ~rows x labels (measured 1.4 s at 3,000 rows, 8.9 s at 10,000 -
+// near the author's 8-10 s stableSelector bound, after which the author would lose the unique positional path). With this many or more interactive
+// candidates of the target's role on the page the scoped tier is skipped and the existing positional fallback is used. The role + name tier is not capped.
+export const SCOPED_TIER_MAX_CANDIDATES = 3000
+
+// opts.skipSemantic = the caller's engine cross-check rejected the semantic candidate -> go straight to the positional path.
+// opts.maxScoped    = skip the scoped tier at/above this many same-role candidates (adapters pass SCOPED_TIER_MAX_CANDIDATES; in-page code cannot see module constants).
+function stableSelectorBody(el: Element, opts?: { skipSemantic?: boolean; maxScoped?: number }): string | null {
+  const skipSemantic = !!opts?.skipSemantic, maxScoped = opts?.maxScoped ?? Infinity
   const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
   const tag = el.tagName.toLowerCase()
   // Each candidate must resolve to EXACTLY ONE element AND that element must be `el` itself — else a replay
@@ -262,11 +556,268 @@ function stableSelectorBody(el: Element): string | null {
   // "text") — otherwise a bare `<input>` would build `input[type="text"]` and could anchor onto a DIFFERENT
   // explicit text input. Absent/invalid attribute → skip (fall through to the positional path).
   if (tag === "input") { const ty = el.getAttribute("type"); if (ty) { const s = `input[type="${esc(ty)}"]`; if (uniq(s)) return s } }
-  return null
+  // Semantic tiers (links / buttons with a visible name but no id/aria-label/testid): `role=<role>[name="<accessible name>"s]` - the same signal
+  // replay's heal tier uses (getByRole exact) - validated here to match EXACTLY this element among the page's visible elements of that role. When the
+  // name repeats (the same "Edit" in every table row), scope it to the nearest row/item/card/dialog that has distinguishing text:
+  // `tr:has-text("Acme") >> role=button[name="Edit"s]`. Position-independent, so inserted list items / shifted wrappers do not break it.
+  // Anything ambiguous falls through to the positional path below. Playwright's `s` flag = case-sensitive exact match on the whitespace-normalised name.
+  if (!skipSemantic) {
+    const sem = ((): string | null => {
+      const escQ = (v: string) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+      const norm = (s: string) => s.replace(/\s+/g, " ").trim()
+      const roleOf = (n: Element): string => {
+        const r = (n.getAttribute("role") || "").trim().split(/\s+/)[0].toLowerCase()
+        if (r) return r
+        const t = n.tagName.toLowerCase()
+        if (t === "a") return n.hasAttribute("href") ? "link" : ""
+        if (t === "button") return "button"
+        if (t === "input") return /^(button|submit|reset|image)$/.test((n.getAttribute("type") || "").toLowerCase()) ? "button" : ""
+        return ""
+      }
+      const selfHidden = (n: Element) => { const cs = getComputedStyle(n); return cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" }
+      // hidden for accessibility = display:none / visibility:hidden on it, display:none or aria-hidden on it or any ancestor (getByRole ignores these by default)
+      const hiddenForAria = (n: Element): boolean => {
+        for (let c: Element | null = n; c; c = c.parentElement) { if (c.getAttribute("aria-hidden") === "true" || getComputedStyle(c).display === "none") return true }
+        return selfHidden(n)
+      }
+      // accessible-name text from content: hidden / aria-hidden subtrees are skipped; block-level children are space separated; <img> contributes its alt.
+      const textOf = (n: Node, isRoot: boolean, depth: number): string => {
+        if (depth > 15) return ""
+        if (n.nodeType === 3) return n.textContent || ""
+        if (n.nodeType !== 1) return ""
+        const e = n as Element, t = e.tagName.toLowerCase()
+        if (/^(script|style|noscript|template|svg)$/.test(t)) return ""
+        if (!isRoot && (e.getAttribute("aria-hidden") === "true" || selfHidden(e))) return ""
+        if (t === "img") return e.getAttribute("alt") || ""
+        let s = ""
+        for (const c of Array.from(e.childNodes)) s += textOf(c, false, depth + 1)
+        const d = getComputedStyle(e).display
+        return d === "inline" || d === "contents" ? s : " " + s + " "
+      }
+      const nameOf = (n: Element): string => {
+        const lb = n.getAttribute("aria-labelledby")
+        if (lb) {
+          const refs = lb.trim().split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean) as Element[]
+          const s = norm(refs.map((r) => textOf(r, true, 0)).join(" "))
+          if (s) return s
+        }
+        const al = norm(n.getAttribute("aria-label") || "")
+        if (al) return al
+        if (n.tagName.toLowerCase() === "input") {
+          const ty = (n.getAttribute("type") || "").toLowerCase()
+          const v = norm(n.getAttribute("value") || "")
+          const nm = ty === "image" ? norm(n.getAttribute("alt") || "") || v || "Submit" : v || (ty === "submit" ? "Submit" : ty === "reset" ? "Reset" : "")
+          if (nm) return nm
+        }
+        return norm(textOf(n, true, 0)) || norm(n.getAttribute("title") || "")
+      }
+      const ELIGIBLE = /^(link|button|tab|menuitem)$/
+      const role = roleOf(el)
+      if (!ELIGIBLE.test(role) || hiddenForAria(el)) return null
+      const name = nameOf(el)
+      if (!name || name.length > 80) return null
+      const matches = (root: ParentNode): Element[] =>
+        Array.from(root.querySelectorAll("a[href],button,input,[role]")).filter((n) => roleOf(n) === role && !hiddenForAria(n) && nameOf(n) === name)
+      const leaf = `role=${role}[name="${escQ(name)}"s]`
+      const all = matches(document)
+      if (all.length === 1 && all[0] === el) return leaf
+      // Large page: skip the (quadratic-ish) scoped tier and fall through to the positional path. Counted without any style work, so this check is cheap.
+      if (Array.from(document.querySelectorAll("a[href],button,input,[role]")).filter((n) => roleOf(n) === role).length >= maxScoped) return null
+      // Scoped: nearest few row / list-item / card / dialog ancestors; try their own visible text (never the target's) as the distinguishing label.
+      const CONTAINER = 'tr,li,article,dialog,[role="row"],[role="listitem"],[role="dialog"]'
+      let c: Element | null = el.parentElement ? el.parentElement.closest(CONTAINER) : null
+      for (let tries = 0; c && tries < 3; tries++, c = c.parentElement ? c.parentElement.closest(CONTAINER) : null) {
+        const tg = c.tagName.toLowerCase()
+        const csel = /^(tr|li|article|dialog)$/.test(tg) ? tg : `[role="${escQ(c.getAttribute("role") || "")}"]`
+        const labels: string[] = []
+        const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT)
+        for (let tn = walker.nextNode(); tn && labels.length < 12; tn = walker.nextNode()) {
+          const pe = tn.parentElement
+          if (!pe || el.contains(pe) || /^(script|style|noscript)$/i.test(pe.tagName) || hiddenForAria(pe)) continue
+          const seg = norm(tn.textContent || "")
+          if (seg.length >= 2 && seg.length <= 60 && /[\p{L}\p{N}]/u.test(seg) && !labels.includes(seg)) labels.push(seg)
+        }
+        for (const lab of labels) {
+          const want = lab.toLowerCase()
+          const scopes = Array.from(document.querySelectorAll(csel)).filter((s) => norm(s.textContent || "").toLowerCase().includes(want))
+          const hit = new Set<Element>()
+          for (const s of scopes) for (const m of matches(s)) hit.add(m)
+          if (hit.size === 1 && hit.has(el)) return `${csel}:has-text("${escQ(lab)}") >> ${leaf}`
+        }
+      }
+      return null
+    })()
+    if (sem) return sem
+  }
+  // Last resort (a bare <a>/<div>/<td> - e.g. the "1st project" link in a list): the fingerprint's domPath is only the last 4 levels,
+  // NOT anchored to the page, so it can match dozens of elements (dev, 2026-11-16: 21 matches -> replay "ambiguous_selector"). Build the
+  // path from the nearest ancestor with a unique id (else <body>) down to el, and keep it only if it resolves to exactly `el`.
+  const seg = (n: Element): string => {
+    let i = 1, sib = n.previousElementSibling
+    while (sib) { if (sib.tagName === n.tagName) i++; sib = sib.previousElementSibling }
+    return n.tagName.toLowerCase() + ":nth-of-type(" + i + ")"
+  }
+  // Prefer the SHORTEST unique suffix of that chain (dev v15: the full body-anchored path began with a positional
+  // `body>div:nth-of-type(6)` that drifted between author and replay -> a 93s vision heal). Fewer positional levels
+  // = less to drift. Walk up one level at a time and stop at the first suffix (>= 2 segments when available) that
+  // resolves to exactly `el`; fall back to the full anchored path.
+  let path = seg(el), cur: Element | null = el.parentElement, depth = 1
+  let anchored = ""
+  while (cur && cur !== document.documentElement) {
+    if (depth >= 2 && uniq(path)) return path
+    if (cur === document.body) { anchored = "body>" + path; break }
+    if (cur.id) { const a = "#" + CSS.escape(cur.id); if (document.querySelectorAll(a).length === 1) { anchored = a + ">" + path; break } }
+    path = seg(cur) + ">" + path
+    depth++
+    cur = cur.parentElement
+  }
+  if (anchored) return uniq(anchored) ? anchored : null
+  return uniq(path) ? path : null
+}
+
+// READ-ONLY element map for Sim screenshot review (Rule 2: accurate UI identification). Runs in the page context right after the
+// screenshot is taken: it only READS layout and text — no clicks, typing, scrolling, navigation or form access. Input VALUES are never
+// read (only labels / placeholders / aria-labels). Boxes are normalised 0..1 against the same viewport (or full document) the screenshot shows.
+function pageElementsBody(fullPage: boolean): any {
+  const W = fullPage ? Math.max(document.documentElement.scrollWidth, 1) : Math.max(window.innerWidth, 1)
+  const H = fullPage ? Math.max(document.documentElement.scrollHeight, 1) : Math.max(window.innerHeight, 1)
+  const offX = fullPage ? window.scrollX : 0, offY = fullPage ? window.scrollY : 0
+  const INTERACTIVE = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY|LABEL)$/
+  const out: any[] = []
+  let heading = ""
+  const all = document.querySelectorAll("body *")
+  const limit = Math.min(all.length, 4000)
+  const clean = (t: string | null | undefined, c: number) => (t || "").replace(/\s+/g, " ").trim().slice(0, c)
+  for (let i = 0; i < limit && out.length < 160; i++) {
+    const el = all[i] as HTMLElement
+    const tag = el.tagName
+    if (/^(SCRIPT|STYLE|NOSCRIPT|META|LINK|PATH|BR|HEAD)$/.test(tag)) continue
+    const isHeading = /^H[1-6]$/.test(tag) || el.getAttribute("role") === "heading"
+    const role = el.getAttribute("role") || ""
+    const interactive = INTERACTIVE.test(tag) || !!role
+    let own = ""
+    for (const n of Array.from(el.childNodes)) if (n.nodeType === 3) own += " " + (n.textContent || "")
+    own = clean(own, 90)
+    let text = interactive || isHeading ? clean(el.innerText, 90) : own
+    const name = clean(el.getAttribute("aria-label") || (tag === "IMG" ? el.getAttribute("alt") : "") || el.getAttribute("title") || (tag === "INPUT" || tag === "TEXTAREA" ? el.getAttribute("placeholder") : ""), 90)
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") text = ""
+    if (isHeading && text) heading = text
+    if (!text && !name && tag !== "IMG" && !/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) continue
+    const cs = getComputedStyle(el)
+    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity || "1") === 0) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 2 || r.height < 2) continue
+    const x0 = (r.left + offX) / W, y0 = (r.top + offY) / H, x1 = (r.right + offX) / W, y1 = (r.bottom + offY) / H
+    if (!fullPage && (x1 <= 0 || y1 <= 0 || x0 >= 1 || y0 >= 1)) continue
+    const cx = Math.max(0, x0), cy = Math.max(0, y0), cw = Math.min(1, x1) - cx, ch = Math.min(1, y1) - cy
+    if (cw <= 0 || ch <= 0) continue
+    const id = el.getAttribute("id") || ""
+    const tid = el.getAttribute("data-testid") || ""
+    const selector = id && /^[A-Za-z][\w-]*$/.test(id) ? "#" + id : tid && /^[\w .:-]{1,60}$/.test(tid) ? '[data-testid="' + tid + '"]' : ""
+    out.push({ tag: tag.toLowerCase(), role, text, name, selector, heading: isHeading ? "" : heading, box: { x: cx, y: cy, w: cw, h: ch } })
+  }
+  return { title: clean(document.title, 120), elements: out }
+}
+
+// Chromium's full-page screenshot renders a document taller than one viewport in bands rather than a
+// single continuous shot. A `position: fixed` element (a modal, a cookie banner, a floating feedback
+// widget) is pinned to the viewport on EVERY band's render pass, so it shows up once per band in the
+// final stitched image instead of once — the "same floating widget repeated down the page" artifact.
+// Hiding fixed elements just for the capture (then restoring them right after) avoids that and matches
+// what a full-page review screenshot should show: the page's own content, not transient chrome.
+function hideFixedOverlaysBody(): string[] {
+  const ids: string[] = []
+  let n = 0
+  for (const el of Array.from(document.querySelectorAll("body *")) as HTMLElement[]) {
+    const cs = getComputedStyle(el)
+    if (cs.position !== "fixed" || cs.visibility === "hidden" || cs.display === "none") continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) continue
+    const id = "klavity-ovl-" + n++
+    el.setAttribute("data-klavity-ovl-id", id)
+    el.setAttribute("data-klavity-ovl-vis", el.style.visibility)
+    el.style.visibility = "hidden"
+    ids.push(id)
+  }
+  return ids
+}
+function restoreFixedOverlaysBody(ids: string[]): void {
+  for (const id of ids) {
+    const el = document.querySelector('[data-klavity-ovl-id="' + id + '"]') as HTMLElement | null
+    if (!el) continue
+    el.style.visibility = el.getAttribute("data-klavity-ovl-vis") || ""
+    el.removeAttribute("data-klavity-ovl-id")
+    el.removeAttribute("data-klavity-ovl-vis")
+  }
+}
+
+// Sim-preview readiness (KLAVITYKLA): resolve once the DOM has gone `stableMs` without a mutation
+// (an animated splash screen / streamed-in content has finished changing the page), or `maxMs` total
+// has elapsed — whichever comes first. A page with continuous background activity (a live ticker,
+// polling) never blocks past maxMs; the caller gets `stabilized:false` back instead of hanging, so it
+// can proceed with a shot anyway rather than waiting forever. Mutations are not filtered by node/
+// attribute type: a false "still changing" read (e.g. a blinking cursor) only costs waiting, never a
+// wrong screenshot, and maxMs bounds that cost. Once quiet, also waits (briefly, itself bounded) for
+// webfonts + two animation frames so the paint the caller's screenshot sees matches the DOM it just
+// confirmed is settled.
+//
+// Known limitation: this detects an ONGOING or just-finished transition (continuous/step-wise DOM
+// changes — the common real case, e.g. a splash with multiple loading states), not a FUTURE one. A
+// page that sits completely inert for longer than `stableMs` and then makes one sudden, unheralded
+// change (no prior mutation, no network activity for waitForPageReady's settleNetwork to catch
+// either) will read as stable just before that change — no observation-based check can distinguish
+// "truly done" from "quiet so far, for reasons unknown" without either a fixed wait long enough to
+// cover that silence (reintroducing the inflexible-delay problem this replaces) or a longer `stableMs`
+// paid by every page. Callers needing to rule this out for a specific known-slow target should raise
+// `stableMs`/`maxMs` for that call.
+function domStableBody(opts: { stableMs: number; maxMs: number }): Promise<{ stabilized: boolean; waitedMs: number; mutations: number }> {
+  return new Promise((resolve) => {
+    const start = Date.now()
+    let lastMutation = start
+    let mutations = 0
+    const obs = new MutationObserver((records) => { mutations += records.length; lastMutation = Date.now() })
+    try { obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true }) } catch { }
+    const finish = (stabilized: boolean) => {
+      try { obs.disconnect() } catch { }
+      const fontsReady = (document as any).fonts?.ready ? (document as any).fonts.ready.catch(() => { }) : Promise.resolve()
+      const twoFrames = new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+      Promise.race([
+        Promise.all([fontsReady, twoFrames]),
+        new Promise<void>((r) => setTimeout(r, 300)), // never let the paint-settle check itself overrun the caller's budget
+      ]).then(() => resolve({ stabilized, waitedMs: Date.now() - start, mutations }))
+    }
+    const tick = () => {
+      const now = Date.now()
+      if (now - start >= opts.maxMs) { finish(false); return }
+      if (now - lastMutation >= opts.stableMs) { finish(true); return }
+      setTimeout(tick, 100)
+    }
+    setTimeout(tick, 100)
+  })
 }
 /* eslint-enable */
 
 const cap = (s: string, c: number) => (s.length > c ? s.slice(0, c - 20) + "\n…[snapshot truncated]" : s)
+
+// A click that navigates (e.g. a form POST) can destroy the page's JS context while the next snapshot's
+// evaluate() is in flight. That is a transient race, not a walk failure: wait a beat and retry on the new page.
+// Caught at the wrong instant, evaluate() can also just hang on the dying context instead of throwing, so each
+// attempt is capped (4 tries × 3s + gaps stays under the author loop's 15s snapshot bound).
+const NAV_RACE_RE = /Execution context was destroyed|Cannot find context with specified id|Inspected target navigated or closed|attempt hung/i
+export async function retryNavRace<T>(fn: () => Promise<T>, tries = 4, attemptMs = 3_000): Promise<T> {
+  for (let i = 1; ; i++) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      // The losing attempt keeps running; when it later fails (e.g. the browser was closed by a cancel)
+      // nothing awaits it any more - mark it handled so it can't crash the server (KD-2255).
+      const attempt = fn(); attempt.catch(() => {})
+      return await Promise.race([attempt, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("snapshot attempt hung")), attemptMs) })])
+    } catch (e) {
+      if (i >= tries || !NAV_RACE_RE.test(String((e as any)?.message ?? e))) throw e
+      await new Promise((r) => setTimeout(r, 750))
+    } finally { clearTimeout(timer) }
+  }
+}
 
 // ── Interfaces the author drive programs against ─────────────────────────────────────────────────
 export interface BrowserPage {
@@ -281,11 +832,25 @@ export interface BrowserPage {
    */
   screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }): Promise<string>
   krefSnapshot(capChars?: number): Promise<string>
+  /** READ-ONLY element map for Sim screenshot review (no interaction). Optional: only the real drivers implement it. */
+  pageElements?(opts?: { fullPage?: boolean }): Promise<unknown>
   count(selector: string): Promise<number>
   fingerprint(selector: string): Promise<Fingerprint>
+  /** HTML cross-check that `selector`'s element carries `label` (see targetCheckBody). Optional for fakes. */
+  targetCheck?(selector: string, label: string): Promise<TargetCheck>
+  /** HTML cross-check that `selector`'s dropdown contains option `value` (see selectCheckBody). Optional for fakes. */
+  selectCheck?(selector: string, value: string): Promise<TargetCheck>
+  /** Resolve a Playwright-only selector (`:has-text`, `text=`…) to a `[data-kref="eN"]` on its one match; null if not exactly 1. */
+  krefFor?(selector: string): Promise<{ selector: string | null; count: number }>
   stableSelector(selector: string): Promise<string | null>
   click(selector: string, timeoutMs: number): Promise<void>
   fill(selector: string, value: string, timeoutMs: number, sensitive?: boolean): Promise<void>
+  /** Current value of an input/textarea (null if it has none / can't be read). Used to avoid re-typing what a field already holds. */
+  fieldValue?(selector: string): Promise<string | null>
+  /** KD-3263: visible error messages on the page. */
+  errorTexts?(): Promise<string[]>
+  /** Whether a checkbox/radio is currently checked (null if it isn't one / can't be read). Lets a repeated click be skipped only when it WOULD un-select. */
+  isChecked?(selector: string): Promise<boolean | null>
   selectOption(selector: string, value: string, timeoutMs: number): Promise<void>
   hover(selector: string, timeoutMs: number): Promise<void>
   keyPress(selector: string, key: string, timeoutMs: number): Promise<void>
@@ -309,6 +874,14 @@ export interface BrowserPage {
    */
   settleNetwork(timeoutMs: number): Promise<void>
   /**
+   * Wait until the DOM has stopped mutating for `stableMs` ms (a load-time transition — splash
+   * screen, streamed-in content — has finished), or `maxMs` total has elapsed (bounded fallback: a
+   * page with continuous background activity never blocks past this). Optional: only the real
+   * drivers implement it; callers treat a missing implementation as "no DOM-stability signal
+   * available" and fall back to their own flat wait.
+   */
+  waitForDomStable?(opts: { stableMs: number; maxMs: number }): Promise<{ stabilized: boolean; waitedMs: number; mutations: number }>
+  /**
    * KLA-786 (dialog-capture): return the JS dialogs (alert/confirm/prompt/beforeunload) that fired since
    * the last call, clearing the buffer. The adapter installs a dialog handler so these are captured
    * (with their text) and closed — without a handler the automation framework silently auto-dismisses
@@ -318,6 +891,8 @@ export interface BrowserPage {
    * dismissed (cancel) to preserve the prior safe default (never auto-confirm a destructive prompt).
    */
   drainDialogs(): { type: string; message: string }[]
+  /** KD-3264: CDP screencast on this page; each frame is handed to onFrame as a data: URL. Optional: the real drivers implement it. */
+  startScreencast?(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>>
   /**
    * KLA-111: Install network mocks before navigating. Subsequent requests whose URL matches a mock
    * rule are either stubbed with a canned response or aborted (blocked). Call before goto() so
@@ -337,8 +912,14 @@ export interface BrowserPage {
   guardNavigations(isAllowed: (url: string) => boolean | Promise<boolean>): Promise<void>
 }
 export interface BrowserHandle {
-  newPage(viewport?: TrailViewport | null): Promise<BrowserPage>
+  newPage(viewport?: TrailViewport | null, opts?: { keepSession?: boolean; startUrl?: string }): Promise<BrowserPage>
   close(): Promise<void>
+  /**
+   * Leave the remote (Steel) browser session open under `key` for a limited time instead of releasing it, so a RESUME of the
+   * stopped run can reconnect to it still logged in (acquireBrowser({ reuseKey: key })). Returns false when not supported
+   * (local/Playwright handles); the caller then just closes normally. After true, close() is a no-op.
+   */
+  keepAlive?(key: string): Promise<boolean>
   /** "local" | "steel:<region>" — for logging/evidence. */
   readonly kind: string
 }
@@ -372,23 +953,58 @@ class PlaywrightPage implements BrowserPage {
     })
   }
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
+  startScreencast(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>> { return startCdpScreencast(this.page, (f) => onFrame(f.dataUrl)) }
   url() { return this.page.url() }
-  async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: !!opts?.fullPage })).toString("base64") }
-  async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await this.page.evaluate(krefSnapshotBody), capChars) }
+  async goto(url: string, timeoutMs: number) { await gotoPastRedirect(this.page, url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
+  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs })).toString("base64")
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, timeout: timeoutMs, fullPage: true })).toString("base64") }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
+  async errorTexts() { return await this.page.evaluate(visibleErrorTextsInPage) }
+  async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
+  async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.locator(selector).count() }
   async fingerprint(selector: string) { return await this.page.locator(selector).first().evaluate(fingerprintBody) }
-  async stableSelector(selector: string) { try { return await this.page.locator(selector).first().evaluate(stableSelectorBody) } catch { return null } }
+  async targetCheck(selector: string, label: string) { return await this.page.evaluate(targetCheckBody, { selector, label }) }
+  async selectCheck(selector: string, value: string) { return await this.page.evaluate(selectCheckBody, { selector, value }) }
+  async krefFor(selector: string) {
+    // Playwright's own engine understands :has-text / text= etc.; prefer the visible match when several exist.
+    let loc = this.page.locator(selector)
+    let count = await loc.count()
+    if (count > 1) { const vis = loc.filter({ visible: true }); if (await vis.count() === 1) { loc = vis; count = 1 } }
+    if (count !== 1) return { selector: null, count }
+    const id = freshKref()
+    await loc.evaluate((el: Element, v: string) => el.setAttribute("data-kref", v), id)
+    return { selector: `[data-kref="${id}"]`, count }
+  }
+  async stableSelector(selector: string) {
+    try {
+      const loc = this.page.locator(selector).first()
+      const first = await loc.evaluate(stableSelectorBody, { maxScoped: SCOPED_TIER_MAX_CANDIDATES })
+      if (!first || !isSemanticSelector(first)) return first
+      // Cross-check with the REAL selector engine replay uses: it must resolve to exactly this element, else fall back to the positional path.
+      const found = this.page.locator(first)
+      if ((await found.count()) === 1) {
+        const [a, b] = [await loc.elementHandle(), await found.elementHandle()]
+        if (a && b && await a.evaluate((x: Element, y: Element) => x === y, b)) return first
+      }
+      return await loc.evaluate(stableSelectorBody, { skipSemantic: true })
+    } catch { return null }
+  }
   async click(selector: string, timeoutMs: number) { await clickWithTransitionFallback(this.page.locator(selector), timeoutMs) }
   async fill(selector: string, value: string, timeoutMs: number, sensitive = false) {
     const loc = this.page.locator(selector)
     await loc.fill(value, { timeout: timeoutMs })
     if (sensitive) await loc.first().evaluate((el) => el.setAttribute("data-autosim-sensitive", "1")).catch(() => {})
   }
-  async selectOption(selector: string, value: string, timeoutMs: number) { await this.page.locator(selector).selectOption(value, { timeout: timeoutMs }) }
+  async selectOption(selector: string, value: string, timeoutMs: number) { await selectOptionAnyWidget(this.page.locator(selector), value, timeoutMs) }
   async hover(selector: string, timeoutMs: number) { await this.page.locator(selector).hover({ timeout: timeoutMs }) }
   async keyPress(selector: string, key: string, timeoutMs: number) { await this.page.locator(selector).press(key, { timeout: timeoutMs }) }
   async clearField(selector: string, timeoutMs: number) { await this.page.locator(selector).clear({ timeout: timeoutMs }) }
+  async fieldValue(selector: string) { try { return await this.page.locator(selector).first().inputValue({ timeout: 2_000 }) } catch { return null } }
+  async isChecked(selector: string) { try { return await this.page.locator(selector).first().isChecked({ timeout: 2_000 }) } catch { return null } }
   async setInputFiles(selector: string, files: string[], timeoutMs: number) { await this.page.locator(selector).setInputFiles(files, { timeout: timeoutMs }) }
   async waitForSelector(selector: string, timeoutMs: number) { await this.page.locator(selector).first().waitFor({ state: "visible", timeout: timeoutMs }) }
   async assertVisible(selector: string, timeoutMs: number) { await this.page.locator(selector).waitFor({ state: "visible", timeout: timeoutMs }) }
@@ -428,6 +1044,10 @@ class PlaywrightPage implements BrowserPage {
   }
   async waitMs(ms: number) { await new Promise((r) => setTimeout(r, ms)) }
   async settleNetwork(timeoutMs: number) { await this.page.waitForLoadState("networkidle", { timeout: timeoutMs }).catch(() => {}) }
+  async waitForDomStable(opts: { stableMs: number; maxMs: number }) {
+    try { return await this.page.evaluate(domStableBody, opts) }
+    catch { return { stabilized: false, waitedMs: 0, mutations: 0 } }
+  }
   async interceptNetwork(mocks: NetworkMock[]): Promise<void> {
     // Remove any previously installed Klavity route handlers before installing fresh ones.
     await this.page.unroute("**/*").catch(() => {})
@@ -518,8 +1138,24 @@ class PlaywrightHandle implements BrowserHandle {
   }
 }
 
+/**
+ * Runs IN the page (serialized by puppeteer's evaluate, so it must stay self-contained): focus the field and
+ * select ALL of its current text, so the next type() REPLACES it - what Playwright's fill() does. The old
+ * triple-click did not select anything on some React inputs (PX4's pre-filled login "identity" field), so a
+ * re-typed email was APPENDED ("a@b.coa@b.co") and Login failed.
+ */
+export function selectAllBody(node: any): void {
+  node.focus?.()
+  if (typeof node.select === "function") { node.select(); return }
+  const r = document.createRange()
+  r.selectNodeContents(node)
+  const s = getSelection()
+  s?.removeAllRanges()
+  s?.addRange(r)
+}
+
 // ── Puppeteer-over-CDP impl — remote browser (Steel). Actionability re-added via waitForSelector. ──
-class PuppeteerPage implements BrowserPage {
+export class PuppeteerPage implements BrowserPage {
   // KLA-786 (dialog-capture): mirror PlaywrightPage — capture JS dialog text before closing it. Puppeteer
   // does NOT auto-dismiss by default (a dialog can hang the page), so a handler is doubly important here.
   private dialogs: { type: string; message: string }[] = []
@@ -531,26 +1167,57 @@ class PuppeteerPage implements BrowserPage {
     })
   }
   drainDialogs() { const out = this.dialogs; this.dialogs = []; return out }
+  startScreencast(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>> { return startCdpScreencast(this.page, (f) => onFrame(f.dataUrl)) }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: !!opts?.fullPage })) as string }
-  async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await this.page.evaluate(krefSnapshotBody), capChars) }
+  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
+    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64" })) as string
+    const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
+    try { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: true })) as string }
+    finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
+  }
+  async errorTexts() { return await this.page.evaluate(visibleErrorTextsInPage) }
+  async krefSnapshot(capChars = KREF_SNAPSHOT_CAP) { return cap(await retryNavRace(() => this.page.evaluate(krefSnapshotBody)), capChars) }
+  async pageElements(opts?: { fullPage?: boolean }) { return await this.page.evaluate(pageElementsBody, !!opts?.fullPage) }
   async count(selector: string) { return await this.page.evaluate((s: string) => document.querySelectorAll(s).length, selector) }
   async fingerprint(selector: string) { return await this.page.$eval(selector, fingerprintBody) }
-  async stableSelector(selector: string) { try { return await this.page.$eval(selector, stableSelectorBody) } catch { return null } }
+  async targetCheck(selector: string, label: string) { return await this.page.evaluate(targetCheckBody, { selector, label }) }
+  async selectCheck(selector: string, value: string) { return await this.page.evaluate(selectCheckBody, { selector, value }) }
+  async krefFor(selector: string) { return await this.page.evaluate(pwSelectorKrefBody, { selector, id: freshKref() }) }
+  async stableSelector(selector: string) {
+    try {
+      const first = await this.page.$eval(selector, stableSelectorBody, { maxScoped: SCOPED_TIER_MAX_CANDIDATES })
+      if (!first || !isSemanticSelector(first)) return first
+      // Puppeteer has no Playwright selector engine, so cross-check the role + name with Chrome's own accessibility tree for this exact element.
+      // Any mismatch or failure -> the positional path (conservative: never save a semantic selector that was not confirmed).
+      const tail = first.match(SEMANTIC_TAIL)!
+      const handle = await this.page.$(selector)
+      let ok = false
+      try {
+        const ax = handle ? await this.page.accessibility.snapshot({ root: handle, interestingOnly: false }) : null
+        const want = tail[2].replace(/\\(.)/g, "$1")
+        ok = !!ax && String(ax.role) === tail[1] && String(ax.name ?? "").replace(/\s+/g, " ").trim() === want
+        if (!ok) console.warn(`[trails-browser-page] semantic selector not confirmed by the accessibility tree (want ${tail[1]} "${want}", got ${ax?.role} "${ax?.name}"); using the positional path`)
+      } catch (e) { console.warn("[trails-browser-page] accessibility cross-check failed; using the positional path:", String((e as any)?.message ?? e).slice(0, 120)) }
+      finally { await handle?.dispose().catch(() => {}) }
+      return ok ? first : await this.page.$eval(selector, stableSelectorBody, { skipSemantic: true })
+    } catch { return null }
+  }
   async click(selector: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.click(selector) }
   async fill(selector: string, value: string, timeoutMs: number, sensitive = false) {
     const el = await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs })
-    await el.click({ clickCount: 3 }).catch(() => {}) // select existing text so type() replaces it (mirrors fill)
+    await el.evaluate(selectAllBody).catch(() => {}) // select existing text so type() replaces it (mirrors fill)
     await el.type(value)
     if (sensitive) await el.evaluate((node: Element) => node.setAttribute("data-autosim-sensitive", "1")).catch(() => {})
   }
   async selectOption(selector: string, value: string, timeoutMs: number) { await this.page.waitForSelector(selector, { timeout: timeoutMs }); await this.page.select(selector, value) }
   async hover(selector: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.hover(selector) }
   async keyPress(selector: string, key: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.focus(selector); await this.page.keyboard.press(key) }
+  async fieldValue(selector: string) { try { return await this.page.$eval(selector, (e: any) => (typeof e.value === "string" ? e.value : null)) } catch { return null } }
+  async isChecked(selector: string) { try { return await this.page.$eval(selector, (e: any) => (e.type === "checkbox" || e.type === "radio" ? !!e.checked : null)) } catch { return null } }
   async clearField(selector: string, timeoutMs: number) {
     const el = await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs })
-    await el.click({ clickCount: 3 }).catch(() => {})
+    await el.evaluate(selectAllBody).catch(() => {})
     await this.page.keyboard.press("Backspace")
   }
   async setInputFiles(selector: string, files: string[], timeoutMs: number) {
@@ -596,6 +1263,10 @@ class PuppeteerPage implements BrowserPage {
     // Puppeteer's waitForNetworkIdle (idleTime 500ms); fall back to a short flat wait on older builds.
     try { await this.page.waitForNetworkIdle({ timeout: timeoutMs, idleTime: 500 }) } catch { await this.waitMs(Math.min(timeoutMs, 800)) }
   }
+  async waitForDomStable(opts: { stableMs: number; maxMs: number }) {
+    try { return await this.page.evaluate(domStableBody, opts) }
+    catch { return { stabilized: false, waitedMs: 0, mutations: 0 } }
+  }
   async interceptNetwork(mocks: NetworkMock[]): Promise<void> {
     // Puppeteer: enable request interception and handle each request against the mock list.
     // setRequestInterception(true) is idempotent in Puppeteer; safe to call repeatedly.
@@ -632,12 +1303,61 @@ class PuppeteerPage implements BrowserPage {
   }
 }
 
+// Steel sessions left open by a stopped (resumable) run, keyed by its author session id. A resume takes its session back
+// (takeKeptSteelSession); one nobody resumes is released when its window ends, so it never lingers.
+const keptSteelSessions = new Map<string, { session: SteelSession; timer: ReturnType<typeof setTimeout> }>()
+const STEEL_KEEPALIVE_MS = Number(process.env.STEEL_RESUME_KEEPALIVE_MS) || 10 * 60_000
+function keepSteelSession(key: string, session: SteelSession): void {
+  takeKeptSteelSession(key)?.release().catch(() => {})
+  const timer = setTimeout(() => { const k = keptSteelSessions.get(key); keptSteelSessions.delete(key); k?.session.release().catch(() => {}) }, STEEL_KEEPALIVE_MS)
+  timer.unref?.()
+  keptSteelSessions.set(key, { session, timer })
+}
+function takeKeptSteelSession(key: string): SteelSession | null {
+  const k = keptSteelSessions.get(key); if (!k) return null
+  clearTimeout(k.timer); keptSteelSessions.delete(key); return k.session
+}
+function forgetKeptSteelSessions(): void {   // drop without releasing: their browser has already been replaced
+  for (const k of keptSteelSessions.values()) clearTimeout(k.timer)
+  keptSteelSessions.clear()
+}
+let latestSingleSteelSessionId = ""
+function isSingleBrowserSteel(apiUrl: string): boolean {
+  try { return /^(localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)$/i.test(new URL(apiUrl).hostname) } catch { return false }
+}
+
 class PuppeteerHandle implements BrowserHandle {
   readonly kind: string
-  constructor(private browser: any, private release: () => Promise<void>, region: string) { this.kind = "steel:" + region }
-  async newPage(viewport?: TrailViewport | null) {
-    const pages = await this.browser.pages()
-    const page = pages[0] ?? (await this.browser.newPage())
+  private kept = false
+  constructor(private browser: any, private release: () => Promise<void>, region: string, private session?: SteelSession) { this.kind = region.startsWith("local") ? region : "steel:" + region }
+  async keepAlive(key: string): Promise<boolean> {
+    if (!this.session || this.kept) return false
+    keepSteelSession(key, this.session); this.kept = true
+    await safeClose(this.browser.disconnect())   // drop OUR connection only; the Steel browser (and its login) stays up
+    return true
+  }
+  // A NEW run must always start from a clean browser: no cookies, storage or cache left by an earlier run, so a test case with
+  // "Execute with credentials" really starts at the login page and its first step. The shared Steel browser's profile outlives
+  // every run, so it is wiped here (cookies, cache, and storage of the origin the previous run left open).
+  // A RESUME (opts.keepSession) must NOT wipe it: it continues from the saved checkpoint inside the logged-in session the
+  // stopped run left behind. Wiping it would bounce the app to its login page and the run would start over from step 1.
+  async newPage(viewport?: TrailViewport | null, opts?: { keepSession?: boolean; startUrl?: string }) {
+    let page: any = null
+    {
+      const pages = await this.browser.pages()
+      page = pages[0] ?? (await this.browser.newPage())
+      if (!opts?.keepSession) try {
+        const cdp = await page.createCDPSession()
+        await cdp.send("Network.clearBrowserCookies").catch(() => {})
+        await cdp.send("Network.clearBrowserCache").catch(() => {})
+        // Storage is per origin: clear the one left open AND the run's own Start URL (a fresh local Steel session opens on a blank
+        // page but can still carry the app's local storage over from an earlier run).
+        const originOf = (u?: string) => { try { return u && /^https?:/.test(u) ? new URL(u).origin : "" } catch { return "" } }
+        for (const origin of new Set([originOf(page.url()), originOf(opts?.startUrl)].filter(Boolean))) await cdp.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" }).catch(() => {})
+        await cdp.detach().catch(() => {})
+        await page.goto("about:blank").catch(() => {})
+      } catch { /* best effort */ }
+    }
     if (viewport) {
       await page.setViewport({
         width: viewport.width,
@@ -649,11 +1369,17 @@ class PuppeteerHandle implements BrowserHandle {
     }
     return new PuppeteerPage(page)
   }
-  async close() { await safeClose(this.browser.disconnect()); await safeClose(this.release()) }
+  async close() { if (this.kept) return; await safeClose(this.browser.disconnect()); await safeClose(this.release()) }
 }
 
 // ── Factory ───────────────────────────────────────────────────────────────────────────────────────
-export interface AcquireOpts { headless?: boolean; launchArgs?: string[]; watchdogMs?: number }
+export interface AcquireOpts {
+  headless?: boolean; launchArgs?: string[]; watchdogMs?: number
+  /** Resume: reconnect to the Steel session the stopped run left open under this key (see BrowserHandle.keepAlive); falls back to a new session when it has expired. */
+  reuseKey?: string
+  /** Authoring run that may stop resumable: give its Steel session the keep-alive time on top of the drive deadline. */
+  keepAliveHeadroom?: boolean
+}
 
 function mergeLocalChromiumArgs(args?: string[]): string[] {
   return Array.from(new Set(args ?? []))
@@ -671,6 +1397,29 @@ export class BrowserLaunchError extends Error {
     super(message)
     this.name = "BrowserLaunchError"
   }
+}
+
+/**
+ * The walk browser launch/connect never returned. Seen with Playwright's Chromium under Bun on Windows (the
+ * pipe/WebSocket transport hangs), which left the Verification Walk stuck BEFORE its first step with no heartbeat
+ * until the stale reaper killed the AutoSim as "stale heartbeat". A hung launch is not transient, so it is NOT retried.
+ */
+export class BrowserAcquireTimeoutError extends BrowserLaunchError {
+  constructor(readonly timeoutMs: number) {
+    super(
+      `The walk browser did not start within ${Math.round(timeoutMs / 1000)}s. Playwright's Chromium can hang on launch under Bun on Windows; ` +
+      `run the server where Playwright works (Linux/Node), or set AUTOSIM_CDP_URL to a remote browser. Override the wait with AUTOSIM_BROWSER_ACQUIRE_TIMEOUT_MS.`,
+    )
+    this.name = "BrowserAcquireTimeoutError"
+  }
+}
+
+/** Reject with BrowserAcquireTimeoutError if `p` has not settled within `ms` (the pending launch is abandoned). */
+export async function withAcquireTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([p, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new BrowserAcquireTimeoutError(ms)), ms) })])
+  } finally { if (timer) clearTimeout(timer) }
 }
 
 const REMOTE_HINT =
@@ -698,6 +1447,31 @@ export interface SteelSession {
   release: () => Promise<void>
 }
 
+/**
+ * Steel may accept POST /v1/sessions before the session's browser is ready to take a CDP WebSocket (self-hosted Steel: ~1-1.5 s;
+ * the first connect gets ECONNRESET / "Connection ended"). Retry ONLY those connection-level errors, bounded (default ~6 s total),
+ * so a slow start is not reported as a dead Steel - while a genuinely unreachable endpoint still fails with the original error.
+ */
+export function isTransientCdpConnectError(e: unknown): boolean {
+  return /ECONNRESET|ECONNREFUSED|Connection ended|socket hang up|socket connection was closed|Expected 101|Unexpected server response: (502|503|504)/i.test(String((e as any)?.message ?? e))
+}
+export async function connectWithTransientRetry<T>(
+  connect: () => Promise<T>,
+  opts: { tries?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<T> {
+  const tries = opts.tries ?? 6, delayMs = opts.delayMs ?? 1000
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  let lastErr: unknown
+  for (let i = 0; i < tries; i++) {
+    try { return await connect() } catch (e) {
+      lastErr = e
+      if (!isTransientCdpConnectError(e) || i === tries - 1) throw e
+      await sleep(delayMs)
+    }
+  }
+  throw lastErr
+}
+
 /** Steel CDP connect timeout (ms). Small so an unreachable/hung endpoint fails fast (never 30s+). */
 const STEEL_CONNECT_TIMEOUT_MS = Number(process.env.STEEL_CONNECT_TIMEOUT_MS) || 20_000
 
@@ -705,18 +1479,25 @@ const STEEL_CONNECT_TIMEOUT_MS = Number(process.env.STEEL_CONNECT_TIMEOUT_MS) ||
  * Create a Steel session (honoring STEEL_REGION), returning the resolved connect URL + a release fn.
  * Prefers the API-provided `websocketUrl` (region-correct); falls back to `${cdpBase}?apiKey&sessionId`.
  */
-export async function createSteelSession(cdpBase: string, key: string): Promise<SteelSession> {
+export async function createSteelSession(cdpBase: string, key: string, extraMs = 0): Promise<SteelSession> {
   const apiUrl = process.env.STEEL_API_URL ?? "https://api.steel.dev"
+  assertSteelEndpointAllowed(detectEnvironment().environment, apiUrl) // Dev/Production can never reach a local Steel (and Local never a remote one)
   const region = process.env.STEEL_REGION // e.g. "lax" (Los Angeles) or "iad" (Washington DC)
   // Steel's default session timeout is 300000ms (5m). Without this, a Steel browser dies at 5m even
   // when the app-side drive deadline (AUTOSIM_MAX_MS) is longer, so long runs get cut off by a dead
   // socket rather than a clean stall. Match the session timeout to the drive deadline + 60s headroom
   // so the app's deadline always fires first. Clamp to Steel's [60s, 6h] range.
   const driveMs = Number(process.env.AUTOSIM_MAX_MS) || 300_000
-  const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000))
+  // `extraMs` is the keep-alive window for an authoring run: if it stops resumable its session is left open so a resume can reuse
+  // the login. Finished / cancelled runs release at once, so this headroom only ever applies to a session kept for resume.
+  const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000 + extraMs))
   const body = JSON.stringify({ ...(region ? { region } : {}), timeout: sessionTimeout })
-  const res = await fetch(`${apiUrl}/v1/sessions`, {
+  // A dropped connection on session create ("The socket connection was closed unexpectedly") killed whole runs with no retry.
+  // ponytail: a create whose response was lost may leave an orphan session; Steel reaps it at its own `timeout`.
+  const res = await connectWithTransientRetry(() => fetch(`${apiUrl}/v1/sessions`, {
     method: "POST", headers: { "Steel-Api-Key": key, "Content-Type": "application/json" }, body,
+  }), { tries: 3 }).catch((e) => {
+    throw new BrowserLaunchError(`Steel API at ${new URL(apiUrl).host} is unreachable (${String((e as any)?.message ?? e)}). No browser was started and no local fallback was used. Check that Steel is running and STEEL_API_URL is correct.`, e)
   })
   if (!res.ok) {
     const text = await res.text().catch(() => "")
@@ -725,7 +1506,13 @@ export async function createSteelSession(cdpBase: string, key: string): Promise<
     )
   }
   const session: any = await res.json()
+  // A local (self-hosted) Steel runs ONE browser: creating a session replaces the previous one, and releasing that old id then
+  // closes the browser of the run now in progress ("Attempted to use detached Frame"). So a replaced session is never released,
+  // and sessions kept for resume are forgotten (their browser is gone; a resume of them simply starts a new session).
+  const single = isSingleBrowserSteel(apiUrl)
+  if (single) { latestSingleSteelSessionId = session.id; forgetKeptSteelSessions() }
   const release = async () => {
+    if (single && latestSingleSteelSessionId !== session.id) return
     await fetch(`${apiUrl}/v1/sessions/${session.id}/release`, { method: "POST", headers: { "Steel-Api-Key": key } }).catch(() => {})
   }
   // Prefer the region-correct websocketUrl the API returns; append apiKey if not already present.
@@ -773,7 +1560,7 @@ function localBrowserWatchdogMs(opts: AcquireOpts): number {
 }
 
 /**
- * Return a BrowserHandle (BrowserPage-based interface). Default: local Playwright.
+ * Return a BrowserHandle (BrowserPage-based interface). Steel is required (see steel-provider.ts): local Chromium only when explicitly opted in, Local only.
  * When AUTOSIM_CDP_URL is set: connect to a remote browser via Puppeteer over CDP.
  *   - If STEEL_API_KEY is also set, AUTOSIM_CDP_URL is treated as the Steel connect base
  *     (e.g. wss://connect.steel.dev): a Steel session is created, connected, and released on close.
@@ -783,7 +1570,11 @@ function localBrowserWatchdogMs(opts: AcquireOpts): number {
 export async function acquireBrowser(opts: AcquireOpts = {}): Promise<BrowserHandle> {
   const cdpBase = process.env.AUTOSIM_CDP_URL
   if (cdpBase) return await connectRemotePuppeteer(cdpBase, opts)
+  console.log(describeProvider(resolveBrowserProvider())) // Steel is required: throws unless local Chromium was explicitly opted into (Local only)
   const { chromium } = await import("playwright")
+  // Bun on Windows: Playwright's chromium.launch() never finishes (its pipe transport hangs under Bun), so local
+  // previews/authoring timed out. Launch the same Chromium through puppeteer-core (WebSocket transport) instead.
+  if (isBunOnWindows()) return await launchLocalPuppeteer(chromium.executablePath(), opts)
   const browser = await launchLocalChromium(chromium, opts)
   return new PlaywrightHandle(browser, localBrowserWatchdogMs(opts))
 }
@@ -797,7 +1588,7 @@ export async function acquireBrowser(opts: AcquireOpts = {}): Promise<BrowserHan
  * proxy (WS opens but target discovery never completes → 30s timeout), even from the co-located box.
  * Fix: connect with puppeteer-core FIRST (raw CDP — works), read the resolved devtools browser ws
  * endpoint, then hand THAT to Playwright's connectOverCDP (skips its broken discovery). Self-hosted
- * CDP (no key) connects directly. AUTOSIM_CDP_URL unset → local chromium.launch() (tested default).
+ * CDP (no key) connects directly. AUTOSIM_CDP_URL unset → error unless Local + AUTOSIM_ALLOW_LOCAL_CHROMIUM=1 (see steel-provider.ts).
  *
  * Session lifecycle: caller gets a `close()` that both disconnects the browser AND releases any
  * Steel session, so runners only need to call `bh.close()` in their `finally` block.
@@ -844,7 +1635,11 @@ export async function startCdpScreencast(
   onFrame: (frame: CdpScreencastFrame) => void,
   opts: CdpScreencastOptions = {},
 ): Promise<() => Promise<void>> {
-  const session = await page.context().newCDPSession(page)
+  // Playwright pages open the session from their context; the authoring drive's Steel pages (Puppeteer-style) open it from the page.
+  const anyPage = page as any
+  const session: any = typeof anyPage.context === "function"
+    ? await anyPage.context().newCDPSession(page)
+    : await anyPage.createCDPSession()
   const format = opts.format ?? "jpeg"
   const handler = (ev: any) => {
     const sessionId = Number(ev?.sessionId)
@@ -925,7 +1720,7 @@ export interface AcquirePlaywrightDeps {
 
 /**
  * Walker seam (trails-runner). Returns a native Playwright Browser handle. Routing:
- *   • AUTOSIM_CDP_URL unset → local chromium.launch() (byte-for-byte unchanged from before this seam).
+ *   • AUTOSIM_CDP_URL unset → error, unless Local + AUTOSIM_ALLOW_LOCAL_CHROMIUM=1 (or the test environment) allows local chromium.launch().
  *   • AUTOSIM_CDP_URL set   → connect to the remote browser (Steel / self-hosted CDP). If that connect
  *     FAILS (dead Steel session, unreachable endpoint), we do NOT let the scheduled/CI walk turn into a
  *     missed guard: we FALL BACK to a local browser so the walk still runs. The fallback is visible in
@@ -944,21 +1739,30 @@ export async function acquirePlaywrightBrowser(
     ?? (async (o: AcquireOpts, kind: string) => openLocalPlaywrightBrowser((await import("playwright")).chromium, o, kind))
 
   // Default (and byte-for-byte-unchanged) path: no remote endpoint configured → local browser.
-  if (!cdpBase) return await openLocal(opts, "local")
+  if (!cdpBase) {
+    console.log(describeProvider(resolveBrowserProvider())) // Steel is required: throws unless local Chromium was explicitly opted into (Local only)
+    return await openLocal(opts, "local")
+  }
 
   // Remote configured. Try it; on an infra failure fall back to local so guards still run.
   const acquireRemote = deps?.acquireRemote ?? acquireRemotePlaywrightBrowser
   try {
     return await acquireRemote(cdpBase, opts)
   } catch (e) {
-    const noFallback = process.env.AUTOSIM_CDP_NO_FALLBACK === "1"
-    if (noFallback) throw e
+    if (e instanceof SteelPolicyError) throw e // misconfiguration is never masked by a local fallback
     const msg = String((e as any)?.message ?? e)
-    // Visible-in-logs: a dead remote endpoint must never be a silent missed walk.
+    // Never silently switch browser environments: local fallback happens ONLY when explicitly permitted
+    // (AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1) and not vetoed by AUTOSIM_CDP_NO_FALLBACK=1.
+    const allowed = localFallbackAllowed(detectEnvironment().environment)
+    if (!allowed) {
+      throw new BrowserLaunchError(
+        `Remote browser (AUTOSIM_CDP_URL / Steel) is unavailable: ${msg}. No local fallback is configured, so the run was NOT started. ` +
+        `Fix the Steel connection (STEEL_API_KEY / STEEL_REGION / AUTOSIM_CDP_URL), or (Local environment only) set AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1 to explicitly permit a local Chromium.`, e,
+      )
+    }
     console.warn(
       `[trails-browser] remote walk browser at AUTOSIM_CDP_URL is unreachable (${msg}); ` +
-      `falling back to a LOCAL browser so the walk still runs. ` +
-      `Set AUTOSIM_CDP_NO_FALLBACK=1 to fail hard instead.`,
+      `AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1 is set, so using a LOCAL browser (kind=local-fallback).`,
     )
     return await openLocal(opts, "local-fallback")
   }
@@ -1002,6 +1806,8 @@ export interface WalkBrowserRetryOptions {
   attempts?: number
   /** Base backoff in ms for the jittered exponential backoff between attempts. Default 500. */
   baseDelayMs?: number
+  /** Per-attempt wall-clock limit for the launch/connect. Default 45s, or AUTOSIM_BROWSER_ACQUIRE_TIMEOUT_MS. */
+  attemptTimeoutMs?: number
   /** Injectable sleep (tests pass a no-op so retries are instant). */
   sleep?: (ms: number) => Promise<void>
   /** Injectable jitter source (tests). Default Math.random. */
@@ -1031,12 +1837,16 @@ export async function acquireWalkBrowser(
   const sleep = retry.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
   const rand = retry.rand ?? Math.random
   const acquire = retry.acquire ?? acquirePlaywrightBrowser
+  const envTimeout = Number(process.env.AUTOSIM_BROWSER_ACQUIRE_TIMEOUT_MS)
+  const attemptTimeoutMs = retry.attemptTimeoutMs ?? (Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 45_000)
   let lastErr: unknown
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      return await acquire(opts, retry.deps)
+      return await withAcquireTimeout(acquire(opts, retry.deps), attemptTimeoutMs)
     } catch (e) {
       lastErr = e
+      // A launch that hangs is not transient - fail fast instead of burning attempts x timeout.
+      if (e instanceof BrowserAcquireTimeoutError || e instanceof SteelPolicyError) break
       // Stop when we're out of attempts, or the failure is NOT a transient transport error.
       if (attempt >= attempts || !isInfraTransportError(e)) break
       // Jittered exponential backoff: base * 2^(attempt-1) * (0.5..1.5). Bounded — never unbounded.
@@ -1057,6 +1867,7 @@ export async function acquireWalkBrowser(
  * (Callers must NOT invoke this with AUTOSIM_CDP_URL unset.)
  */
 export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: AcquireOpts = {}): Promise<PlaywrightBrowserHandle> {
+  console.log(describeProvider(resolveBrowserProvider())) // throws SteelPolicyError on a missing key / wrong-environment endpoint, before any connection
   const { chromium } = await import("playwright")
   const key = process.env.STEEL_API_KEY
   if (key) {
@@ -1065,15 +1876,16 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     // puppeteer-core FIRST (its raw-CDP connect works against Steel — validated by the 2026-07-04
     // spike), read the resolved per-browser devtools endpoint, then attach Playwright to THAT resolved
     // ws://…/devtools/browser/<id> — which Playwright can do directly, skipping its broken discovery.
+    // Under Bun, Playwright attaches only thanks to patches/playwright-core@*.patch (Bun's built-in ws instead of the bundled one).
     const session = await createSteelSession(cdpBase, key)
     const { default: puppeteer } = await import("puppeteer-core") // lazy: local path never loads it
-    let pptr: any
-    let resolvedWs: string
+    // Puppeteer is only a readiness probe: its wsEndpoint() is the URL it was given, not a resolved one. It MUST disconnect
+    // before Playwright attaches - Steel's proxy does not serve a second CDP client on the session while the first is
+    // connected, so Playwright's connect hung until the 45s acquire timeout ("did not start within 45s", every step Not reached).
     try {
-      pptr = await puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null })
-      resolvedWs = pptr.wsEndpoint() // ws://HOST:PORT/devtools/browser/<id> — Playwright attaches to this
+      const pptr = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
+      await safeClose(pptr.disconnect())   // drops our connection only; the Steel browser stays up (same as PuppeteerHandle.keepAlive)
     } catch (e) {
-      try { await pptr?.disconnect?.() } catch {}
       await session.release().catch(() => {})
       throw new BrowserLaunchError(
         `Could not connect to the Steel remote browser at ${cdpBase} (${String((e as any)?.message ?? e)}). Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION.`, e,
@@ -1081,24 +1893,14 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
     }
     let browser: import("playwright").Browser
     try {
-      browser = await chromium.connectOverCDP(resolvedWs, { timeout: STEEL_CONNECT_TIMEOUT_MS })
+      browser = await chromium.connectOverCDP(session.connectUrl, { timeout: STEEL_CONNECT_TIMEOUT_MS })
     } catch (e) {
-      // Fall back to the puppeteer-provided endpoint via the Steel connect url if the resolved raw
-      // endpoint is not directly reachable (e.g. an internal host behind the proxy).
-      try {
-        browser = await chromium.connectOverCDP(session.connectUrl, { timeout: STEEL_CONNECT_TIMEOUT_MS })
-      } catch (e2) {
-        try { await pptr?.disconnect?.() } catch {}
-        await session.release().catch(() => {})
-        throw new BrowserLaunchError(
-          `Connected to Steel via puppeteer but Playwright could not attach (${String((e as any)?.message ?? e)}). ` +
-          `Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION and that the resolved CDP endpoint is reachable.`, e2,
-        )
-      }
+      await session.release().catch(() => {})
+      throw new BrowserLaunchError(
+        `Steel session is up but Playwright could not attach (${String((e as any)?.message ?? e)}). ` +
+        `Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION and that the Steel CDP endpoint is reachable.`, e,
+      )
     }
-    // Puppeteer only resolved the endpoint; Playwright now owns the browser. Disconnect puppeteer so it
-    // isn't a second CDP client holding the connection (best-effort; it never closes the remote browser).
-    try { await pptr?.disconnect?.() } catch {}
     return {
       browser,
       close: async () => { await safeClose(browser.close()); await safeClose(session.release()) },
@@ -1118,21 +1920,59 @@ export async function acquireRemotePlaywrightBrowser(cdpBase: string, _opts: Acq
   return { browser, close: () => safeClose(browser.close()), kind: "cdp-remote" }
 }
 
+function isBunOnWindows(): boolean { return !!(process.versions as any).bun && process.platform === "win32" }
+
+/** Local Chromium via puppeteer-core — the path that works under Bun on Windows (see acquireBrowser). Closing kills the process. */
+async function launchLocalPuppeteer(executablePath: string, opts: AcquireOpts): Promise<BrowserHandle> {
+  const { default: puppeteer } = await import("puppeteer-core")
+  let browser: any
+  try {
+    // --single-process (a Linux prod memory flag in CHROMIUM_PROD_ARGS) crashes Chromium on Windows at the
+    // first keystroke ("Input.dispatchKeyEvent: Target closed"), so drop it on this Windows-only path.
+    const args = (opts.launchArgs ?? []).filter(a => a !== "--single-process")
+    browser = await puppeteer.launch({ executablePath, headless: opts.headless ?? true, args, defaultViewport: null, timeout: 30_000 })
+  } catch (e) {
+    throw new BrowserLaunchError(
+      "Could not start a local browser (" + String((e as any)?.message ?? e) + "). Install Playwright's Chromium on the host (bunx playwright install chromium), or run walks remotely. " + REMOTE_HINT, e,
+    )
+  }
+  const proc = browser.process?.()
+  // proc.kill() ends only the parent on Windows and leaves Chromium's renderer/GPU children running — kill the whole tree.
+  const killTree = async () => {
+    try {
+      if (proc?.pid) (await import("node:child_process")).spawnSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" })
+    } catch { }
+    try { proc?.kill() } catch { }
+  }
+  return new PuppeteerHandle(browser, killTree, "local-bun-win")
+}
+
 async function connectRemotePuppeteer(cdpBase: string, _opts: AcquireOpts): Promise<BrowserHandle> {
+  console.log(describeProvider(resolveBrowserProvider()))
   const { default: puppeteer } = await import("puppeteer-core") // lazy: prod (flag off) never loads it
   const key = process.env.STEEL_API_KEY
   if (key) {
-    const session = await createSteelSession(cdpBase, key)
+    // Resume: take back the session the stopped run left open (still logged in). Expired / unreachable -> a new session below.
+    if (_opts.reuseKey) {
+      const kept = takeKeptSteelSession(_opts.reuseKey)
+      if (kept) {
+        try {
+          const browser = await puppeteer.connect({ browserWSEndpoint: kept.connectUrl, defaultViewport: null })
+          return new PuppeteerHandle(browser, kept.release, kept.region, kept)
+        } catch { await kept.release().catch(() => {}) }
+      }
+    }
+    const session = await createSteelSession(cdpBase, key, _opts.keepAliveHeadroom ? STEEL_KEEPALIVE_MS : 0)
     let browser: any
     try {
-      browser = await puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null })
+      browser = await connectWithTransientRetry(() => puppeteer.connect({ browserWSEndpoint: session.connectUrl, defaultViewport: null }))
     } catch (e) {
       await session.release().catch(() => {})
       throw new BrowserLaunchError(
         `Could not connect to the Steel remote browser at ${cdpBase} (${String((e as any)?.message ?? e)}). Check AUTOSIM_CDP_URL / STEEL_API_KEY / STEEL_REGION.`, e,
       )
     }
-    return new PuppeteerHandle(browser, session.release, session.region)
+    return new PuppeteerHandle(browser, session.release, session.region, session)
   }
   const browser = await puppeteer.connect({ browserWSEndpoint: cdpBase, defaultViewport: null })
   return new PuppeteerHandle(browser, async () => {}, "remote")

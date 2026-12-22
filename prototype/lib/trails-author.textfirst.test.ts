@@ -48,7 +48,7 @@ describe("buildAuthorMessages project instructions", () => {
     const inst = "Use data-testid selectors. Always wait for spinner to disappear."
     const msgs = buildAuthorMessages({ ...base, screenshotB64: "" }, inst)
     const sysContent = String(msgs[0].content)
-    expect(sysContent).toContain("PROJECT INSTRUCTIONS:")
+    expect(sysContent).toMatch(/PROJECT INSTRUCTIONS\b/)   // Phase 0: the prompt header is "PROJECT INSTRUCTIONS —" (stale ":" assertion; wording is not behaviour)
     expect(sysContent).toContain(inst)
   })
   test("instructions also visible in user message body (text-only path)", () => {

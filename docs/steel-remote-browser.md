@@ -1,19 +1,20 @@
-# Steel remote-browser seam (AUTOSIM_CDP_URL)
+# Steel remote-browser provider (AUTOSIM_CDP_URL)
 
-AutoSim browser work — both the **authoring drive** (`trails-author`) and the **walk engine**
-(`trails-runner`) — can be routed to a remote Chromium via two env vars.  Setting them moves the
-heavyweight Chromium process off the 1 GB prod box without any code change.
+**Steel is the required browser provider in every environment** (Local, Dev, Production). AutoSim browser work — the **authoring drive** (`trails-author`) and the **walk engine** (`trails-runner`) — always runs on a Steel browser reached over CDP. If Steel is not configured, or the environment is unknown, the run **fails with a clear error and starts no browser**; it never silently becomes a local Chromium. Local Chromium exists only as an explicit, Local-only opt-in (see "Two different Chromium switches"). The decision matrix, detection rules and per-deployment variables are in "Environment-aware provider selection" below.
 
 ## Env vars
 
 | Variable | Required? | Description |
 |---|---|---|
-| `AUTOSIM_CDP_URL` | gate | CDP WebSocket base URL (e.g. `wss://connect.steel.dev`). When set, ALL AutoSim browser work routes remote. When absent, local `chromium.launch()` is used (current prod default). |
-| `STEEL_API_KEY` | optional | If set alongside `AUTOSIM_CDP_URL`, a [Steel.dev](https://steel.dev) session is created on every run and released on close. |
-| `STEEL_API_URL` | optional | Steel REST API base (default `https://api.steel.dev`). Override for self-hosted Steel. |
-| `STEEL_REGION` | optional | Steel session region: `lax` (Los Angeles) or `iad` (Washington DC). **Recommended: `iad`** (US-east, closest to the Vultr prod box → lowest CDP RTT). Unset → Steel's default region. |
-| `STEEL_CONNECT_TIMEOUT_MS` | optional | CDP connect timeout in ms (default `20000`). Bounds the Playwright attach so an unreachable endpoint fails fast with a `BrowserLaunchError` instead of hanging. |
-| `AUTOSIM_CDP_NO_FALLBACK` | optional | Walk engine only. When `1`, a dead remote endpoint FAILS HARD (RED crash) instead of falling back to a local browser. Default (unset) → **fall back to local** so a dead Steel session never becomes a missed scheduled/CI guard (KLAVITYKLA-278). |
+| `KLAV_ENV` | **required** | `local` | `dev` | `production`. Selects the provider rules. Unset/unknown fails closed. |
+| `AUTOSIM_CDP_URL` | **required** | CDP WebSocket base URL of this environment's Steel (Local `ws://localhost:3000`; Dev/Production `wss://…`). When absent the run fails (Local may opt in to Chromium). |
+| `STEEL_API_KEY` | **required** | Steel API key. Dev/Production: that deployment's own key. Local: any non-empty placeholder. |
+| `STEEL_API_URL` | **required** (Local, and any non-cloud Steel) | Steel REST API base. Local `http://localhost:3000`. Dev/Production https; defaults to `https://api.steel.dev` if unset. |
+| `STEEL_REGION` | optional | Steel session region: `lax` or `iad` (recommended `iad` for the Vultr box). |
+| `STEEL_CONNECT_TIMEOUT_MS` | optional | CDP connect timeout in ms (default `20000`). |
+| `AUTOSIM_ALLOW_LOCAL_CHROMIUM` | optional, **Local only** | Use local Chromium instead of Steel. Ignored elsewhere. |
+| `AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK` | optional, **Local only** | Use local Chromium after a Steel connection failure (walks). Ignored elsewhere. |
+| `AUTOSIM_CDP_NO_FALLBACK` | optional | `1` always vetoes any fallback. |
 
 ## Authoring drive (`acquireBrowser` → Puppeteer-over-CDP)
 
@@ -48,45 +49,31 @@ against Steel, per the 2026-07-04 spike):
 The authoring drive (`acquireBrowser` → puppeteer only) was already correct and now shares the same
 `createSteelSession()` (websocketUrl + region) helper.
 
-### Health check + local fallback (KLAVITYKLA-278)
+### Failure behaviour (KLAVITYKLA-278, policy changed)
 
-The walk engine is the recurring-volume path (scheduled trails + CI-triggered walks all go through
-`walkTrail` → `acquirePlaywrightBrowser`). A dead Steel session or an unreachable remote endpoint must
-**not** turn a guard into a silent RED "crash" with an empty report. So `acquirePlaywrightBrowser`
-now treats the remote connect as a **health check**: if `acquireRemotePlaywrightBrowser()` throws a
-`BrowserLaunchError` (session-create 5xx, connect timeout, unreachable host), the walk **falls back to
-a local Chromium** so the guard still runs. The fallback is visible two ways:
-
-1. a `console.warn` line — `remote walk browser at AUTOSIM_CDP_URL is unreachable (…); falling back to
-   a LOCAL browser …`, and
-2. the walk's `summary.browserKind` is recorded as **`local-fallback`** (vs `local` / `steel:<region>`
-   / `cdp-remote`), so the walk report shows which browser actually ran it.
-
-Set `AUTOSIM_CDP_NO_FALLBACK=1` to opt out (strict remote-only: the original `BrowserLaunchError`
-propagates and the walk finalizes RED as a crash, as before). With `AUTOSIM_CDP_URL` **unset** the
-remote path is never touched — behavior is byte-for-byte the local default.
+The walk engine (scheduled trails, CI walks and UI Replay) goes through `walkTrail` → `acquirePlaywrightBrowser`. If the Steel connect fails (session-create 5xx, connect timeout, unreachable host) the run **fails with a clear, actionable `BrowserLaunchError`** and no other browser is started: "Remote browser (AUTOSIM_CDP_URL / Steel) is unavailable: <cause>. No local fallback is configured, so the run was NOT started." The only exception is the Local-only `AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1` (run reported as `local-fallback`). Authoring never falls back.
 
 ## Routing table
 
-| AUTOSIM_CDP_URL | STEEL_API_KEY | authoring | walks |
+| Environment | `AUTOSIM_CDP_URL` | authoring | walks |
 |---|---|---|---|
-| unset | — | local Chromium | local Chromium |
-| set | unset | Puppeteer connect (self-hosted CDP) | connectOverCDP (self-hosted CDP) |
-| set | set | Steel session + Puppeteer | Steel session + **puppeteer-bridge → Playwright** |
+| any | unset | **error** (Local + `AUTOSIM_ALLOW_LOCAL_CHROMIUM=1`: local Chromium) | **error** (same exception) |
+| Local | ws://localhost… + key | local Steel session + Puppeteer | local Steel session + puppeteer-bridge → Playwright |
+| Dev / Production | wss://… + key | that environment's Steel + Puppeteer | that environment's Steel + puppeteer-bridge → Playwright |
+| unknown | any | **error** | **error** |
 
-## Enabling on prod (NOT YET — seam only)
-
-The seam is in place and tested.  To activate for production:
+## Enabling on a deployment
 
 ```bash
-# In /etc/klav/klav.env on the Vultr box:
-AUTOSIM_CDP_URL=wss://connect.steel.dev
-STEEL_API_KEY=<your-steel-api-key>
-STEEL_REGION=iad          # US-east — closest to the Vultr box (lowest CDP RTT)
+# In that deployment's own env file (e.g. /etc/klav/klav.env on the Vultr box) - Dev and Production have DIFFERENT values:
+KLAV_ENV=production            # or dev
+AUTOSIM_CDP_URL=wss://<this environment's steel connect host>
+STEEL_API_URL=https://<this environment's steel api host>
+STEEL_API_KEY=<this environment's steel api key>
+STEEL_REGION=iad               # optional
 ```
 
-Then `systemctl restart klav`.  Verify with a test AutoSim run — the walk log will include
-`steel:<region>` in the browser kind field once connected.
+Then `systemctl restart klav`. Verify with a test AutoSim run — the walk log shows `[steel-provider] env=… provider=steel-remote` and the browser kind `steel:<region>`.
 
 ### Prod-verify step (KLAVITYKLA-195 / 278)
 
@@ -106,3 +93,51 @@ To verify on prod after this ships:
 
 Cost estimate: ~$0 base + ~$0.10/browser-hour (100 free hrs/mo on Steel Starter).  See
 `klavity_autosim_cost_bench` memory for the full bench.
+
+## Environment-aware provider selection (`prototype/lib/steel-provider.ts`)
+
+**Steel is required in every environment.** If it is not configured, the run fails with a clear error naming the environment; it never silently becomes a local Chromium.
+
+### Environment detection (`KLAV_ENV` is authoritative)
+| `KLAV_ENV` | Environment |
+|---|---|
+| `local` (`localhost`) | Local |
+| `dev` (`development`, `staging`, `stage`, `qa`) | Dev |
+| `production` (`prod`) | Production |
+| `test`, `ci` | Test/CI exception (below) |
+| unset | `NODE_ENV=production` → Production; `NODE_ENV=test` → Test; anything else (including `NODE_ENV=development`) → **unknown** |
+| any other value | error (never guessed) |
+
+Hostnames are never used. Unknown fails closed: no browser starts, whatever else is configured.
+
+### Decision matrix
+| Environment | Steel | Local Chromium |
+|---|---|---|
+| Local | local Steel: `STEEL_API_URL=http://localhost:3000`, `AUTOSIM_CDP_URL=ws://localhost:3000`, any non-empty `STEEL_API_KEY`; a remote host is refused | only with `AUTOSIM_ALLOW_LOCAL_CHROMIUM=1` (instead of Steel) or `AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1` (after a Steel failure); `AUTOSIM_CDP_NO_FALLBACK=1` always vetoes |
+| Dev | its own remote Steel: `STEEL_API_URL` (https; default `https://api.steel.dev`), `AUTOSIM_CDP_URL` (wss), `STEEL_API_KEY`; loopback / `host.docker.internal` / non-TLS refused | never (flags ignored) |
+| Production | same as Dev, with Production's own endpoint and key | never (flags ignored) |
+| unknown | none: fails closed | never |
+
+Misconfiguration raises `SteelPolicyError` before any request is made; it is never retried and never masked by a fallback. Each acquire logs `[steel-provider] env=… provider=… api=<host> cdp=<host> apiKey=set|unset` (no keys, no query strings).
+
+### Test/CI exception and its isolation
+The Test environment (`KLAV_ENV=test|ci` or `NODE_ENV=test`) behaves like Local and allows Chromium without opt-in so unit tests need no Steel. It is honoured **only when the process is a test run** (`Bun.main` is a `*.test.*`/`*.spec.*` file). A deployed server's main script is `server.ts`, so `NODE_ENV=test` or `KLAV_ENV=test` on a deployment **fails closed** instead of enabling Chromium. An explicit `KLAV_ENV=local|dev|production` always wins over `NODE_ENV=test`. Servers spawned by tests are not test runs; to use a browser they need explicit Local Steel (or `KLAV_ENV=local` with `AUTOSIM_ALLOW_LOCAL_CHROMIUM=1`).
+
+### Two different Chromium switches (Local only)
+| Variable | When it applies | What it does |
+|---|---|---|
+| `AUTOSIM_ALLOW_LOCAL_CHROMIUM=1` | Steel is **not configured** (`AUTOSIM_CDP_URL` unset) | Chooses local Chromium **instead of** Steel, deliberately and from the start. Runs report `kind=local`. |
+| `AUTOSIM_CDP_ALLOW_LOCAL_FALLBACK=1` | Steel **is** configured but the connection fails | Permits local Chromium **after** the Steel failure (walk engine only). Logged with a warning; runs report `local-fallback`. |
+
+Both are honoured only in Local (and the test environment). In Dev, Production and unknown they are ignored. `AUTOSIM_CDP_NO_FALLBACK=1` vetoes the fallback everywhere. Authoring (`acquireBrowser`) never falls back.
+
+### Required variables per deployment
+| Variable | Local | Dev | Production |
+|---|---|---|---|
+| `KLAV_ENV` | `local` | `dev` | `production` |
+| `AUTOSIM_CDP_URL` | `ws://localhost:3000` | Dev Steel connect URL (wss) | Production Steel connect URL (wss) |
+| `STEEL_API_URL` | `http://localhost:3000` | Dev Steel API (https) | Production Steel API (https) |
+| `STEEL_API_KEY` | any non-empty placeholder | Dev key | Production key |
+| optional | `STEEL_REGION`, `STEEL_CONNECT_TIMEOUT_MS` | same | same |
+
+Never commit keys; each deployment keeps its own `.env`.

@@ -19,7 +19,7 @@ test("the timeline drops the deleted comment everywhere and repaints, recomputin
   expect(handler).toContain("deletedCommentIds.add(")
   expect(handler).toContain("localComments.splice(")
   expect(handler).toContain('_tktReads.delete(String(ticketId) + "|timeline")')
-  expect(handler).toContain("paintTimeline(lastServerItems)")
+  expect(handler).toContain("paintTimeline(_lastServerItems)")
   // paintTimeline filters deleted comments out of server items, so a stale read can't resurrect one
   expect(html).toContain('deletedCommentIds.has(String(it.id))')
   // and the tab count is derived from the painted comment list

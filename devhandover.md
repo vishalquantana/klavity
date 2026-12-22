@@ -125,8 +125,10 @@ Two sets — one for the Klavity-internal self-hosted Plane, one for the Klavity
 
 | Variable | Purpose |
 |----------|---------|
-| `AUTOSIM_CDP_URL` | `wss://connect.steel.dev` — activates Steel.dev cloud browser |
-| `STEEL_API_KEY` | Steel.dev API key |
+| `KLAV_ENV` | **Required.** `local` / `dev` / `production` - selects the Steel provider rules; unset fails closed (see docs/steel-remote-browser.md) |
+| `AUTOSIM_CDP_URL` | **Required.** This environment's Steel CDP URL (`wss://…`); without it AutoSims browsers do not start |
+| `STEEL_API_URL` | This environment's Steel API (https; default `https://api.steel.dev`) |
+| `STEEL_API_KEY` | **Required.** This environment's own Steel API key |
 | `STEEL_REGION` | Steel region e.g. `iad` |
 | `TRAILS_DEMO_PROJECT_ID` | Project ID used for the public demo AutoSim |
 

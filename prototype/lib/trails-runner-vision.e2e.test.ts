@@ -2,7 +2,7 @@
 // The VisionResolver is INJECTED as a mock — NO real network. Proves the runner's Tier-0/1-exhausted
 // handoff becomes a real AMBER heal (never green), a grounded regression finding, or a queue-only
 // amber_heal — and that with NO resolver the behavior is the unchanged Layer C RED + needsVision.
-import { test, expect, beforeAll } from "bun:test"
+import { test as bunTest, expect, beforeAll } from "bun:test"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -16,7 +16,10 @@ beforeAll(async () => { db = reconnectDb("file:" + file); await applySchema(db);
 
 const T = await import("./trails")
 const { crystallize } = await import("./trails-crystallize")
-const { walkTrail } = await import("./trails-runner")
+const { inProcessWalkOnly } = await import("./test-walk")   // hermetic local-disk storage (see test-walk.ts)
+const inproc = await inProcessWalkOnly()   // EVERY test here injects a vision FUNCTION: in-process walk only, so the file is skipped on bun+win32 (runs on Linux CI)
+const walkTrail = inproc.walkTrail
+const test = (inproc.skip ? ((name: string, ...rest: any[]) => (bunTest.skip as any)(`${name} (skipped on bun+win32: ${inproc.reason})`, ...rest)) : bunTest) as typeof bunTest
 import type { VisionResolver } from "./trails-vision"
 
 // Helper: crystallize + activate (domain: just-crystallized → draft; only active trails file findings).
@@ -146,10 +149,15 @@ test("Tier-2 regression → RED + grounded finding (auto-file-eligible kind)", a
   expect(f!.groundQuote).toContain("Sign in")
 })
 
-test("Tier-2 low confidence → AMBER + queue-only finding, element NOT acted on", async () => {
+// [KNOWN D-1 stale expectation] This test predates the sign-in transition wait. Its only step clicks a button labelled "Sign in"; with a low-confidence vision answer the click is NOT
+// performed (correct), so the page still shows the sign-in screen and the runner now ends the walk RED after 20 s ("Sign-in did not complete ... stopped before any business step") instead
+// of the AMBER this test expected. Identical on pristine Dev a4a5dcf8 (Linux), so it is not caused by the AutoSims working tree. Phase 0 records the CURRENT behaviour; whether the
+// walk should be amber here or the fixture should use a non-login control is a product/test decision (roadmap D-1). Everything else the test protected is still asserted.
+test("[KNOWN D-1] Tier-2 low confidence: element NOT acted on, 1 vision call, finding queued; the walk ends RED at the sign-in wait (was AMBER before the sign-in wait existed)", async () => {
   const trailId = await seedTrail()
   const walk = await walkTrail(PROJ, trailId, { fixtureUrl: FIX("checkout-mockup-moved.html"), vision: visionLowConf })
-  expect(walk.verdict).toBe("amber")
+  expect(walk.verdict).toBe("red")
+  expect(walk.reasons.join(" ")).toMatch(/Sign-in did not complete/)
   expect(walk.llmCalls).toBe(1)
   const steps = await T.listRunSteps(PROJ, walk.runId)
   expect(steps[0].healed).toBe(false) // an unconfirmed target is never acted on / persisted

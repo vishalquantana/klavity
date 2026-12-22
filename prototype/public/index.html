@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script src="/project-history.js"></script>
 <script type="text/javascript">
     (function(c,l,a,r,i,t,y){
         c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
@@ -145,6 +146,16 @@
   .dsm { font-size:12px; padding:7px 12px; }
   @keyframes dockIn { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:none; } }
   .dock-sim.in { animation: dockIn .35s ease; }
+  /* KD-2879: unsaved Sims list on the Import tab */
+  .extract-dock { margin: 14px 0 6px; padding: 14px; border: 1px dashed var(--line); border-radius: 16px; background: var(--ink); }
+  .extract-dock[hidden] { display: none; }
+  .xd-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .xd-title { font-size: 13px; font-weight: 700; }
+  .xd-sub { font-size: 11.5px; color: var(--paper-faint); }
+  .xd-saveall { margin-left: auto; }
+  .ds-drafttag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--amber, #d98324); margin-top: 6px; }
+  .dock-sim { transition: box-shadow .3s, border-color .3s; }
+  .dock-sim.ds-focus { border-color: var(--indigo); box-shadow: 0 0 0 3px var(--indigo); }
   .ds-type { font-size: 10px; font-weight: 700; border-radius: 4px; padding: 2px 7px; margin-left: auto; }
   .t-client{background:rgba(99,102,241,.15);color:var(--blue)}.t-internal{background:var(--ink-4);color:var(--paper-dim)}
   .ds-insights { font-size: 11.5px; line-height: 1.5; color:var(--paper-dim); margin-top:8px; }
@@ -303,6 +314,9 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 /* studio takes over the full page when ?sim= is active — hide the legacy funnel chrome */
 .wrap.ss-active #rail,
 .wrap.ss-active > .grid{display:none !important}
+/* KD-1458: a ?sim= deep link ("Open in Studio") hides the funnel from first paint and shows this
+   placeholder until the Sim loads — otherwise the funnel page flashed before the edit view. */
+.wrap.ss-pending::after{content:"Loading Sim…";display:block;margin-top:10px;padding:48px 16px;text-align:center;font-size:13px;color:var(--paper-faint);border:1px solid var(--line);border-radius:16px;background:var(--ink)}
 #ssHost{margin-top:10px}
 .ss-grid{display:flex;min-height:0;height:calc(100vh - 120px);max-height:760px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--ink)}
 .ss-col{display:flex;flex-direction:column;min-height:0;overflow:hidden}
@@ -443,6 +457,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .ss-newform{background:var(--ink-2);border:1px solid var(--indigo-soft);border-radius:14px;padding:14px 16px;margin:12px 16px}
 .ss-newform input,.ss-newform select,.ss-newform textarea{width:100%;font-family:var(--body);font-size:13px;color:var(--paper);background:var(--ink-3);border:1px solid var(--line);border-radius:9px;padding:7px 10px;outline:none;margin-bottom:7px}
 .ss-toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--paper);color:var(--ink);font-size:13px;font-weight:600;padding:10px 18px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:60;animation:ss-fade .2s ease}
+.ss-toast-ok,.ss-toast-err{display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px)}
+.ss-toast-ic{display:inline-flex;flex:none}
+.ss-toast-ok .ss-toast-ic{color:#22c55e}
+.ss-toast-err .ss-toast-ic{color:#ef4444}
 
 /* COLUMN 3 — inspector */
 .ss-col3{width:368px;flex:none;background:var(--ink-2);border-left:1px solid var(--line)}
@@ -534,7 +552,42 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .driver-popover.klav-tour .driver-popover-arrow-side-right{border-right-color:var(--ink-2)}
 .driver-popover.klav-tour .driver-popover-arrow-side-top{border-top-color:var(--ink-2)}
 .driver-popover.klav-tour .driver-popover-arrow-side-bottom{border-bottom-color:var(--ink-2)}
+/* klavConfirm() — in-app confirmation dialog (replaces the browser-native confirm(), which showed "<host> says …").
+   Self-contained port of the dashboard's KD-1006 dialog: this page has no .modal/.btn classes, so everything is kc-prefixed. */
+.kc-bg{position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,12,9,.45);animation:kc-fade .16s ease-out}
+.kc{width:100%;max-width:448px;background:var(--ink-2);color:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 60px rgba(25,20,15,.35);overflow:hidden;text-align:left;animation:kc-pop .16s ease-out}
+.kc-head{display:flex;align-items:flex-start;gap:16px;padding:24px 24px 20px}
+.kc-ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--indigo);background:rgba(99,102,241,.12)}
+.kc-danger .kc-ic{color:var(--rose);background:rgba(219,39,119,.12)}
+.kc-text{flex:1;min-width:0;padding-top:1px}
+.kc-title{font-family:var(--display);font-weight:500;font-size:19px;line-height:1.3;margin:0 0 6px;color:var(--paper);overflow-wrap:anywhere}
+.kc-msg{margin:0;font-size:14px;line-height:1.55;color:var(--paper-dim);overflow-wrap:anywhere;white-space:pre-line}
+.kc-acts{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid var(--line);background:var(--ink)}
+.kc-btn{min-width:96px;height:38px;padding:0 16px;border-radius:9px;font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap;border:1px solid var(--line-2);background:var(--ink-2);color:var(--paper)}
+.kc-btn:hover{background:var(--ink-4)}
+.kc-ok{background:var(--indigo);border-color:var(--indigo);color:#fff}
+.kc-danger .kc-ok{background:#dc2626;border-color:#dc2626}
+.kc-ok:hover{background:var(--indigo);filter:brightness(1.08)}
+.kc-danger .kc-ok:hover{background:#dc2626}
+.kc-btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(99,102,241,.35)}
+@keyframes kc-fade{from{opacity:0}}
+@keyframes kc-pop{from{opacity:0;transform:translateY(6px) scale(.98)}}
+@media (max-width:480px){
+  .kc-bg{padding:16px}
+  .kc-head{gap:12px;padding:20px 18px 16px}
+  .kc-ic{width:36px;height:36px;border-radius:10px}
+  .kc-acts{flex-direction:column-reverse;align-items:stretch;padding:12px 18px}
+  .kc-btn{width:100%}
+}
+@media (prefers-reduced-motion:reduce){.kc-bg,.kc{animation:none}}
 </style>
+<script>try{if(window.top!==window.self)document.documentElement.classList.add('embed')}catch(e){document.documentElement.classList.add('embed')}</script>
+<style>/* embed mode: shown inside the dashboard shell (own sidebar, top bar and project switcher) */
+/* the shell shows the page heading and owns the theme switch; !important beats the inline display:flex loadStudioProjects() sets */
+html.embed #appLogo,html.embed #backDash,html.embed #studioProj,html.embed #appTitle,html.embed #appTitle~.sub,html.embed #themeToggle,html.embed #connectExtBtn,html.embed #connectStatus{display:none !important}
+html.embed .head{display:none}
+</style>
+<script>/* follow the shell's light/dark switch live */ window.addEventListener('storage',function(e){if(e.key!=='klav-theme')return;if(e.newValue==='dark')document.documentElement.setAttribute('data-theme','dark');else document.documentElement.removeAttribute('data-theme')})</script>
 </head>
 <body>
 <div id="devbar" style="display:none">
@@ -549,10 +602,12 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   <button class="dbclear" id="devClear">Clear cache</button>
 </div>
 <div class="wrap">
+  <script>/* KD-1458: decide before first paint, so the funnel never flashes on a ?sim= deep link */ try { if (new URLSearchParams(location.search).get("sim")) document.currentScript.parentElement.classList.add("ss-active", "ss-pending") } catch (e) {}</script>
   <div class="head">
     <div class="logo" id="appLogo" style="cursor:default"><img src="/favicon.svg" width="34" height="34" alt="Klavity" /></div>
     <div>
-      <h1>Klavity · Sims Studio</h1>
+      <h1 id="appTitle">Klavity · Sims Studio</h1>
+      <script>/* KD-1458: the ?sim= edit view gets its own heading, set before first paint */ try { if (document.currentScript.closest(".wrap").classList.contains("ss-pending")) document.getElementById("appTitle").textContent = "Klavity · Sims Edit" } catch (e) {}</script>
       <div class="sub">Add a Sim, then watch one review this page and file what it finds.</div>
     </div>
     <div class="studio-proj" id="studioProj" style="margin-left:auto">
@@ -562,7 +617,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
     <button class="ext-btn" id="connectExtBtn" disabled>Checking extension…</button>
     <div id="connectStatus" class="status" style="margin:0;min-height:0"></div>
     <button class="tour-btn" id="tourBtn" type="button" aria-label="Take the Studio tour" title="Take the tour"><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z" /><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z" /><path d="M16 17h4" /><path d="M4 13h4" /></svg></button>
-    <a href="/dashboard" id="backDash" style="font-size:13px;color:var(--blue);text-decoration:none">← Dashboard</a>
+    <a href="/dashboard#sims" id="backDash" aria-label="Back to Sims" style="font-size:13px;color:var(--blue);text-decoration:none">← Sims</a>
   </div>
 
   <!-- THE single number line (the only step numbers on the page) -->
@@ -604,6 +659,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
         </div>
         <input type="file" id="transcriptFile" accept=".txt,.md,.markdown,.vtt,.srt,.text,text/*" style="display:none" />
         <div class="status" id="extractStatus"></div>
+        <!-- KD-2879: unsaved (extracted / preset / brief) Sims wait here; saving one moves it to "Your Sims". -->
+        <div id="extractDock" class="extract-dock" hidden></div>
         <div class="orsep">— or, no transcript yet? —</div>
         <div class="label">Start from a preset</div>
         <div class="presets" id="presets"></div>
@@ -717,6 +774,21 @@ let sims = []
 // not the account's default one. No param → server falls back to the first project.
 function studioProjectId() { try { return new URLSearchParams(location.search).get("project") } catch (e) { return null } }
 function studioSimId() { try { return new URLSearchParams(location.search).get("sim") } catch (e) { return null } }
+// KD-3242: "Open in Studio" from a Sim profile passes ?focus=<simId>; the Studio scrolls that Sim into view.
+function studioFocusId() { try { return new URLSearchParams(location.search).get("focus") } catch (e) { return null } }
+let dockFocusDone = false
+function focusDockSim() {
+  const id = studioFocusId()
+  if (!id || dockFocusDone) return
+  const el = Array.from($("dock").querySelectorAll(".dock-sim")).find(d => d.dataset.simId === id)
+  if (!el) return
+  dockFocusDone = true // once per page load: later re-renders (filter toggle, edits) must not yank the scroll back
+  setTimeout(() => {
+    el.scrollIntoView({ behavior: "smooth", block: "center" })
+    el.classList.add("ds-focus")
+    setTimeout(() => el.classList.remove("ds-focus"), 2400)
+  }, 80)
+}
 function pq(path) { const p = studioProjectId(); if (!p) return path; return path + (path.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(p) }
 // Resolve the active Studio project with precedence (KLAVITYKLA-47):
 //   ?project= URL param, IF it names one of the user's projects (guards stale/foreign deep links)
@@ -743,14 +815,27 @@ async function apiSaveSim(sim) {
 }
 async function apiDeleteSim(sim) {
   if (!sim._id) return
-  await fetch(pq(`/api/personas/${sim._id}`), { method: "DELETE" })
+  const r = await fetch(pq(`/api/personas/${sim._id}`), { method: "DELETE" })
+  // Surface a failed delete so the caller doesn't report success (or drop the card) when the Sim is still saved.
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}))
+    throw new Error(d.error || `HTTP ${r.status}`)
+  }
+}
+// KD-1458: the ?sim= target couldn't be shown — drop the pre-paint placeholder and fall back to the funnel.
+function ssCancelPending() {
+  const wrap = document.querySelector('.wrap')
+  if (wrap && wrap.classList.contains('ss-pending')) {
+    wrap.classList.remove('ss-pending', 'ss-active')
+    const t = document.getElementById('appTitle'); if (t) t.textContent = 'Klavity · Sims Studio'
+  }
 }
 async function loadSavedSims() {
   try {
     const r = await fetch(pq("/api/personas"))
-    if (!r.ok) return
+    if (!r.ok) { ssCancelPending(); return }
     const d = await r.json()
-    if (!Array.isArray(d.personas) || !d.personas.length) return
+    if (!Array.isArray(d.personas) || !d.personas.length) { ssCancelPending(); return }
     // Merge: keep any unsaved session sims, prepend saved ones
     const savedIds = new Set(d.personas.map(p => p.id))
     sims = [
@@ -765,10 +850,12 @@ async function loadSavedSims() {
     if (focusSim) {
       renderStudio(focusSim)
     } else {
+      ssCancelPending()
       renderDock(); updateFlow()
       if (sims.length) switchL1Tab('sims')
+      focusDockSim()
     }
-  } catch(e) { /* not logged in or offline, no-op */ }
+  } catch(e) { ssCancelPending() /* not logged in or offline */ }
 }
 
 $("clearBtn").onclick = () => { $("transcript").value = ""; }
@@ -806,6 +893,38 @@ ta.addEventListener("drop", async (e) => {
   }
 })
 
+// KD-2879: Extract used to REPLACE the list (`sims = personas`), so every previously created Sim vanished from
+// "Your Sims". Append the extracted Sims instead, skipping any already in the list (same name + role).
+// Returns { added, skipped, firstNew } — firstNew is the index of the first appended Sim (-1 when none).
+function mergeExtractedSims(personas) {
+  const norm = v => String(v || "").trim().toLowerCase().replace(/\s+/g, " ")
+  const keyOf = s => norm(s && s.name) + "|" + norm(s && s.role)
+  const have = new Set(sims.map(keyOf))
+  const firstNew = sims.length
+  let added = 0, skipped = 0
+  for (const p of (Array.isArray(personas) ? personas : [])) {
+    const k = keyOf(p)
+    if (have.has(k)) { skipped++; continue }
+    have.add(k); sims.push(p); added++
+  }
+  return { added, skipped, firstNew: added ? firstNew : -1 }
+}
+// KD-2879: bring a newly added (unsaved) Sim card into view on the Import tab so it isn't missed.
+function revealDockSim(i) {
+  if (i < 0) return
+  setTimeout(() => {
+    const el = qSim(`.dock-sim[data-idx="${i}"]`)
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" })
+  }, 60)
+}
+function extractedStatus(prefix, m, usage) {
+  const n = m.added
+  let msg = `${prefix} ${n} new Sim${n === 1 ? "" : "s"}`
+  if (m.skipped) msg += ` (${m.skipped} already added)`
+  if (n) msg += ` — review below and save to your library`
+  return msg + "." + (usage || "")
+}
+
 $("extractBtn").onclick = async () => {
   const transcript = $("transcript").value.trim()
   if (transcript.length < 20) { setStatus("extractStatus", "Add a transcript first.", true); return }
@@ -813,9 +932,9 @@ $("extractBtn").onclick = async () => {
   const cacheKey = "extract_" + devHash(transcript)
   const cached = devCacheGet(cacheKey)
   if (cached) {
-    sims = cached.personas; renderDock(); devSaveSims()
-    setStatus("extractStatus", `[cache] ${sims.length} Sim${sims.length === 1 ? "" : "s"} (${devCacheCount()} entries cached)`)
-    switchL1Tab('sims')
+    const m = mergeExtractedSims(cached.personas); renderDock(m.firstNew); devSaveSims()
+    setStatus("extractStatus", extractedStatus("[cache] Added", m, ` (${devCacheCount()} entries cached)`))
+    switchL1Tab('import'); revealDockSim(m.firstNew)
     $("extractBtn").disabled = false; renderDevBar(); return
   }
   setStatus("extractStatus", "Extracting personas with Claude… (10-30s)")
@@ -824,9 +943,9 @@ $("extractBtn").onclick = async () => {
     const data = await r.json()
     if (data.error) throw new Error(data.error)
     devCacheSet(cacheKey, { personas: data.personas }); renderDevBar()
-    sims = data.personas; renderDock(); devSaveSims()
-    setStatus("extractStatus", `Extracted ${sims.length} Sim${sims.length === 1 ? "" : "s"}.` + usageStr(data.usage))
-    switchL1Tab('sims')
+    const m = mergeExtractedSims(data.personas); renderDock(m.firstNew); devSaveSims()
+    setStatus("extractStatus", extractedStatus("Extracted", m, usageStr(data.usage)))
+    switchL1Tab('import'); revealDockSim(m.firstNew)
   } catch (e) {
     setStatus("extractStatus", "Error: " + e.message, true)
   } finally { $("extractBtn").disabled = false }
@@ -895,22 +1014,51 @@ function renderReviewPicker() {
   el.querySelectorAll('.reviewbtn').forEach(b => b.onclick = () => review(Number(b.dataset.i)))
 }
 
+// KD-2879: Sims live in one `sims` array, but are shown in two places — saved-to-library Sims in "Your Sims"
+// (#dock, which the tab count counts) and unsaved ones (extracted / preset / brief) on the Import tab
+// (#extractDock). Cards keep their global index in data-* attributes, so every handler works in either list.
+function simLists() { return [$("dock"), $("extractDock")].filter(Boolean) }
+function qSim(sel) { for (const r of simLists()) { const el = r.querySelector(sel); if (el) return el } return null }
+function savedSimCount() { return sims.filter(s => s._saved).length }
+
 function renderDock(newIndex = -1) {
-  const dock = $("dock")
-  if (!sims.length) { dock.innerHTML = '<div class="hint">No Sims yet — use Import to add one.</div>'; editingIndex = -1; renderReviewPicker(); return }
+  const dock = $("dock"), xdock = $("extractDock")
+  const savedIdx = [], draftIdx = []
+  sims.forEach((s, i) => (s._saved ? savedIdx : draftIdx).push(i))
+  if (!sims.length) editingIndex = -1
   dock.innerHTML = ""
-  const filterTg = document.createElement("label")
-  filterTg.className = "ins-filter"
-  filterTg.innerHTML = `<input type="checkbox"${onlyCriticalInsights ? " checked" : ""}> Critical feedback only <span>(hide positive insights)</span>`
-  filterTg.querySelector("input").onchange = (e) => {
-    onlyCriticalInsights = e.target.checked
-    try { localStorage.setItem("klav-only-critical", onlyCriticalInsights ? "1" : "0") } catch (err) {}
-    renderDock()
+  if (!savedIdx.length) {
+    dock.innerHTML = draftIdx.length
+      ? '<div class="hint">No Sims saved yet — save one from the Import tab ("Save Sim to library →") and it will show here.</div>'
+      : '<div class="hint">No Sims yet — use Import to add one.</div>'
+  } else {
+    const filterTg = document.createElement("label")
+    filterTg.className = "ins-filter"
+    filterTg.innerHTML = `<input type="checkbox"${onlyCriticalInsights ? " checked" : ""}> Critical feedback only <span>(hide positive insights)</span>`
+    filterTg.querySelector("input").onchange = (e) => {
+      onlyCriticalInsights = e.target.checked
+      try { localStorage.setItem("klav-only-critical", onlyCriticalInsights ? "1" : "0") } catch (err) {}
+      renderDock()
+    }
+    dock.appendChild(filterTg)
   }
-  dock.appendChild(filterTg)
+  if (xdock) {
+    xdock.innerHTML = ""
+    xdock.hidden = !draftIdx.length
+    if (draftIdx.length) {
+      const head = document.createElement("div")
+      head.className = "xd-head"
+      head.innerHTML = `<div><div class="xd-title">Extracted Sims · ${draftIdx.length} not saved yet</div>
+        <div class="xd-sub">Save a Sim to your library to add it to Your Sims and the Sims list.</div></div>
+        ${draftIdx.length > 1 ? `<button class="ds-savebtn xd-saveall" id="xdSaveAll" style="margin-top:0">Save all to library →</button>` : ""}`
+      xdock.appendChild(head)
+    }
+  }
   sims.forEach((s, i) => {
     const el = document.createElement("div")
     el.className = "dock-sim" + (i === newIndex ? " in" : "")
+    el.dataset.idx = String(i)
+    if (s._id || s.id) el.dataset.simId = String(s._id || s.id)
     if (i === editingIndex) {
       el.innerHTML = editForm(s, i)
     } else {
@@ -930,18 +1078,32 @@ function renderDock(newIndex = -1) {
             ? `<div class="ds-savedtag">${kicon('check')} Saved to library <button class="ds-delbtn" data-del="${i}">Remove</button></div>
                <button class="ds-evo-toggle" data-evo="${i}">${kicon('file-text')} Evolution</button>
                <div class="ds-evo" id="evo-${i}" style="display:none"></div>`
-            : `<button class="ds-savebtn" data-savesim="${i}">Save Sim to library →</button>`}
+            : `<div class="ds-savedtag"><span class="ds-drafttag" style="margin-top:0">Not saved yet</span> <button class="ds-delbtn" data-discard="${i}">Discard</button></div>
+               <button class="ds-savebtn" data-savesim="${i}">Save Sim to library →</button>`}
         </div>`
     }
-    dock.appendChild(el)
+    ;(s._saved || !xdock ? dock : xdock).appendChild(el)
   })
-  wireDock()
+  simLists().forEach(wireDock)
+  const saveAll = $("xdSaveAll"); if (saveAll) saveAll.onclick = () => saveAllDrafts(saveAll)
   renderReviewPicker()
   updateFlow()
 }
 
-function wireDock() {
-  const dock = $("dock")
+// KD-2879: save every unsaved Sim in one go; failures stay on the Import tab with an error.
+async function saveAllDrafts(btn) {
+  const pending = sims.filter(s => !s._saved)
+  if (!pending.length) return
+  btn.disabled = true; btn.textContent = "Saving…"
+  let ok = 0, failed = 0
+  for (const s of pending) { try { await apiSaveSim(s); ok++ } catch (e) { failed++ } }
+  renderDock(); devSaveSims()
+  if (failed) setStatus("extractStatus", `Saved ${ok} Sim${ok === 1 ? "" : "s"}; ${failed} couldn't be saved — try again.`, true)
+  else { setStatus("extractStatus", `Saved ${ok} Sim${ok === 1 ? "" : "s"} to your library.`); ssToast(`${ok} Sim${ok === 1 ? "" : "s"} saved — now in Your Sims.`, "ok") }
+}
+
+function wireDock(dock) {
+  dock = dock || $("dock")
   dock.querySelectorAll(".reviewbtn").forEach(b => b.onclick = () => review(Number(b.dataset.i)))
   dock.querySelectorAll(".ds-edit").forEach(b => b.onclick = () => { editingIndex = Number(b.dataset.edit); renderDock() })
   dock.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { editingIndex = -1; renderDock() })
@@ -949,14 +1111,35 @@ function wireDock() {
   dock.querySelectorAll("[data-savesim]").forEach(b => b.onclick = async () => {
     const i = Number(b.dataset.savesim)
     b.disabled = true; b.textContent = "Saving…"
-    try { await apiSaveSim(sims[i]); renderDock() }
+    try { await apiSaveSim(sims[i]); renderDock(); devSaveSims(); ssToast(`"${sims[i].name}" saved — now in Your Sims.`, "ok") }
     catch(e) { b.disabled = false; b.textContent = "Save Sim to library →"; setStatus("extractStatus", "Save failed: " + e.message, true) }
+  })
+  // KD-2879: drop an unsaved Sim from the Import list (nothing was stored, so no confirm needed).
+  dock.querySelectorAll("[data-discard]").forEach(b => b.onclick = () => {
+    const i = Number(b.dataset.discard)
+    if (!sims[i] || sims[i]._saved) return
+    if (editingIndex === i) editingIndex = -1; else if (editingIndex > i) editingIndex--
+    sims.splice(i, 1); renderDock(); devSaveSims()
   })
   dock.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
     const i = Number(b.dataset.del)
-    if (!confirm(`Remove "${sims[i].name}" from your library?`)) return
-    await apiDeleteSim(sims[i])
+    const ok = await klavConfirm({
+      title: "Remove from library?",
+      message: `"${sims[i].name}" will be removed from your Sim library. This can't be undone.`,
+      confirmText: "Remove",
+    })
+    if (!ok) return
+    const name = sims[i].name
+    b.disabled = true; b.textContent = "Removing…"
+    try {
+      await apiDeleteSim(sims[i])
+    } catch (e) {
+      b.disabled = false; b.textContent = "Remove"
+      ssToast(`Couldn't remove "${name}": ${e.message}`, "err")
+      return
+    }
     sims.splice(i, 1); renderDock()
+    ssToast(`"${name}" was successfully removed from your library.`, "ok")
   })
   // Per-Sim Evolution timeline: lazy-load this Sim's trait_events (newest-first) on first expand.
   dock.querySelectorAll("[data-evo]").forEach(b => b.onclick = () => toggleEvolution(Number(b.dataset.evo), b))
@@ -980,7 +1163,9 @@ function wireDock() {
 
 // Read the current edit-form values (including the insights list) back into sims[i].
 function applyEdit(i) {
-  const dock = $("dock")
+  // KD-2879: the card being edited may sit in "Your Sims" or in the Import tab's unsaved list.
+  const anchor = qSim(`[data-name="${i}"]`)
+  const dock = (anchor && anchor.closest("#dock, #extractDock")) || $("dock")
   const g = (attr) => dock.querySelector(`[${attr}="${i}"]`)
   const s = sims[i]
   s.name = g("data-name").value.trim() || s.name
@@ -1015,7 +1200,7 @@ function onAvatar(i, e) {
   const reader = new FileReader()
   reader.onload = () => {
     sims[i].avatar = reader.result
-    const av = $("dock").querySelector(`.ds-av[data-avup="${i}"]`)
+    const av = qSim(`.ds-av[data-avup="${i}"]`)
     if (av) av.innerHTML = `<img src="${reader.result}" alt="">`
   }
   reader.readAsDataURL(file)
@@ -1087,7 +1272,7 @@ let ssInspectorTab = "source"
 // Entry point: switch to the sims pane, lay out the 3-column shell, then populate.
 function renderStudio(sim) {
   const wrap = document.querySelector('.wrap')
-  if (wrap) wrap.classList.add('ss-active')
+  if (wrap) { wrap.classList.add('ss-active'); wrap.classList.remove('ss-pending') }
   let host = document.getElementById('ssHost')
   if (!host && wrap) { host = document.createElement('div'); host.id = 'ssHost'; wrap.appendChild(host) }
   if (!host) return
@@ -1573,7 +1758,13 @@ function ssWireTraitControls() {
     e.stopPropagation()
     const id = b.dataset.tdel
     const t = ssTraits.find(x => x.id === id)
-    if (!confirm(`Archive this trait?\n\n"${t ? t.text : ""}"`)) return
+    const ok = await klavConfirm({
+      title: "Archive this trait?",
+      message: t ? `"${t.text}"` : "",
+      confirmText: "Archive",
+      icon: "archive",
+    })
+    if (!ok) return
     await ssArchiveTrait(id)
   })
 }
@@ -1640,9 +1831,17 @@ async function ssRefreshTraits() {
   renderInspector(sel)
 }
 
-function ssToast(msg) {
+// kind: "ok" → green check (success), "err" → red alert icon; omitted → plain message (existing callers unchanged).
+function ssToast(msg, kind) {
   const old = document.querySelector(".ss-toast"); if (old) old.remove()
-  const t = document.createElement("div"); t.className = "ss-toast"; t.textContent = msg
+  const t = document.createElement("div"); t.className = "ss-toast" + (kind ? " ss-toast-" + kind : "")
+  t.setAttribute("role", kind === "err" ? "alert" : "status")
+  if (kind && typeof kicon === "function") {
+    const ic = document.createElement("span"); ic.className = "ss-toast-ic"; ic.setAttribute("aria-hidden", "true")
+    ic.innerHTML = kicon(kind === "err" ? "triangle-alert" : "check-circle", { size: 16 })
+    t.appendChild(ic)
+  }
+  t.appendChild(document.createTextNode(msg))
   document.body.appendChild(t)
   setTimeout(() => { t.remove() }, 3200)
 }
@@ -1854,7 +2053,7 @@ async function review(i) {
   if (reviewing.has(i)) return
   reviewing.add(i)
   const sim = sims[i]
-  const btn = $("dock").querySelector(`.reviewbtn[data-i="${i}"]`)
+  const btn = qSim(`.reviewbtn[data-i="${i}"]`)
   if (btn) { btn.disabled = true; btn.textContent = `Reviewing…` }
   const pickBtn = $("reviewPicker") && $("reviewPicker").querySelector(`.reviewbtn[data-i="${i}"]`)
   if (pickBtn) { pickBtn.disabled = true; pickBtn.textContent = `Reviewing…` }
@@ -2097,6 +2296,52 @@ $("resetStage").onclick = () => location.reload()
 function setStatus(id, msg, err=false){ const e=$(id); e.textContent=msg; e.className="status"+(err?" err":"") }
 function usageStr(u){ if(!u) return ""; const t=(u.input_tokens||0)+(u.output_tokens||0); return ` · ${t} tokens` }
 function esc(s){ return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])) }
+// In-app confirmation dialog for destructive actions — replaces the browser-native confirm() ("<host> says …"). Same behaviour as the
+// dashboard's KD-1006 klavConfirm: resolves true on confirm; false on Cancel, Esc or a backdrop click. Focus starts on Cancel (the safe
+// choice), Tab stays inside the dialog, and focus returns to the button that opened it.
+function klavConfirm(opts) {
+  const o = opts || {}
+  return new Promise(resolve => {
+    const prevFocus = document.activeElement
+    const bg = document.createElement("div")
+    bg.className = "kc-bg"
+    bg.setAttribute("role", "alertdialog")
+    bg.setAttribute("aria-modal", "true")
+    bg.setAttribute("aria-labelledby", "kcTitle")
+    bg.setAttribute("aria-describedby", "kcMsg")
+    const icon = typeof kicon === "function" ? kicon(o.icon || (o.danger === false ? "check-circle" : "trash-2"), { size: 20 }) : ""
+    bg.innerHTML =
+      `<div class="kc${o.danger === false ? "" : " kc-danger"}">` +
+      `<div class="kc-head"><div class="kc-ic" aria-hidden="true">${icon}</div>` +
+      `<div class="kc-text"><h3 class="kc-title" id="kcTitle">${esc(o.title || "Are you sure?")}</h3>` +
+      `<p class="kc-msg" id="kcMsg">${esc(o.message || "")}</p></div></div>` +
+      `<div class="kc-acts">` +
+      `<button type="button" class="kc-btn" data-kc="cancel">${esc(o.cancelText || "Cancel")}</button>` +
+      `<button type="button" class="kc-btn kc-ok" data-kc="ok">${esc(o.confirmText || "Confirm")}</button>` +
+      `</div></div>`
+    const btns = [...bg.querySelectorAll("button")]
+    const done = (val) => {
+      document.removeEventListener("keydown", onKey, true)
+      bg.remove()
+      try { if (prevFocus && prevFocus.isConnected) prevFocus.focus() } catch (e) { }
+      resolve(val)
+    }
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false) }
+      else if (e.key === "Tab") {
+        const i = btns.indexOf(document.activeElement)
+        e.preventDefault()
+        btns[(i + (e.shiftKey ? btns.length - 1 : 1)) % btns.length].focus()
+      }
+    }
+    bg.addEventListener("mousedown", (e) => { if (e.target === bg) done(false) })
+    bg.querySelector('[data-kc="cancel"]').addEventListener("click", () => done(false))
+    bg.querySelector('[data-kc="ok"]').addEventListener("click", () => done(true))
+    document.addEventListener("keydown", onKey, true)
+    document.body.appendChild(bg)
+    bg.querySelector('[data-kc="cancel"]').focus()
+  })
+}
 function shade(hex){ return hex || "#4f46e5" }
 function sleep(ms){ return new Promise(r=>setTimeout(r,ms)) }
 
@@ -2136,7 +2381,7 @@ function renderPresets(){
 function addPreset(k){
   const p=PRESETS[k]; if(!p) return
   if(sims.some(s=>s.name===p.name)){ setStatus("briefStatus", `${p.name} is already in your Sims.`); return }
-  sims.push(JSON.parse(JSON.stringify(p))); renderDock(sims.length - 1); switchL1Tab('sims')
+  sims.push(JSON.parse(JSON.stringify(p))); renderDock(sims.length - 1); switchL1Tab('import'); revealDockSim(sims.length - 1)
   setStatus("briefStatus", `Added ${p.name} — click the edit icon to rename or set a photo, then have them review this page.`)
 }
 // ── secondary on-ramp: the Six Thinking Hats (de Bono) — a balanced review team ──
@@ -2177,14 +2422,14 @@ function renderHats(){
 }
 function addHat(k){
   const p=HATS[k]; if(!p) return
-  if(sims.some(s=>s.name===p.name)){ setStatus("briefStatus", `${p.name} is already in your Sims.`); switchL1Tab('sims'); return }
-  sims.push(JSON.parse(JSON.stringify(p))); renderDock(sims.length - 1); switchL1Tab('sims')
+  if(sims.some(s=>s.name===p.name)){ setStatus("briefStatus", `${p.name} is already in your Sims.`); switchL1Tab(sims.find(s=>s.name===p.name)._saved ? 'sims' : 'import'); return }
+  sims.push(JSON.parse(JSON.stringify(p))); renderDock(sims.length - 1); switchL1Tab('import'); revealDockSim(sims.length - 1)
   setStatus("briefStatus", `Added the ${p.name} — your ${p.role.toLowerCase()}. Have it review this page.`)
 }
 function addAllHats(){
   let added=0
   HAT_ORDER.forEach(([k])=>{ const p=HATS[k]; if(!sims.some(s=>s.name===p.name)){ sims.push(JSON.parse(JSON.stringify(p))); added++ } })
-  renderDock(sims.length - 1); switchL1Tab('sims')
+  renderDock(sims.length - 1); switchL1Tab('import'); if (added) revealDockSim(sims.length - added)
   setStatus("briefStatus", added ? `Added ${added} thinking hat${added>1?'s':''} — your balanced review team is ready. Pick one and have it review this page.` : `All six hats are already in your Sims.`)
 }
 async function createFromBrief(){
@@ -2194,7 +2439,7 @@ async function createFromBrief(){
   const briefKey = "brief_" + devHash(brief)
   const cachedBrief = devCacheGet(briefKey)
   if (cachedBrief) {
-    sims.push(cachedBrief.persona); renderDock(sims.length - 1); devSaveSims(); $("brief").value=""; switchL1Tab('sims')
+    sims.push(cachedBrief.persona); renderDock(sims.length - 1); devSaveSims(); $("brief").value=""; switchL1Tab('import'); revealDockSim(sims.length - 1)
     setStatus("briefStatus", `[cache] ${cachedBrief.persona.name} (${devCacheCount()} entries cached)`)
     $("briefBtn").disabled=false; renderDevBar(); return
   }
@@ -2203,7 +2448,7 @@ async function createFromBrief(){
     const r=await fetch("/api/persona/brief",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({brief})})
     const d=await r.json(); if(d.error) throw new Error(d.error)
     devCacheSet(briefKey, { persona: d.persona }); renderDevBar()
-    sims.push(d.persona); renderDock(sims.length - 1); devSaveSims(); $("brief").value=""; switchL1Tab('sims')
+    sims.push(d.persona); renderDock(sims.length - 1); devSaveSims(); $("brief").value=""; switchL1Tab('import'); revealDockSim(sims.length - 1)
     setStatus("briefStatus", `Created ${d.persona.name} — click the edit icon to rename or set a photo, then have them review this page.`)
   }catch(e){ setStatus("briefStatus","Error: "+e.message,true) } finally { $("briefBtn").disabled=false }
 }
@@ -2255,7 +2500,9 @@ function updateFlow(){
   const ready=$("simsReady")
   if(ready){ ready.style.display = hasSims ? "flex" : "none"; const n=$("simsReadyN"); if(n) n.textContent=sims.length }
   const badge=$("l1SimBadge"), simN=$("l1SimN")
-  if(badge){ badge.style.display = hasSims ? "inline" : "none"; if(simN) simN.textContent=sims.length }
+  // KD-2879: the "Your Sims (N)" count is saved-to-library Sims only; unsaved ones wait on the Import tab.
+  const savedN = savedSimCount()
+  if(badge){ badge.style.display = savedN ? "inline" : "none"; if(simN) simN.textContent=savedN }
 
   document.querySelectorAll(".pulse").forEach(e=>e.classList.remove("pulse"))
   if(active===1 && !hasSims && $("extractBtn")) $("extractBtn").classList.add("pulse")
@@ -2393,8 +2640,21 @@ async function loadStudioProjects() {
   const escAttr = (s) => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]))
   sel.innerHTML = projects.map(p => `<option value="${escAttr(p.id)}"${p.id === active ? " selected" : ""}>${escAttr(p.name || "Project")}</option>`).join("")
   wrap.style.display = "flex"
-  sel.onchange = () => { const pid = sel.value; if (pid && pid !== active) location.href = "/app?project=" + encodeURIComponent(pid) }
-  if (back) back.href = "/dashboard?project=" + encodeURIComponent(active)
+  sel.onchange = async () => {
+    const pid = sel.value
+    if (!pid || pid === active) return
+    // KD-1458: switching project from the Sim edit view (?sim=) stays in the edit view — a Sim belongs to
+    // one project, so open the new project's first Sim. No Sims there (or the lookup fails) → its Studio.
+    if (studioSimId()) {
+      try {
+        const r = await fetch("/api/personas?project=" + encodeURIComponent(pid))
+        const first = r.ok ? ((await r.json()).personas || [])[0] : null
+        if (first && first.id) { location.href = "/app?sim=" + encodeURIComponent(first.id) + "&project=" + encodeURIComponent(pid); return }
+      } catch (e) {}
+    }
+    location.href = "/app?project=" + encodeURIComponent(pid)
+  }
+  if (back) back.href = "/dashboard?project=" + encodeURIComponent(active) + "#sims"
 }
 loadStudioProjects()
 

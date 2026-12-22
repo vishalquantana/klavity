@@ -19,8 +19,10 @@ beforeAll(async () => {
   await migrateV2(db)
 })
 
+const { pickWalkTrail, inProcessWalkOnly } = await import("./test-walk")   // FIRST of the walk imports: hermetic local-disk storage (see test-walk.ts)
 const { crystallize } = await import("./trails-crystallize")
-const { walkTrail } = await import("./trails-runner")
+const walkTrail = await pickWalkTrail()                                    // the path production uses (Node worker on bun+win32)
+const inproc = await inProcessWalkOnly()                                   // for the one test that injects a function (shotUploader)
 const T = await import("./trails")
 
 const RUN_RUNNER_E2E = Bun.argv.some((arg) => arg.includes("trails-runner.e2e.test.ts"))
@@ -28,6 +30,8 @@ const test = RUN_RUNNER_E2E
   ? bunTest
   : ((name: string, ...rest: Parameters<typeof bunTest> extends [any, ...infer R] ? R : never) =>
       bunTest.skip(`${name} (skipped in full suite; run bun test ./lib/trails-runner.e2e.test.ts)`, ...rest)) as typeof bunTest
+// needs a non-serialisable WalkOptions (a function): cannot go through the Node worker, so on bun+win32 only it is skipped with the reason
+const testInProc = (inproc.skip ? ((name: string, ...rest: any[]) => (bunTest.skip as any)(`${name} (skipped on bun+win32: ${inproc.reason})`, ...rest)) : test) as typeof bunTest
 
 const fixtureUrl = (name: string) =>
   pathToFileURL(resolve(import.meta.dir, "../test-fixtures", name)).href
@@ -329,7 +333,7 @@ test("(vi) an ambiguous selector (matches >1 elements) fails RED with reason=amb
   expect(ctrlSummary.verdict).toBe("green")
 }, 30000)
 
-test("(vi-b) KLA-87: a queued finding carries the failure screenshotKey when stepShots is on", async () => {
+testInProc("(vi-b) KLA-87: a queued finding carries the failure screenshotKey when stepShots is on", async () => {
   const projectId = "proj_kla87_shotkey"
   const traj = {
     name: "Ambiguous click (shot)",
@@ -351,7 +355,7 @@ test("(vi-b) KLA-87: a queued finding carries the failure screenshotKey when ste
     return { key: "shot_finding_" + uploads }
   }
 
-  const summary = await walkTrail(projectId, trailId, {
+  const summary = await inproc.walkTrail(projectId, trailId, {
     fixtureUrl: fixtureUrl("checkout-mockup-ambiguous.html"),
     stepShots: true,
     shotUploader: fakeUploader,

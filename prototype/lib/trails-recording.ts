@@ -14,6 +14,10 @@
 // DEFAULT-ON for AutoSim/Trail walks; opt-out with KLAV_AUTOSIM_RECORD=0. All I/O is best-effort:
 // a capture/encode/upload failure logs a warning and NEVER changes a walk verdict.
 
+import { spawn as nodeSpawn } from "node:child_process"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { db } from "./db"
 import { uploadRecordingObject, s3Configured } from "./s3"
 import { recordS3Storage } from "./cost-events"
@@ -139,19 +143,39 @@ export function decodeDataUrl(dataUrl: string): Uint8Array | null {
 
 // ── ffmpeg seam ─────────────────────────────────────────────────────────────────
 /** Run ffmpeg with args, piping `stdin` in and returning stdout bytes. Injectable for hermetic tests. */
-export type FfmpegRunner = (args: string[], stdin: Uint8Array) => Promise<{ code: number; stdout: Uint8Array; stderr: string }>
+export type FfmpegRunner = (args: string[], stdin: Uint8Array, opts?: { seekableOutput?: boolean }) => Promise<{ code: number; stdout: Uint8Array; stderr: string }>
 
-/** Default runner: spawn the ffmpeg binary via Bun. */
-export const defaultFfmpeg: FfmpegRunner = async (args, stdin) => {
-  const proc = Bun.spawn([FFMPEG_BIN(), ...args], { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
-  proc.stdin.write(stdin)
-  await proc.stdin.end()
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).arrayBuffer(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-  return { code, stdout: new Uint8Array(stdout), stderr }
+/**
+ * Default runner: spawn the ffmpeg binary via node:child_process. NOT Bun.spawn: this module also runs inside the Node walk worker
+ * (lib/walk-worker.ts), where Bun APIs do not exist, and every encode there threw "Bun.spawn is not available" (no recording, silently).
+ * node:child_process behaves the same under Bun and Node. A missing binary rejects (callers log "encode threw (continuing)").
+ */
+export const defaultFfmpeg: FfmpegRunner = async (args, stdin, opts) => {
+  // seekableOutput: ffmpeg cannot rewind a pipe, so a webm written to pipe:1 has NO Duration and NO seek index; the player then "repairs" it by seeking past the end of a
+  // stream with few keyframes and Chrome fails to decode. Write to a real temp file instead (ffmpeg finalises duration + cues there), then read it back.
+  let tmpDir: string | null = null, outPath: string | null = null
+  let argv = args
+  if (opts?.seekableOutput && args[args.length - 1] === "pipe:1") {
+    tmpDir = await mkdtemp(join(tmpdir(), "klav-rec-"))
+    outPath = join(tmpDir, "out.webm")
+    argv = [...args.slice(0, -1), "-y", outPath]
+  }
+  try {
+    const res = await new Promise<{ code: number; stdout: Uint8Array; stderr: string }>((resolve, reject) => {
+      const proc = nodeSpawn(FFMPEG_BIN(), argv, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
+      const out: Buffer[] = []; let err = ""
+      proc.stdout.on("data", (d: Buffer) => out.push(d))
+      proc.stderr.on("data", (d: Buffer) => { err += d; if (err.length > 20_000) err = err.slice(-20_000) })
+      proc.on("error", reject)
+      proc.stdin.on("error", () => { /* ffmpeg closed its input early (bad stream): the exit code reports it */ })
+      proc.on("close", (code) => resolve({ code: code ?? -1, stdout: new Uint8Array(Buffer.concat(out)), stderr: err }))
+      proc.stdin.end(Buffer.from(stdin))
+    })
+    if (outPath && res.code === 0) res.stdout = new Uint8Array(await readFile(outPath))
+    return res
+  } finally {
+    if (tmpDir) await rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
 }
 
 /** Concatenate JPEG frame bytes into one buffer for ffmpeg's image2pipe/mjpeg demuxer. */
@@ -162,6 +186,31 @@ function concatFrames(frames: RecordingFrame[]): Uint8Array {
   let off = 0
   for (const f of frames) { out.set(f.bytes, off); off += f.bytes.byteLength }
   return out
+}
+
+// ── Real-time timeline ───────────────────────────────────────────────────────────
+// The CDP screencast delivers a frame only when the page repaints, so captured frames are sparse in time. Feeding them to ffmpeg at a fixed fps (the old behaviour) ignored
+// every tMs and fast-forwarded the run: a 16 s run with 12 frames became a ~3 s clip. Instead, lay the frames on a uniform grid and hold each one until the next arrives, so
+// the video lasts as long as the run (VP9 compresses the repeats to almost nothing). Bounded: a very long run lowers the fps instead of growing the encode without limit.
+const TIMELINE_MAX_TICKS = 1200
+const TIMELINE_TAIL_MS = 1000   // keep the last frame (usually the failure moment) on screen for a second after the run ends
+export function resampleToTimeline(
+  frames: RecordingFrame[], fps: number, maxTicks = TIMELINE_MAX_TICKS, tailMs = TIMELINE_TAIL_MS,
+): { ticks: RecordingFrame[]; fps: number } {
+  if (!frames.length) return { ticks: [], fps }
+  const t0 = frames[0].tMs
+  const span = Math.max(0, frames[frames.length - 1].tMs - t0)
+  const effFps = Math.min(fps, (maxTicks - 1) / ((span + tailMs) / 1000))
+  const interval = 1000 / effFps
+  const n = Math.floor(span / interval) + 1 + (tailMs > 0 ? Math.max(1, Math.round((tailMs * effFps) / 1000)) : 0)
+  const ticks: RecordingFrame[] = []
+  let j = 0
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i * interval
+    while (j + 1 < frames.length && frames[j + 1].tMs <= t) j++
+    ticks.push(frames[j])
+  }
+  return { ticks, fps: effFps }
 }
 
 // ── Assembly ─────────────────────────────────────────────────────────────────────
@@ -181,18 +230,20 @@ export async function assembleRecording(
     durationMs, frameCount: frames.length, format: "frames",
   }
   if (!frames.length) return out
-  const all = concatFrames(frames)
-
-  // 1) Full recording — VP9 webm from the JPEG stream at the capture fps.
+  // 1) Full recording — VP9 webm on a real-time timeline (each frame held until the next one; see resampleToTimeline).
   try {
-    const fps = String(CAPTURE_FPS())
+    const tl = resampleToTimeline(frames, CAPTURE_FPS())
     const r = await ffmpeg([
       "-hide_banner", "-loglevel", "error",
-      "-f", "image2pipe", "-framerate", fps, "-i", "pipe:0",
-      "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+      "-f", "image2pipe", "-framerate", tl.fps.toFixed(4), "-i", "pipe:0",
+      // JPEG screencast frames are FULL-range BT.601 YUV. Left as-is the VP9 is full-range ("pc") and untagged, which Chrome's decoder rejects partway through a real run
+      // (PIPELINE_ERROR_DECODE; ffmpeg decodes it fine). Convert to limited (tv) BT.709 and tag it, which is what browsers expect from web video.
+      "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p",
       "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", String(WEBM_CRF()),
-      "-pix_fmt", "yuv420p", "-an", "-f", "webm", "pipe:1",
-    ], all)
+      "-g", String(Math.max(2, Math.round(tl.fps * 2))), "-keyint_min", "2",   // a keyframe about every 2 s of video: any seek is cheap
+      "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+      "-an", "-f", "webm", "pipe:1",
+    ], concatFrames(tl.ticks), { seekableOutput: true })
     if (r.code === 0 && r.stdout.byteLength > 0) { out.webm = r.stdout; out.format = "webm" }
     else console.warn("[trails-recording] webm encode failed (code", r.code + "):", r.stderr.slice(0, 300))
   } catch (e) {
@@ -202,11 +253,12 @@ export async function assembleRecording(
   // 2) GIF teaser — downscaled, capped fps, first GIF_SECONDS window (from the leading frames).
   try {
     const gifFps = GIF_FPS()
-    const window = frames.filter((f) => f.tMs <= GIF_SECONDS() * 1000)
-    const teaserFrames = window.length >= 2 ? window : frames.slice(0, Math.max(2, Math.ceil(gifFps * GIF_SECONDS())))
+    // the first GIF_SECONDS of the run, in real time (same timeline as the video, no tail)
+    const tl = resampleToTimeline(frames, CAPTURE_FPS(), TIMELINE_MAX_TICKS, 0)
+    const teaserFrames = tl.ticks.slice(0, Math.max(2, Math.ceil(tl.fps * GIF_SECONDS())))
     const r = await ffmpeg([
       "-hide_banner", "-loglevel", "error",
-      "-f", "image2pipe", "-framerate", String(CAPTURE_FPS()), "-i", "pipe:0",
+      "-f", "image2pipe", "-framerate", tl.fps.toFixed(4), "-i", "pipe:0",
       "-vf", `fps=${gifFps},scale=${GIF_WIDTH()}:-1:flags=lanczos`,
       "-loop", "0", "-f", "gif", "pipe:1",
     ], concatFrames(teaserFrames))
@@ -301,15 +353,45 @@ export async function persistRecording(
 export async function captureAndPersistRecording(
   ctx: { projectId: string; runId: string; stepCount: number | null; failedStep: number | null },
   recorder: RunRecorder,
+  uploader?: (bytes: Uint8Array, contentType: string, ext: string) => Promise<{ key: string }>,
 ): Promise<RecordingManifest | null> {
+  let saved: RecordingManifest | null = null
   try {
     if (recorder.frameCount === 0) return null
     const artifacts = await assembleRecording(recorder.getFrames(), recorder.durationMs)
-    return await persistRecording(ctx, artifacts, realPersistDeps)
+    saved = await persistRecording(ctx, artifacts, uploader ? { ...realPersistDeps, uploadObject: uploader } : realPersistDeps)
   } catch (e) {
     console.warn("[trails-recording] captureAndPersist failed (non-fatal):", String(e))
-    return null
   }
+  // Whatever happened, the "recording is on its way" marker must not outlive this call: saved -> gone, not saved -> "failed" (so the dashboard says so).
+  if (recorder.frameCount > 0) await settleRecording(ctx.projectId, ctx.runId, saved != null)
+  return saved
+}
+
+// ── "Recording is on its way" markers (walk_artifacts kind='recording_pending' / 'recording_failed') ──
+// The video is assembled and uploaded AFTER the run is marked finished (VP9 encode + upload can take a minute or more). So the runner leaves a pending marker BEFORE it finishes the
+// run: the dashboard then never sees a finished run with neither a recording nor any hint that one is coming. Saving the video clears the marker; a failure turns it into a failed
+// marker. A pending marker older than RECORDING_PENDING_TTL_MS is read as failed (the process died mid-encode), never as "processing" forever.
+export const RECORDING_PENDING_TTL_MS = 15 * 60_000
+
+async function insertMarker(projectId: string, runId: string, kind: "recording_pending" | "recording_failed"): Promise<void> {
+  await db!.execute({
+    sql: `INSERT INTO walk_artifacts (id, project_id, trail_id, run_id, kind, artifact_gz, byte_size, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+    args: ["wa_" + crypto.randomUUID(), projectId, null, runId, kind, "", 0, Date.now()],
+  })
+}
+
+/** Mark that a recording for this run is being produced. Best-effort, never throws. */
+export async function markRecordingPending(projectId: string, runId: string): Promise<void> {
+  try { await insertMarker(projectId, runId, "recording_pending") } catch (e) { console.warn("[trails-recording] pending marker skipped (non-fatal):", String(e)) }
+}
+
+/** Resolve the pending marker: ok -> removed; not ok -> replaced by a failed marker. Best-effort, never throws. */
+export async function settleRecording(projectId: string, runId: string, ok: boolean): Promise<void> {
+  try {
+    await db!.execute({ sql: `DELETE FROM walk_artifacts WHERE project_id=? AND run_id=? AND kind='recording_pending'`, args: [projectId, runId] })
+    if (!ok) await insertMarker(projectId, runId, "recording_failed")
+  } catch (e) { console.warn("[trails-recording] settle skipped (non-fatal):", String(e)) }
 }
 
 // ── Manifest storage (walk_artifacts kind='recording'; the manifest JSON is stored, video lives in S3) ──

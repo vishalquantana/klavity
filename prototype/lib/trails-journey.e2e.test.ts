@@ -34,7 +34,9 @@ beforeAll(async () => {
 
 const T = await import("./trails")
 const { crystallize } = await import("./trails-crystallize")
-const { walkTrail } = await import("./trails-runner")
+const { pickWalkTrail, inProcessWalkOnly } = await import("./test-walk")   // hermetic local-disk storage + the production walk path (see test-walk.ts)
+const walkTrail = await pickWalkTrail()
+const inproc = await inProcessWalkOnly()                                   // the two Tier-2 tests inject a vision FUNCTION: cannot go through the Node worker
 import type { VisionResolver } from "./trails-vision"
 
 const RUN_JOURNEY_E2E = Bun.argv.some((arg) => arg.includes("trails-journey.e2e.test.ts"))
@@ -42,6 +44,7 @@ const test = RUN_JOURNEY_E2E
   ? bunTest
   : ((name: string, ...rest: Parameters<typeof bunTest> extends [any, ...infer R] ? R : never) =>
       bunTest.skip(`${name} (skipped in full suite; run bun test ./lib/trails-journey.e2e.test.ts)`, ...rest)) as typeof bunTest
+const testInProc = (inproc.skip ? ((name: string, ...rest: any[]) => (bunTest.skip as any)(`${name} (skipped on bun+win32: ${inproc.reason})`, ...rest)) : test) as typeof bunTest
 
 // landing.html of a given variant directory (e.g. "journey", "journey-drift-t1").
 const landingOf = (dir: string) =>
@@ -181,11 +184,11 @@ test("TIER-1 HEAL + RESUME journey-drift-t1/: Checkout heals via role+accessible
 }, 60000)
 
 // ── 3. Tier-2 vision heal mid-journey, then RESUME and COMPLETE to confirm.html ──
-test("TIER-2 VISION HEAL + RESUME journey-drift-t2/: relabeled Checkout placed by mock vision (AMBER, llmCalls 1), journey RESUMES and REACHES the order-confirmation checkpoint", async () => {
+testInProc("TIER-2 VISION HEAL + RESUME journey-drift-t2/: relabeled Checkout placed by mock vision (AMBER, llmCalls 1), journey RESUMES and REACHES the order-confirmation checkpoint", async () => {
   const projectId = "proj_journey_t2"
   const { trailId, stepIds } = await crystallize(projectId, journeyTrajectory())
 
-  const summary = await walkTrail(projectId, trailId, {
+  const summary = await inproc.walkTrail(projectId, trailId, {
     fixtureUrl: landingOf("journey-drift-t2"),
     vision: visionMovedCheckout,
   })
@@ -222,12 +225,12 @@ test("TIER-2 VISION HEAL + RESUME journey-drift-t2/: relabeled Checkout placed b
 }, 60000)
 
 // ── 4. REGRESSION: Checkout genuinely removed → RED + grounded finding, journey CANNOT complete ──
-test("REGRESSION journey-regression/: removed Checkout → RED with a grounded 'regression' finding, the journey does NOT silently complete", async () => {
+testInProc("REGRESSION journey-regression/: removed Checkout → RED with a grounded 'regression' finding, the journey does NOT silently complete", async () => {
   const projectId = "proj_journey_regression"
   const { trailId, stepIds } = await crystallize(projectId, journeyTrajectory())
   await T.setTrailStatus(projectId, trailId, "active")
 
-  const summary = await walkTrail(projectId, trailId, {
+  const summary = await inproc.walkTrail(projectId, trailId, {
     fixtureUrl: landingOf("journey-regression"),
     vision: visionRemovedCheckout,
   })

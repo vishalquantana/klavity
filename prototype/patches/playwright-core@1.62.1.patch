@@ -1,0 +1,13 @@
+diff --git a/lib/coreBundle.js b/lib/coreBundle.js
+index d9041dd0f009072511a7d808dec83121ff29e127..1296c29397069a5ecdb26079b60278ca405d3f08 100644
+--- a/lib/coreBundle.js	
++++ b/lib/coreBundle.js
+@@ -39218,7 +39218,7 @@ var init_transport = __esm({
+     "use strict";
+     init_happyEyeballs();
+     init_task();
+-    ws = require("./utilsBundle").ws;
++    ws = process.versions.bun ? require("ws") : require("./utilsBundle").ws; // klavity patch: Bun's node:http breaks the bundled ws upgrade ("101 Switching Protocols"); Bun's built-in ws works
+     perMessageDeflate2 = {
+       clientNoContextTakeover: true,
+       zlibDeflateOptions: {

@@ -14,7 +14,9 @@ function extractFn(src: string, sig: string): string {
 }
 
 test("buildAttachmentsHtml checks both screenshotId and attachments for screenshot display", () => {
-  const fn = extractFn(HTML, "function buildAttachmentsHtml(")
+  // The list (primary screenshot + extra report screenshots + file attachments) is built once in ticketAttachList.
+  expect(extractFn(HTML, "function buildAttachmentsHtml(")).toContain("var atts = ticketAttachList(t)")
+  const fn = extractFn(HTML, "function ticketAttachList(")
   expect(fn).toContain("if (t.screenshotId && !atts.some")
   expect(fn).toContain('filename: "Screenshot"')
   expect(fn).toContain('screenshotId: t.screenshotId')
@@ -62,5 +64,13 @@ test("image attachments in buildAttachmentsHtml do not render play overlay", () 
   expect(fn).toContain('kind === "image"')
   expect(fn).toContain('<img src="')
   expect(fn).toContain('<span class="tkt-attach-play">')
+})
+
+test("KD-190: wireAttachments supports drag-and-drop file upload on attachments and ticket view", () => {
+  const fn = extractFn(HTML, "function wireAttachments(")
+  expect(fn).toContain('KD-190')
+  expect(fn).toContain('dataTransfer')
+  expect(fn).toContain('handleIncomingFiles')
+  expect(fn).toContain('detailEl._handleAttachDrop')
 })
 

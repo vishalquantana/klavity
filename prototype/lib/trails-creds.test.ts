@@ -111,10 +111,19 @@ test("resolveCredRefs {{cred:otp-acct:password}} throws for OTP-shape account", 
   delete process.env.KLAV_TEST_OTP
 })
 
-test("resolveCredRefs {{cred:admin:otp}} throws for password-shape account", async () => {
+// Demo OTP configuration (Option A): a password-shape account's :otp placeholder is now allowed under the GUARDED test configuration
+// (KLAV_TEST_OTP=1 + NODE_ENV development/test + a non-empty KLAV_TEST_OTP_CODE; see trails-creds-test-otp.test.ts). Without that
+// configuration being complete it is still refused - here the code is missing, so the error says so.
+test("resolveCredRefs {{cred:admin:otp}} throws for password-shape account unless the guarded test configuration is complete", async () => {
+  const savedCode = process.env.KLAV_TEST_OTP_CODE
+  delete process.env.KLAV_TEST_OTP_CODE
   process.env.KLAV_TEST_OTP = "1"
-  await expect(resolveCredRefs(P, "{{cred:admin:otp}}")).rejects.toThrow("does not have an OTP code")
-  delete process.env.KLAV_TEST_OTP
+  try {
+    await expect(resolveCredRefs(P, "{{cred:admin:otp}}")).rejects.toThrow("KLAV_TEST_OTP_CODE")
+  } finally {
+    delete process.env.KLAV_TEST_OTP
+    if (savedCode !== undefined) process.env.KLAV_TEST_OTP_CODE = savedCode
+  }
 })
 
 test("resolveCredRefs {{cred:token-acct:token}} and {{cred:token-acct:password}} substitute token", async () => {
