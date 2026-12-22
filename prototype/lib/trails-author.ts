@@ -23,7 +23,7 @@ import { uploadScreenshotMeta } from "./s3"
 import type { AuthorModel, AuthorAction, ObjectiveVerifier, ObjectiveVerificationResult } from "./trails-author-model"
 import { ModelCallError, openRouterObjectiveVerifier } from "./trails-author-model"
 import { isKrefSelector } from "./trails-snapshot"
-import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, assertRepeatKey, findPassedAssert, verifiedCheckpointNote, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick, type PassedAssert } from "./trails-author-guards"
+import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, isStepBacktrack, assertRepeatKey, findPassedAssert, verifiedCheckpointNote, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick, type PassedAssert } from "./trails-author-guards"
 import type { StepAction, TrailViewport } from "./trails-types"
 import { makeFileResolver, type FileResolver, type AttachmentManifest } from "./trails-attachments"
 import { normalizeTrailViewport } from "./trails-viewport"
@@ -548,6 +548,9 @@ export async function authorTrail(
   // every rationale with "[Step N]"; the latest tag is stamped onto every action recorded since, so results can be
   // grouped by the user's steps instead of every low-level browser action.
   let curUserStep: number | null = null
+  // Furthest "[Step N]" reached (restored from a resumed checkpoint's trajectory), and the page state a backtrack was last refused on.
+  let furthestUserStep: number | null = traj.reduce<number | null>((m, t) => t.userStep != null && (m == null || t.userStep > m) ? t.userStep : m, null)
+  let backtrackRefusedOn: string | null = null
   const stampUserSteps = () => { if (curUserStep != null) for (const t of traj) if (t.userStep == null) t.userStep = curUserStep }
   let llmCalls = cp ? cp.llmCalls : 0
   let costUsd = cp ? cp.costUsd : 0
@@ -1260,7 +1263,19 @@ export async function authorTrail(
           return await stall(firstRationale, page.url())
         }
       }
-      { const tag = userStepTag(a.rationale); if (tag != null) curUserStep = tag }
+      {
+        const tag = userStepTag(a.rationale)
+        // Going back to a finished step (e.g. re-opening the form being filled) is refused once per page state: the model must look again.
+        // Proposed again on the same page, it goes through - a real loss of earlier state (signed out, dialog gone) can still be recovered.
+        if (isStepBacktrack(a.op, tag, furthestUserStep) && backtrackRefusedOn !== domStateKey(dom)) {
+          backtrackRefusedOn = domStateKey(dom)
+          history.push(`${a.op}${a.selector ? " " + a.selector : ""}${a.url ? " " + a.url : ""} — NOT PERFORMED: it goes back to Step ${tag}, but the run already reached Step ${furthestUserStep}. ` +
+            `Step ${tag} is done and its result is still on the page; redoing it (for example re-opening a form) would throw away everything entered since. ` +
+            `Look at the current snapshot and continue with Step ${furthestUserStep}. Only if the snapshot proves Step ${tag}'s result is really gone (signed out, the form is no longer there), send this action again.`)
+          continue
+        }
+        if (tag != null) { curUserStep = tag; if (furthestUserStep == null || tag > furthestUserStep) furthestUserStep = tag }
+      }
       if (a.op === "done") {
         // KLA-786 (round-2 C2): if the last commit produced no visible change and has not yet been
         // independently confirmed, the current snapshot is the SAME pre/post-commit DOM - verifying
