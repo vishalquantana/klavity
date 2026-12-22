@@ -56,6 +56,13 @@ test("descriptions generate the described value", () => {
   expect(g("number starting with TS")).toMatch(/^TS[1-9]\d{5}$/)
   expect(g("Generate random phone number starts with 9")).toMatch(/^9\d{9}$/)                  // prefix counts toward the 10 digits
   expect(g("random 5 digit number starting with 42")).toMatch(/^42\d{3}$/)
+  const day = (n: number) => { const t = new Date(); t.setDate(t.getDate() + n); return t }
+  const iso = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`
+  expect(g("today's date")).toBe(iso(day(0)))
+  expect(g("tomorrow")).toBe(iso(day(1)))
+  expect(g("date 7 days from now")).toBe(iso(day(7)))
+  expect(g("date 3 days ago")).toBe(iso(day(-3)))
+  expect(g("today in dd/mm/yyyy")).toBe(iso(day(0)).split("-").reverse().join("/"))
   expect(generateFromDescription("something magical")).toBeNull()
 })
 
