@@ -38,6 +38,14 @@ PORT_green=4318
 
 log() { echo "[$(date '+%F %T')] [autodeploy] $*"; }
 
+# -- AUTO-DEPLOY DISABLED on this branch ----------------------------------------------
+# The prod loop runs this script every ~12s and it would fetch + hard-reset the box to
+# origin/master. On this hotfix branch that is switched off: the script does nothing unless a
+# human sets KLAV_MANUAL_DEPLOY=1 (e.g. `KLAV_MANUAL_DEPLOY=1 bash scripts/autodeploy.sh`).
+if [ "${KLAV_MANUAL_DEPLOY:-0}" != "1" ]; then
+  exit 0
+fi
+
 slot_port() {
   case "$1" in
     blue)  echo "$PORT_blue" ;;
