@@ -1328,5 +1328,12 @@
     "excerpt": "Vibe coded app accessibility bugs are missing semantics: unreachable div buttons, unnamed icon buttons, placeholder labels, failing contrast.",
     "category": "Guides",
     "date": "2026-12-21"
+  },
+  {
+    "slug": "ai-qa-for-react-apps",
+    "title": "AI QA for React Apps: What Breaks and How to Catch It",
+    "excerpt": "AI QA for React apps means driving a production build with AI agents, so routing, async state and silent render failures surface before clients do.",
+    "category": "Guides",
+    "date": "2026-12-22"
   }
 ]
