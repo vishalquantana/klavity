@@ -323,7 +323,12 @@
     '#aspModWiz .mw-sbody{padding:0 14px 14px 52px;display:grid;gap:8px;font-size:13px;color:var(--paper-dim)}#aspModWiz .mw-sbody p{margin:0}#aspModWiz .mw-sbody img{max-width:100%;border-radius:10px;border:1px solid var(--line)}#aspModWiz .mw-serr{color:var(--rose)}',
     '#aspModWiz .mw-rmsg{border-radius:12px;padding:10px 14px;font-size:13.5px}#aspModWiz .mw-rmsg.ok{background:rgba(15,157,107,.12);color:var(--green)}#aspModWiz .mw-rmsg.bad{background:rgba(219,39,119,.1);color:var(--rose)}',
     '#aspModWiz .mw-rhint{font-size:12.5px;opacity:.7;margin-top:6px}#aspModWiz .mw-rmsg{font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.5}#aspModWiz #mwRunDraft{background:#fff;border:1px solid var(--line);color:inherit}#aspModWiz .mw-rfoot{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 20px;border-top:1px solid var(--line)}',
-    '#aspModWiz .mw-foot2{justify-content:space-between;align-items:center}',
+    '#aspModWiz .mw-foot2{justify-content:space-between;align-items:center}#aspModWiz .mw-fr{display:flex;gap:10px;align-items:center}',
+    // KD-3202: Back and Cancel look the same on steps 1, 2 and 3 of Create a module (white, thin border, rounded, bold).
+    '#aspModWiz .mw-foot #mwCancel,#aspModWiz #mwBack,#aspModWiz .mw-lfoot-back #mwCancel{padding:10px 14px;border-radius:12px;font-weight:700;white-space:nowrap}',
+    // KD-3202: Step 3 footer with Back = two groups (Back + Cancel | Save & Close + Run); Back is the same button as on step 2. The left panel is only ~350-420px
+    // wide, so on a narrow screen the right group moves to its own row instead of labels breaking mid-word.
+    '#aspModWiz .mw-lfoot-back{flex-wrap:wrap;row-gap:10px;column-gap:8px}#aspModWiz .mw-lfoot-back .mw-fr{gap:6px}#aspModWiz .mw-lfoot-back .mw-fr:last-child{margin-left:auto}#aspModWiz .mw-lfoot-back button{white-space:nowrap}#aspModWiz .mw-lfoot-back .mw-saveclose,#aspModWiz .mw-lfoot-back #mwRun{padding:10px 10px}',
     '#aspModWiz .mw-cancel{background:none;border:0;font:600 14px var(--body);color:var(--paper-dim);cursor:pointer;padding:10px 4px}#aspModWiz .mw-cancel:hover{color:var(--paper)}',
     '@media (max-width:520px){#aspModWiz .mw-cards{grid-template-columns:1fr}}',
     // Upload & Extract dialog
@@ -739,6 +744,7 @@
   ]
   var wiz = { step: 1, name: '', description: '', mode: 'existing', pathId: 'checkout' }
   var WIZ_X = '<button type="button" class="mw-x" id="mwX" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>'
+  var WIZ_BACK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>'
   var WIZ_ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-left:6px"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
   function wizClose() {
     var bg = $('aspModWiz'); if (bg) bg.classList.remove('show')
@@ -809,7 +815,7 @@
         '<div class="mw-field"><label for="mwName">Module name *</label><input id="mwName" maxlength="80" placeholder="e.g. Login Module" autocomplete="off" value="' + esc(wiz.name) + '"></div>' +
         '<div class="mw-field"><label for="mwDesc">Description</label><textarea id="mwDesc" maxlength="2000" placeholder="Add a brief description of this module...">' + esc(wiz.description) + '</textarea></div></div>' +
         '<div class="mw-err" id="mwErr" role="alert"></div>' +
-        '<div class="mw-foot"><button type="button" class="btn btn-ghost" id="mwCancel">Cancel</button><button type="submit" class="btn btn-indigo" id="mwNext">Next' + WIZ_ARROW + '</button></div></form>'
+        '<div class="mw-foot"><button type="button" class="btn btn-ghost" id="mwCancel">Cancel</button><button type="submit" class="btn btn-indigo" id="mwNext">Continue' + WIZ_ARROW + '</button></div></form>'
     } else if (wiz.step === 4) {
       h = wizStep4()
     } else if (wiz.step === 3) {
@@ -824,7 +830,7 @@
         '<button type="button" role="radio" aria-checked="' + !ex + '" class="mw-card' + (!ex ? ' sel' : '') + '" data-mode="english"><span class="mw-cic' + (!ex ? ' on' : '') + '"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5L9 20H4v-5L15 4z"/><path d="M3 3v2M2 4h2M20 15v2M19 16h2"/></svg></span><b>Create a path in plain English</b><span>Describe what to test &mdash; no code needed.</span></button></div>' +
         (ex ? wizExistingHtml() : '<div class="mw-field"><label for="mwEnglish">Describe the path</label><textarea id="mwEnglish" placeholder="e.g. Log in, open billing, pick the Pro plan and complete checkout">' + esc(wiz.english || '') + '</textarea></div>') +
         '</div><div class="mw-err" id="mwErr" role="alert"></div>' +
-        '<div class="mw-foot mw-foot2"><button type="button" class="mw-cancel" id="mwCancel">Cancel</button><button type="submit" class="btn btn-indigo" id="mwNext">Continue' + WIZ_ARROW + '</button></div></form>'
+        '<div class="mw-foot mw-foot2"><span class="mw-fr"><button type="button" class="btn btn-ghost" id="mwBack">' + WIZ_BACK + 'Back</button><button type="button" class="btn btn-ghost" id="mwCancel">Cancel</button></span><button type="submit" class="btn btn-indigo" id="mwNext">Continue' + WIZ_ARROW + '</button></div></form>'
     }
     box.innerHTML = h
     box.classList.toggle('mw-wide', wiz.step >= 3)
@@ -833,6 +839,13 @@
     if (wiz.step === 4) { wizRender4(); return }
     if (wiz.step === 3) wizBindWin(box)
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
+    // KD-3202: Step 2 of 3 had only Cancel / Continue. Back returns to step 1 (name + description are filled back in)
+    // and keeps this step's choice: the picked test case is already in wiz.tcPick, the plain-English text is saved here.
+    if ($('mwBack')) $('mwBack').onclick = function () {
+      if (wiz.step === 3) { wizReadTc(); wiz.step = 2 }   // keeps what was typed; step 2's Continue only re-fills the steps if the path choice changed
+      else { if ($('mwEnglish')) wiz.english = $('mwEnglish').value; wiz.step = 1 }
+      $('mwErr') && ($('mwErr').textContent = ''); wizRender()
+    }
     if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
       if ($('mwTcGroup')) $('mwTcGroup').onchange = function () {
         var on = this.value === WIZ_NEW_GROUP; $('mwNewGroupWrap').style.display = on ? '' : 'none'
@@ -927,6 +940,9 @@
     wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId, accName: accName }
     return wiz.created
   }
+  // KD-3202: Back on Step 3 of 3 only in the New module wizard, and only before the module is saved (after a run or
+  // "Edit execution steps" the module exists, so steps 1-2 - its name and path - can no longer change anything).
+  function wizCanGoBack() { return !wiz.standalone && !wiz.autosim && !wiz.created }
   function wizAccs() { return (cur && cur.accounts) || [] }
   // New module wizard: no credentials exist yet, so "Execute with credentials" asks for the same inputs as the
   // Credentials tab's "Add credentials" form. They are saved with the module and used to run the test case.
@@ -1517,7 +1533,7 @@
       // has its own ad hoc Group presets (Regression/Smoke/Sanity) and isn't touched here.
       (wiz.standalone && !wiz.autosim ? sel('mwTcCategory', 'Category', Object.keys(CATEGORY).map(function (k) { return [k, CATEGORY[k]] }), tc.category || 'functional') : '') +
       '<div class="mw-err" id="mwErr" role="alert"></div>' +
-      '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel">Cancel</button><button type="submit" class="mw-saveclose" id="mwNext"' + (wiz.autosim ? ' style="display:none"' : '') + '>Save &amp; Close</button><button type="button" class="btn btn-indigo" id="mwRun"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
+      '<div class="mw-lfoot' + (wizCanGoBack() ? ' mw-lfoot-back' : '') + '">' + (wizCanGoBack() ? '<span class="mw-fr"><button type="button" class="btn btn-ghost" id="mwBack">' + WIZ_BACK + 'Back</button>' : '') + '<button type="button" class="' + (wizCanGoBack() ? 'btn btn-ghost' : 'mw-saveclose') + '" id="mwCancel">Cancel</button>' + (wizCanGoBack() ? '</span><span class="mw-fr">' : '') + '<button type="submit" class="mw-saveclose" id="mwNext"' + (wiz.autosim ? ' style="display:none"' : '') + '>Save &amp; Close</button><button type="button" class="btn btn-indigo" id="mwRun"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button>' + (wizCanGoBack() ? '</span>' : '') + '</div></div>' +
       '<div class="mw-right"><div class="mw-runpane mw-prevpane"><div class="mw-rhead"><div class="mw-rtitle"><h3>' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h3><div>Not run yet</div></div>' + wizWinBtns() + '</div>' +
       '<div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>' +
       '<h3>Run test case to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you run the test case.</p><div class="mw-hintpill">&#9655; Click &ldquo;Run test case&rdquo; to start</div></div></div></div></form>'
