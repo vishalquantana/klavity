@@ -11674,6 +11674,17 @@
       border-color: var(--indigo)
     }
 
+    /* KD-3237: a posted comment keeps the line breaks the author typed. The body inherits .tkt-tl-text,
+       whose default white-space:normal COLLAPSES newlines into spaces — a numbered / bulleted list the
+       author entered on separate lines then rendered as one run-on paragraph. The text itself was never
+       the problem: insertTicketComment() only .trim()s, so the newlines are stored and returned intact.
+       pre-wrap matches what the other ticket text blocks already do (.tkt-obs, .tkt-bug-b,
+       .tkt-rec-tx-plain) and what ticket.html's own .cmt .txt has always done. Scoped to the COMMENT
+       class, not .tkt-tl-text, so generated single-line activity rows are left alone. */
+    .tkt-cmt-body {
+      white-space: pre-wrap
+    }
+
     /* KD-217: images / videos on a comment — chips under the composer, thumbnails and clips in the posted comment */
     .tkt-cmt-body:empty {
       display: none
@@ -11810,6 +11821,55 @@
       border-radius: 8px;
       border: 1px solid var(--line);
       background: #000
+    }
+
+    /* KD-3325: a document attachment — a labelled link, since a PDF has no thumbnail to show inline. */
+    .tkt-cmt-att-doc {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 260px;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--ink-3);
+      color: var(--paper-dim);
+      font-size: 12.5px;
+      text-decoration: none
+    }
+
+    .tkt-cmt-att-doc:hover {
+      border-color: var(--indigo);
+      color: var(--paper)
+    }
+
+    .tkt-cmt-att-doc .nm {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap
+    }
+
+    .tkt-cmt-att-doc .ex {
+      flex: none;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: .04em;
+      color: var(--paper-faint)
+    }
+
+    /* the same, as a composer chip thumbnail */
+    .tkt-cmt-th-doc {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      width: 100%;
+      height: 100%;
+      color: var(--paper-faint);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: .04em
     }
 
     /* Jira-style comments: avatar + bold name + time on one line, text, then plain Edit · Delete links */
@@ -14676,9 +14736,12 @@
       right: -14px;
       width: 38px;
       height: 38px;
-      border: 0;
+      /* KD-3337: it overlaps the image's corner, so a see-through white circle with a white x vanished on a
+         light screenshot. A solid dark circle + white ring + shadow stays visible on any image colour. */
+      border: 2px solid rgba(255, 255, 255, .9);
       border-radius: 50%;
-      background: rgba(255, 255, 255, .16);
+      background: rgba(17, 17, 17, .88);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, .45);
       color: #fff;
       font-size: 24px;
       line-height: 38px;
@@ -14689,8 +14752,10 @@
       transition: background .15s
     }
 
-    .media-pv-close:hover {
-      background: rgba(255, 255, 255, .3)
+    .media-pv-close:hover,
+    .media-pv-close:focus-visible {
+      background: #000;
+      outline: none
     }
 
     .media-pv-nav button {
@@ -18644,6 +18709,24 @@
     .side .brand { padding-bottom: 18px; }
     [data-view="triage"] .kb-col { gap: 0; }
     [data-view="triage"] .kb-list { margin-top: .8px; padding-top: 15px; }
+    /* KD-3322: every swim lane scrolls on its own. A lane is capped at the viewport height (so a full lane fits on
+       screen once the board is scrolled into view) and its card list scrolls inside it under the fixed lane header;
+       short lanes keep their natural height. The footer (.tg-lane-more) shows skeleton cards while the next page loads. */
+    [data-view="triage"] .kanban .kb-col { display: flex; flex-direction: column; max-height: max(420px, calc(100vh - 140px)); }
+    [data-view="triage"] .kanban .kb-head { flex: none; }
+    [data-view="triage"] .kanban .kb-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; border-radius: 0 0 12px 12px; scrollbar-width: thin; scrollbar-color: var(--paper-faint) transparent; }
+    [data-view="triage"] .kanban .kb-list::-webkit-scrollbar { width: 8px; }
+    [data-view="triage"] .kanban .kb-list::-webkit-scrollbar-track { background: transparent; }
+    [data-view="triage"] .kanban .kb-list::-webkit-scrollbar-thumb { background: var(--paper-faint); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+    [data-view="triage"] .kanban .kb-list::-webkit-scrollbar-thumb:hover { background: var(--paper-dim); background-clip: padding-box; }
+    [data-view="triage"] .kanban .kb-list:focus-visible { outline: 2px solid var(--indigo); outline-offset: -2px; }
+    [data-view="triage"] .kanban .kb-card { flex: none; }
+    .tg-lane-more { display: flex; flex-direction: column; gap: 12px; flex: none; }
+    .tg-lane-sk { display: flex; flex-direction: column; gap: 9px; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--ink-2); }
+    /* Own shimmer, NOT the shared .sk class: swrSection / clearStuckSkeletons treat any .sk left in #triageList as a
+       stuck load and replace the whole board with "Couldn't load". */
+    .tg-lane-sk-l { height: 11px; border-radius: 6px; background: linear-gradient(90deg, var(--ink-3) 25%, var(--ink) 37%, var(--ink-3) 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; }
+    .tg-lane-more:has(.tg-lane-retry) { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; font: 400 12px var(--body); color: var(--paper-dim); }
     .bar-left { gap: 6px; }
     :root:not([data-theme="dark"]) .bar-left .nav-snap { width: 116px; justify-content: center; padding: 0; }
     :root:not([data-theme="dark"]) .bar-left .nav-studio { width: auto; min-width: 122px; justify-content: center; padding: 0 14px; }
@@ -20037,7 +20120,8 @@
       </details>
 
       <!-- Bug tracking: Klavity Cloud (default) + pluggable connectors -->
-      <details class="drawer" id="settingsDrawer" data-view="tickets settings">
+      <!-- KD-3343: Settings only. It was also shown under the Tickets board ("Project settings - bug tracking"). -->
+      <details class="drawer" id="settingsDrawer" data-view="settings">
         <summary><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="18" height="18" viewBox="0 0 24 24"
             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
             aria-hidden="true">
@@ -22083,7 +22167,7 @@
         if (tl && tl.querySelector(".tg-evidence:not(.hide)")) return true   // reviewer reading evidence
         const single = $("ticketSingle")
         if (single && single.children.length) return true                    // a ticket detail is open
-        if (document.querySelector(".modal-bg.open, .modal-bg.show, .sm-ov.show, .upgrade-wall.show")) return true
+        if (document.querySelector(".modal-bg.open, .modal-bg.show:not(.mw-min), .sm-ov.show, .upgrade-wall.show")) return true   // KD-3209: a minimized test run no longer pauses the page
         const ae = document.activeElement
         if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return true
       } catch (e) { }
@@ -22271,7 +22355,45 @@
     let _triageSearch = ""
     // #739: Sim Reports parity — "board" (kanban card look, default, mirrors Tickets) | "list" (the row list).
     let _tgView = "board"
-    const TG_SENTIMENTS = [["all", "All"], ["frustrated", "Frustrated"], ["confused", "Confused"], ["satisfied", "Satisfied"], ["neutral", "Neutral"]]
+    // KD-3322: each Board swim lane scrolls on its own and loads more as it is scrolled. The first /triage page is the
+    // newest 200 across all lanes; `laneTotals` says how many each lane really holds. A lane renders TG_LANE_PAGE cards
+    // at a time from what is loaded, then pages its own older rows in from /triage?lane=<key>&before=…
+    const TG_LANE_PAGE = 20
+    let _tgLaneShown = {}      // lane → cards rendered so far (grows by TG_LANE_PAGE as the lane is scrolled)
+    let _tgLaneUnloaded = {}   // lane → rows the server holds that are not loaded yet
+    let _tgLaneMore = {}       // lane → the server may hold more rows for this lane
+    let _tgLaneLoading = {}    // lane → a page fetch is in flight
+    let _tgLaneError = {}      // lane → the last page fetch failed (the lane footer offers Retry)
+    let _tgLanePid = null      // project the lane state above belongs to
+    let _tgLaneObservers = []
+    function tgLaneOf(t) { return ["urgent", "high", "medium", "low"].includes(t && t.priority) ? t.priority : "medium" }
+    // A loaded row's lane AS THE SERVER PAGED IT (tagged on load) — the paging cursor follows this, not t.priority, so a
+    // report re-prioritised on the board never moves another lane's cursor.
+    function tgLaneTag(t) { return (t && t._tgLane) || tgLaneOf(t) }
+    // Apply a /triage payload. A refresh of the SAME project (the live poll re-runs renderTriage) keeps the older rows a
+    // lane already paged in, so a lane scrolled deep does not snap back to its first 20 every few seconds.
+    function tgApplyTriagePayload(d, pid) {
+      const base = ((d && d.triage) || []).map(t => ({ ...t, _tgLane: tgLaneOf(t) }))
+      const samePid = _tgLanePid === pid
+      if (!samePid) { _tgLaneShown = {}; _tgLaneLoading = {}; _tgLaneError = {} }
+      const ids = new Set(base.map(t => String(t.id)))
+      const kept = samePid ? (_triageItems || []).filter(t => t._tgExtra && !ids.has(String(t.id))) : []
+      _triageItems = base.concat(kept)
+      _tgLanePid = pid
+      const totals = d && d.laneTotals
+      _tgLaneUnloaded = {}; _tgLaneMore = {}
+      ;["urgent", "high", "medium", "low"].forEach(k => {
+        const loaded = _triageItems.filter(t => tgLaneTag(t) === k).length
+        const left = totals && Number.isFinite(Number(totals[k])) ? Math.max(0, Number(totals[k]) - loaded) : 0
+        _tgLaneUnloaded[k] = left
+        _tgLaneMore[k] = left > 0
+      })
+    }
+    function tgUnloadedTotal() { return ["urgent", "high", "medium", "low"].reduce((s, k) => s + (_tgLaneUnloaded[k] || 0), 0) }
+    // Sentiment / Sim / search narrow what a lane shows to a subset of the loaded rows, so a lane's true total only
+    // applies while none of them is set.
+    function tgNarrowingFilters() { return _triageSentiment !== "all" || _triageSim !== "all" || !!String(_triageSearch || "").trim() }
+    const TG_SENTIMENTS =[["all", "All"], ["frustrated", "Frustrated"], ["confused", "Confused"], ["satisfied", "Satisfied"], ["neutral", "Neutral"]]
     // JTBD 3.10 (triage hygiene): "critical" collapses the actionable-negative reactions so a reviewer
     // can hide the non-actionable positive/neutral observations a continuous-watch session floods in.
     const TG_SENTIMENT_GROUPS = { critical: ["frustrated", "confused"] }
@@ -22363,7 +22485,7 @@
           delete window.__klavErr[ek]
           return await r.json()
         },  // #700: safeFetch → null on network/abort (swrSection also catches, belt-and-suspenders)
-        (d) => { _triageItems = (d && d.triage) || []; _triagePaintedPid = pid; renderTriageView() },
+        (d) => { tgApplyTriagePayload(d, pid); _triagePaintedPid = pid; renderTriageView() },
         "triageList",
       )
       // A deep link (#triage/<id>) the inbox could not satisfy — the list failed to load — still opens the report itself.
@@ -22445,6 +22567,7 @@
       renderTriageFilters()           // cheap: chips/select only — no thumbnails
       renderTriageBulkBar()           // selection shrank
       tgAdjustCount(-removed.length)
+      if (_tgView === "board") tgRefreshLaneCounts()   // KD-3322: lane header counts follow the removal too
       // If the filters now leave nothing visible, show the empty state (list innerHTML replaced only when
       // empty — still no thumbnail re-fetch of any surviving row).
       if (!tgVisibleItems().length) renderTriageItems([])
@@ -22854,7 +22977,8 @@
         + `<button type="button" class="kdd-btn sr-sim-btn" id="tgSimBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Filter by originating Sim"><span class="kdd-txt">${esc(simCurLabel)}</span>${simCaret}</button>`
         + `<div class="kdd-menu hide sr-sim-menu" id="tgSimMenu" role="menu" aria-label="Filter by originating Sim">${simMenuHtml}</div>`
         + `<select id="tgSimFilter" class="kdd-native" tabindex="-1" aria-hidden="true">${simOpts}</select></div>`
-      const hdrCount = $("triageHdrCount"); if (hdrCount) hdrCount.textContent = String(all.length)
+      // KD-3322: + the reports lanes have not paged in yet (only meaningful for All Sims — they carry no Sim to filter on).
+      const hdrCount = $("triageHdrCount"); if (hdrCount) hdrCount.textContent = String(all.length + (_triageSim === "all" ? tgUnloadedTotal() : 0))
       host.querySelectorAll("[data-tg-sent]").forEach(b => b.addEventListener("click", () => {
         _triageSentiment = b.getAttribute("data-tg-sent"); _tgSelected.clear(); renderTriageView()
       }))
@@ -23542,36 +23666,143 @@
             wireTriageItem(card, id, t)
             return card
           }
+          // KD-3322: the visible (filtered) reports of one lane, in board order.
+          function tgLaneItems(key) { return tgVisibleItems().filter(t => tgLaneOf(t) === key) }
+          // Lane header count: the lane's real total while no narrowing filter is set; otherwise what the filter matches.
+          function tgLaneCount(key, list) { return list.length + (tgNarrowingFilters() ? 0 : (_tgLaneUnloaded[key] || 0)) }
+          function tgRefreshLaneCounts() {
+            const host = $("triageList"); if (!host) return
+            host.querySelectorAll('.kanban .kb-col[data-key]').forEach(col => {
+              const key = col.getAttribute("data-key"), n = col.querySelector(".kb-head .kb-n")
+              if (n) n.textContent = String(tgLaneCount(key, tgLaneItems(key)))
+            })
+          }
+          // Render the next slice of a lane's cards into its list (append-only, so the lane keeps its scroll position),
+          // then put the lane footer back: skeleton cards while more can load, Retry after a failed page, nothing at the end.
+          function tgFillLane(listEl, key, list) {
+            listEl.querySelectorAll(".tg-lane-more, .kb-card-empty").forEach(n => n.remove())
+            const rendered = new Set([...listEl.querySelectorAll(".kb-card.tg-item")].map(c => c.getAttribute("data-id")))
+            const shown = Math.max(TG_LANE_PAGE, _tgLaneShown[key] || 0)
+            list.slice(0, shown).forEach(t => { if (!rendered.has(String(t.id))) listEl.appendChild(buildReportCard(t)) })
+            const canGrow = list.length > shown || !!_tgLaneMore[key]
+            if (!canGrow) {
+              if (!listEl.querySelector(".kb-card.tg-item")) {
+                const label = String((TG_PRI_COLS.find(([k]) => k === key) || [key, key])[1])
+                const e = document.createElement("div")
+                e.className = "kb-card kb-card-empty"
+                e.innerHTML = `<div class="kb-empty-title">No ${esc(label.toLowerCase())} reports</div><div class="kb-empty-desc">No reports in this column</div>`
+                listEl.appendChild(e)
+              }
+              return
+            }
+            const f = document.createElement("div")
+            f.className = "tg-lane-more"
+            f.setAttribute("data-key", key)
+            if (_tgLaneError[key] && list.length <= shown) {
+              f.innerHTML = `<span class="tg-lane-err">Couldn't load more reports.</span><button type="button" class="btn btn-ghost btn-sm tg-lane-retry">Retry</button>`
+              f.querySelector(".tg-lane-retry").addEventListener("click", () => { _tgLaneError[key] = false; tgLaneLoadMore(key) })
+            } else {
+              f.setAttribute("role", "status"); f.setAttribute("aria-label", "Loading more reports")
+              f.innerHTML = `<div class="tg-lane-sk"><div class="tg-lane-sk-l" style="width:38%"></div><div class="tg-lane-sk-l" style="width:88%"></div><div class="tg-lane-sk-l" style="width:64%"></div></div>`
+                + `<div class="tg-lane-sk"><div class="tg-lane-sk-l" style="width:30%"></div><div class="tg-lane-sk-l" style="width:80%"></div></div>`
+            }
+            listEl.appendChild(f)
+          }
+          // Called when a lane's footer scrolls into view: show more of what is loaded, else page in older rows.
+          async function tgLaneLoadMore(key) {
+            const host = $("triageList"); if (!host) return
+            const listEl = host.querySelector(`.kanban .kb-list[data-key="${key}"]`); if (!listEl) return
+            const list = tgLaneItems(key)
+            const shown = Math.max(TG_LANE_PAGE, _tgLaneShown[key] || 0)
+            if (list.length > shown) { _tgLaneShown[key] = shown + TG_LANE_PAGE; tgFillLane(listEl, key, list); tgObserveLaneFoot(listEl, key); return }
+            if (!_tgLaneMore[key] || _tgLaneLoading[key] || _tgLaneError[key]) return
+            const pid = curProjId(); if (!pid || pid !== _tgLanePid) return
+            // Keyset cursor: the oldest row this lane has paged in so far (created_at DESC, id DESC).
+            let last = null
+            for (const t of (_triageItems || [])) {
+              if (tgLaneTag(t) !== key) continue
+              if (!last || Number(t.createdAt) < Number(last.createdAt) || (Number(t.createdAt) === Number(last.createdAt) && String(t.id) < String(last.id))) last = t
+            }
+            const qs = new URLSearchParams({ lane: key, limit: "30" })
+            if (last) { qs.set("before", String(Number(last.createdAt) || 0)); qs.set("beforeId", String(last.id)) }
+            _tgLaneLoading[key] = true
+            let d = null
+            try {
+              const r = await safeFetch("/api/projects/" + encodeURIComponent(pid) + "/triage?" + qs.toString())
+              if (r && r.status === 401) { location.href = "/login"; return }
+              if (r && r.ok) d = await r.json().catch(() => null)
+            } finally { _tgLaneLoading[key] = false }
+            if (curProjId() !== pid || _tgLanePid !== pid) return   // project switched mid-flight → drop
+            if (!d || !Array.isArray(d.triage)) { _tgLaneError[key] = true }
+            else {
+              const have = new Set((_triageItems || []).map(t => String(t.id)))
+              const add = d.triage.filter(t => !have.has(String(t.id))).map(t => ({ ...t, _tgLane: key, _tgExtra: true }))
+              _triageItems = (_triageItems || []).concat(add)
+              _tgLaneMore[key] = !!d.hasMore
+              _tgLaneUnloaded[key] = d.hasMore ? Math.max(0, (_tgLaneUnloaded[key] || 0) - add.length) : 0
+              // A page made only of rows already loaded can't advance the cursor — stop rather than loop.
+              if (!add.length) { _tgLaneMore[key] = false; _tgLaneUnloaded[key] = 0 }
+              _tgLaneShown[key] = shown + TG_LANE_PAGE
+              renderTriageFilters()   // chip / Sim counts now include the new rows
+            }
+            const liveList = host.querySelector(`.kanban .kb-list[data-key="${key}"]`)
+            if (!liveList) return
+            tgFillLane(liveList, key, tgLaneItems(key))
+            tgRefreshLaneCounts()
+            tgObserveLaneFoot(liveList, key)
+          }
+          // Watch a lane's footer inside its own scroll box; it fires again on re-observe if still in view, so a filtered
+          // lane whose new page added nothing visible keeps paging until it fills or runs out.
+          function tgObserveLaneFoot(listEl, key) {
+            const foot = listEl.querySelector(".tg-lane-more"); if (!foot || foot.querySelector(".tg-lane-retry")) return
+            if (!("IntersectionObserver" in window)) return
+            const io = new IntersectionObserver((entries) => {
+              if (!entries.some(e => e.isIntersecting)) return
+              io.disconnect()
+              _tgLaneObservers = _tgLaneObservers.filter(o => o !== io)
+              tgLaneLoadMore(key)
+            }, { root: listEl, rootMargin: "0px 0px 240px 0px" })
+            io.observe(foot)
+            _tgLaneObservers.push(io)
+          }
           function renderTriageBoard(host, items) {
             const groups = { urgent: [], high: [], medium: [], low: [] }
-            items.forEach(t => { const p = ["urgent", "high", "medium", "low"].includes(t.priority) ? t.priority : "medium"; groups[p].push(t) })
+            items.forEach(t => { groups[tgLaneOf(t)].push(t) })
+            // KD-3322: every accept / dismiss / poll re-renders the board — keep each lane where the reviewer left it.
+            const prevScroll = {}
+            host.querySelectorAll(".kanban .kb-list[data-key]").forEach(l => { prevScroll[l.getAttribute("data-key")] = l.scrollTop })
+            _tgLaneObservers.forEach(o => o.disconnect()); _tgLaneObservers = []
             const board = document.createElement("div")
             board.className = "kanban"
             const colsToRender = TG_PRI_COLS.filter(([key]) => tgPriorityColVisible(key))
+            const lanes = []
             colsToRender.forEach(([key, label]) => {
               const list = groups[key]
+              // A keyboard-focused report further down its lane than the rendered slice still gets a card.
+              if (_tgFocus) { const ix = list.findIndex(t => String(t.id) === _tgFocus); if (ix >= (_tgLaneShown[key] || TG_LANE_PAGE)) _tgLaneShown[key] = ix + 1 }
               const col = document.createElement("div")
               col.className = "kb-col"
               col.setAttribute("data-key", key)
               const head = document.createElement("div")
               head.className = "kb-head"
-              head.innerHTML = `<span class="kb-dot kb-dot-${key}"></span><span class="kb-title">${label}</span><span class="kb-n">${list.length}</span>`
+              head.innerHTML = `<span class="kb-dot kb-dot-${key}"></span><span class="kb-title">${label}</span><span class="kb-n">${tgLaneCount(key, list)}</span>`
               col.appendChild(head)
               const listEl = document.createElement("div")
               listEl.className = "kb-list"
-              if (!list.length) {
-                const e = document.createElement("div")
-                e.className = "kb-card kb-card-empty"
-                e.innerHTML = `<div class="kb-empty-title">No ${esc(label.toLowerCase())} reports</div><div class="kb-empty-desc">No reports in this column</div>`
-                listEl.appendChild(e)
-              } else {
-                list.forEach(t => listEl.appendChild(buildReportCard(t)))
-              }
+              listEl.setAttribute("data-key", key)
+              listEl.setAttribute("tabindex", "0")
+              listEl.setAttribute("aria-label", label + " reports")
+              tgFillLane(listEl, key, list)   // also draws the "No … reports" card for an empty lane
               col.appendChild(listEl)
               board.appendChild(col)
+              lanes.push([listEl, key])
             })
             host.innerHTML = ""
             host.appendChild(board)
+            lanes.forEach(([listEl, key]) => {
+              if (prevScroll[key]) listEl.scrollTop = prevScroll[key]
+              tgObserveLaneFoot(listEl, key)
+            })
           }
 
           // Scroll to a feedback row (by id) in New reports and pulse it so the deep-link lands somewhere obvious.
@@ -24159,7 +24390,8 @@
           function loadViewData(view) {
             if (!state || !state.active) return
             const admin = state.active.role === "admin"
-            // settingsDrawer (connectors + label-rules + labels) is shown in BOTH tickets and settings views.
+            // settingsDrawer (connectors + label-rules + labels) is shown in the settings view only (KD-3343); the tickets view
+            // still loads the same data for the board.
             const loadConnGroup = () => {
               _subOnce("connectors", () => loadConnectors(admin))
               _subOnce("labelRules", () => loadLabelRules(admin))
@@ -27189,6 +27421,20 @@
           const ATTACH_IMG_MAX = 8 * 1024 * 1024             // SCREENSHOT_MAX_BYTES default (applies to every non-video file)
           const ATTACH_VIDEO_MAX = 100 * 1024 * 1024         // ATTACH_VIDEO_MAX_BYTES default
           const ATTACH_TOTAL_MAX = 120 * 1024 * 1024         // ATTACH_TOTAL_MAX_BYTES default
+          // KD-3325: a comment may also carry a document (PDF / Word / Excel), matching the new-ticket composer.
+          // Documents take ATTACH_IMG_MAX — the server caps every non-video file at SCREENSHOT_MAX_BYTES.
+          // KD-3325: a comment takes ANY file, like a ticket attachment. Only IMAGE and VIDEO have something to
+          // render inline — a PDF, spreadsheet, .txt or .zip has no frame, so everything else shows as a file card.
+          // Asking "is it media?" (rather than keeping an allowlist of document types) is what makes a type we have
+          // never heard of render correctly instead of as a broken <img>.
+          function attachIsMedia(type) {
+            return /^(image|video)\//i.test(String(type || ""))
+          }
+          // "report.pdf" → "PDF", "notes" → "FILE". Only ever used as a short badge on a file card.
+          function attachExtLabel(name) {
+            const m = /\.([a-z0-9]{1,6})$/i.exec(String(name || ""))
+            return (m ? m[1] : "file").toUpperCase()
+          }
           const _attachUploads = new Map()                   // ticketId → [{ id, file, name, size, status: "uploading"|"error", phase, pct, error }]
           const _attachCtx = new Map()                       // ticketId → { detailEl, t }: where to repaint (refreshed on every (re)wire)
           const _attachMsgs = new Map()                      // ticketId → { text, isErr }: the inline note under the block (skipped / rejected files…); survives re-renders
@@ -29314,6 +29560,13 @@
               if (/^video\//i.test(String(a.contentType || ""))) {
                 return '<video class="tkt-cmt-att-vid" src="' + esc(String(a.url)) + '" controls preload="metadata" playsinline title="' + name + '"></video>'
               }
+              // KD-3325: any non-media attachment (PDF, spreadsheet, .txt, .zip, anything). Not a <button> into
+              // the media preview — that renders only images and videos, so the file has to leave the page.
+              if (!attachIsMedia(a.contentType)) {
+                return '<a class="tkt-cmt-att-doc" href="' + esc(String(a.url)) + '" target="_blank" rel="noopener noreferrer" title="' + name + '">'
+                  + kicon("file-text", { size: 15 }) + '<span class="nm">' + name + '</span><span class="ex">'
+                  + esc(attachExtLabel(a.filename)) + '</span></a>'
+              }
               return '<button type="button" class="tkt-cmt-att-img" data-i="' + i + '" title="' + name + '"><img src="' + esc(String(a.url)) + '" alt="' + name + '" loading="lazy"></button>'
             }).join("") + '</div>'
           }
@@ -29433,7 +29686,12 @@
                     method: "DELETE",
                   }).catch(() => null)
                   const d = r ? await r.json().catch(() => ({})) : {}
-                  if (r && r.ok && d.ok) el.remove()
+                  if (r && r.ok && d.ok) {
+                    // KD-182: tell the owning timeline (buildTimelineSection) so it drops the comment from its data and
+                    // repaints — that's what updates the Comments tab count. Dispatched before remove() so it bubbles.
+                    el.dispatchEvent(new CustomEvent("klav:comment-deleted", { bubbles: true, detail: { id: item.id } }))
+                    el.remove()
+                  }
                   else { yesBtn.disabled = false; if (actionsEl) actionsEl.classList.remove("confirming"); alert(d.error || "Couldn't delete comment.") }
                 })
               }
@@ -29465,7 +29723,11 @@
                     attsBox.classList.toggle("hide", !list.length)
                     attsBox.innerHTML = list.map(a => {
                       const isVid = /^video\//i.test(String(a.contentType || ""))
-                      const th = a.url ? (isVid ? '<video class="th" src="' + esc(String(a.url)) + '#t=0.1" muted preload="metadata" playsinline></video>'
+                      // KD-3325: same as the composer chips — a non-media file has no frame, so show the icon.
+                      const th = !attachIsMedia(a.contentType)
+                        ? '<span class="th tkt-cmt-th-doc">' + kicon("file-text", { size: 16 }) + "<span>"
+                          + esc(attachExtLabel(a.filename)) + "</span></span>"
+                        : a.url ? (isVid ? '<video class="th" src="' + esc(String(a.url)) + '#t=0.1" muted preload="metadata" playsinline></video>'
                         : '<img class="th" src="' + esc(String(a.url)) + '" alt="">') : ""
                       return '<span class="tkt-cmt-chip tkt-cmt-chip-p"><span class="pv">' + th + '</span>'
                         + '<span class="nm" title="' + esc(String(a.filename || "")) + '">' + esc(String(a.filename || "attachment")) + '</span>'
@@ -29535,7 +29797,7 @@
         <button class="btn btn-indigo btn-sm tkt-comment-submit">Save</button>
         <button type="button" class="btn btn-ghost btn-sm tkt-comment-cancel">Cancel</button>
         <button type="button" class="btn btn-ghost btn-sm tkt-cmt-attach" title="Attach images or videos (or paste / drop them)">${kicon('paperclip', { size: 13 })} Attach</button>
-        <input type="file" class="tkt-cmt-file" accept="image/*,video/*" multiple hidden>
+        <input type="file" class="tkt-cmt-file" multiple hidden>
         <span class="tkt-comment-hint muted" style="font-size:11px">@ to mention · ⌘↵ to send</span>
         <span class="tkt-comment-msg" style="color:var(--paper-faint)"></span>
       </div>
@@ -29654,6 +29916,9 @@
             // #533: comments the user just posted this session, kept locally so a lagging/failed /timeline read
             // can never remove one that's already on screen. Merged (deduped by id) into every reload.
             const localComments = []
+            // KD-182: comments deleted this session; filtered out of every paint so a stale/in-flight /timeline read
+            // can't bring one back.
+            const deletedCommentIds = new Set()
             // Jira-style order toggle (Comments tab): newest first by default, remembered per browser. The last server read is kept so a
             // re-sort / optimistic post can repaint without another request.
             let cmtNewestFirst = true
@@ -29664,7 +29929,7 @@
             // by id and sorted oldest→newest. Shared by the optimistic append and the network reload paths.
             function paintTimeline(serverItems) {
               if (!listEl) return
-              const items = (serverItems || []).slice()
+              const items = (serverItems || []).filter(it => !(it && it.kind === "comment" && deletedCommentIds.has(String(it.id))))
               const seen = new Set(items.map(it => it && it.id != null ? String(it.id) : null).filter(Boolean))
               // Fold in locally-posted comments the server read hasn't returned yet (race / lag / failure).
               for (const c of localComments) {
@@ -29728,6 +29993,18 @@
 
             reloadTimeline()
 
+            // KD-182: a deleted comment used to vanish from the list while the Comments tab count stayed the same
+            // (and a comment posted this session could reappear from localComments). Drop it from every source,
+            // forget the cached /timeline read, and repaint so the count is recomputed.
+            wrap.addEventListener("klav:comment-deleted", ev => {
+              const id = ev && ev.detail && ev.detail.id
+              if (id == null) return
+              deletedCommentIds.add(String(id))
+              for (let i = localComments.length - 1; i >= 0; i--) if (String(localComments[i].id) === String(id)) localComments.splice(i, 1)
+              if (typeof _tktReads !== "undefined") _tktReads.delete(String(ticketId) + "|timeline")
+              paintTimeline(_lastServerItems)
+            })
+
             // KD-217: images / videos on a comment. Picked with the Attach button, pasted into the box, or dropped on the form; kept as
             // chips until Comment is pressed (then sent as multipart with the text). Same limits as ticket attachments.
             const attachBtn = wrap.querySelector(".tkt-cmt-attach")
@@ -29749,7 +30026,11 @@
               chipsEl.classList.toggle("hide", !pendingFiles.length)
               chipsEl.innerHTML = pendingFiles.map((f, i) => {
                 const u = chipUrl(f), isVid = /^video\//i.test(f.type || "")
-                const th = !u ? "" : isVid
+                // A non-media file has no renderable frame — an <img> pointed at a PDF blob is just a broken icon.
+                const isFile = !attachIsMedia(f.type)
+                const th = isFile
+                  ? '<span class="th tkt-cmt-th-doc">' + kicon("file-text", { size: 16 }) + "<span>" + esc(attachExtLabel(f.name)) + "</span></span>"
+                  : !u ? "" : isVid
                   ? '<video class="th" src="' + esc(u) + '#t=0.1" muted preload="metadata" playsinline></video>'
                   : '<img class="th" src="' + esc(u) + '" alt="">'
                 return '<span class="tkt-cmt-chip tkt-cmt-chip-p"><button type="button" class="pv" data-pv="' + i + '" title="Preview ' + esc(f.name) + '" aria-label="Preview ' + esc(f.name) + '">' + th + '</button>'
@@ -29761,8 +30042,9 @@
             function addPending(list) {
               const problems = []
               for (const f of Array.prototype.slice.call(list || [])) {
-                const isImg = /^image\//i.test(f.type || ""), isVid = /^video\//i.test(f.type || "")
-                if (!isImg && !isVid) { problems.push(f.name + " is not an image or video"); continue }
+                const isVid = /^video\//i.test(f.type || "")
+                // KD-3325: no type check — any file may be attached, matching the ticket attachment endpoint.
+                // Only SIZE is enforced (below): video gets the 100MB tier, every other file the 8MB one.
                 if (pendingFiles.length >= ATTACH_MAX_FILES) { problems.push("at most " + ATTACH_MAX_FILES + " files per comment"); break }
                 if (pendingFiles.some(x => x.name === f.name && x.size === f.size)) continue
                 if (f.size > (isVid ? ATTACH_VIDEO_MAX : ATTACH_IMG_MAX)) { problems.push(f.name + " is too large (" + _attachFmtBytes(isVid ? ATTACH_VIDEO_MAX : ATTACH_IMG_MAX) + " max)"); continue }
@@ -29780,7 +30062,12 @@
               const pv = ev.target && ev.target.closest ? ev.target.closest("[data-pv]") : null
               if (pv) {   // enlarge the picked file before posting
                 const f = pendingFiles[Number(pv.getAttribute("data-pv"))]
-                if (f && chipUrl(f)) openMediaPreview({ url: chipUrl(f), name: f.name, kind: /^video\//i.test(f.type || "") ? "video" : "image" })
+                if (f && chipUrl(f)) {
+                  const vid = /^video\//i.test(f.type || "")
+                  // A non-media file opens in a new tab (the lightbox can only show an image or a video).
+                  if (!attachIsMedia(f.type)) window.open(chipUrl(f), "_blank", "noopener")
+                  else openMediaPreview({ url: chipUrl(f), name: f.name, kind: vid ? "video" : "image" })
+                }
                 return
               }
               const b = ev.target && ev.target.closest ? ev.target.closest("[data-rm]") : null
@@ -29789,7 +30076,8 @@
             })
             if (ta) ta.addEventListener("paste", ev => {
               const files = ev.clipboardData && ev.clipboardData.files ? Array.prototype.slice.call(ev.clipboardData.files) : []
-              const media = files.filter(f => /^(image|video)\//i.test(f.type || ""))
+              // KD-3325: any file, so Attach / drop / paste all behave the same.
+              const media = files.slice()
               if (media.length) { ev.preventDefault(); addPending(media) }   // pasted text still pastes normally
             })
             const cmtForm = wrap.querySelector(".tkt-comment-form")
@@ -30295,6 +30583,9 @@
           // the board URL (…/dashboard?project=…#tickets) to restore when the page closes or the user hits Back.
           let _tktBoardReturnUrl = null
           let _fromSimRun = null   // { run, ticket }: set when a report is opened from a Sim run (?fromRun=<id>); that ticket's page then offers "Back to Sim run"
+          // KD-3308: "Open report" on Sim run history now opens the report in place (window.klavOpenFromFrame), with no page
+          // load to read ?fromRun= from — it hands the run over here instead.
+          window.klavSetFromSimRun = function (run, ticket) { _fromSimRun = run && ticket ? { run: String(run), ticket: String(ticket) } : null }
           let _tktBoardScrollY = 0
           let _tktOriginContext = "tickets"
           // #736: keep the browser Back/Forward buttons honest across the clean /t/<id> URL. Popping OFF a ticket
@@ -37760,6 +38051,31 @@
                   window.scrollTo(0, 0);
                 }
                 window.klavOpenSimDetail = function (href) { if (!isDetailHref(href)) return false; open(href, true); return true; };   // called from inside the frame ("Open in Studio", "Edit")
+                // KD-3308: a link from inside the frame back into THIS dashboard ("Open report" on Sim run history →
+                // /dashboard?project=…#triage/<id>) used to load the whole shell again via window.top.location.href. That
+                // reload tore down the shell's report widget, so a running video / issue recording stopped. Route it in
+                // place instead — the same deep-link handling a fresh load does — so the shell (and the recording) stays.
+                // Returns false for anything it can't route here (another project, another page) → normal navigation.
+                window.klavOpenFromFrame = function (href) {
+                  var u; try { u = new URL(href, location.href); } catch (e) { return false; }
+                  if (u.origin !== location.origin || !/^\/dashboard\/?$/.test(u.pathname)) return false;
+                  var linkPid = u.searchParams.get('project');
+                  var curPid = typeof curProjId === 'function' ? curProjId() : null;
+                  if (linkPid && curPid && linkPid !== curPid) return false;   // switching project needs a real load
+                  var h = (u.hash || '').replace(/^#/, '');
+                  var tri = h.match(/^triage\/(.+)$/);
+                  var view = tri ? 'triage' : h;
+                  if (!tri && VIEWS.indexOf(view) < 0) return false;
+                  window.klavCloseSimDetail();
+                  if (tri) {
+                    var fid = decodeURIComponent(tri[1]);
+                    window._pendingTriageFocus = fid;   // renderTriage opens it once the list is in
+                    if (typeof window.klavSetFromSimRun === 'function') window.klavSetFromSimRun(u.searchParams.get('fromRun'), fid);   // keeps "Back to Sim run"
+                  }
+                  setView(view);
+                  window.scrollTo(0, 0);
+                  return true;
+                };
                 window.klavCloseSimDetail = function () {
                   var wasOpen = isOpen();
                   document.body.classList.remove('sim-detail-open');
@@ -41255,7 +41571,7 @@
               var acc = document.getElementById("ntAcc"); if (acc) acc.value = ctx.cred && ctx.cred !== "-" ? ctx.cred : ""
               ntBusy(false)
               document.getElementById("ntProgress").innerHTML = ""
-              document.getElementById("ntBg").classList.add("show")
+              ntRestoreSize(); document.getElementById("ntBg").classList.add("show")
             }
             // Cancel button: the only way to close the New AutoSim dialog. If an AutoSim is running, warn first —
             // closing stops it (otherwise it kept running unseen and blocked the next "Create AutoSim" with
@@ -41276,10 +41592,17 @@
               }
               closeNtDialog()
             }
+            // KD-3209: the run view can be minimized to a card (vendor/autosim-projects.js klavRunPane). The dialog
+            // always opens at full size, and closing it forgets the minimized state.
+            function ntRestoreSize() {
+              var bg = document.getElementById("ntBg"); bg.classList.remove("mw-min")
+              var m = bg.querySelector(".modal"); if (m) m.setAttribute("aria-modal", "true")
+            }
             function closeNtDialog() {
               ntPollGen++; ntRunningSessionId = null   // stop this dialog's poll loop
               if (typeof stopAuthorLive === "function") stopAuthorLive()
               ntBusy(false)
+              ntRestoreSize()
               document.getElementById("ntBg").classList.remove("show")
               // Back on the test case page → refresh so the new AutoSim shows up there.
               if (ntTestCaseId && window.klavAsp) window.klavAsp.refresh()
@@ -41385,6 +41708,9 @@
             }
             async function reattachActiveAuthorSession() {
               try {
+                // KD-3209 (refresh): a run started in the test case popup (vendor/autosim-projects.js) reopens there, not in this dialog.
+                if (document.readyState === "loading") await new Promise(function (res) { document.addEventListener("DOMContentLoaded", res, { once: true }) })
+                if (window.klavAspReattach && await window.klavAspReattach()) return
                 var r = await fetch("/api/trails/author/active" + projQ()); if (!r.ok) return
                 var s = await r.json(); if (!s || !s.id) return
                 document.getElementById("ntName").value = s.name || ""
@@ -41393,7 +41719,7 @@
                 document.getElementById("ntGo").disabled = true
                 var box = document.getElementById("ntProgress")
                 box.innerHTML = '<div class="nt-live">Reattaching to running AutoSim…</div>'
-                document.getElementById("ntBg").classList.add("show"); pollAuthor(s.id, box)
+                ntRestoreSize(); document.getElementById("ntBg").classList.add("show"); pollAuthor(s.id, box)
               } catch (e) { }
             }
 
@@ -41427,7 +41753,7 @@
               document.getElementById("ntGo").disabled = true
               var box = document.getElementById("ntProgress")
               box.innerHTML = '<div class="nt-live">Resuming AutoSim from checkpoint...</div>'
-              document.getElementById("ntBg").classList.add("show")
+              ntRestoreSize(); document.getElementById("ntBg").classList.add("show")
               loadResumableDrafts() // refresh the banner (this session is now running, not stalled)
               pollAuthor(rd.sessionId, box)
             }

@@ -988,7 +988,7 @@ const tcSandbox = (cur: any, tcState: any, sel: Record<string, boolean> = {}) =>
   const src = ["var TC_PAGE = 20;", decl("var TC_CATS = ", "[", "]"), decl("var IC = {"), decl("function mbSvg("), decl("function tcRowMenuHtml("),
     `var tcSel = ${JSON.stringify(sel)}`, "function groupName(id){return (cur.groups.find(g=>g.id===id)||{}).name||''}",
     decl("function tcSelBarHtml("), decl("function tcSelected("), decl("function tcCsv("), decl("function ago("),
-    decl("var TC_STATUS_OPTS = ", "[", "]"), decl("var TC_WHEN_OPTS = ", "[", "]"),
+    decl("var TC_STATUS_OPTS = ", "[", "]"),
     decl("function credOf("),
     ...names.map((n) => decl("function " + n + "("))].join("\n")
   return new Function("esc", "fmtDate", "navLink", "ui", "cur", "tcState", "CATEGORY", "tcDateCutoff", "tcCustomDateRange", "categoryLabel", "pager",
@@ -1001,7 +1001,7 @@ const tc = (id: string, groupId: string | null, trails = 1) => ({ id, name: "Cas
   seq: 0, runsFinished: 0, runsPassed: 0, lastRunAt: null })
 const tcCur = (testCases: any[], groups: any[] = [{ id: "g1", name: "Checkout" }, { id: "g2", name: "Auth" }]) =>
   ({ project: { id: "asp_x" }, projectId: "p", groups, testCases, accounts: [] })
-const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", date: "all", customDate: "", page: 1, view: "grouped", collapsed: {}, navOpen: false, ...o })
+const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", customDate: "", page: 1, view: "grouped", collapsed: {}, navOpen: false, ...o })
 
 // ── the search box searches groups too, as it says it does ──────────────────────────────────
 test("searching a group's name returns that group's test cases", () => {
@@ -1287,11 +1287,6 @@ test("Category is on the bar as well, right after Status", () => {
   // Upload & Extract left this menu for the New Test case button, and is there exactly once.
   expect((js.match(/id="aspTcExtract"/g) || []).length).toBe(1)
 })
-test("picking a day in the calendar clears the range the nav set", () => {
-  const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
-  expect(pick).toContain("tcState.date = 'all'")
-  expect(js).toContain("tcState.customDate = ''; tcState.date = 'all'; tcMenuCloseAll(null)")   // Clear clears both
-})
 test("the \u22ee sits on the same line as the rest of the bar", () => {
   // Measured before: the \u22ee alone on line two from 1536px down; now on line one from 1366px.
   // Flex decides wrapping on the BASIS, not the shrunk width, so a basis of 120 reserved room
@@ -1313,15 +1308,6 @@ test("the controls fill the row, and a wrapped one still cannot run away with it
   // 280 is wide enough that both views fill to 1920, and narrow enough that a wrapped one is sane.
   expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("max-width:280px")
   // Measured, gap after the last control: flat 0 at 1280/1366/1440/1680/1920; grouped 0 from 1366.
-})
-test("the date button names whichever half is in effect", () => {
-  const W = decl("var TC_WHEN_OPTS = [", "[", "]")
-  const L = new Function("tcState", decl("var TC_MONTHS = [", "[", "]") + "\n" + W + "\n" +
-    decl("function tcDateLabel(") + "\n" + decl("function tcDateBtnLabel(") + "; return tcDateBtnLabel")
-  expect(L({ customDate: "2026-12-22", date: "all" })()).toBe("22 Dec 2026")
-  expect(L({ customDate: "", date: "7d" })()).toBe("Last 7 days")
-  expect(L({ customDate: "", date: "all" })()).toBe("Any date")
-  expect(L({ customDate: "2026-12-22", date: "7d" })()).toBe("22 Dec 2026")   // exact day wins
 })
 test("New Test case offers both ways to make one", () => {
   const src = js.slice(js.indexOf("function headActsHtml("), js.indexOf("function bindHeadActs("))
@@ -1390,11 +1376,18 @@ test("the group list is searchable; the short fixed lists are not", () => {
     expect(call.slice(0, call.indexOf("\n"))).toContain("search: false")
   }
 })
-test("the status list, and the date ranges, carry the same options as before", () => {
+test("the status list carries the same options as before", () => {
   const S = new Function(decl("var TC_STATUS_OPTS = [", "[", "]") + "; return TC_STATUS_OPTS")()
   expect(S.map((o: any) => o.value)).toEqual(["all", "active", "draft", "archived"])
-  const W = new Function(decl("var TC_WHEN_OPTS = [", "[", "]") + "; return TC_WHEN_OPTS")()
-  expect(W.map((o: any) => o.value)).toEqual(["all", "today", "7d", "30d"])
+})
+test("the date filter is the exact day alone: the Any time presets stay removed", () => {
+  // Master removed the "filter by any time" (2068bd5a) and that reached tcFiltered cleanly, so
+  // the range pills this branch had were setting a tcState.date nothing read. Removed with it.
+  expect(js).not.toContain("TC_WHEN_OPTS")
+  expect(js).not.toContain("tcState.date")
+  expect(js).not.toContain("data-cal-range")
+  expect(js).not.toContain("tcDateCutoff")
+  expect(rule(".tc-cal .tc-cal-r")).toBe("")
 })
 test("the calendar is ours: a month grid, not the operating system's picker", () => {
   expect(js).toContain("function tcCalHtml(")
@@ -1404,26 +1397,11 @@ test("the calendar is ours: a month grid, not the operating system's picker", ()
   expect(js).toContain("data-cal-today")
   expect(rule(".tc-cal-d.is-on")).toContain("background:var(--indigo)")
 })
-test("the calendar's range pills are pills, not menu rows", () => {
-  // Measured: 51 / 78 / 84px on one row inside a 240px popup. Scoped through .tc-cal because
-  // "#aspRoot .tc-menu-pop button" is (1,1,1) and a bare ".tc-cal-r" is (1,1,0) \u2014 it lost, and
-  // each pill came out a full-width 13px row.
-  expect(rule(".tc-cal-r")).toBe("")
-  const pill = rule(".tc-cal .tc-cal-r")
-  expect(pill).toContain("flex:0 0 auto")      // or a wrapped pill stretches its whole row
-  expect(pill).toContain("width:auto")         // beats the menu rule's width:100%
-  expect(pill).toContain("font:500 11.5px var(--body)")
-  expect(rule(".tc-cal .tc-cal-r.is-on")).toContain("background:var(--indigo)")
-})
 test("a future date cannot be chosen, and today is marked", () => {
   const src = js.slice(js.indexOf("function tcCalHtml("), js.indexOf("function tcDateRefresh("))
   expect(src).toContain("var future = c.iso > todayIso")
   expect(src).toContain("(future ? ' disabled' : '')")
   expect(src).toContain("is-today")
-})
-test("picking a day clears the range, and vice versa — only one can be in effect", () => {
-  const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
-  expect(pick).toContain("tcState.date = 'all'")
 })
 test("the date button says which date is in effect", () => {
   const L = new Function(decl("var TC_MONTHS = [", "[", "]") + "\n" + decl("function tcDateLabel(") + "; return tcDateLabel")()

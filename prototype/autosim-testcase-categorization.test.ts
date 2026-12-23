@@ -25,7 +25,7 @@ test("filter bar: a Category filter is offered, with the fixed QA taxonomy as op
 test("filter bar: the category filter is initialized from, and wired to, tcState like group/status", () => {
   expect(js).toContain("tcCategoryOpts(), tcState.category")   // opens on whatever is in state
   expect(js).toContain("bindDropdown('tccat', function (v) { tcState.category = v; tcState.page = 1;")
-  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }")
+  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }")
 })
 
 test("CATEGORY carries the ticket's exact labels: Functional, Smoke, Regression, API Testing", () => {

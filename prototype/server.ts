@@ -13,7 +13,7 @@ import { projectEntitlement } from "./lib/entitlement"
 import { logAudit, queryAuditLog, auditRowsToCsv, type AuditAction } from "./lib/audit-log"
 import { buildMemberExport, membersToCsv, MEMBER_EXPORT_FIELDS } from "./lib/member-export"
 import { isMaskingEnabled, maskMemberExportRow, maskDeep, maskWalkReportData } from "./lib/data-masking"
-import { initDb, db, createOtp, verifyOtp, upsertUser, createSession, getSession, deleteSession, ensureAccount, setAccountDomain, markAccountOnboarded, isAccountOnboarded, membershipsFor, hasAnyMembership, membersOf, roleIn, listPersonas, listPersonasForProject, setPersonaGlobal, setPersonaActive, upsertPersona, deletePersona, insertPersonaEdit, listPersonaEdits, insertScreenshot, insertFeedback, updateFeedbackReportGeo, insertActivity, notifyAssigneeOfTicketUpdate, listNotifications, countUnreadNotifications, markNotificationsRead, updateFeedbackTracker, advanceFeedbackToOpenIfNew, listActivity, listFeedback, dashboardCounts, projectAccess, listProjects, createProject, renameProject, renameAccount, projectById, membersOfProject, addProjectMember, removeProjectMember, upsertTicketAssignmentInvite, hasPendingTicketAssignmentInvite, acceptPendingTicketAssignmentInvites, insertTranscript, listTranscripts, listTraits, listTraitEvents, insertTrait, updateTrait, insertTraitEvent, logTraitEdit, hasReconcileRun, markReconcileRun, rebuildInsightsJson, ensureTraitsSeeded, listMonitoredUrls, addMonitoredUrl, setMonitoredUrlEnabled, setMonitoredUrlPattern, removeMonitoredUrl, getExtensionTokenEmail, getExtensionTokenInfo, issueExtensionToken, issueCIToken, issueCITokenNamed, listCITokens, revokeCITokenById, matchMonitored, getConsent, setConsent, getReviewMode, setReviewMode, tryConsumeReviewBudget, reviewGate, reviewDedupeKey, reviewDay, screenshotById, recordAiCall, opsTotals, opsDaily, opsByProject, opsByTypeModel, opsReplayCogs, opsRecentCalls, opsTodaySpend, opsTenantCostSummary, getModelWeights, setModelWeights, listConnectors, getConnectorById, createConnector, updateConnector, removeConnector, listAutoCopyConnectors, touchConnectorHeartbeat, updateFeedbackMeta, feedbackById, feedbackByPageUrl, distinctReportedPages, publicReportStatus, resolveFeedbackRef, resolveWorkspaceTicket, isReservedSlug, prettyTicketPath, projectAliasInfo, type PublicReportStatus, addTicketExport, listTicketExports, exportsForFeedbackIds, findExportByExternalKey, findPriorSuccessfulExport, getExportPolicy, setExportPolicy, normalizeExportPolicy, getProjectLabelRules, setProjectLabelRules, EXPORT_POLICIES, getSnapRouting, setSnapRouting, normalizeSnapRouting, SNAP_ROUTINGS, normalizeShareMode, createExportRequest, getExportRequestById, listPendingExportRequests, resolveExportRequest, recordConnectorPendingMappings, clearConnectorPendingMapping, enqueueExportOutbox, listDueExportOutbox, listExportOutboxForProject, markExportOutboxDone, bumpExportOutboxAttempt, markExportOutboxInFlight, listStaleInFlightExportOutbox, markExportOutboxNeedsReview, requeueExportOutbox, pauseExportOutbox, resumePausedExportOutbox, insertTicketComment, listTicketComments, updateTicketComment, deleteTicketComment, ticketActivityTimeline, getRecentlyResolvedTraits, type RecentlyResolvedTrait, transcriptById, sourceTranscriptsForSim, originAllowedForProject, findFeedbackByIssueKey, listRecentFeedbackForDedup, bumpFeedbackRecurrence, insertFeedbackOccurrence, listFeedbackOccurrences, mergeFeedbackClusters, splitOccurrenceToNewTicket, addDedupExclusion, excludedDedupIds, DEFAULT_AI_CALL_EST_USD, tryReserveDailySpend, reconcileDailySpend, tryReserveFreeToolSpend, reconcileFreeToolSpend, getProjectModalConfig, setProjectModalConfig, setProjectInstructions, isAccountPro, setAccountPlan, accountPlan, isAccountUnlimited, getWidgetConfig, getWidgetNotifyEmail, setWidgetConfig, getBugNotifyConfig, setBugNotifyConfig, getProjectDedupEnabled, setProjectDedupEnabled, recordWidgetPing, latestWidgetPing, setFeedbackContactEmail, upsertProjectContact, listProjectContacts, exportUserData, eraseUser, computeDashboardInsights, listTriageFeedback, listFeedbackForSim, simAcceptRate, recordSimDismissEvents, listTicketsPaginated, listProjectReporters, resolveAutosimAuthSetupToken, registerAutosimAuthConfig, getAutosimAuthConfigEncrypted, createAutosimAuthSetupToken, previousSimRunForUrl, usagePeriod, getAccountUsage, accountBillingState, updateAccountBillingState, accountIdForStripeCustomer, accountIdForStripeSubscription, accountIdForOwnerEmail, insertPendingSimMatch, listPendingSimMatches, getPendingSimMatch, confirmPendingSimMatch, rejectPendingSimMatch, insertPendingTranscript, getPendingTranscript, deletePendingTranscript, listInboxForProjects, setProjectTrailsAutofile, setUserAttribution, recordPartnerCodeRedemption, listPartnerCodeRedemptions, countPartnerCodeRedemptions, accountIdForAiCall, getAccountUsageByProject, tenantTodaySpendByProject, agencyClientOutcomes, accountIdForProject, countAccountAutosimFlows, setFeedbackWalkthroughSummary, appendFeedbackAttachments, renameFeedbackTitle, appendObservationIfUnchanged, accountRole, accountMembersRaw, issueManagementTokenNamed, listManagementTokens, revokeManagementTokenById, listProjectsForAccount, accountMembersRaw } from "./lib/db"
+import { initDb, db, createOtp, verifyOtp, upsertUser, createSession, getSession, deleteSession, ensureAccount, setAccountDomain, markAccountOnboarded, isAccountOnboarded, membershipsFor, hasAnyMembership, membersOf, roleIn, listPersonas, listPersonasForProject, setPersonaGlobal, setPersonaActive, upsertPersona, deletePersona, insertPersonaEdit, listPersonaEdits, insertScreenshot, insertFeedback, updateFeedbackReportGeo, insertActivity, notifyAssigneeOfTicketUpdate, listNotifications, countUnreadNotifications, markNotificationsRead, updateFeedbackTracker, advanceFeedbackToOpenIfNew, listActivity, listFeedback, dashboardCounts, projectAccess, listProjects, createProject, renameProject, renameAccount, projectById, membersOfProject, addProjectMember, removeProjectMember, upsertTicketAssignmentInvite, hasPendingTicketAssignmentInvite, acceptPendingTicketAssignmentInvites, insertTranscript, listTranscripts, listTraits, listTraitEvents, insertTrait, updateTrait, insertTraitEvent, logTraitEdit, hasReconcileRun, markReconcileRun, rebuildInsightsJson, ensureTraitsSeeded, listMonitoredUrls, addMonitoredUrl, setMonitoredUrlEnabled, setMonitoredUrlPattern, removeMonitoredUrl, getExtensionTokenEmail, getExtensionTokenInfo, issueExtensionToken, issueCIToken, issueCITokenNamed, listCITokens, revokeCITokenById, matchMonitored, getConsent, setConsent, getReviewMode, setReviewMode, tryConsumeReviewBudget, reviewGate, reviewDedupeKey, reviewDay, screenshotById, recordAiCall, opsTotals, opsDaily, opsByProject, opsByTypeModel, opsReplayCogs, opsRecentCalls, opsTodaySpend, opsTenantCostSummary, getModelWeights, setModelWeights, listConnectors, getConnectorById, createConnector, updateConnector, removeConnector, listAutoCopyConnectors, touchConnectorHeartbeat, updateFeedbackMeta, feedbackById, feedbackByPageUrl, distinctReportedPages, publicReportStatus, resolveFeedbackRef, resolveWorkspaceTicket, isReservedSlug, prettyTicketPath, projectAliasInfo, type PublicReportStatus, addTicketExport, listTicketExports, exportsForFeedbackIds, findExportByExternalKey, findPriorSuccessfulExport, getExportPolicy, setExportPolicy, normalizeExportPolicy, getProjectLabelRules, setProjectLabelRules, EXPORT_POLICIES, getSnapRouting, setSnapRouting, normalizeSnapRouting, SNAP_ROUTINGS, normalizeShareMode, createExportRequest, getExportRequestById, listPendingExportRequests, resolveExportRequest, recordConnectorPendingMappings, clearConnectorPendingMapping, enqueueExportOutbox, listDueExportOutbox, listExportOutboxForProject, markExportOutboxDone, bumpExportOutboxAttempt, markExportOutboxInFlight, listStaleInFlightExportOutbox, markExportOutboxNeedsReview, requeueExportOutbox, pauseExportOutbox, resumePausedExportOutbox, insertTicketComment, listTicketComments, updateTicketComment, deleteTicketComment, ticketActivityTimeline, getRecentlyResolvedTraits, type RecentlyResolvedTrait, transcriptById, sourceTranscriptsForSim, originAllowedForProject, findFeedbackByIssueKey, listRecentFeedbackForDedup, bumpFeedbackRecurrence, insertFeedbackOccurrence, listFeedbackOccurrences, mergeFeedbackClusters, splitOccurrenceToNewTicket, addDedupExclusion, excludedDedupIds, DEFAULT_AI_CALL_EST_USD, tryReserveDailySpend, reconcileDailySpend, tryReserveFreeToolSpend, reconcileFreeToolSpend, getProjectModalConfig, setProjectModalConfig, setProjectInstructions, isAccountPro, setAccountPlan, accountPlan, isAccountUnlimited, getWidgetConfig, getWidgetNotifyEmail, setWidgetConfig, getBugNotifyConfig, setBugNotifyConfig, getProjectDedupEnabled, setProjectDedupEnabled, recordWidgetPing, latestWidgetPing, setFeedbackContactEmail, upsertProjectContact, listProjectContacts, exportUserData, eraseUser, computeDashboardInsights, listTriageFeedback, listTriagePage, countTriageByLane, TRIAGE_LANES, listFeedbackForSim, simAcceptRate, recordSimDismissEvents, listTicketsPaginated, listProjectReporters, resolveAutosimAuthSetupToken, registerAutosimAuthConfig, getAutosimAuthConfigEncrypted, createAutosimAuthSetupToken, previousSimRunForUrl, usagePeriod, getAccountUsage, accountBillingState, updateAccountBillingState, accountIdForStripeCustomer, accountIdForStripeSubscription, accountIdForOwnerEmail, insertPendingSimMatch, listPendingSimMatches, getPendingSimMatch, confirmPendingSimMatch, rejectPendingSimMatch, insertPendingTranscript, getPendingTranscript, deletePendingTranscript, listInboxForProjects, setProjectTrailsAutofile, setUserAttribution, recordPartnerCodeRedemption, listPartnerCodeRedemptions, countPartnerCodeRedemptions, accountIdForAiCall, getAccountUsageByProject, tenantTodaySpendByProject, agencyClientOutcomes, accountIdForProject, countAccountAutosimFlows, setFeedbackWalkthroughSummary, appendFeedbackAttachments, renameFeedbackTitle, appendObservationIfUnchanged, accountRole, accountMembersRaw, issueManagementTokenNamed, listManagementTokens, revokeManagementTokenById, listProjectsForAccount, accountMembersRaw } from "./lib/db"
 import { countFoundingAccounts, liveFeedbackId, deleteTicketsBulk, invalidateDashboardCache, notifyTicketsDeleted } from "./lib/db"
 import { listDeletedTickets, restoreDeletedTicket, RETENTION_DAYS as DELETED_TICKETS_RETENTION_DAYS } from "./lib/deleted-tickets"
 import { projectAccessAndRow } from "./lib/db" // KLA-833: access + project row in one DB round-trip (hot /api/projects/:id/* block)
@@ -82,10 +82,11 @@ import { ticketViewAccess, grantTicketViewer } from "./lib/ticket-viewers"
 import { runRetentionSweep } from "./lib/retention"
 import { SCREENSHOTS, resolveScreenshotConfig, mbLabel } from "./lib/screenshot-config"
 import { videoMimeFromName, isVideoAttachment } from "./lib/attachment-video"
+import { docContentType } from "./lib/attachment-doc"
 import { buildIssueHtml, escapeHtml, sanitizeClientContext, clientContextLines, sanitizeReporter, sanitizeClientInfo, reporterLines, clientInfoLines, buildLogAttachmentText, LOG_ATTACHMENT_FILENAME, redactSensitiveUrlsInText } from "./lib/feedback"
 import { evaluateLabelRules, hostConventionEnv } from "./lib/label-rules"
 import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
-import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName } from "./lib/test-accounts"
+import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName, resolveTestAccountRef } from "./lib/test-accounts"
 import { adoptObjectiveOtpCode } from "./lib/trails-creds"
 import * as asp from "./lib/autosim-projects"
 import { parseParams as parseTestParams, generateValues as generateParamValues, applyValues as applyParamValues } from "./lib/test-params"
@@ -188,6 +189,7 @@ import { validateAssertionDraft, normalizeCheckpointInput } from "./lib/assertio
 import { buildRecurrenceMemory, listProjectRecurringIssues } from "./lib/recurrence-memory"
 import { findKnownIssue } from "./lib/known-issue"
 import { publishBlogPost, SLUG_RE, type PublishInput } from "./lib/blog-publish"
+import { htmlCacheKey } from "./lib/blog-html-cache"
 import { getExtractModel } from "./lib/extract-model"
 import { parseJSON } from "./lib/parse-json"
 import { EXTRACT_SYS as EXTRACT_SYS_PROMPT, normalizeExtractedPersonas } from "./lib/extract-pipeline"
@@ -230,22 +232,24 @@ import { fetchIdpMetadata, parseIdpMetadata, validateIdpMetadata, buildAuthnRequ
 // ── KD-217: images / videos on a ticket comment ──────────────────────────────────────────────────────────────────────────
 // Short-lived read URLs for a comment's stored files (same 1 h presign the ticket attachments use).
 function signCommentAttachments(atts: CommentAttachment[] | undefined | null): CommentAttachment[] {
-  return (atts || []).map((a) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600) } catch { return null } })() }))
+  return (atts || []).map((a) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600, (a as any).filename ? String((a as any).filename) : undefined) } catch { return null } })() }))
 }
-// Validate then store the files of a comment. Only images and videos are accepted (what the ticket asks for); at most 5 files, the same
+// Validate then store the files of a comment. ANY file type is accepted, the same as a ticket attachment; at most 5 files, the same
 // per-file / total size caps as ticket attachments, every size checked BEFORE anything is uploaded so a rejected request leaves no
 // orphan objects. Uploads run in parallel and keep their order.
 async function uploadCommentFiles(files: File[]): Promise<{ attachments: CommentAttachment[]; error?: string; status?: number }> {
   const picked = files.filter((f) => f.size > 0).slice(0, 5)
-  const isImage = (f: File) => /^image\//i.test(f.type || "")
-  for (const f of picked) {
-    if (!isImage(f) && !isVideoAttachment(f.type, f.name)) return { attachments: [], error: "Only images and videos can be attached to a comment (" + f.name + ").", status: 400 }
-  }
+  // KD-3325: there is no TYPE gate. A comment used to allow only image/* and video/*, which rejected PDFs,
+  // spreadsheets, Word files and .txt with "is not an image or video" — while the ticket attachment endpoint
+  // next door has always taken any file. Comments now match it. Only SIZE is enforced, below.
   const videoMax = Number(process.env.ATTACH_VIDEO_MAX_BYTES) || 100 * 1024 * 1024
   const totalMax = Number(process.env.ATTACH_TOTAL_MAX_BYTES) || 120 * 1024 * 1024
   let total = 0
   for (const f of picked) {
-    const cap = isImage(f) ? SCREENSHOTS.maxBytes : videoMax
+    // Video is the only 100MB tier; EVERY other file is capped at SCREENSHOT_MAX_BYTES. Keyed off the VIDEO
+    // predicate (it used to be `isImage(f) ? screenshot : video`, which read "not an image" as "is a video") —
+    // otherwise dropping the type gate would have silently put every PDF on the 100MB tier.
+    const cap = isVideoAttachment(f.type, f.name) ? videoMax : SCREENSHOTS.maxBytes
     if (f.size > cap) return { attachments: [], error: "File " + f.name + " exceeds " + mbLabel(cap) + ".", status: 400 }
     total += f.size
     if (total > totalMax) return { attachments: [], error: "Attachments exceed the " + mbLabel(totalMax) + " total limit.", status: 400 }
@@ -254,7 +258,9 @@ async function uploadCommentFiles(files: File[]): Promise<{ attachments: Comment
     try {
       const generic = !f.type || f.type === "application/octet-stream"
       const videoMime = videoMimeFromName(f.name || "")
-      const type = (generic && videoMime) ? videoMime : (f.type || "application/octet-stream")
+      // A browser often reports no type for a .txt / .csv / Office file; name it from the extension so it opens
+      // instead of downloading as an opaque blob. docContentType() never overrides a type the client DID send.
+      const type = (generic && videoMime) ? videoMime : docContentType(f.type, f.name)
       const up = await uploadAttachment(new Uint8Array(await f.arrayBuffer()), f.name || "attachment", type)
       return { key: up.key, filename: up.filename, contentType: up.contentType, size: f.size }
     } catch (e: any) {
@@ -1684,6 +1690,7 @@ async function dashboardPage(req?: Request, me?: string | null, bootTicket?: { i
 // __CAL_BOOKING_URL__ from CAL_BOOKING_URL (KLAVITYKLA-331 — founder booking CTA).
 // Cached per path — refreshes on process restart (i.e. every deploy).
 const _htmlCache = new Map<string, string>()
+const _blogHtmlKeys = new Map<string, string>()   // blog page path -> its current cache key (see htmlCacheKey)
 const _PH_KEY = process.env.KLAV_POSTHOG_KEY || ""
 // PostHog session replay is gated to roughly the first ~50 tool users (KLAVITYKLA-329).
 // The gate flag ("1"/"0") is substituted into app-page HTML for the client SDK to read.
@@ -1718,16 +1725,24 @@ export function normalizeCalBookingUrl(raw?: string | null): string {
 }
 export const CAL_BOOKING_URL = normalizeCalBookingUrl(process.env.CAL_BOOKING_URL)
 async function htmlPage(path: string, extraHeaders?: Record<string, string>): Promise<Response> {
-  if (!_htmlCache.has(path)) {
+  // Blog pages are keyed by file mtime (a blog-only deploy updates them on disk without restarting); everything else by path.
+  let cacheKey = path
+  if (path.startsWith(SITE + "/blog/")) {
+    cacheKey = htmlCacheKey(path, SITE + "/blog/", Bun.file(path).lastModified)
+    const prevKey = _blogHtmlKeys.get(path)
+    if (prevKey && prevKey !== cacheKey) _htmlCache.delete(prevKey)
+    _blogHtmlKeys.set(path, cacheKey)
+  }
+  if (!_htmlCache.has(cacheKey)) {
     const raw = await Bun.file(path).text()
     let out = raw
     if (_PH_KEY) out = out.replaceAll("__POSTHOG_KEY__", _PH_KEY)
     out = out.replaceAll("__CAL_BOOKING_URL__", CAL_BOOKING_URL)
     // Leave __POSTHOG_REPLAY__ in the cached template; substituted per-response (see below)
     // so the session-replay volume gate re-evaluates as the tool-user count grows.
-    _htmlCache.set(path, out)
+    _htmlCache.set(cacheKey, out)
   }
-  let body = _htmlCache.get(path)!.replaceAll("__POSTHOG_REPLAY__", await posthogReplayFlag())
+  let body = _htmlCache.get(cacheKey)!.replaceAll("__POSTHOG_REPLAY__", await posthogReplayFlag())
   // KLAVITYKLA-366: pages carrying the Founding band get the spot count substituted per response
   // (the template stays cached with placeholders intact). Server-rendered rather than fetched from
   // the client on purpose — a JS-disabled or slow visitor must never see a founding CTA we've
@@ -11897,7 +11912,14 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const obj = await getObjectBytes(m.webmKey)
         try { const { recordS3Egress } = await import("./lib/cost-events"); void recordS3Egress({ projectId, bytes: obj.bytes.byteLength, meta: { kind: "autosim_recording", runId } }) } catch { }
         const ct = obj.contentType?.startsWith("video/") ? obj.contentType : "video/webm"
-        return new Response(obj.bytes, { headers: { "Content-Type": ct, "Cache-Control": "private,max-age=86400", "Accept-Ranges": "bytes" } })
+        // KD-3277: name the file <testcase_name>_<UUID>.webm so the native player's 3-dot "Download" (and the Download link)
+        // save it under a meaningful name. UUID = the one in the storage key (<ts>-<uuid>.webm); falls back to the runId.
+        const _walk = await getWalk(projectId, runId).catch(() => null)
+        const _trail = _walk ? await getTrail(projectId, _walk.trailId).catch(() => null) : null
+        const { recordingDownloadName } = await import("./lib/s3")
+        const dlName = recordingDownloadName(_trail?.name, m.webmKey, runId)
+        const { contentDispositionInline } = await import("./lib/s3")
+        return new Response(obj.bytes, { headers: { "Content-Type": ct, "Content-Disposition": contentDispositionInline(dlName), "Cache-Control": "private,max-age=86400", "Accept-Ranges": "bytes" } })
       } catch (e) {
         return json(oops(e, "trails-recording-video"), 500)
       }
@@ -12247,7 +12269,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // No maximum (was 4000, before that 2000): long multi-turn / multi-flow objectives are allowed from the wizard.
       if (objective.length < 10) return json({ error: "objective must be at least 10 characters" }, 400)
       if (!/^https?:\/\//.test(baseUrl) || baseUrl.length > 500) return json({ error: "base_url must be an http(s) URL" }, 400)
-      if (testAccount && !(await getTestAccountByName(projectId, testAccount))) return json({ error: `unknown test account "${testAccount}"` }, 400)
+      // KD-3297: accept the Reference name as typed too (a new login is saved under a derived key); the run uses the key.
+      if (testAccount) {
+        const acc = await resolveTestAccountRef(projectId, testAccount)
+        if (!acc) return json({ error: `unknown test account "${testAccount}"` }, 400)
+        testAccount = acc.name
+      }
       // Objective pre-flight (shared with the v1 route): ask for missing MANDATORY inputs BEFORE any session/browser exists.
       // 422 carries `error` text too so older UI builds still show the questions. AUTOSIM_PREFLIGHT=0 disables.
       // KD-3155: `without_credentials: true` = the user chose "Execute without credentials"; no account question then.
@@ -14382,7 +14409,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // KLAVITYKLA-438 "Record me": stored recordings + a short-lived presigned playback URL each, so
           // the ticket drawer can play the clip. Additive/minimal — does not touch title/triage (#452).
           recordings: Array.isArray(fbRow.recordings)
-            ? fbRow.recordings.map((r: any) => ({ ...r, url: (() => { try { return presignGet(String(r.key), 3600) } catch { return null } })() }))
+            ? fbRow.recordings.map((r: any) => ({ ...r, url: (() => { try { return presignGet(String(r.key), 3600, r.filename ? String(r.filename) : undefined) } catch { return null } })() }))
             : [],
           // PX4 #425 + KLAVITYKLA-480: uploaded file attachments, each with a short-lived presigned URL and
           // (for video uploads) the transcript fields (transcript_status/transcript_json/transcript_reason)
@@ -14390,7 +14417,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // available to the AI/report context + dashboard (dashboard render is a follow-up). Additive:
           // non-video attachments simply carry no transcript fields.
           attachments: Array.isArray(fbRow.attachments)
-            ? fbRow.attachments.map((a: any) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600) } catch { return null } })() }))
+            ? fbRow.attachments.map((a: any) => ({ ...a, url: (() => { try { return presignGet(String(a.key), 3600, a.filename ? String(a.filename) : undefined) } catch { return null } })() }))
             : [],
           // #638: the reporter's captured console/network logs (sanitized + redacted at intake by
           // sanitizeClientContext, same allow-listed shape already used for the external-connector
@@ -16135,8 +16162,29 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       }
 
       // GET /api/projects/:id/triage — un-triaged feedback queue (any project member)
+      // KD-3322: ?lane=<urgent|high|medium|low>[&before=<createdAt>&beforeId=<id>][&limit=N] returns ONE page of one
+      // board lane ({ triage, hasMore }) so a swim lane can load more reports as it is scrolled. Without `lane` the
+      // response is the unchanged first page (newest 200) plus `laneTotals`, every lane's full count.
       if (req.method === "GET" && sub === "/triage") {
-        const triage = await listTriageFeedback(proj.id)
+        const laneParam = String(url.searchParams.get("lane") || "").toLowerCase()
+        const lane = (TRIAGE_LANES as string[]).includes(laneParam) ? (laneParam as any) : null
+        if (laneParam && !lane) return json({ error: "lane must be one of " + TRIAGE_LANES.join(", ") }, 400)
+        let hasMore: boolean | undefined
+        let laneTotals: Record<string, number> | undefined
+        let triage: any[]
+        if (lane) {
+          const beforeTs = Number(url.searchParams.get("before"))
+          const beforeId = url.searchParams.get("beforeId")
+          const page = await listTriagePage(proj.id, {
+            lane,
+            before: Number.isFinite(beforeTs) && beforeTs > 0 && beforeId ? { createdAt: beforeTs, id: beforeId } : undefined,
+            limit: Math.min(100, Math.max(1, Number(url.searchParams.get("limit")) || 30)),
+          })
+          triage = page.items; hasMore = page.hasMore
+        } else {
+          const [rows, totals] = await Promise.all([listTriageFeedback(proj.id), countTriageByLane(proj.id).catch(() => null)])
+          triage = rows; if (totals) laneTotals = totals
+        }
         // KD-1074: attach the project key + workspace slug so Sim Reports render as <KEY>-SIM-<n> and link to
         // /<slug>/<KEY>-SIM-<n> (one lookup per request — every item belongs to this project).
         const alias = await projectAliasInfo(proj.id).catch(() => ({ slug: null, ticketKey: null, projectName: null }))
@@ -16153,7 +16201,11 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           if (/png/i.test(s.contentType) && queued < 25) { queued++; queueSimThumb(s.id, async () => (await getObjectBytes(s.s3Key)).bytes) }
           return null
         }
-        return json({ triage: triage.map((t: any) => ({ ...t, slug: t.slug ?? alias.slug, ticketKey: t.ticketKey ?? alias.ticketKey, screenshotThumbUrl: thumbUrlFor(t.screenshotId) })) })
+        return json({
+          triage: triage.map((t: any) => ({ ...t, slug: t.slug ?? alias.slug, ticketKey: t.ticketKey ?? alias.ticketKey, screenshotThumbUrl: thumbUrlFor(t.screenshotId) })),
+          ...(laneTotals ? { laneTotals } : {}),
+          ...(hasMore !== undefined ? { hasMore } : {}),
+        })
       }
 
       // ── KLA-255: needsConfirm / pending sim-match queue ───────────────────────────────────────

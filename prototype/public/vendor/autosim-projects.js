@@ -8,7 +8,7 @@
 (function () {
   var PAGE = 12
   var listState = { q: '', sort: 'updated', page: 1, view: 'cards', env: 'all' }   // view: Cards | Table, remembered per browser
-  var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }
+  var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }
   var TC_VIEW_KEY = 'klav.testcases.view'   // Grouped | Flat, remembered per browser
   var tcSel = {}          // id -> true for each selected test case; pruned to what the filters show
   var tcHost = 'aspTab'   // where the test case table was last rendered: its own half of the
@@ -467,13 +467,6 @@
     '#aspRoot .tc-cal-d.is-on{background:var(--indigo);color:#fff;font-weight:700}',
     '#aspRoot .tc-cal-d.is-on:hover{background:var(--indigo)}',
     '#aspRoot .tc-cal-out{color:var(--paper-faint);opacity:.4}',
-    // One row of pills under the grid. flex:0 0 auto, or a wrapped pill stretches the row.
-    // Through .tc-cal, not bare: '#aspRoot .tc-menu-pop button' is (1,1,1) and a bare
-    // '.tc-cal-r' is (1,1,0) — it lost, and each pill came out a full-width 13px row.
-    '#aspRoot .tc-cal-ranges{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}',
-    '#aspRoot .tc-cal .tc-cal-r{flex:0 0 auto;width:auto;border:1px solid var(--line);background:var(--ink-2);border-radius:999px;padding:4px 9px;font:500 11.5px var(--body);color:var(--paper);cursor:pointer;white-space:nowrap}',
-    '#aspRoot .tc-cal .tc-cal-r:hover{border-color:var(--paper-faint);background:var(--ink-2)}',
-    '#aspRoot .tc-cal .tc-cal-r.is-on{background:var(--indigo);border-color:var(--indigo);color:#fff;font-weight:600}',
     '#aspRoot .tc-cal-foot{display:flex;justify-content:space-between;margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}',
     '#aspRoot .tc-cal-foot button{border:0;background:none;padding:2px 4px;font:600 12.5px var(--body);color:var(--indigo);cursor:pointer}',
     '#aspRoot .tc-cal-foot button:hover{text-decoration:underline}',
@@ -789,7 +782,9 @@
     '#aspModWiz .mw-body input:focus,#aspModWiz .mw-body textarea:focus,#aspModWiz .mw-body select:focus{outline:none;border-color:var(--indigo);box-shadow:0 0 0 2px rgba(99,102,241,.25)}',
     '#aspModWiz .mw-body textarea{min-height:120px;resize:vertical}',
     '#aspModWiz .mw-field{margin-bottom:18px}',
-    '#aspModWiz .mw-err{color:var(--rose);font-size:13px;min-height:18px;padding:0 24px}',
+    // KD-3315: flex-shrink:0 - in the scrolling form column a long error (e.g. a parameter the server couldn't understand) was squeezed to
+    // its 18px min-height and its text ran under the Cancel / Run test case buttons. It now takes the height it needs.
+    '#aspModWiz .mw-err{color:var(--rose);font-size:13px;min-height:18px;padding:0 24px;flex-shrink:0}',
     '#aspModWiz .mw-foot{display:flex;justify-content:flex-end;gap:12px;padding:16px 24px 20px;border-top:1px solid var(--line)}',
     '#aspModWiz .mw-foot .btn{padding:10px 20px;border-radius:12px;font-weight:700}',
     '#aspModWiz .mw-head2{display:flex;align-items:flex-start;gap:14px;padding:22px 24px 14px}',
@@ -895,6 +890,15 @@
     '#aspModWiz .mw-shot{position:relative;align-self:start;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--ink-3)}#aspModWiz .mw-sgrid .mw-shot img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;max-width:none;border:0;border-radius:0}#aspModWiz .mw-shot .mw-noshot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px}',
     '#aspModWiz .mw-expand{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:9px;background:rgba(0,0,0,.55);color:#fff;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}',
     '#aspModWiz .mw-noshot{padding:40px 12px;text-align:center;color:var(--paper-dim);font-size:13px}@media (max-width:760px){#aspModWiz .mw-sgrid{grid-template-columns:1fr}}',
+    // KD-3209: minimize the run (execution) view to a card, and maximize it back to the popup.
+    '#aspModWiz .mw-winbtns{display:inline-flex;gap:6px;flex-shrink:0}#aspModWiz .mw-winbtn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:none;color:var(--paper-dim);border-radius:10px;cursor:pointer;line-height:0;padding:0}#aspModWiz .mw-winbtn:hover{color:var(--paper);border-color:var(--indigo)}#aspModWiz .mw-winbtn:focus-visible{outline:2px solid var(--indigo);outline-offset:2px}',
+    // Minimized: the backdrop goes away and stops catching clicks, so the page behind stays usable; the run shrinks to a live card bottom-right, above the floating help button.
+    '#aspModWiz.mw-min{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none;padding:0;align-items:flex-end;justify-content:flex-end}#aspModWiz.mw-min .mw.mw-wide{pointer-events:auto;width:min(440px,calc(100vw - 32px));height:auto;max-height:none;margin:0 16px 84px 0;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden}',
+    '#aspModWiz.mw-min .mw-split{display:block;height:auto;min-height:0}#aspModWiz.mw-min .mw-right{padding:0;overflow:visible}#aspModWiz.mw-min .mw-runpane{border:0;box-shadow:none;border-radius:0;max-height:none}#aspModWiz.mw-min .mw-rhead{padding:12px 14px;gap:10px;border-bottom:0}#aspModWiz.mw-min .mw-rtitle h3{font-size:15px}#aspModWiz.mw-min .mw-rtitle div{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    // KD-3209: the New test case form (step 3) minimizes too. Its right side gets the run view's header bar (title + Minimize) in the same
+    // bordered pane, so both screens look alike. Minimized it becomes the same card as the run view; the typed input stays in the (hidden) form.
+    '#aspModWiz .mw-prevpane .mw-prev{flex:1;min-height:0;height:auto;border:0;border-radius:0;background:rgba(99,102,241,.04)}#aspModWiz.mw-min .mw:not(.mw-running) .mw-left,#aspModWiz.mw-min .mw-prevpane .mw-prev{display:none}#aspModWiz.mw-min .mw-right{display:block}',
+    '#aspModWiz.mw-min .mw-rstate,#aspModWiz.mw-min #mwRunCancel,#aspModWiz.mw-min .mw-rfoot,#aspModWiz.mw-min .mw-rbody>:not(.mw-barrow){display:none}#aspModWiz.mw-min .mw-rbody{padding:0 14px 12px;overflow:visible}#aspModWiz.mw-min .mw-barrow .mw-bar{height:8px}',
     '#aspModWiz .mw-report{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:12px;background:var(--ink)}#aspModWiz .mw-rsum{display:flex;gap:28px;flex-wrap:wrap}#aspModWiz .mw-rsum>div{display:grid;gap:4px}#aspModWiz .mw-rsum span{font-size:12px;color:var(--paper-dim)}#aspModWiz .mw-rsum b{font:700 14.5px var(--body)}',
     '#aspModWiz .mw-ract{display:flex;gap:10px;flex-wrap:wrap}#aspModWiz .mw-pdf{display:inline-flex;align-items:center;gap:7px}',
     '#aspModWiz .mw-verdict{font-size:13.5px}#aspModWiz .mw-verdict b{font-weight:800}#aspModWiz .v-green{color:var(--green)}#aspModWiz .v-red{color:var(--rose)}#aspModWiz .v-amber{color:var(--amber)}#aspModWiz .mw-sharemsg{font-size:12.5px;align-self:center}#aspModWiz .mw-activated{color:var(--green);font-weight:700;align-self:center}',
@@ -1077,7 +1081,7 @@
     '@media (prefers-reduced-motion:reduce){#aspModalBg .asp-spin{animation-duration:2s}}',
     '@media (max-width:640px){#aspRoot .kv{grid-template-columns:1fr}.asp-switch{padding:14px 16px 0}}',
   ]
-  css.textContent = CSS_RULES.join('\n') + '\n' + CSS_RULES.filter(function (l) { return l.indexOf('#aspModWiz') > -1 }).map(function (l) { return l.split('#aspModWiz ').join('#ntBg ') }).join('\n') +
+  css.textContent = CSS_RULES.join('\n') + '\n' + CSS_RULES.filter(function (l) { return l.indexOf('#aspModWiz') > -1 }).map(function (l) { return l.replace(/#aspModWiz(?=[ .])/g, '#ntBg') }).join('\n') +   // KD-3209: also copies the #aspModWiz.mw-min (minimized card) rules
     '\n#ntBg #ntProgress.mw-runpane:empty{display:none}#ntBg #ntProgress.mw-runpane{margin:0;height:auto;max-height:86vh;min-height:0}#ntBg .mw-runpane .mw-rbody{flex:1 1 auto;min-height:0;overflow-y:auto}#ntBg .mw-right{min-height:0}'
   document.head.appendChild(css)
 
@@ -1674,29 +1678,46 @@
   var WIZ_ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-left:6px"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
   function wizClose() {
     var bg = $('aspModWiz'); if (bg) bg.classList.remove('show')
+    wizSetView(null)   // KD-3209: the next wizard opens at normal size
+    wizForget()        // closed on purpose: a refresh must not bring it back
     clearInterval(wiz.tick); wiz.gen = (wiz.gen || 0) + 1   // stop the live poll/timer; a run in progress keeps going server-side
   }
   // Step 2 "Use an existing path": pick a project (e.g. PX4 MVP), then one of ITS test cases. The chosen test
   // case's execution steps are copied into step 3.
+  // KD-3201: the wizard prefetches the module list (and the first module's test cases) the moment it opens,
+  // while the user is still typing the name, so step 1 -> 2 no longer waits on two serial server round trips.
+  // Returns the in-flight promise so step 1's duplicate-name check reuses it instead of fetching again.
+  // `w` pins the wizard that started a load: a late response from a closed wizard must not leak into a new one.
+  function wizStep2Live(w) { return wiz === w && w.step === 2 && w.mode === 'existing' }
   function wizLoadProjects() {
-    if (wiz.projects || wiz.loadingProjects) return
-    wiz.loadingProjects = true
-    api('GET', '/api/autosim-projects').then(function (d) {
-      wiz.projects = d.projects || []
-      if (!wiz.srcId && wiz.projects.length) wiz.srcId = wiz.projects[0].id
-    }).catch(function (e) { wiz.projects = []; wiz.projErr = e.message }).then(function () {
-      wiz.loadingProjects = false
-      if (wiz.step === 2) { wizRender(); wizLoadCases() }
+    var w = wiz
+    if (w.projects) return Promise.resolve()
+    if (w.projPromise) return w.projPromise
+    w.loadingProjects = true
+    w.projPromise = api('GET', '/api/autosim-projects').then(function (d) {
+      w.projects = d.projects || []; w.projectId = d.projectId || ''
+      if (!w.srcId && w.projects.length) w.srcId = w.projects[0].id
+    }).catch(function (e) { w.projects = []; w.projErr = e.message }).then(function () {
+      w.loadingProjects = false
+      if (wiz !== w) return
+      wizLoadCases()
+      if (wizStep2Live(w)) wizRender()
     })
+    return w.projPromise
   }
   function wizLoadCases() {
-    if (!wiz.srcId || (wiz.cases && wiz.cases.id === wiz.srcId) || wiz.loadingCases === wiz.srcId) return
-    var id = wiz.loadingCases = wiz.srcId
+    var w = wiz
+    if (!w.srcId) return
+    w.caseCache = w.caseCache || {}
+    if (w.caseCache[w.srcId]) { w.cases = w.caseCache[w.srcId]; return }   // switching back to a module already seen is instant
+    if (w.loadingCases === w.srcId) return
+    var id = w.loadingCases = w.srcId
     api('GET', '/api/autosim-projects/' + encodeURIComponent(id)).then(function (d) {
-      if (wiz.srcId === id) wiz.cases = { id: id, list: d.testCases || [] }
-    }).catch(function (e) { if (wiz.srcId === id) wiz.cases = { id: id, list: [], err: e.message } }).then(function () {
-      if (wiz.loadingCases === id) wiz.loadingCases = null
-      if (wiz.step === 2 && wiz.srcId === id) wizRender()
+      w.caseCache[id] = { id: id, list: d.testCases || [] }
+    }).catch(function (e) { w.caseCache[id] = { id: id, list: [], err: e.message } }).then(function () {
+      if (w.srcId === id) w.cases = w.caseCache[id]   // a failure is cached too, so a render never re-fires a failing request in a loop
+      if (w.loadingCases === id) w.loadingCases = null
+      if (wizStep2Live(w) && w.srcId === id) wizRender()
     })
   }
   function wizExistingHtml() {
@@ -1744,7 +1765,9 @@
     box.innerHTML = h
     box.classList.toggle('mw-wide', wiz.step >= 3)
     box.classList.toggle('mw-running', wiz.step === 4)   // run view: form panel hidden, run screen takes the whole popup
+    wizSetView(wiz.step >= 3 ? wiz.view : null)   // KD-3209: minimize applies to the New test case form and the run view
     if (wiz.step === 4) { wizRender4(); return }
+    if (wiz.step === 3) wizBindWin(box)
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
     if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
       if ($('mwTcGroup')) $('mwTcGroup').onchange = function () {
@@ -1771,14 +1794,15 @@
       wiz.name = $('mwName').value.trim(); wiz.description = $('mwDesc').value.trim()
       if (!wiz.name) { $('mwErr').textContent = 'Module name is required.'; $('mwName').focus(); return }
       // Duplicate-name check happens here (step 1), not at the final save in step 3.
-      var nxt = $('mwNext'); if (nxt) nxt.disabled = true
-      try {
-        var ex = await api('GET', '/api/autosim-projects'); wiz.projects = ex.projects || []; wiz.projectId = ex.projectId || ''
-        var low = wiz.name.toLowerCase()
-        if (wiz.projects.some(function (p) { return String(p.name || '').trim().toLowerCase() === low })) { $('mwErr').textContent = 'A module named "' + wiz.name + '" already exists.'; if (nxt) nxt.disabled = false; $('mwName').focus(); return }
-      } catch (e) { /* lookup failed: fall through, the server still enforces uniqueness on save */ }
-      if (nxt) nxt.disabled = false
-      wiz.step = 2; wizRender(); return
+      // KD-3201: checked against the list prefetched when the wizard opened (usually already here, so this is
+      // instant); if it is still in flight we wait for that same request rather than starting a new one.
+      var nxt = $('mwNext'), w = wiz
+      if (!w.projects) { if (nxt) nxt.disabled = true; await wizLoadProjects(); if (nxt) nxt.disabled = false }
+      if (wiz !== w || w.step !== 1) return   // closed or moved on while waiting
+      var low = w.name.toLowerCase()
+      // A failed lookup leaves projects empty: fall through, the server still enforces uniqueness on save.
+      if ((w.projects || []).some(function (p) { return String(p.name || '').trim().toLowerCase() === low })) { $('mwErr').textContent = 'A module named "' + w.name + '" already exists.'; $('mwName').focus(); return }
+      w.step = 2; wizRender(); return
     }
     if (wiz.step === 2) {
       var steps = '', pickUrl = ''
@@ -1825,18 +1849,18 @@
     }
     var d = await api('POST', '/api/autosim-projects', { name: wiz.name, description: wiz.description })
     var base = '/api/autosim-projects/' + encodeURIComponent(d.project.id)
-    var gid = null, accId = null
+    var gid = null, accId = null, accName = null
     var mkGroup = tc.group ? api('POST', base + '/groups', { name: tc.group }).then(function (g) { gid = g.group.id }) : Promise.resolve()
     var mkAcc = Promise.resolve()
     if (tc.exec === 'creds' && tc.newCred) {
       var c = tc.newCred, cb = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: d.project.id }
       if (c.shape !== 'otp') cb.password = c.password
       mkAcc = api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', cb)
-        .then(function (a) { accId = a.account.id }, function (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) })
+        .then(function (a) { accId = a.account.id; accName = a.account.name }, function (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) })
     }
     await Promise.all([mkGroup, mkAcc])
     var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: gid, test_account_id: accId, status: tc.status })
-    wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId }
+    wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId, accName: accName }
     return wiz.created
   }
   function wizAccs() { return (cur && cur.accounts) || [] }
@@ -1861,7 +1885,8 @@
     if (!wiz.standalone && wiz.created && !wiz.created.accId && tc.exec === 'creds' && tc.newCred) {
       var nc = tc.newCred, nb = { name: nc.name, login_email: nc.email, auth_shape: nc.shape, autosim_project_id: wiz.created.apId }
       if (nc.shape !== 'otp') nb.password = nc.password
-      wiz.created.accId = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', nb)).account.id
+      var na = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', nb)).account
+      wiz.created.accId = na.id; wiz.created.accName = na.name
       wiz.dirty = true   // wizSaveEdits links it (test_account_id = created.accId); tc.newCred stays: the run uses its name
       return
     }
@@ -1911,6 +1936,9 @@
   // Starts the real AI recording for wiz.tc / `made` and shows the live run view (step 4). Shared by the
   // New module wizard and "Run test case" on the requirements Review Test Cases step.
   // "made" may be a promise (the save is still in flight): the run view opens first, and onSaveFail(err) runs if it rejects.
+  // KD-3297: a login typed in the New module wizard is looked up by the KEY the server saved it under ("Admin User" ->
+  // "admin-user", "-2" on a clash), not the typed Reference name - sending the typed name failed the first run with
+  // "unknown test account". made.accName is that key (set when wizCreate / wizSaveNewCred save the login).
   async function wizStartRun(made, onSaveFail) {
     var tc = wiz.tc
     try {
@@ -1923,11 +1951,11 @@
         if (wiz.gen !== gen) return
       }
       var d = await api('POST', '/api/trails/author', {
-        name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) + (wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined,
+        name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) + (wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (made.accName || (tc.newCred || {}).name)) : undefined) || undefined,
         // KD-3155: "Execute without credentials" is the user's answer to "which test account?" - the server must not ask it.
         without_credentials: tc.exec !== 'creds'
       })
-      wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRender4()
+      wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRemember(); wizRender4()
       wizPoll(gen)
     } catch (err) {
       wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4()
@@ -1967,12 +1995,56 @@
       try {
         var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
         if (wiz.gen !== gen) return
-        wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
-        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+        wizApply(s, gen)
         wizRender4()
       } catch (err) { if (++fails >= (err.network ? 10 : 5)) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
   }
+  // Copies a polled /api/trails/author/:id session into wiz.run.
+  function wizApply(s, gen) {
+    wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
+    if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+  }
+  // KD-3209 (refresh): a browser refresh used to drop the run view, and the dashboard's old New AutoSim dialog then
+  // reattached to the run instead (unlocked form, not linked to the test case). The run view now remembers its run in
+  // this tab's sessionStorage (no passwords) and reopens itself after a refresh, still live, or with the result if
+  // the run ended meanwhile. Forgotten when the popup closes.
+  var WIZ_RUN_KEY = 'klav.wizRun'
+  function wizRemember() {
+    try {
+      var r = wiz.run; if (wiz.step !== 4 || !r || !r.sid || !wiz.created) return
+      var tc = Object.assign({}, wiz.tc)
+      if (tc.newCred) tc.newCred = { name: tc.newCred.name || '' }   // never the password
+      if (wiz.standalone) { tc._groupLabel = groupName(tc.group); var a = wizAccs().find(function (x) { return x.id === tc.cred }); tc._credLabel = a ? a.displayName || '' : '' }
+      sessionStorage.setItem(WIZ_RUN_KEY, JSON.stringify({ sid: r.sid, at: Date.now(), project: pid(), standalone: !!wiz.standalone, autosim: !!wiz.autosim, created: wiz.created, tc: tc, startedAt: r.startedAt }))
+    } catch (e) { }
+  }
+  function wizForget() { try { sessionStorage.removeItem(WIZ_RUN_KEY) } catch (e) { } }
+  var wizRestoring = null
+  // Resolves true when it reopened the run view (the dashboard then must not reattach the run into its own dialog).
+  function wizRestore() {
+    if (wizRestoring) return wizRestoring
+    wizRestoring = (async function () {
+      var saved = null; try { saved = JSON.parse(sessionStorage.getItem(WIZ_RUN_KEY) || 'null') } catch (e) { }
+      if (!saved || !saved.sid || !saved.created) return false
+      if (saved.project !== pid() || Date.now() - (saved.at || 0) > 6 * 3600 * 1000) { wizForget(); return false }
+      var s
+      try { s = await api('GET', '/api/trails/author/' + encodeURIComponent(saved.sid)) }
+      catch (e) { if (e.status === 404) wizForget(); return false }
+      var bg = ensureWiz()
+      var gen = ((wiz && wiz.gen) || 0) + 1
+      // Comes back minimized (the card bottom-right): the page the user refreshed stays usable; Maximize opens the full view.
+      wiz = { step: 4, view: 'min', standalone: saved.standalone, autosim: saved.autosim, tc: saved.tc, created: saved.created, gen: gen,
+        run: { sid: saved.sid, status: 'running', steps: [], startedAt: saved.startedAt || s.createdAt || Date.now(), open: {}, error: '' } }
+      wizApply(s, gen)
+      if (s.status !== 'running' && s.updatedAt) wiz.run.endedAt = s.updatedAt   // ended during the refresh: its real end time
+      wizRender(); bg.classList.add('show')
+      if (wiz.run.status === 'running') wizPoll(gen)
+      return true
+    })()
+    return wizRestoring
+  }
+  window.klavAspReattach = wizRestore
   // The finished recording's verification run is a real run of the test case: fetch its row (result, steps,
   // duration) so the report summary here matches the test case's Execution results table.
   async function wizLoadResult(gen) {
@@ -2002,7 +2074,7 @@
       r.steps = []   // they are in r.prior now; the resumed session's own log arrives with the next poll
       r.sid = d.sessionId; r.status = 'running'; r.canResume = false; r.error = ''; r.stall = ''; r.endedAt = null
       var T = r.stepT || {}, ks = Object.keys(T).map(Number).sort(function (x, y) { return y - x }); if (ks.length && T[ks[0]].e != null) delete T[ks[0]].e   // re-open the step that stopped
-      wizRender4(); wizPoll(gen)
+      wizRemember(); wizRender4(); wizPoll(gen)
     } catch (e) {
       // The server's plain-language refusal is shown as is (not paused / too old / no checkpoint / already resumed / another AutoSim running).
       r.resumeErr = e.status ? (/^Request failed \(\d+\)$/.test(e.message) ? "Couldn't resume (" + e.status + '). Please start a new run.' : e.message) : 'Network error - try again.'
@@ -2014,14 +2086,15 @@
   function wizEditSteps() {
     var pane = $('mwRunPane'), log = pane ? pane.innerHTML : ''
     clearInterval(wiz.tick); wiz.gen = (wiz.gen || 0) + 1
-    wiz.step = 3; wiz.run = null; wiz.dirty = true
+    wiz.step = 3; wiz.run = null; wiz.dirty = true; wizForget()
     wizRender()
     var right = document.querySelector('#aspModWizBox .mw-right')
     if (right && log) {
       right.innerHTML = '<div class="mw-runpane">' + log + '</div>'
       right.querySelectorAll('.mw-rfoot,.mw-pause').forEach(function (e) { e.remove() })
       right.querySelectorAll('[id]').forEach(function (e) { e.removeAttribute('id') })
-      right.querySelectorAll('button').forEach(function (b) { b.disabled = true })
+      right.querySelectorAll('button:not([data-mwwin])').forEach(function (b) { b.disabled = true })
+      wizBindWin(right)   // KD-3209: the old log is read-only, but Minimize must still work on this screen
     }
     var close = function () { var c = wiz.created; wizClose(); if (ux) uxClose(); go(wiz.autosim ? { asp: c.apId, tc: c.tcId } : { asp: c.apId, tab: 'test-cases' }) }   // the test case already exists: show it
     if ($('mwCancel')) $('mwCancel').onclick = close
@@ -2078,9 +2151,37 @@
     var nu = box.querySelector('.mw-rbody'); if (nu && top) nu.scrollTop = top
     if (pane) box.scrollTop = pane
   }
+  // KD-3209: window control for the run (execution) view. wiz.view: null (the popup) | 'min' (a small live card
+  // bottom-right, no backdrop, so the page behind stays usable while the test runs). The popup shows only Minimize;
+  // the card shows only Maximize, which brings the popup back. The run keeps polling in both states.
+  var WIZ_MIN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>'
+  var WIZ_MAX = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>'
+  function wizWinBtns() {
+    var b = function (act, label, icon) { return '<button type="button" class="mw-winbtn" data-mwwin="' + act + '" aria-label="' + label + '" title="' + label + '">' + icon + '</button>' }
+    return '<span class="mw-winbtns">' + (wiz.view === 'min' ? b('max', 'Maximize', WIZ_MAX) : b('min', 'Minimize', WIZ_MIN)) + '</span>'
+  }
+  function wizSetView(v) {
+    wiz.view = v === 'min' ? 'min' : null
+    var bg = $('aspModWiz'), box = $('aspModWizBox'); if (!bg || !box) return
+    bg.classList.toggle('mw-min', wiz.view === 'min')
+    box.setAttribute('aria-modal', wiz.view === 'min' ? 'false' : 'true')   // minimized it no longer blocks the page
+  }
+  // Wires the Minimize / Maximize button. The run view redraws itself; the form only swaps the button, so nothing typed is lost.
+  function wizBindWin(root) {
+    root.querySelectorAll('[data-mwwin]').forEach(function (b) {
+      b.onclick = function () {
+        var act = b.dataset.mwwin, box = $('aspModWizBox')
+        wizSetView(act === 'min' ? 'min' : null)   // Maximize = back to the popup
+        if (wiz.step === 4) wizRender4()
+        else { var span = b.closest('.mw-winbtns'); if (span) { span.outerHTML = wizWinBtns(); wizBindWin(box) } }
+        var again = box && box.querySelector('.mw-winbtn'); if (again) again.focus()   // keep keyboard focus in the controls
+      }
+    })
+  }
   function wizRender4() {
     var pane = $('mwRunPane'); if (!pane) return
     setRunHtml(pane, wizRunHtml())
+    wizBindWin(pane)
     pane.querySelectorAll('[data-mwstep]').forEach(function (b) { b.onclick = function () { var k = b.dataset.mwstep; wiz.run.open[k] = b.getAttribute('aria-expanded') !== 'true'; wizRender4() } })
     if ($('mwRunCancel')) $('mwRunCancel').onclick = wizCancelRun
     if ($('mwRunResume')) $('mwRunResume').onclick = wizResume
@@ -2181,7 +2282,7 @@
     var head = '<div class="mw-rhead"><span class="' + (running ? 'mw-spin' : good ? 'mw-ricon ok' : 'mw-ricon bad') + '">' + (running ? '' : good ? WIZ_CHECK : '!') + '</span>' +
       '<div class="mw-rtitle"><h3>' + (running ? 'Running test case' : good ? 'Test case recorded' : r.status === 'error' ? 'Could not run' : 'Run stopped') + '</h3><div>' + esc(wiz.tc.name) + '</div></div>' +
       '<div class="mw-rstate">' + (running ? 'Running ...<br>Step ' + (curG ? curG.i + 1 : 1) + ' of ' + n : '') + '</div>' +
-      (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Cancel run</button>' : '') + '</div>'
+      (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Cancel run</button>' : '') + wizWinBtns() + '</div>'
     var bar = '<div class="mw-barrow"><div class="mw-bar' + (good ? ' ok' : nFail ? ' bad' : '') + '"><i style="width:' + pct + '%"></i></div><b>' + pct + '%</b></div>' +
       '<div class="mw-counts"><span class="c-ok"><i class="ci ok">' + WIZ_CHECK + '</i>' + nDone + ' Completed</span>' + (nRun ? '<span class="c-run"><i class="ci run"></i>' + nRun + ' In Progress</span>' : '') + (nFail ? '<span class="c-bad"><i class="ci bad">' + WIZ_X_ICON + '</i>' + nFail + ' Failed</span>' : '') +
       '<span class="c-pend"><i class="ci pend"></i>' + nPend + ' Pending</span><span class="mw-vdiv"></span><span class="mw-el">Elapsed time: <b id="mwElapsed">00:00:00</b></span></div>'
@@ -2257,9 +2358,22 @@
       r.status = s.status || 'running'; r.steps = s.steps || []; r.limitMs = s.limitMs; r.stall = ctx.stall || s.stallReason || ''
       r.verdict = s.verificationVerdict; r.redCause = s.redCause || null; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
       r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = Date.now()
+      // KD-3209: Minimize / Maximize here too. The dialog's backdrop carries the state (mw-min), so a resumed run
+      // (a new session) keeps it; the dialog clears it when it closes or opens again.
+      var bg = box.closest('.modal-bg'), modal = box.closest('.modal')
+      st.view = bg && bg.classList.contains('mw-min') ? 'min' : null
       wiz = st
       box.classList.add('mw-runpane')
       setRunHtml(box, wizRunHtml())
+      box.querySelectorAll('[data-mwwin]').forEach(function (b) {
+        b.onclick = function () {
+          var min = b.dataset.mwwin === 'min'
+          if (bg) bg.classList.toggle('mw-min', min)
+          if (modal) modal.setAttribute('aria-modal', min ? 'false' : 'true')   // minimized it no longer blocks the page
+          window.klavRunPane(box, s, ctx)
+          var again = box.querySelector('.mw-winbtn'); if (again) again.focus()   // keep keyboard focus in the controls
+        }
+      })
       clearInterval(st.tick); st.tick = null   // wizRunHtml arms a global tick for the wizard; this dialog runs its own below
       var tickNt = function () {
         var el = box.querySelector('#mwElapsed'); if (el) el.textContent = fmtClock((r.endedAt || Date.now()) - r.startedAt)
@@ -2280,8 +2394,8 @@
       '<div class="mw-lock"><span class="mw-lockic">' + WIZ_LOCK + '</span><span><b>Running in progress</b><span>Test case details are locked and cannot be edited.</span></span></div>' +
       ro('Test case name', tc.name) + ro('Start URL', tc.url) + '<div class="mw-hint" style="margin-top:-8px">Where the AutoSim opens the browser.</div>' + ro('Execution steps', tc.steps, true) +
       '<div class="mw-hint" style="margin-top:-8px">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div>' +
-      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
-      ro('Group', (wiz.standalone ? groupName(tc.group) : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
+      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? (((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') || tc._credLabel || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
+      ro('Group', (wiz.standalone ? groupName(tc.group) || tc._groupLabel : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
       (wiz.standalone && !wiz.autosim ? ro('Category', categoryLabel(tc.category)) : '') +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
@@ -2340,8 +2454,9 @@
       (wiz.standalone && !wiz.autosim ? sel('mwTcCategory', 'Category', Object.keys(CATEGORY).map(function (k) { return [k, CATEGORY[k]] }), tc.category || 'functional') : '') +
       '<div class="mw-err" id="mwErr" role="alert"></div>' +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel">Cancel</button><button type="submit" class="mw-saveclose" id="mwNext"' + (wiz.autosim ? ' style="display:none"' : '') + '>Save &amp; Close</button><button type="button" class="btn btn-indigo" id="mwRun"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
-      '<div class="mw-right"><div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>' +
-      '<h3>Run test case to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you run the test case.</p><div class="mw-hintpill">&#9655; Click &ldquo;Run test case&rdquo; to start</div></div></div></form>'
+      '<div class="mw-right"><div class="mw-runpane mw-prevpane"><div class="mw-rhead"><div class="mw-rtitle"><h3>' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h3><div>Not run yet</div></div>' + wizWinBtns() + '</div>' +
+      '<div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>' +
+      '<h3>Run test case to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you run the test case.</p><div class="mw-hintpill">&#9655; Click &ldquo;Run test case&rdquo; to start</div></div></div></div></form>'
   }
   function ensureWiz() {
     var bg = $('aspModWiz')
@@ -2350,7 +2465,11 @@
       bg.innerHTML = '<div class="modal mw" id="aspModWizBox" role="dialog" aria-modal="true" aria-labelledby="aspModWizTitle"></div>'
       document.body.appendChild(bg)
       // KD-3155: no close on a backdrop click (it lost the wizard's input or hid a running test case) - only the close button / Close / Esc.
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('show')) wizClose() })
+      // KD-3209: minimized, Esc belongs to the page the user went back to: it must not close the run.
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || !bg.classList.contains('show') || wiz.view === 'min') return
+        wizClose()
+      })
     }
     return bg
   }
@@ -2375,6 +2494,7 @@
     var bg = ensureWiz()
     wiz = { step: 1, name: '', description: '', mode: 'existing', pathId: 'checkout' }
     wizRender(); bg.classList.add('show'); $('mwName').focus()
+    wizLoadProjects()   // KD-3201: prefetch step 2's data while the user fills in step 1
   }
   function editProject(p) {
     openForm({
@@ -2415,7 +2535,7 @@
   }
   // A document is a resumable draft while it still has extracted test cases nobody has added yet.
   function draftDocs() { return (cur.reqDocs || []).filter(function (d) { return d.scenarioCount > 0 && d.testCaseCount < d.scenarioCount }) }
-  function groupName(gid) { var g = cur.groups.find(function (x) { return x.id === gid }); return g ? g.name : '' }
+  function groupName(gid) { var g = ((cur && cur.groups) || []).find(function (x) { return x.id === gid }); return g ? g.name : '' }
 
   async function renderProject(apId, tab) {
     await loadProject(apId)
@@ -2936,8 +3056,6 @@
   }
   var TC_STATUS_OPTS = [{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' },
     { value: 'draft', label: 'Draft' }, { value: 'archived', label: 'Archived' }]
-  var TC_WHEN_OPTS = [{ value: 'all', label: 'Any time' }, { value: 'today', label: 'Today' },
-    { value: '7d', label: 'Last 7 days' }, { value: '30d', label: 'Last 30 days' }]
   function tcCategoryOpts() {
     return [{ value: 'all', label: 'All categories' }]
       .concat(Object.keys(CATEGORY).map(function (k) { return { value: k, label: CATEGORY[k] } }))
@@ -2957,7 +3075,7 @@
   }
   function tcDateFieldHtml() {
     return '<div class="tc-date" data-tc-menu><button type="button" class="tc-date-btn tc-menu-btn" aria-haspopup="dialog" aria-expanded="false">' +
-      mbSvg(IC.calendar, 15) + '<span class="tc-date-l">' + esc(tcDateBtnLabel()) + '</span></button>' +
+      mbSvg(IC.calendar, 15) + '<span class="tc-date-l">' + esc(tcDateLabel(tcState.customDate)) + '</span></button>' +
       '<div class="tc-menu-pop tc-cal" role="dialog" aria-label="Filter by created date" hidden></div></div>'
   }
   /** The visible month, as a grid. Days outside it are shown faint so the weeks stay whole. */
@@ -2980,24 +3098,12 @@
         var future = c.iso > todayIso
         return '<button type="button" class="' + cls + '" data-cal-pick="' + c.iso + '"' + (future ? ' disabled' : '') + '>' + c.d + '</button>'
       }).join('') + '</div>' +
-      // The ranges live here, under the grid: one control for "when", asked two ways. They had
-      // their own dropdown once; with the ⋮ now opening the actions bar there is nowhere else
-      // for them, and a filter with no control is a filter nobody can turn off.
-      '<div class="tc-cal-ranges">' + TC_WHEN_OPTS.filter(function (o) { return o.value !== 'all' }).map(function (o) {
-        return '<button type="button" class="tc-cal-r' + (tcState.date === o.value ? ' is-on' : '') + '" data-cal-range="' + esc(o.value) + '">' + esc(o.label) + '</button>'
-      }).join('') + '</div>' +
       '<div class="tc-cal-foot"><button type="button" data-cal-clear>Clear</button><button type="button" data-cal-today>Today</button></div>'
-  }
-  /** One label for one control: the exact day if there is one, else the active range. */
-  function tcDateBtnLabel() {
-    if (tcState.customDate) return tcDateLabel(tcState.customDate)
-    var hit = TC_WHEN_OPTS.filter(function (o) { return o.value === tcState.date })[0]
-    return hit && tcState.date !== 'all' ? hit.label : 'Any date'
   }
   function tcDateRefresh() {
     var root = document.querySelector('#aspRoot .tc-date'); if (!root) return
-    root.querySelector('.tc-date-l').textContent = tcDateBtnLabel()
-    root.classList.toggle('is-set', !!tcState.customDate || tcState.date !== 'all')
+    root.querySelector('.tc-date-l').textContent = tcDateLabel(tcState.customDate)
+    root.classList.toggle('is-set', !!tcState.customDate)
   }
   function bindTcDateField(onPick) {
     var root = document.querySelector('#aspRoot .tc-date'); if (!root) return
@@ -3015,20 +3121,12 @@
           paint()
         }
       })
-      pop.querySelectorAll('[data-cal-range]').forEach(function (b) {
-        b.onclick = function () {
-          var v = b.getAttribute('data-cal-range')
-          tcState.date = tcState.date === v ? 'all' : v   // tapping the active range clears it
-          tcState.customDate = ''
-          tcMenuCloseAll(null); tcDateRefresh(); onPick()
-        }
-      })
       pop.querySelectorAll('[data-cal-pick]').forEach(function (b) {
-        b.onclick = function () { tcState.customDate = b.getAttribute('data-cal-pick'); tcState.date = 'all'; tcMenuCloseAll(null); tcDateRefresh(); onPick() }
+        b.onclick = function () { tcState.customDate = b.getAttribute('data-cal-pick'); tcMenuCloseAll(null); tcDateRefresh(); onPick() }
       })
-      pop.querySelector('[data-cal-clear]').onclick = function () { tcState.customDate = ''; tcState.date = 'all'; tcMenuCloseAll(null); tcDateRefresh(); onPick() }
+      pop.querySelector('[data-cal-clear]').onclick = function () { tcState.customDate = ''; tcMenuCloseAll(null); tcDateRefresh(); onPick() }
       pop.querySelector('[data-cal-today]').onclick = function () {
-        var t = new Date(); tcState.customDate = tcIso(t.getFullYear(), t.getMonth(), t.getDate()); tcState.date = 'all'
+        var t = new Date(); tcState.customDate = tcIso(t.getFullYear(), t.getMonth(), t.getDate())
         tcMenuCloseAll(null); tcDateRefresh(); onPick()
       }
     }
@@ -3092,13 +3190,6 @@
     }
     drawTcRows()
   }
-  // Creation-date filter cutoffs, in days back from now ('today' = since local midnight).
-  var TC_DATE_DAYS = { today: 0, '7d': 7, '30d': 30 }
-  function tcDateCutoff(key) {
-    var days = TC_DATE_DAYS[key]; if (days == null) return null
-    var d = new Date(); d.setHours(0, 0, 0, 0)
-    return days === 0 ? d.getTime() : d.getTime() - (days - 1) * 86400000
-  }
   function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
   // The exact-date picker (<input type="date">, value "YYYY-MM-DD") → [start, end) of that local calendar day.
   function tcCustomDateRange(dateStr) {
@@ -3122,7 +3213,6 @@
   }
   function tcFiltered() {
     var q = tcState.q.trim().toLowerCase()
-    var dateCutoff = tcDateCutoff(tcState.date)
     var customRange = tcCustomDateRange(tcState.customDate)
     // "Search test cases or groups" is what the box promises, so a group name has to match its
     // whole section. Without this, typing a group's name returned nothing at all.
@@ -3136,8 +3226,7 @@
       if (tcState.group !== 'all' && tcState.group !== 'none' && t.groupId !== tcState.group) return false
       if (tcState.status !== 'all' && t.status !== tcState.status) return false
       if (tcState.category !== 'all' && (t.category || 'functional') !== tcState.category) return false
-      if (customRange) return t.createdAt >= customRange[0] && t.createdAt < customRange[1]
-      return dateCutoff == null || t.createdAt >= dateCutoff
+      return !customRange || (t.createdAt >= customRange[0] && t.createdAt < customRange[1])
     })
   }
   /** Those test cases split into their groups, in group order, with the ungrouped ones last.
@@ -3615,7 +3704,9 @@
     function actionLi(i) {
       var st = d.steps[i], current = i === curIdx
       return '<li' + liClass(st.verdict, current) + '>' + pillFor(st.verdict, st.healed, current) + ' <span>' + esc(stepText(st)) + '</span>' +
-        (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') + '</li>'
+        (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') +
+        // KD-3262: the recorded reason for the failure, so a failed step says why.
+        (st.verdict === 'red' ? (st.message ? '<div class="asp-fail-msg" style="font-size:12px;color:var(--rose);margin-top:2px" title="' + esc(st.message) + '">' + esc(st.message) + '</div>' : '<div class="muted" style="font-size:12px;margin-top:2px">No reason was recorded for this failure.</div>') : '') + '</li>'
     }
     if (!d.steps.length) return putSteps(run, '<span class="muted">This AutoSim has no recorded steps.</span>')
     // KD-3155: recordings that know the test case's own steps list each of THOSE steps (as the user wrote them, judged by
@@ -3630,6 +3721,8 @@
         : (!idx.length && g.verdict ? ' <span class="muted" title="Nothing to replay for this step: it was done together with another step, or needs no browser action (the browser is closed automatically when the run ends).">(no browser action needed)</span>' : '')
       return '<li' + liClass(g.verdict, current) + '><div class="asp-ustep-head">' + pillFor(g.verdict, g.healed, current) +
         ' <span>' + esc(g.text || ('Step ' + g.n)) + '</span>' + note + '</div>' +
+        // KD-3262: a failed step shows why it failed, from its first failed action.
+        (g.verdict === 'red' ? (function () { var f = idx.map(function (i) { return d.steps[i] }).filter(function (a) { return a && a.verdict === 'red' && a.message })[0]; return f ? '<div class="asp-fail-msg" style="font-size:12px;color:var(--rose);margin:2px 0 0 26px">' + esc(f.message) + '</div>' : '' })() : '') +
         (idx.length ? '<ol class="asp-substeps">' + idx.map(actionLi).join('') + '</ol>' : '') + '</li>'
     }).join('') + '</ol>')
   }
@@ -3757,7 +3850,11 @@
         // innerHTML, not textContent: the button holds a glyph, and setting its text would
         // drop the glyph and never bring it back.
         var b = this, was = b.innerHTML; b.disabled = true; b.textContent = 'Starting…'
-        try { await api('POST', '/api/trails/' + encodeURIComponent(auto.id) + '/walk'); toast('Run started'); await drawRuns(tc, tcBase) }
+        try {
+          await api('POST', '/api/trails/' + encodeURIComponent(auto.id) + '/walk'); toast('Run started')
+          // KD-3104: the run has started; don't hold the button on "Starting…" for the runs-list refetch (a 2nd round trip).
+          drawRuns(tc, tcBase).catch(function () { /* drawRuns shows its own error in the list */ })
+        }
         catch (e) { toast(e.status === 409 ? (e.message.indexOf('paused') >= 0 ? e.message : 'Another AutoSim run is in progress. Try again when it finishes.') : e.message, true) }
         finally { b.disabled = false; b.innerHTML = was }
       }
@@ -3935,7 +4032,7 @@
     return '<tr class="asp-video-row"><td colspan="7"><div class="asp-video" style="padding:6px 0">' +
       '<video data-run-video="' + esc(r.runId) + '" controls preload="metadata" playsinline src="' + esc(src) + '" style="width:100%;max-width:880px;border-radius:12px;background:#111;display:block"></video>' +
       '<div class="muted" data-video-error style="display:none;color:var(--rose);margin-top:6px">This recording couldn’t play here. Download it to view.</div>' +
-      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download="' + esc(recordingFileName(r.trailName, r.startedAt, r.runId)) + '">Download recording</a></div>' +
+      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download>Download recording</a></div>' +
       '</div></td></tr>'
   }
 
@@ -4713,6 +4810,11 @@
         // gets this right): default to the group currently filtered on, not always blank.
         var sh = ux.shared || { url: uxStartUrl() || '', exec: '', cred: '', group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), status: 'active' }
         var accs = cur.accounts || [], needLogin = sel.filter(function (s) { return s.needsLogin }).length
+        // KD: hidden per request — "{n} need a login" read as a confusing dangling fragment once
+        // uppercased by .ux-tag (e.g. "25 NEED A LOGIN"). Logic kept (commented), not deleted, in case
+        // it's reinstated with clearer copy later.
+        // var needLoginTag = needLogin ? ' <span class="ux-tag">' + needLogin + ' need a login</span>' : ''
+        var needLoginTag = ''
         if (!sh.exec) sh.exec = needLogin && accs.length ? 'creds' : 'none'
         if (!sh.cred && accs[0]) sh.cred = accs[0].id
         if (sh.setup == null) sh.setup = cur.project.setupSteps || PX4_SETUP
@@ -4729,7 +4831,7 @@
           '<div class="ux-radios ux-app" role="radiogroup" aria-labelledby="uxAppLbl" aria-required="true">' +
           '<label class="ux-radio"><input type="radio" name="uxApp" value="px4"' + (sh.app === 'px4' ? ' checked' : '') + '><span><b>PX4 application</b></span></label>' +
           '<label class="ux-radio"><input type="radio" name="uxApp" value="other"' + (sh.app === 'other' ? ' checked' : '') + '><span><b>Other application</b></span></label></div>' +
-          '<div class="ux-fl">How should these test cases run?' + (needLogin ? ' <span class="ux-tag">' + needLogin + ' need a login</span>' : '') + '</div>' +
+          '<div class="ux-fl">How should these test cases run?' + needLoginTag + '</div>' +
           '<div class="ux-radios"><label class="ux-radio"><input type="radio" name="uxExec" value="none"' + (sh.exec !== 'creds' ? ' checked' : '') + '><span><b>Without credentials</b><span class="muted">Public pages only. No login step.</span></span></label>' +
           '<label class="ux-radio"><input type="radio" name="uxExec" value="creds"' + (sh.exec === 'creds' ? ' checked' : '') + (accs.length ? '' : ' disabled') + '><span><b>With credentials</b><span class="muted">' + (accs.length ? 'The AutoSim logs in with the credentials below.' : 'Add credentials in the Credentials tab first.') + '</span></span></label></div>' +
           (sh.exec === 'creds' && accs.length ? '<select id="uxCred" aria-label="Credentials">' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === sh.cred ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select>' : '') +
@@ -4805,5 +4907,6 @@
   // Returns true when it navigated; false when the list is already showing (nothing to do).
   function home() { var s = state(); if (!s.asp || s.asp === 'list') return false; go({ asp: 'list' }); return true }
   window.klavAsp = { sync: sync, refresh: refresh, home: home, params: PARAMS }
+  wizRestore()   // a run that was open in this tab before a refresh
   if (document.body && document.body.getAttribute('data-view') === 'autosims') sync()
 })()

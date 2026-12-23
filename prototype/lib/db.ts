@@ -9186,19 +9186,80 @@ export async function computeDashboardInsights(projectId: string) {
   } catch { return empty }
 }
 
+// KD-3322: the Sim Reports board has one swim lane per priority. A row's lane is its priority (legacy rows: severity);
+// anything that is not urgent/high/low lands in Medium — the exact bucketing the board's renderTriageBoard uses.
+export type TriageLane = "urgent" | "high" | "medium" | "low"
+export const TRIAGE_LANES: TriageLane[] = ["urgent", "high", "medium", "low"]
+const TRIAGE_LANE_SQL = `(CASE WHEN COALESCE(f.priority, f.severity) IN ('urgent','high','low') THEN COALESCE(f.priority, f.severity) ELSE 'medium' END)`
+// KLAVITYKLA-256: exclude the bare /app Studio DEMO funnel's sandbox saves (source='studio-demo').
+// Those file mock "Acme Finance" findings against studio.klavity.local and must never interleave
+// with real client findings in the New-reports triage.
+const TRIAGE_WHERE_SQL = `f.project_id=? AND f.status='new'
+            AND f.merged_into IS NULL
+            AND (f.source IS NULL OR f.source <> 'studio-demo')`
+export const TRIAGE_DEFAULT_LIMIT = 200
+
+export type TriageListOpts = {
+  /** Only rows in this priority lane. */
+  lane?: TriageLane
+  /** Keyset cursor: only rows strictly older than this (created_at DESC, id DESC order). */
+  before?: { createdAt: number; id: string }
+  /** Max rows, 1..200 (default 200). */
+  limit?: number
+}
+
 // All un-triaged ("new") feedback for a project, newest first — feeds the Triage inbox.
-export async function listTriageFeedback(projectId: string): Promise<any[]> {
+// With opts it returns one page of one lane (KD-3322: a lane loads more as you scroll it).
+export async function listTriageFeedback(projectId: string, opts: TriageListOpts = {}): Promise<any[]> {
+  return (await queryTriageFeedback(projectId, opts)).items
+}
+
+// KD-3322: one page of the triage inbox plus whether more rows follow it (fetches limit+1 to know).
+export async function listTriagePage(projectId: string, opts: TriageListOpts = {}): Promise<{ items: any[]; hasMore: boolean }> {
+  const limit = clampTriageLimit(opts.limit)
+  const page = await queryTriageFeedback(projectId, { ...opts, limit: limit + 1 })
+  return { items: page.items.slice(0, limit), hasMore: page.items.length > limit }
+}
+
+// KD-3322: how many un-triaged reports each board lane holds in total — the board shows these as the lane counts
+// and uses them to know a lane has more rows than the first page loaded.
+export async function countTriageByLane(projectId: string): Promise<Record<TriageLane, number>> {
+  const out: Record<TriageLane, number> = { urgent: 0, high: 0, medium: 0, low: 0 }
   const r = await db!.execute({
-    // KLAVITYKLA-256: exclude the bare /app Studio DEMO funnel's sandbox saves (source='studio-demo').
-    // Those file mock "Acme Finance" findings against studio.klavity.local and must never interleave
-    // with real client findings in the New-reports triage.
+    sql: `SELECT ${TRIAGE_LANE_SQL} AS lane, COUNT(*) AS n FROM feedback f WHERE ${TRIAGE_WHERE_SQL} GROUP BY lane`,
+    args: [projectId],
+  })
+  for (const row of r.rows as any[]) {
+    const lane = String(row.lane) as TriageLane
+    if (lane in out) out[lane] = Number(row.n) || 0
+  }
+  return out
+}
+
+function clampTriageLimit(limit: unknown): number {
+  const n = Math.floor(Number(limit))
+  return Number.isFinite(n) && n > 0 ? Math.min(TRIAGE_DEFAULT_LIMIT, n) : TRIAGE_DEFAULT_LIMIT
+}
+
+async function queryTriageFeedback(projectId: string, opts: TriageListOpts): Promise<{ items: any[] }> {
+  // +1 headroom so listTriagePage can ask for limit+1 even at the 200 cap.
+  const limit = Math.min(TRIAGE_DEFAULT_LIMIT + 1, Math.max(1, Math.floor(Number(opts.limit)) || TRIAGE_DEFAULT_LIMIT))
+  const where: string[] = [TRIAGE_WHERE_SQL]
+  const args: any[] = [projectId]
+  if (opts.lane && TRIAGE_LANES.includes(opts.lane)) { where.push(`${TRIAGE_LANE_SQL} = ?`); args.push(opts.lane) }
+  if (opts.before && Number.isFinite(Number(opts.before.createdAt))) {
+    where.push(`(f.created_at < ? OR (f.created_at = ? AND f.id < ?))`)
+    const ts = Number(opts.before.createdAt)
+    args.push(ts, ts, String(opts.before.id ?? ""))
+  }
+  args.push(limit)
+  const r = await db!.execute({
+    // id DESC breaks created_at ties so the keyset cursor never skips or repeats a row.
     sql: `SELECT f.*, p.name AS sim_name FROM feedback f
           LEFT JOIN personas p ON p.id = f.sim_id
-          WHERE f.project_id=? AND f.status='new'
-            AND f.merged_into IS NULL
-            AND (f.source IS NULL OR f.source <> 'studio-demo')
-          ORDER BY f.created_at DESC LIMIT 200`,
-    args: [projectId],
+          WHERE ${where.join(" AND ")}
+          ORDER BY f.created_at DESC, f.id DESC LIMIT ?`,
+    args,
   })
   // JTBD 2.8: the triage inbox now expands each row inline to full evidence (screenshot, replay,
   // console/network context, grounding quote) before you decide. Enrich each row with `hasReplay`
@@ -9216,7 +9277,7 @@ export async function listTriageFeedback(projectId: string): Promise<any[]> {
     }).catch(() => ({ rows: [] as any[] }))
     for (const row of rr.rows) replaySet.add(String((row as any).feedback_id))
   }
-  return r.rows.map((x: any) => {
+  const items = r.rows.map((x: any) => {
     let bug: any = null
     try { bug = x.suggested_bug_json ? JSON.parse(x.suggested_bug_json) : null } catch { bug = null }
     return {
@@ -9254,6 +9315,7 @@ export async function listTriageFeedback(projectId: string): Promise<any[]> {
       source: x.source != null ? String(x.source) : (x.sim_id != null ? "sim" : null),
     }
   })
+  return { items }
 }
 
 // ── KLAVITYKLA-201: Cross-project inbox ──────────────────────────────────────

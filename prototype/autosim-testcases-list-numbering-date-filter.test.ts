@@ -1,5 +1,7 @@
 // Test Cases list (AutoSims → Projects & Test Cases → Test Cases tab) was missing a row-numbering
 // column and had no way to filter by creation date — only "All groups" and "Any status".
+// KD follow-up: the "Any time/Today/Last 7/30 days" preset dropdown was removed per request — the
+// exact-date picker below (search icon + native date input) is the only date filter now.
 import { test, expect } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -12,21 +14,20 @@ const helper = (name: string) => {
   return js.slice(s, i + 1)
 }
 
-// ── The "Created" date filter: range pills inside the one date control ─────────────────────────
-test("filter bar: the date filter still offers Any time/Today/Last 7/30 days", () => {
-  // It was a dropdown nested inside the toolbar's \u22ee. The \u22ee now opens the actions bar, so the
-  // ranges live in the calendar popup \u2014 same tcState.date, one control for "when".
+// ── The "Created" date filter: the exact day alone ──────────────────────────────────────────
+test("filter bar: the Any time/Today/Last 7/30 days presets stay removed", () => {
+  // Removed on master (2068bd5a) and that reached tcFiltered through this merge cleanly. This
+  // branch still had the range pills, setting a tcState.date nothing read \u2014 they went with it.
   expect(js).not.toContain("mbDropdownHtml('tcwhen'")
-  expect(js).toContain("data-cal-range=")
-  const W = js.slice(js.indexOf("var TC_WHEN_OPTS = ["), js.indexOf("]", js.indexOf("var TC_WHEN_OPTS = [")))
-  for (const bit of ["'all', label: 'Any time'", "'today', label: 'Today'", "'7d', label: 'Last 7 days'", "'30d', label: 'Last 30 days'"]) {
-    expect(W).toContain(bit)
-  }
+  expect(js).not.toContain("TC_WHEN_OPTS")
+  expect(js).not.toContain("data-cal-range")
+  expect(js).not.toContain("tcDateCutoff")
+  expect(js).not.toContain("tcState.date")
 })
 
 test("filter bar: the date filter is initialized from, and wired to, tcState like group/status", () => {
-  expect(js).toContain("tcState.date === o.value")            // the active range opens filled
-  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }")
+  expect(js).toContain("c.iso === tcState.customDate")        // the chosen day opens marked
+  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }")
 })
 
 // ── Calendar date picker: a search-styled, typeable+pickable exact-date field ─────────────────────
@@ -38,20 +39,15 @@ test("filter bar: an exact-date field on the bar, opening a month grid of our ow
   expect(bar).not.toContain('type="date"')
   expect(js).toContain("function tcCalHtml(")
   expect(js).toContain("data-cal-pick=")
-  expect(js).toContain("data-cal-range=")   // and the relative ranges, in the same popup
 })
 
 test("the picker can't be set to a future date (max = today)", () => {
   expect(js).toContain("function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }")
 })
 
-test("the preset range and the exact date are mutually exclusive: picking one clears the other", () => {
-  const rng = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-range]')"), js.indexOf("pop.querySelectorAll('[data-cal-pick]')"))
-  expect(rng).toContain("tcState.customDate = ''")                                        // a range clears the exact date
-  expect(rng).toContain("tcState.date === v ? 'all' : v")                                 // and clears itself when tapped again
+test("picking a day in the grid is what sets the filter", () => {
   const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
   expect(pick).toContain("tcState.customDate = b.getAttribute('data-cal-pick')")
-  expect(pick).toContain("tcState.date = 'all'")                                           // and a day clears the preset
 })
 
 test("the calendar offers Clear and Today, so the filter can be undone without guessing", () => {
@@ -109,48 +105,11 @@ test("created and updated survive the loss of their columns, on the row's id lin
   expect(js).not.toContain("<th>Created</th><th>Updated</th>")
 })
 
-// ── Date-cutoff math (pure helper) ──────────────────────────────────────────────────────────────
-const s = js.indexOf("var TC_DATE_DAYS = ")
-const fnStart = js.indexOf("function tcDateCutoff(", s)
-let i = js.indexOf("{", fnStart), depth = 0
-for (; i < js.length; i++) { if (js[i] === "{") depth++; else if (js[i] === "}" && --depth === 0) break }
-const tcDateCutoff = new Function(js.slice(s, i + 1) + "; return tcDateCutoff")() as (key: string) => number | null
-
-function localMidnight(): number {
-  const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime()
-}
-
-test("'all' has no cutoff: nothing gets filtered out by date", () => {
-  expect(tcDateCutoff("all")).toBeNull()
-  expect(tcDateCutoff("bogus")).toBeNull()
-})
-
-test("'today' cuts off at local midnight (not a rolling 24h window)", () => {
-  expect(tcDateCutoff("today")).toBe(localMidnight())
-})
-
-test("'7d' includes today as one of the 7 days (today's midnight minus 6 days, not 7)", () => {
-  expect(tcDateCutoff("7d")).toBe(localMidnight() - 6 * 86400000)
-})
-
-test("'30d' includes today as one of the 30 days (today's midnight minus 29 days, not 30)", () => {
-  expect(tcDateCutoff("30d")).toBe(localMidnight() - 29 * 86400000)
-})
-
-test("cutoffs get strictly older as the window widens, and 'today' is never in the future", () => {
-  const today = tcDateCutoff("today")!, d7 = tcDateCutoff("7d")!, d30 = tcDateCutoff("30d")!
-  expect(today).toBeLessThanOrEqual(Date.now())
-  expect(d7).toBeLessThan(today)
-  expect(d30).toBeLessThan(d7)
-})
-
 // ── Date filter actually applied to the row list ──────────────────────────────────────────────────
-test("the date cutoff and the custom-date range are both used to filter test cases by createdAt, custom taking priority", () => {
+test("the custom-date range is used to filter test cases by createdAt", () => {
   const rows = helper("tcFiltered") + helper("tcTableHtml")
-  expect(rows).toContain("var dateCutoff = tcDateCutoff(tcState.date)")
   expect(rows).toContain("var customRange = tcCustomDateRange(tcState.customDate)")
-  expect(rows).toContain("if (customRange) return t.createdAt >= customRange[0] && t.createdAt < customRange[1]")
-  expect(rows).toContain("return dateCutoff == null || t.createdAt >= dateCutoff")
+  expect(rows).toContain("return !customRange || (t.createdAt >= customRange[0] && t.createdAt < customRange[1])")
 })
 
 // ── tcCustomDateRange (pure helper) ───────────────────────────────────────────────────────────────
