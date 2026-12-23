@@ -1824,13 +1824,19 @@ async function mount() {
       // KLA-555 (walkthrough mode): thread the composer's onPhase signal into the recorder so it can
       // minimize the composer while recording is ACTIVE and restore it on consent/preview.
       // Opted-in embeds (data-record-mode="window") record in the Klavity recorder WINDOW (record-bridge.ts) so it
-      // survives full page loads; the in-page recordMe() overlay is the fallback when the popup is blocked.
+      // survives full page loads. The camera/mic choice is still asked on the page (recordMe → handOff); the in-page
+      // recorder is the fallback when the popup is blocked.
       // Every other embed uses recordMe() exactly as before.
       onRecord: composerRecord ? ((onPhase?: (phase: 'consent' | 'recording' | 'preview') => void, recOpts?: { purpose?: 'multi' }) => {
         if (!recBridge) return recordMe({ onPhase })
+        // Same camera/mic screen as everywhere else, on the page; the window then only records.
+        if (recordingSupported()) return recordMe({
+          onPhase,
+          consentTip: 'In the next dialog pick <b>the tab you are reporting on</b>. The recording carries on while you move between pages.',
+          handOff: (choice) => recBridge.start(onPhase, recOpts?.purpose, choice),
+        })
         const viaWindow = recBridge.start(onPhase, recOpts?.purpose)
         if (viaWindow) return viaWindow
-        if (recordingSupported()) return recordMe({ onPhase })
         evBanner("Allow pop-ups for this site to use Record me.")
         return Promise.resolve(null)
       }) : undefined,

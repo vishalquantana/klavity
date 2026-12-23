@@ -1073,9 +1073,9 @@ function Tg(e, t, r = 1, n) {
         }
         if (!(O.nodeType !== Node.TEXT_NODE || !((A = O.textContent) != null && A.trim())))
           try {
-            const F = document.createRange();
-            F.selectNodeContents(O);
-            const $ = F.getBoundingClientRect();
+            const D = document.createRange();
+            D.selectNodeContents(O);
+            const $ = D.getBoundingClientRect();
             if ($.width <= 0 || $.height <= 0) continue;
             h.save(), h.beginPath(), h.rect($.left - i.left, $.top - i.top, $.width, $.height), h.clip(), h.fillStyle = v.color, h.font = `${v.fontStyle} ${v.fontWeight} ${v.fontSize} ${v.fontFamily}`, h.textBaseline = "top", h.fillText(O.textContent.trim(), $.left - i.left, $.top - i.top), h.restore();
           } catch {
@@ -3669,7 +3669,7 @@ function Vb(e, t, r = {}) {
   const s = o.attachShadow({ mode: "open" });
   document.body.appendChild(o);
   let c = [], l = !1, u = [], a = [], h = [], d = null, p = [], g = !1, f = !1, y = !1;
-  const C = !!t.onMinimize, w = C ? 8 : 5, v = 3e4, T = 10 * 1024 * 1024, S = !!t.allowFileAttachments, E = 5, A = !!t.largeFileUploads && !(t.maxFileBytes && t.maxFileBytes > 0), O = t.maxFileBytes && t.maxFileBytes > 0 ? t.maxFileBytes : A ? su : Hb, F = t.reporterRole ?? "anon", $ = t.upgradeUrl, re = A ? su * E : Math.max(120 * 1024 * 1024, O + 20 * 1024 * 1024);
+  const C = !!t.onMinimize, w = C ? 8 : 5, v = 3e4, T = 10 * 1024 * 1024, S = !!t.allowFileAttachments, E = 5, A = !!t.largeFileUploads && !(t.maxFileBytes && t.maxFileBytes > 0), O = t.maxFileBytes && t.maxFileBytes > 0 ? t.maxFileBytes : A ? su : Hb, D = t.reporterRole ?? "anon", $ = t.upgradeUrl, re = A ? su * E : Math.max(120 * 1024 * 1024, O + 20 * 1024 * 1024);
   let W = Array.isArray(t.initialFiles) ? t.initialFiles.filter(Boolean) : [], P = W.slice();
   const Pe = /* @__PURE__ */ new WeakMap(), Qe = () => typeof URL < "u" && typeof URL.createObjectURL == "function", ke = (m) => Pe.get(m) || m.dataUrl, ge = (m) => {
     const b = Pe.get(m);
@@ -3688,11 +3688,11 @@ function Vb(e, t, r = {}) {
       } catch {
       }
   let Le = null;
-  const je = !!(t.allowRecording && t.onRecord), Be = je && !!t.onSplitRecording, ve = t.allowWalkthrough === !0 && !Be, et = ve || Be, D = Hy({
+  const je = !!(t.allowRecording && t.onRecord), Be = je && !!t.onSplitRecording, ve = t.allowWalkthrough === !0 && !Be, et = ve || Be, F = Hy({
     hasEndpoint: !!t.onDictate,
     mediaRecorderSupported: ho.isSupported(),
     webSpeechSupported: ui.isSupported()
-  }), ee = D !== "none", ae = 2;
+  }), ee = F !== "none", ae = 2;
   let ie = t.initialRecordings && Array.isArray(t.initialRecordings) ? [...t.initialRecordings] : [], ye = ie.map((m) => m.id || m.dataUrl).join("|");
   const Ce = t.issueTypes && t.issueTypes.length ? t.issueTypes : null, le = {}, mt = /* @__PURE__ */ new Map(), se = /* @__PURE__ */ new Map(), $e = /* @__PURE__ */ new Map(), Se = /* @__PURE__ */ new Map();
   let ze = 0, Ae = null;
@@ -5029,7 +5029,7 @@ function Vb(e, t, r = {}) {
         Kt(`You can attach up to ${E} files.`);
         break;
       }
-      const k = Yb(b, { capBytes: O, role: F, upgradeUrl: $ });
+      const k = Yb(b, { capBytes: O, role: D, upgradeUrl: $ });
       if (k.overCap) {
         lf(k, {
           page: (typeof location < "u" ? location.href : "") || "",
@@ -6129,7 +6129,7 @@ Page: ${Fe}` : "");
       }
       ui.isSupported() ? (N = Q.value, L = Ot(), J("info", "Reconnecting dictation…"), L.start()) : (R = !1, Fe(!1), Y(), J("err", "Voice dictation is unavailable right now", 4e3));
     }, on = () => {
-      if (!(D === "server" && t.onDictate)) return null;
+      if (!(F === "server" && t.onDictate)) return null;
       const X = new ho({ transcribe: (oe) => t.onDictate(oe) });
       return ht(X), X.onUnavailable = nr, X;
     }, yt = (X) => {
@@ -6198,7 +6198,7 @@ Page: ${Fe}` : "");
         nr();
       };
     }, Wt = () => {
-      if (D === "server" && t.dictationStreamUrl && fo.isSupported()) {
+      if (F === "server" && t.dictationStreamUrl && fo.isSupported()) {
         const X = new fo({ url: t.dictationStreamUrl });
         return yt(X), X;
       }
@@ -7886,28 +7886,28 @@ function fk(e, t) {
   A[0] = 68, A[1] = 137, A[2] = 136, A.set(fu(E), 3);
   let O = null;
   S || (O = new Uint8Array([42, 215, 177, 131, 15, 66, 64]));
-  let F;
+  let D;
   if (w === -1) {
     const ee = e.subarray(g, f), ae = A.length + (O ? O.length : 0);
-    F = new Uint8Array(ee.length + ae);
+    D = new Uint8Array(ee.length + ae);
     let ie = 0;
-    O && (F.set(O, ie), ie += O.length), F.set(ee, ie), ie += ee.length, F.set(A, ie);
+    O && (D.set(O, ie), ie += O.length), D.set(ee, ie), ie += ee.length, D.set(A, ie);
   } else {
     const ee = e.subarray(g, w), ae = e.subarray(w + v, f), ie = A.length + (O ? O.length : 0);
-    F = new Uint8Array(ee.length + ie + ae.length);
+    D = new Uint8Array(ee.length + ie + ae.length);
     let ye = 0;
-    O && (F.set(O, ye), ye += O.length), F.set(ee, ye), ye += ee.length, F.set(A, ye), ye += A.length, F.set(ae, ye);
+    O && (D.set(O, ye), ye += O.length), D.set(ee, ye), ye += ee.length, D.set(A, ye), ye += A.length, D.set(ae, ye);
   }
-  const $ = hu(F.length), re = new Uint8Array(4 + $.length);
+  const $ = hu(D.length), re = new Uint8Array(4 + $.length);
   re[0] = 21, re[1] = 73, re[2] = 169, re[3] = 102, re.set($, 4);
-  const W = new Uint8Array(re.length + F.length);
-  W.set(re, 0), W.set(F, re.length);
+  const W = new Uint8Array(re.length + D.length);
+  W.set(re, 0), W.set(D, re.length);
   const P = p + d.value, Pe = W.length - P;
   let Qe = null;
   u || (Qe = hu(s.value + Pe, s.width));
   const ke = e.subarray(0, i + o.width), ge = Qe || e.subarray(i + o.width, c), Le = e.subarray(c, h), je = W, Be = e.subarray(h + P), ve = ke.length + ge.length + Le.length + je.length + Be.length, et = new Uint8Array(ve);
-  let D = 0;
-  return et.set(ke, D), D += ke.length, et.set(ge, D), D += ge.length, et.set(Le, D), D += Le.length, et.set(je, D), D += je.length, et.set(Be, D), D += Be.length, et;
+  let F = 0;
+  return et.set(ke, F), F += ke.length, et.set(ge, F), F += ge.length, et.set(Le, F), F += Le.length, et.set(je, F), F += je.length, et.set(Be, F), F += Be.length, et;
 }
 function mk(e) {
   return typeof e.arrayBuffer == "function" ? e.arrayBuffer() : new Promise((t, r) => {
@@ -7968,9 +7968,9 @@ function Ek() {
   return "rec_" + (typeof crypto < "u" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 }
 async function Ck(e = {}, t = el()) {
-  var w, v, T, S, E, A, O, F, $, re, W, P, Pe, Qe, ke, ge, Le, je, Be, ve, et;
+  var w, v, T, S, E, A, O, D, $, re, W, P, Pe, Qe, ke, ge, Le, je, Be, ve, et;
   const r = { ...zp, ...e.caps || {} }, n = e.wantCamera === !0, i = e.wantMic !== !1, o = Math.max(5, Math.min(60, e.fps ?? wk)), s = Sk(
-    (w = t.MediaRecorder) != null && w.isTypeSupported ? (D) => t.MediaRecorder.isTypeSupported(D) : void 0
+    (w = t.MediaRecorder) != null && w.isTypeSupported ? (F) => t.MediaRecorder.isTypeSupported(F) : void 0
   );
   if (!s) throw new Error("recording-unsupported: no MediaRecorder codec available in this browser");
   const c = Ek(), l = t.createElement("canvas"), u = l.getContext ? l.getContext("2d") : null, a = t.createElement("video");
@@ -7986,19 +7986,19 @@ async function Ck(e = {}, t = el()) {
   } catch {
   }
   let d = "idle";
-  const p = (D) => {
+  const p = (F) => {
     var ee;
-    d = D;
+    d = F;
     try {
-      (ee = e.onState) == null || ee.call(e, D);
+      (ee = e.onState) == null || ee.call(e, F);
     } catch {
     }
   };
   let g = null;
   if (e.focusCapturedSurface)
     try {
-      const D = globalThis.CaptureController;
-      typeof D == "function" && (g = new D(), (F = g.setFocusBehavior) == null || F.call(g, "focus-captured-surface"));
+      const F = globalThis.CaptureController;
+      typeof F == "function" && (g = new F(), (D = g.setFocusBehavior) == null || D.call(g, "focus-captured-surface"));
     } catch {
       g = null;
     }
@@ -8013,10 +8013,10 @@ async function Ck(e = {}, t = el()) {
   });
   let y = null;
   const C = () => {
-    var D;
+    var F;
     for (const ee of [f, y])
       try {
-        (D = ee == null ? void 0 : ee.getTracks) == null || D.call(ee).forEach((ae) => {
+        (F = ee == null ? void 0 : ee.getTracks) == null || F.call(ee).forEach((ae) => {
           var ie;
           return (ie = ae.stop) == null ? void 0 : ie.call(ae);
         });
@@ -8024,7 +8024,7 @@ async function Ck(e = {}, t = el()) {
       }
   };
   try {
-    let D = function() {
+    let F = function() {
       if (!rt) {
         rt = !0;
         try {
@@ -8121,7 +8121,7 @@ async function Ck(e = {}, t = el()) {
     ye && ze.push(ye);
     const _e = new t.MediaStream(ze);
     try {
-      (Be = ee == null ? void 0 : ee.addEventListener) == null || Be.call(ee, "ended", () => D()), (ve = ee == null ? void 0 : ee.addEventListener) == null || ve.call(ee, "mute", () => {
+      (Be = ee == null ? void 0 : ee.addEventListener) == null || Be.call(ee, "ended", () => F()), (ve = ee == null ? void 0 : ee.addEventListener) == null || ve.call(ee, "mute", () => {
       }), (et = ee == null ? void 0 : ee.addEventListener) == null || et.call(ee, "unmute", () => {
         var ce;
         if (Ce) {
@@ -8172,7 +8172,7 @@ async function Ck(e = {}, t = el()) {
         (he = e.onStats) == null || he.call(e, { elapsedMs: tr(), bytes: Tr });
       } catch {
       }
-      Tr >= r.maxBytes && D();
+      Tr >= r.maxBytes && F();
     };
     let me;
     const St = new Promise((ce) => {
@@ -8223,7 +8223,7 @@ async function Ck(e = {}, t = el()) {
         (fe = e.onStats) == null || fe.call(e, { elapsedMs: ce, bytes: Tr });
       } catch {
       }
-      ce >= r.maxDurationMs && D();
+      ce >= r.maxDurationMs && F();
     }, 200), {
       pause() {
         if (d === "recording") {
@@ -8244,7 +8244,7 @@ async function Ck(e = {}, t = el()) {
         }
       },
       stop() {
-        D();
+        F();
       },
       state() {
         return d;
@@ -8259,8 +8259,8 @@ async function Ck(e = {}, t = el()) {
       },
       done: St
     };
-  } catch (D) {
-    throw C(), D;
+  } catch (F) {
+    throw C(), F;
   }
 }
 function Mk(e) {
@@ -8368,12 +8368,17 @@ async function Tk(e = {}) {
     }, C = (E) => `${(E / 1048576).toFixed(1)} MB`, w = { ...zp, ...e.caps || {} }, v = () => {
       s("modal"), c("consent"), a = !0, i.setAttribute("role", "dialog"), i.setAttribute("aria-modal", "true"), i.setAttribute("aria-label", "Record a walkthrough");
       const E = e.defaultCamera === !0 ? " checked" : "";
-      i.innerHTML = `<div style="padding:14px;border-bottom:1px solid #e3ddd1;font-weight:600">Record a walkthrough</div><div style="padding:14px"><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="klr-screen" checked disabled> Share my <b>screen</b></label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="klr-cam"${E}> Camera <span style="font-size:9px;font-weight:800;color:#fff;background:#6366f1;padding:1px 5px;border-radius:999px">optional</span></label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="klr-mic"> Microphone (narration) <span style="font-size:9px;font-weight:800;color:#fff;background:#6366f1;padding:1px 5px;border-radius:999px">optional</span></label><p style="font-size:11px;color:#574f45;margin:2px 0 0">Reporting several issues? Tick Microphone and describe each one. AI writes the tickets from what you say.</p><div style="display:flex;gap:8px;margin-top:10px"><button id="klr-start" style="padding:8px 13px;border-radius:8px;border:1px solid #dc2626;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Start recording</button><button id="klr-cancel" style="padding:8px 13px;border-radius:8px;border:1px solid #e3ddd1;background:#fffdf8;font-weight:600;cursor:pointer">Cancel</button></div><p style="font-size:11px;color:#574f45;margin-top:8px;padding:8px;background:#efeadf;border-radius:8px;border:1px solid #e3ddd1">Tip: to capture steps across <b>multiple pages/tabs</b>, choose <b>&quot;Entire Screen&quot;</b> in the next dialog. Sharing a single tab will not follow you when you switch tabs.</p><p style="font-size:11px;color:#574f45;margin-top:8px">Your browser will ask to share a tab/screen. Max ${Math.round(w.maxDurationMs / 6e4)} min. Nothing uploads until you attach it.</p><div id="klr-hint"></div></div>`, i.querySelector("#klr-cancel").onclick = () => f(null), i.querySelector("#klr-start").onclick = () => {
-        const A = i.querySelector("#klr-cam").checked, O = i.querySelector("#klr-mic").checked;
+      i.innerHTML = `<div style="padding:14px;border-bottom:1px solid #e3ddd1;font-weight:600">Record a walkthrough</div><div style="padding:14px"><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="klr-screen" checked disabled> Share my <b>screen</b></label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="klr-cam"${E}> Camera <span style="font-size:9px;font-weight:800;color:#fff;background:#6366f1;padding:1px 5px;border-radius:999px">optional</span></label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="klr-mic"> Microphone (narration) <span style="font-size:9px;font-weight:800;color:#fff;background:#6366f1;padding:1px 5px;border-radius:999px">optional</span></label><p style="font-size:11px;color:#574f45;margin:2px 0 0">Reporting several issues? Tick Microphone and describe each one. AI writes the tickets from what you say.</p><div style="display:flex;gap:8px;margin-top:10px"><button id="klr-start" style="padding:8px 13px;border-radius:8px;border:1px solid #dc2626;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Start recording</button><button id="klr-cancel" style="padding:8px 13px;border-radius:8px;border:1px solid #e3ddd1;background:#fffdf8;font-weight:600;cursor:pointer">Cancel</button></div><p style="font-size:11px;color:#574f45;margin-top:8px;padding:8px;background:#efeadf;border-radius:8px;border:1px solid #e3ddd1">` + (e.consentTip ?? "Tip: to capture steps across <b>multiple pages/tabs</b>, choose <b>&quot;Entire Screen&quot;</b> in the next dialog. Sharing a single tab will not follow you when you switch tabs.") + `</p><p style="font-size:11px;color:#574f45;margin-top:8px">Your browser will ask to share a tab/screen. Max ${Math.round(w.maxDurationMs / 6e4)} min. Nothing uploads until you attach it.</p><div id="klr-hint"></div></div>`, i.querySelector("#klr-cancel").onclick = () => f(null), i.querySelector("#klr-start").onclick = () => {
+        var $;
+        const A = i.querySelector("#klr-cam").checked, O = i.querySelector("#klr-mic").checked, D = ($ = e.handOff) == null ? void 0 : $.call(e, { wantCamera: A, wantMic: O });
+        if (D) {
+          f(D.catch(() => null));
+          return;
+        }
         T(A, O);
       };
     }, T = async (E, A) => {
-      var F;
+      var D;
       let O = null;
       try {
         u = await Ck({
@@ -8396,7 +8401,7 @@ async function Tk(e = {}) {
       }
       S(O);
       try {
-        const $ = Ak((F = u == null ? void 0 : u.cameraStream) == null ? void 0 : F.call(u));
+        const $ = Ak((D = u == null ? void 0 : u.cameraStream) == null ? void 0 : D.call(u));
         $ && n.appendChild($);
       } catch {
       }
@@ -8404,8 +8409,8 @@ async function Tk(e = {}) {
         f(await Rk($));
       });
     }, S = (E) => {
-      const A = E === "camera-blocked", F = A ? '<div style="padding:0 14px 10px;font-size:11px;color:#574f45">Camera blocked by this site — recording <b>screen + mic narration</b>.</div>' : !!E && !A ? '<div style="padding:0 14px 10px;font-size:11px;color:#574f45">Camera/mic blocked — recording <b>screen only</b>. Narrate by typing, or use the extension.</div>' : "";
-      s("bar"), c("recording"), a = !1, i.removeAttribute("role"), i.removeAttribute("aria-modal"), i.removeAttribute("aria-label"), i.innerHTML = '<div style="display:flex;flex-direction:column;gap:9px;padding:12px 14px;min-width:180px"><span style="display:inline-flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap"><span aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:#e11;flex:none"></span><span id="klr-timer">REC 0:00</span></span><button id="klr-stop" aria-label="Stop recording" title="Stop recording" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px 16px;border-radius:10px;border:1px solid #dc2626;background:#dc2626;color:#fff;font-weight:700;font-size:15px;cursor:pointer"><span aria-hidden="true" style="width:12px;height:12px;border-radius:2px;background:#fff;flex:none"></span>Stop recording</button><button id="klr-pause" style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid #e3ddd1;background:#fffdf8;font-weight:600;cursor:pointer">Pause</button><span id="klr-meta" style="font-size:11px;color:#574f45;text-align:center;white-space:nowrap"></span></div>' + F;
+      const A = E === "camera-blocked", D = A ? '<div style="padding:0 14px 10px;font-size:11px;color:#574f45">Camera blocked by this site — recording <b>screen + mic narration</b>.</div>' : !!E && !A ? '<div style="padding:0 14px 10px;font-size:11px;color:#574f45">Camera/mic blocked — recording <b>screen only</b>. Narrate by typing, or use the extension.</div>' : "";
+      s("bar"), c("recording"), a = !1, i.removeAttribute("role"), i.removeAttribute("aria-modal"), i.removeAttribute("aria-label"), i.innerHTML = '<div style="display:flex;flex-direction:column;gap:9px;padding:12px 14px;min-width:180px"><span style="display:inline-flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap"><span aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:#e11;flex:none"></span><span id="klr-timer">REC 0:00</span></span><button id="klr-stop" aria-label="Stop recording" title="Stop recording" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px 16px;border-radius:10px;border:1px solid #dc2626;background:#dc2626;color:#fff;font-weight:700;font-size:15px;cursor:pointer"><span aria-hidden="true" style="width:12px;height:12px;border-radius:2px;background:#fff;flex:none"></span>Stop recording</button><button id="klr-pause" style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid #e3ddd1;background:#fffdf8;font-weight:600;cursor:pointer">Pause</button><span id="klr-meta" style="font-size:11px;color:#574f45;text-align:center;white-space:nowrap"></span></div>' + D;
       const $ = i.querySelector("#klr-pause");
       $.onclick = () => {
         u && (u.state() === "recording" ? (u.pause(), $.textContent = "Resume") : (u.resume(), $.textContent = "Pause"));
@@ -9327,19 +9332,19 @@ function zn(e, t) {
     newlyAddedElement: A = !1,
     cssCaptured: O = !1
   } = t;
-  let { needsMask: F } = t, { preserveWhiteSpace: $ = !0 } = t;
-  F || (F = Xp(
+  let { needsMask: D } = t, { preserveWhiteSpace: $ = !0 } = t;
+  D || (D = Xp(
     e,
     s,
     c,
-    F === void 0
+    D === void 0
   ));
   const re = vv(e, {
     doc: r,
     mirror: n,
     blockClass: i,
     blockSelector: o,
-    needsMask: F,
+    needsMask: D,
     inlineStylesheet: u,
     maskInputOptions: a,
     maskTextFn: h,
@@ -9372,7 +9377,7 @@ function zn(e, t) {
       mirror: n,
       blockClass: i,
       blockSelector: o,
-      needsMask: F,
+      needsMask: D,
       maskTextClass: s,
       maskTextSelector: c,
       skipChild: l,
@@ -9418,7 +9423,7 @@ function zn(e, t) {
           mirror: n,
           blockClass: i,
           blockSelector: o,
-          needsMask: F,
+          needsMask: D,
           maskTextClass: s,
           maskTextSelector: c,
           skipChild: !1,
@@ -9454,7 +9459,7 @@ function zn(e, t) {
           mirror: n,
           blockClass: i,
           blockSelector: o,
-          needsMask: F,
+          needsMask: D,
           maskTextClass: s,
           maskTextSelector: c,
           skipChild: !1,
@@ -10190,13 +10195,13 @@ function Lo() {
       if (y && typeof y == "object") {
         let A = y, O = C;
         if (typeof A.offset == "number") {
-          let F = this.fromOffset(A.offset);
-          y = F.line, C = F.col;
+          let D = this.fromOffset(A.offset);
+          y = D.line, C = D.col;
         } else
           y = A.line, C = A.column;
         if (typeof O.offset == "number") {
-          let F = this.fromOffset(O.offset);
-          T = F.line, S = F.col;
+          let D = this.fromOffset(O.offset);
+          T = D.line, S = D.col;
         } else
           T = O.line, S = O.column;
       } else if (!C) {
@@ -10766,32 +10771,32 @@ function Iv() {
   if (Bu) return qs;
   Bu = 1;
   const e = 39, t = 34, r = 92, n = 47, i = 10, o = 32, s = 12, c = 9, l = 13, u = 91, a = 93, h = 40, d = 41, p = 123, g = 125, f = 59, y = 42, C = 58, w = 64, v = /[\t\n\f\r "#'()/;[\\\]{}]/g, T = /[\t\n\f\r !"#'():;@[\\\]{}]|\/(?=\*)/g, S = /.[\r\n"'(/\\]/, E = /[\da-f]/i;
-  return qs = function(O, F = {}) {
-    let $ = O.css.valueOf(), re = F.ignoreErrors, W, P, Pe, Qe, ke, ge, Le, je, Be, ve, et = $.length, D = 0, ee = [], ae = [];
+  return qs = function(O, D = {}) {
+    let $ = O.css.valueOf(), re = D.ignoreErrors, W, P, Pe, Qe, ke, ge, Le, je, Be, ve, et = $.length, F = 0, ee = [], ae = [];
     function ie() {
-      return D;
+      return F;
     }
     function ye(se) {
-      throw O.error("Unclosed " + se, D);
+      throw O.error("Unclosed " + se, F);
     }
     function Ce() {
-      return ae.length === 0 && D >= et;
+      return ae.length === 0 && F >= et;
     }
     function le(se) {
       if (ae.length) return ae.pop();
-      if (D >= et) return;
+      if (F >= et) return;
       let $e = se ? se.ignoreUnclosed : !1;
-      switch (W = $.charCodeAt(D), W) {
+      switch (W = $.charCodeAt(F), W) {
         case i:
         case o:
         case c:
         case l:
         case s: {
-          P = D;
+          P = F;
           do
             P += 1, W = $.charCodeAt(P);
           while (W === o || W === i || W === c || W === l || W === s);
-          ve = ["space", $.slice(D, P)], D = P - 1;
+          ve = ["space", $.slice(F, P)], F = P - 1;
           break;
         }
         case u:
@@ -10802,64 +10807,64 @@ function Iv() {
         case f:
         case d: {
           let Se = String.fromCharCode(W);
-          ve = [Se, Se, D];
+          ve = [Se, Se, F];
           break;
         }
         case h: {
-          if (je = ee.length ? ee.pop()[1] : "", Be = $.charCodeAt(D + 1), je === "url" && Be !== e && Be !== t && Be !== o && Be !== i && Be !== c && Be !== s && Be !== l) {
-            P = D;
+          if (je = ee.length ? ee.pop()[1] : "", Be = $.charCodeAt(F + 1), je === "url" && Be !== e && Be !== t && Be !== o && Be !== i && Be !== c && Be !== s && Be !== l) {
+            P = F;
             do {
               if (ge = !1, P = $.indexOf(")", P + 1), P === -1)
                 if (re || $e) {
-                  P = D;
+                  P = F;
                   break;
                 } else
                   ye("bracket");
               for (Le = P; $.charCodeAt(Le - 1) === r; )
                 Le -= 1, ge = !ge;
             } while (ge);
-            ve = ["brackets", $.slice(D, P + 1), D, P], D = P;
+            ve = ["brackets", $.slice(F, P + 1), F, P], F = P;
           } else
-            P = $.indexOf(")", D + 1), Qe = $.slice(D, P + 1), P === -1 || S.test(Qe) ? ve = ["(", "(", D] : (ve = ["brackets", Qe, D, P], D = P);
+            P = $.indexOf(")", F + 1), Qe = $.slice(F, P + 1), P === -1 || S.test(Qe) ? ve = ["(", "(", F] : (ve = ["brackets", Qe, F, P], F = P);
           break;
         }
         case e:
         case t: {
-          Pe = W === e ? "'" : '"', P = D;
+          Pe = W === e ? "'" : '"', P = F;
           do {
             if (ge = !1, P = $.indexOf(Pe, P + 1), P === -1)
               if (re || $e) {
-                P = D + 1;
+                P = F + 1;
                 break;
               } else
                 ye("string");
             for (Le = P; $.charCodeAt(Le - 1) === r; )
               Le -= 1, ge = !ge;
           } while (ge);
-          ve = ["string", $.slice(D, P + 1), D, P], D = P;
+          ve = ["string", $.slice(F, P + 1), F, P], F = P;
           break;
         }
         case w: {
-          v.lastIndex = D + 1, v.test($), v.lastIndex === 0 ? P = $.length - 1 : P = v.lastIndex - 2, ve = ["at-word", $.slice(D, P + 1), D, P], D = P;
+          v.lastIndex = F + 1, v.test($), v.lastIndex === 0 ? P = $.length - 1 : P = v.lastIndex - 2, ve = ["at-word", $.slice(F, P + 1), F, P], F = P;
           break;
         }
         case r: {
-          for (P = D, ke = !0; $.charCodeAt(P + 1) === r; )
+          for (P = F, ke = !0; $.charCodeAt(P + 1) === r; )
             P += 1, ke = !ke;
           if (W = $.charCodeAt(P + 1), ke && W !== n && W !== o && W !== i && W !== c && W !== l && W !== s && (P += 1, E.test($.charAt(P)))) {
             for (; E.test($.charAt(P + 1)); )
               P += 1;
             $.charCodeAt(P + 1) === o && (P += 1);
           }
-          ve = ["word", $.slice(D, P + 1), D, P], D = P;
+          ve = ["word", $.slice(F, P + 1), F, P], F = P;
           break;
         }
         default: {
-          W === n && $.charCodeAt(D + 1) === y ? (P = $.indexOf("*/", D + 2) + 1, P === 0 && (re || $e ? P = $.length : ye("comment")), ve = ["comment", $.slice(D, P + 1), D, P], D = P) : (T.lastIndex = D + 1, T.test($), T.lastIndex === 0 ? P = $.length - 1 : P = T.lastIndex - 2, ve = ["word", $.slice(D, P + 1), D, P], ee.push(ve), D = P);
+          W === n && $.charCodeAt(F + 1) === y ? (P = $.indexOf("*/", F + 2) + 1, P === 0 && (re || $e ? P = $.length : ye("comment")), ve = ["comment", $.slice(F, P + 1), F, P], F = P) : (T.lastIndex = F + 1, T.test($), T.lastIndex === 0 ? P = $.length - 1 : P = T.lastIndex - 2, ve = ["word", $.slice(F, P + 1), F, P], ee.push(ve), F = P);
           break;
         }
       }
-      return D++, ve;
+      return F++, ve;
     }
     function mt(se) {
       ae.push(se);
@@ -11368,16 +11373,16 @@ function nh() {
       else if (E instanceof v || E instanceof c)
         O = C(E.root), E.map && (typeof A.map > "u" && (A.map = {}), A.map.inline || (A.map.inline = !1), A.map.prev = E.map);
       else {
-        let F = l;
-        A.syntax && (F = A.syntax.parse), A.parser && (F = A.parser), F.parse && (F = F.parse);
+        let D = l;
+        A.syntax && (D = A.syntax.parse), A.parser && (D = A.parser), D.parse && (D = D.parse);
         try {
-          O = F(E, A);
+          O = D(E, A);
         } catch ($) {
           this.processed = !0, this.error = $;
         }
         O && !O[t] && i.rebuild(O);
       }
-      this.result = new c(S, O, A), this.helpers = { ...w, postcss: w, result: this.result }, this.plugins = this.processor.plugins.map((F) => typeof F == "object" && F.prepare ? { ...F, ...F.prepare(this.result) } : F);
+      this.result = new c(S, O, A), this.helpers = { ...w, postcss: w, result: this.result }, this.plugins = this.processor.plugins.map((D) => typeof D == "object" && D.prepare ? { ...D, ...D.prepare(this.result) } : D);
     }
     async() {
       return this.error ? Promise.reject(this.error) : this.processed ? Promise.resolve(this.result) : (this.processing || (this.processing = this.runAsync()), this.processing);
@@ -11397,9 +11402,9 @@ function nh() {
         if (E && E.addToError(S), this.error = S, S.name === "CssSyntaxError" && !S.plugin)
           S.plugin = A.postcssPlugin, S.setMessage();
         else if (A.postcssVersion && process.env.NODE_ENV !== "production") {
-          let O = A.postcssPlugin, F = A.postcssVersion, $ = this.result.processor.version, re = F.split("."), W = $.split(".");
+          let O = A.postcssPlugin, D = A.postcssVersion, $ = this.result.processor.version, re = D.split("."), W = $.split(".");
           (re[0] !== W[0] || parseInt(re[1]) > parseInt(W[1])) && console.error(
-            "Unknown error from PostCSS plugin. Your current PostCSS version is " + $ + ", but " + O + " uses " + F + ". Perhaps this is the source of the error below."
+            "Unknown error from PostCSS plugin. Your current PostCSS version is " + $ + ", but " + O + " uses " + D + ". Perhaps this is the source of the error below."
           );
         }
       } catch (O) {
@@ -11453,8 +11458,8 @@ function nh() {
               try {
                 await A;
               } catch (O) {
-                let F = E[E.length - 1].node;
-                throw this.handleError(O, F);
+                let D = E[E.length - 1].node;
+                throw this.handleError(O, D);
               }
           }
         }
@@ -11464,7 +11469,7 @@ function nh() {
             try {
               if (S.type === "document") {
                 let O = S.nodes.map(
-                  (F) => A(F, this.helpers)
+                  (D) => A(D, this.helpers)
                 );
                 await Promise.all(O);
               } else
@@ -11536,15 +11541,15 @@ function nh() {
     visitSync(S, E) {
       for (let [A, O] of S) {
         this.result.lastPlugin = A;
-        let F;
+        let D;
         try {
-          F = O(E, this.helpers);
+          D = O(E, this.helpers);
         } catch ($) {
           throw this.handleError($, E.proxyOf);
         }
         if (E.type !== "root" && E.type !== "document" && !E.parent)
           return !0;
-        if (g(F))
+        if (g(D))
           throw this.getAsyncError();
       }
     }
@@ -11572,9 +11577,9 @@ function nh() {
           }
         E.iterator = 0, delete A.indexes[$];
       }
-      let F = E.events;
-      for (; E.eventIndex < F.length; ) {
-        let $ = F[E.eventIndex];
+      let D = E.events;
+      for (; E.eventIndex < D.length; ) {
+        let $ = D[E.eventIndex];
         if (E.eventIndex += 1, $ === p) {
           A.nodes && A.nodes.length && (A[e] = !0, E.iterator = A.getIterator());
           return;
@@ -11798,7 +11803,7 @@ function zv() {
   }
   return w.plugin = function(T, S) {
     let E = !1;
-    function A(...F) {
+    function A(...D) {
       console && console.warn && !E && (E = !0, console.warn(
         T + `: postcss.plugin was deprecated. Migration guide:
 https://evilmartians.com/chronicles/postcss-8-plugin-migration`
@@ -11806,7 +11811,7 @@ https://evilmartians.com/chronicles/postcss-8-plugin-migration`
         T + `: 里面 postcss.plugin 被弃用. 迁移指南:
 https://www.w3ctech.com/topic/2226`
       ));
-      let $ = S(...F);
+      let $ = S(...D);
       return $.postcssPlugin = T, $.postcssVersion = new i().version, $;
     }
     let O;
@@ -11814,8 +11819,8 @@ https://www.w3ctech.com/topic/2226`
       get() {
         return O || (O = A()), O;
       }
-    }), A.process = function(F, $, re) {
-      return w([A(re)]).process(F, $);
+    }), A.process = function(D, $, re) {
+      return w([A(re)]).process(D, $);
     }, A;
   }, w.stringify = o, w.parse = p, w.fromJSON = s, w.list = g, w.comment = (v) => new u(v), w.atRule = (v) => new a(v), w.decl = (v) => new t(v), w.rule = (v) => new f(v), w.root = (v) => new y(v), w.document = (v) => new c(v), w.CssSyntaxError = e, w.Declaration = t, w.Container = n, w.Processor = i, w.Document = c, w.Comment = u, w.Warning = l, w.AtRule = a, w.Result = h, w.Input = d, w.Rule = f, w.Root = y, w.Node = C, r.registerPostcss(w), Qs = w, w.default = w, Qs;
 }
@@ -12486,13 +12491,13 @@ function Po() {
       if (y && typeof y == "object") {
         let A = y, O = C;
         if (typeof A.offset == "number") {
-          let F = this.fromOffset(A.offset);
-          y = F.line, C = F.col;
+          let D = this.fromOffset(A.offset);
+          y = D.line, C = D.col;
         } else
           y = A.line, C = A.column;
         if (typeof O.offset == "number") {
-          let F = this.fromOffset(O.offset);
-          T = F.line, S = F.col;
+          let D = this.fromOffset(O.offset);
+          T = D.line, S = D.col;
         } else
           T = O.line, S = O.column;
       } else if (!C) {
@@ -13062,32 +13067,32 @@ function Vv() {
   if (gd) return ma;
   gd = 1;
   const e = 39, t = 34, r = 92, n = 47, i = 10, o = 32, s = 12, c = 9, l = 13, u = 91, a = 93, h = 40, d = 41, p = 123, g = 125, f = 59, y = 42, C = 58, w = 64, v = /[\t\n\f\r "#'()/;[\\\]{}]/g, T = /[\t\n\f\r !"#'():;@[\\\]{}]|\/(?=\*)/g, S = /.[\r\n"'(/\\]/, E = /[\da-f]/i;
-  return ma = function(O, F = {}) {
-    let $ = O.css.valueOf(), re = F.ignoreErrors, W, P, Pe, Qe, ke, ge, Le, je, Be, ve, et = $.length, D = 0, ee = [], ae = [];
+  return ma = function(O, D = {}) {
+    let $ = O.css.valueOf(), re = D.ignoreErrors, W, P, Pe, Qe, ke, ge, Le, je, Be, ve, et = $.length, F = 0, ee = [], ae = [];
     function ie() {
-      return D;
+      return F;
     }
     function ye(se) {
-      throw O.error("Unclosed " + se, D);
+      throw O.error("Unclosed " + se, F);
     }
     function Ce() {
-      return ae.length === 0 && D >= et;
+      return ae.length === 0 && F >= et;
     }
     function le(se) {
       if (ae.length) return ae.pop();
-      if (D >= et) return;
+      if (F >= et) return;
       let $e = se ? se.ignoreUnclosed : !1;
-      switch (W = $.charCodeAt(D), W) {
+      switch (W = $.charCodeAt(F), W) {
         case i:
         case o:
         case c:
         case l:
         case s: {
-          P = D;
+          P = F;
           do
             P += 1, W = $.charCodeAt(P);
           while (W === o || W === i || W === c || W === l || W === s);
-          ve = ["space", $.slice(D, P)], D = P - 1;
+          ve = ["space", $.slice(F, P)], F = P - 1;
           break;
         }
         case u:
@@ -13098,64 +13103,64 @@ function Vv() {
         case f:
         case d: {
           let Se = String.fromCharCode(W);
-          ve = [Se, Se, D];
+          ve = [Se, Se, F];
           break;
         }
         case h: {
-          if (je = ee.length ? ee.pop()[1] : "", Be = $.charCodeAt(D + 1), je === "url" && Be !== e && Be !== t && Be !== o && Be !== i && Be !== c && Be !== s && Be !== l) {
-            P = D;
+          if (je = ee.length ? ee.pop()[1] : "", Be = $.charCodeAt(F + 1), je === "url" && Be !== e && Be !== t && Be !== o && Be !== i && Be !== c && Be !== s && Be !== l) {
+            P = F;
             do {
               if (ge = !1, P = $.indexOf(")", P + 1), P === -1)
                 if (re || $e) {
-                  P = D;
+                  P = F;
                   break;
                 } else
                   ye("bracket");
               for (Le = P; $.charCodeAt(Le - 1) === r; )
                 Le -= 1, ge = !ge;
             } while (ge);
-            ve = ["brackets", $.slice(D, P + 1), D, P], D = P;
+            ve = ["brackets", $.slice(F, P + 1), F, P], F = P;
           } else
-            P = $.indexOf(")", D + 1), Qe = $.slice(D, P + 1), P === -1 || S.test(Qe) ? ve = ["(", "(", D] : (ve = ["brackets", Qe, D, P], D = P);
+            P = $.indexOf(")", F + 1), Qe = $.slice(F, P + 1), P === -1 || S.test(Qe) ? ve = ["(", "(", F] : (ve = ["brackets", Qe, F, P], F = P);
           break;
         }
         case e:
         case t: {
-          Pe = W === e ? "'" : '"', P = D;
+          Pe = W === e ? "'" : '"', P = F;
           do {
             if (ge = !1, P = $.indexOf(Pe, P + 1), P === -1)
               if (re || $e) {
-                P = D + 1;
+                P = F + 1;
                 break;
               } else
                 ye("string");
             for (Le = P; $.charCodeAt(Le - 1) === r; )
               Le -= 1, ge = !ge;
           } while (ge);
-          ve = ["string", $.slice(D, P + 1), D, P], D = P;
+          ve = ["string", $.slice(F, P + 1), F, P], F = P;
           break;
         }
         case w: {
-          v.lastIndex = D + 1, v.test($), v.lastIndex === 0 ? P = $.length - 1 : P = v.lastIndex - 2, ve = ["at-word", $.slice(D, P + 1), D, P], D = P;
+          v.lastIndex = F + 1, v.test($), v.lastIndex === 0 ? P = $.length - 1 : P = v.lastIndex - 2, ve = ["at-word", $.slice(F, P + 1), F, P], F = P;
           break;
         }
         case r: {
-          for (P = D, ke = !0; $.charCodeAt(P + 1) === r; )
+          for (P = F, ke = !0; $.charCodeAt(P + 1) === r; )
             P += 1, ke = !ke;
           if (W = $.charCodeAt(P + 1), ke && W !== n && W !== o && W !== i && W !== c && W !== l && W !== s && (P += 1, E.test($.charAt(P)))) {
             for (; E.test($.charAt(P + 1)); )
               P += 1;
             $.charCodeAt(P + 1) === o && (P += 1);
           }
-          ve = ["word", $.slice(D, P + 1), D, P], D = P;
+          ve = ["word", $.slice(F, P + 1), F, P], F = P;
           break;
         }
         default: {
-          W === n && $.charCodeAt(D + 1) === y ? (P = $.indexOf("*/", D + 2) + 1, P === 0 && (re || $e ? P = $.length : ye("comment")), ve = ["comment", $.slice(D, P + 1), D, P], D = P) : (T.lastIndex = D + 1, T.test($), T.lastIndex === 0 ? P = $.length - 1 : P = T.lastIndex - 2, ve = ["word", $.slice(D, P + 1), D, P], ee.push(ve), D = P);
+          W === n && $.charCodeAt(F + 1) === y ? (P = $.indexOf("*/", F + 2) + 1, P === 0 && (re || $e ? P = $.length : ye("comment")), ve = ["comment", $.slice(F, P + 1), F, P], F = P) : (T.lastIndex = F + 1, T.test($), T.lastIndex === 0 ? P = $.length - 1 : P = T.lastIndex - 2, ve = ["word", $.slice(F, P + 1), F, P], ee.push(ve), F = P);
           break;
         }
       }
-      return D++, ve;
+      return F++, ve;
     }
     function mt(se) {
       ae.push(se);
@@ -13664,16 +13669,16 @@ function uh() {
       else if (E instanceof v || E instanceof c)
         O = C(E.root), E.map && (typeof A.map > "u" && (A.map = {}), A.map.inline || (A.map.inline = !1), A.map.prev = E.map);
       else {
-        let F = l;
-        A.syntax && (F = A.syntax.parse), A.parser && (F = A.parser), F.parse && (F = F.parse);
+        let D = l;
+        A.syntax && (D = A.syntax.parse), A.parser && (D = A.parser), D.parse && (D = D.parse);
         try {
-          O = F(E, A);
+          O = D(E, A);
         } catch ($) {
           this.processed = !0, this.error = $;
         }
         O && !O[t] && i.rebuild(O);
       }
-      this.result = new c(S, O, A), this.helpers = { ...w, postcss: w, result: this.result }, this.plugins = this.processor.plugins.map((F) => typeof F == "object" && F.prepare ? { ...F, ...F.prepare(this.result) } : F);
+      this.result = new c(S, O, A), this.helpers = { ...w, postcss: w, result: this.result }, this.plugins = this.processor.plugins.map((D) => typeof D == "object" && D.prepare ? { ...D, ...D.prepare(this.result) } : D);
     }
     async() {
       return this.error ? Promise.reject(this.error) : this.processed ? Promise.resolve(this.result) : (this.processing || (this.processing = this.runAsync()), this.processing);
@@ -13693,9 +13698,9 @@ function uh() {
         if (E && E.addToError(S), this.error = S, S.name === "CssSyntaxError" && !S.plugin)
           S.plugin = A.postcssPlugin, S.setMessage();
         else if (A.postcssVersion && process.env.NODE_ENV !== "production") {
-          let O = A.postcssPlugin, F = A.postcssVersion, $ = this.result.processor.version, re = F.split("."), W = $.split(".");
+          let O = A.postcssPlugin, D = A.postcssVersion, $ = this.result.processor.version, re = D.split("."), W = $.split(".");
           (re[0] !== W[0] || parseInt(re[1]) > parseInt(W[1])) && console.error(
-            "Unknown error from PostCSS plugin. Your current PostCSS version is " + $ + ", but " + O + " uses " + F + ". Perhaps this is the source of the error below."
+            "Unknown error from PostCSS plugin. Your current PostCSS version is " + $ + ", but " + O + " uses " + D + ". Perhaps this is the source of the error below."
           );
         }
       } catch (O) {
@@ -13749,8 +13754,8 @@ function uh() {
               try {
                 await A;
               } catch (O) {
-                let F = E[E.length - 1].node;
-                throw this.handleError(O, F);
+                let D = E[E.length - 1].node;
+                throw this.handleError(O, D);
               }
           }
         }
@@ -13760,7 +13765,7 @@ function uh() {
             try {
               if (S.type === "document") {
                 let O = S.nodes.map(
-                  (F) => A(F, this.helpers)
+                  (D) => A(D, this.helpers)
                 );
                 await Promise.all(O);
               } else
@@ -13832,15 +13837,15 @@ function uh() {
     visitSync(S, E) {
       for (let [A, O] of S) {
         this.result.lastPlugin = A;
-        let F;
+        let D;
         try {
-          F = O(E, this.helpers);
+          D = O(E, this.helpers);
         } catch ($) {
           throw this.handleError($, E.proxyOf);
         }
         if (E.type !== "root" && E.type !== "document" && !E.parent)
           return !0;
-        if (g(F))
+        if (g(D))
           throw this.getAsyncError();
       }
     }
@@ -13868,9 +13873,9 @@ function uh() {
           }
         E.iterator = 0, delete A.indexes[$];
       }
-      let F = E.events;
-      for (; E.eventIndex < F.length; ) {
-        let $ = F[E.eventIndex];
+      let D = E.events;
+      for (; E.eventIndex < D.length; ) {
+        let $ = D[E.eventIndex];
         if (E.eventIndex += 1, $ === p) {
           A.nodes && A.nodes.length && (A[e] = !0, E.iterator = A.getIterator());
           return;
@@ -14094,7 +14099,7 @@ function Zv() {
   }
   return w.plugin = function(T, S) {
     let E = !1;
-    function A(...F) {
+    function A(...D) {
       console && console.warn && !E && (E = !0, console.warn(
         T + `: postcss.plugin was deprecated. Migration guide:
 https://evilmartians.com/chronicles/postcss-8-plugin-migration`
@@ -14102,7 +14107,7 @@ https://evilmartians.com/chronicles/postcss-8-plugin-migration`
         T + `: 里面 postcss.plugin 被弃用. 迁移指南:
 https://www.w3ctech.com/topic/2226`
       ));
-      let $ = S(...F);
+      let $ = S(...D);
       return $.postcssPlugin = T, $.postcssVersion = new i().version, $;
     }
     let O;
@@ -14110,8 +14115,8 @@ https://www.w3ctech.com/topic/2226`
       get() {
         return O || (O = A()), O;
       }
-    }), A.process = function(F, $, re) {
-      return w([A(re)]).process(F, $);
+    }), A.process = function(D, $, re) {
+      return w([A(re)]).process(D, $);
     }, A;
   }, w.stringify = o, w.parse = p, w.fromJSON = s, w.list = g, w.comment = (v) => new u(v), w.atRule = (v) => new a(v), w.decl = (v) => new t(v), w.rule = (v) => new f(v), w.root = (v) => new y(v), w.document = (v) => new c(v), w.CssSyntaxError = e, w.Declaration = t, w.Container = n, w.Processor = i, w.Document = c, w.Comment = u, w.Warning = l, w.AtRule = a, w.Result = h, w.Input = d, w.Rule = f, w.Root = y, w.Node = C, r.registerPostcss(w), Ma = w, w.default = w, Ma;
 }
@@ -15105,8 +15110,8 @@ function A0({
       v,
       a ? { text: E, isChecked: A, userTriggered: T } : { text: E, isChecked: A }
     );
-    const F = v.name;
-    O === "radio" && F && A && t.querySelectorAll(`input[type="radio"][name="${F}"]`).forEach(($) => {
+    const D = v.name;
+    O === "radio" && D && A && t.querySelectorAll(`input[type="radio"][name="${D}"]`).forEach(($) => {
       if ($ !== v) {
         const re = $.value;
         d(
@@ -16523,7 +16528,7 @@ function Vr(e = {}) {
     recordCanvas: E = !1,
     recordCrossOriginIframes: A = !1,
     recordAfter: O = e.recordAfter === "DOMContentLoaded" ? e.recordAfter : "load",
-    userTriggeredOnInput: F = !1,
+    userTriggeredOnInput: D = !1,
     collectFonts: $ = !1,
     inlineImages: re = !1,
     plugins: W,
@@ -16596,7 +16601,7 @@ function Vr(e = {}) {
       (Ae || _e) && ao(!0);
     }
   };
-  const D = (se) => {
+  const F = (se) => {
     tt({
       type: Ie.IncrementalSnapshot,
       data: {
@@ -16623,11 +16628,11 @@ function Vr(e = {}) {
       ...se
     }
   }), ye = new V0({
-    mutationCb: D,
+    mutationCb: F,
     adoptedStyleSheetCb: ie
   }), Ce = new z0({
     mirror: ir,
-    mutationCb: D,
+    mutationCb: F,
     stylesheetManager: ye,
     recordCrossOriginIframes: A,
     wrappedEmit: tt
@@ -16650,7 +16655,7 @@ function Vr(e = {}) {
     dataURLOptions: v
   });
   const mt = new D0({
-    mutationCb: D,
+    mutationCb: F,
     scrollCb: ee,
     bypassOptions: {
       blockClass: i,
@@ -16734,7 +16739,7 @@ function Vr(e = {}) {
       var Ae;
       return Te($0)(
         {
-          mutationCb: D,
+          mutationCb: F,
           mousemoveCb: (_e, Tt) => tt({
             type: Ie.IncrementalSnapshot,
             data: {
@@ -16822,7 +16827,7 @@ function Vr(e = {}) {
           recordDOM: S,
           recordCanvas: E,
           inlineImages: re,
-          userTriggeredOnInput: F,
+          userTriggeredOnInput: D,
           collectFonts: $,
           doc: ze,
           maskInputFn: g,
@@ -17722,27 +17727,27 @@ function qr(e = !1) {
   else if (!gr.length) g.innerHTML = '<div class="ksl-sm-empty">No Sims in this project yet.</div>';
   else {
     if (n.length > 1) {
-      const O = n.filter((Pe) => yr.has(Pe.id)).length, F = O === n.length, $ = document.createElement("div");
-      $.className = "ksl-sm-all", $.setAttribute("role", "checkbox"), $.setAttribute("aria-checked", F ? "true" : O ? "mixed" : "false"), $.tabIndex = 0;
+      const O = n.filter((Pe) => yr.has(Pe.id)).length, D = O === n.length, $ = document.createElement("div");
+      $.className = "ksl-sm-all", $.setAttribute("role", "checkbox"), $.setAttribute("aria-checked", D ? "true" : O ? "mixed" : "false"), $.tabIndex = 0;
       const re = document.createElement("span");
-      re.className = "ksl-sm-chk" + (F ? " on" : O ? " mixed" : ""), re.innerHTML = F ? te("check", { size: 11 }) : O ? '<span style="width:8px;height:2px;background:#fff;border-radius:2px"></span>' : "";
+      re.className = "ksl-sm-chk" + (D ? " on" : O ? " mixed" : ""), re.innerHTML = D ? te("check", { size: 11 }) : O ? '<span style="width:8px;height:2px;background:#fff;border-radius:2px"></span>' : "";
       const W = document.createElement("span");
       W.textContent = "Select all", $.append(re, W);
       const P = () => {
-        Hn || (n.forEach((Pe) => F ? yr.delete(Pe.id) : yr.add(Pe.id)), br = "", qr());
+        Hn || (n.forEach((Pe) => D ? yr.delete(Pe.id) : yr.add(Pe.id)), br = "", qr());
       };
       $.addEventListener("click", P), $.addEventListener("keydown", (Pe) => {
         (Pe.key === " " || Pe.key === "Enter") && (Pe.preventDefault(), P());
       }), g.appendChild($);
     }
-    const A = (O, F, $) => {
-      if (!F.length) return;
+    const A = (O, D, $) => {
+      if (!D.length) return;
       const re = document.createElement("div");
-      if (re.className = "ksl-sm-group", re.textContent = `${O} · ${F.length}`, g.appendChild(re), $) {
+      if (re.className = "ksl-sm-group", re.textContent = `${O} · ${D.length}`, g.appendChild(re), $) {
         const W = document.createElement("div");
         W.className = "ksl-sm-group-note", W.textContent = $, g.appendChild(W);
       }
-      for (const W of F) g.appendChild(xw(W));
+      for (const W of D) g.appendChild(xw(W));
     };
     A("Running", i), A("Not running", o), A("Deactivated", s, "Activate these on the Sims tab to run them here.");
   }

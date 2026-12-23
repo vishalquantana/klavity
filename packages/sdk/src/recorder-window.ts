@@ -271,4 +271,11 @@ if (!session || !targetOrigin || !opener) {
   render()
   heartbeat = setInterval(beat, 500)
   beat()
+  // Camera/mic were already chosen on the page: tick them and open the share dialog right away (Chrome allows it
+  // without a click here; if a browser refuses or the reporter cancels, this panel stays up to try again).
+  if (params.get('go') === '1') {
+    ;(document.getElementById('cam') as HTMLInputElement).checked = params.get('cam') === '1'
+    ;(document.getElementById('mic') as HTMLInputElement).checked = params.get('mic') === '1'
+    void begin()
+  }
 }
