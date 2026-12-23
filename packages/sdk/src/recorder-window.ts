@@ -100,7 +100,21 @@ function beat() {
   if (state === 'recording' || state === 'paused' || state === 'finishing') resendUnacked()
 }
 
+// Camera/mic already chosen on the reporter's page (record-bridge `choice`): this window only records.
+const chosen = params.get('go') === '1' ? { wantCamera: params.get('cam') === '1', wantMic: params.get('mic') === '1' } : null
+
 function render() {
+  if (phase === 'consent' && chosen) {
+    app.innerHTML =
+      `<h1>Pick the tab to record</h1>` +
+      `<p class="for">For <b>${esc(host)}</b></p>` +
+      `<div class="row"><button class="primary" id="start">Choose what to share</button><button id="cancel">Cancel</button></div>` +
+      `<p class="tip">Choose <b>Chrome Tab</b> and pick <b>the tab you are reporting on</b>.</p>` +
+      `<div id="hint" class="small"></div>`
+    ;(document.getElementById('start') as HTMLButtonElement).onclick = () => void begin()
+    ;(document.getElementById('cancel') as HTMLButtonElement).onclick = () => { post({ kind: 'cancel' }); window.close() }
+    return
+  }
   if (phase === 'consent') {
     app.innerHTML =
       `<h1>Record a walkthrough</h1>` +
@@ -163,8 +177,10 @@ function showError(text: string) {
 }
 
 async function begin() {
-  const wantCamera = (document.getElementById('cam') as HTMLInputElement).checked
-  const wantMic = (document.getElementById('mic') as HTMLInputElement).checked
+  const { wantCamera, wantMic } = chosen ?? {
+    wantCamera: (document.getElementById('cam') as HTMLInputElement).checked,
+    wantMic: (document.getElementById('mic') as HTMLInputElement).checked,
+  }
   let fallback: string | null = null
   try {
     controller = await startRecording({
@@ -180,10 +196,11 @@ async function begin() {
         if (s === 'recording' || s === 'paused') { phase = s; render(); beat() }
       },
     })
-  } catch {
+  } catch (e) {
     // Reporter dismissed the share picker — stay on the consent panel so they can retry or cancel.
     controller = null
-    const h = document.getElementById('hint'); if (h) h.textContent = 'Screen sharing was not started. Click Start recording to try again.'
+    const h = document.getElementById('hint'); if (h) h.textContent = (chosen ? 'Screen sharing was not started. Click Choose what to share to try again.' : 'Screen sharing was not started. Click Start recording to try again.')
+      + (e instanceof Error && e.name !== 'NotAllowedError' ? ` (${e.name}: ${e.message})` : '')
     return
   }
   if (phase !== 'recording' && phase !== 'paused') { phase = 'recording'; render() }
@@ -271,11 +288,7 @@ if (!session || !targetOrigin || !opener) {
   render()
   heartbeat = setInterval(beat, 500)
   beat()
-  // Camera/mic were already chosen on the page: tick them and open the share dialog right away (Chrome allows it
-  // without a click here; if a browser refuses or the reporter cancels, this panel stays up to try again).
-  if (params.get('go') === '1') {
-    ;(document.getElementById('cam') as HTMLInputElement).checked = params.get('cam') === '1'
-    ;(document.getElementById('mic') as HTMLInputElement).checked = params.get('mic') === '1'
-    void begin()
-  }
+  // Camera/mic were already chosen on the page: open the share dialog right away. If it is refused or cancelled,
+  // the one-button panel above lets the reporter try again (the click also satisfies browsers that need one).
+  if (chosen) void begin()
 }
