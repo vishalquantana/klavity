@@ -22,6 +22,7 @@ services:
       bash -c "set -e;
                export PATH=/root/.bun/bin:$$PATH;
                command -v bun >/dev/null || { apt-get update && apt-get install -y --no-install-recommends curl unzip ca-certificates && curl -fsSL https://bun.sh/install | bash -s bun-v1.3.14; };
+               command -v ffmpeg >/dev/null || { apt-get update && apt-get install -y --no-install-recommends ffmpeg; };
                bun install --no-save;
                cd prototype; bun install --no-save;
                [ -f /root/.pw-deps-ok ] || { bunx playwright install --with-deps chromium && touch /root/.pw-deps-ok; };

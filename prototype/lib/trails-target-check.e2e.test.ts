@@ -64,3 +64,14 @@ describe("targetCheckBody", () => {
     expect(JSON.stringify(r)).not.toContain("S3cretValue")
   })
 })
+
+// Charantra All Tasks: "click the task Task 1" chose the clickable <tr>; its text is the whole row, so it was rejected 3 times and the run stopped.
+test("a clickable table row is accepted when one of its cells carries the label exactly", async () => {
+  const p = await browser.newPage()
+  await p.setContent(`<table><tbody>
+    <tr id="r1" style="cursor:pointer"><td>Task 1</td><td>vamsi investor demo</td></tr>
+    <tr id="r2" style="cursor:pointer"><td>1637</td><td>Task 1 follow-up</td></tr></tbody></table>`)
+  expect((await p.evaluate(targetCheckBody, { selector: "#r1", label: "Task 1" })).ok).toBe(true)
+  expect((await p.evaluate(targetCheckBody, { selector: "#r2", label: "Task 1" })).ok).toBe(false)   // no cell is exactly "Task 1"
+  await p.close()
+})

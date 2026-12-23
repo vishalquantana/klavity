@@ -1,7 +1,7 @@
 // Pure unit tests for lib/trails-author-guards.ts (cross-origin navigation, repeated clicks, secret redaction helpers).
 import { test, expect, describe } from "bun:test"
 import {
-  originOf, trustedOriginsFromEnv, checkNavigationOrigin, domStateKey, clickRepeatKey, isRepeatedClick,
+  originOf, trustedOriginsFromEnv, checkNavigationOrigin, domStateKey, clickRepeatKey, isRepeatedClick, isStepBacktrack, isStepSkipAhead,
   normalizeExpectText, assertRepeatKey, findPassedAssert, verifiedCheckpointNote,
   classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, isTextEntryField,
   type PassedAssert,
@@ -224,4 +224,24 @@ test("isTextEntryField: focusing a text field is not a commit; buttons/checkboxe
   expect(isTextEntryField({ inputType: "checkbox" })).toBe(false)
   expect(isTextEntryField({ domPath: "div:nth-of-type(1)>button:nth-of-type(1)" })).toBe(false)
   expect(isTextEntryField(null)).toBe(false)
+})
+
+// ── 2b. going back to a finished user step ─────────────────────────────────────────────────────────────────────────────────────────
+test("isStepBacktrack: a click/navigate tagged with an earlier step than the furthest reached is a backtrack", () => {
+  expect(isStepBacktrack("click", 5, 8)).toBe(true)      // re-clicking "+ Create Task" while filling step 8 of the form
+  expect(isStepBacktrack("navigate", 2, 8)).toBe(true)
+  expect(isStepBacktrack("click", 8, 8)).toBe(false)     // same step
+  expect(isStepBacktrack("click", 9, 8)).toBe(false)     // moving forward
+  expect(isStepBacktrack("select", 7, 8)).toBe(false)    // re-setting one field throws nothing away
+  expect(isStepBacktrack("type", 7, 8)).toBe(false)
+  expect(isStepBacktrack("click", null, 8)).toBe(false)  // untagged
+  expect(isStepBacktrack("click", 3, null)).toBe(false)  // nothing reached yet
+})
+
+test("isStepSkipAhead: jumping more than a few steps past the furthest reached is questioned", () => {
+  expect(isStepSkipAhead(25, 8)).toBe(true)    // Charantra: from Investor Deal straight to the All Tasks search
+  expect(isStepSkipAhead(11, 8)).toBe(false)   // small jumps over header / wait steps are fine
+  expect(isStepSkipAhead(9, 8)).toBe(false)
+  expect(isStepSkipAhead(1, null)).toBe(false) // first tag of the run
+  expect(isStepSkipAhead(null, 8)).toBe(false)
 })
