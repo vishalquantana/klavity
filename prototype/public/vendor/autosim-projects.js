@@ -87,6 +87,7 @@
     '.asp-switch{padding:18px 26px 0}',
     '#aspRoot .asp-crumbs{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--paper-faint);margin-bottom:14px;display:flex;flex-wrap:wrap;gap:6px}',
     '#aspRoot .asp-crumbs a{color:var(--indigo);text-decoration:none}',
+    '#aspRoot .asp-eyebrow{color:var(--indigo);font-weight:600;letter-spacing:.09em}',
     '#aspRoot .asp-crumbs:empty{display:none;margin:0}',
     '#aspRoot .asp-back{display:inline-flex;align-items:center;gap:4px;margin-bottom:10px;color:var(--paper-dim);font:600 12.5px var(--body);text-decoration:none;cursor:pointer;transition:color .15s}',
     '#aspRoot .asp-back:hover,#aspRoot .asp-back:focus-visible{color:var(--indigo);outline:none}',
@@ -126,17 +127,19 @@
     '#aspRoot .meta{font:11px var(--mono);color:var(--paper-faint);margin-bottom:10px}',
     // ── Modules board (Cards + Table) ──────────────────────────────────────────
     '#aspRoot .mb-head{align-items:flex-start;margin-bottom:18px}',
-    '#aspRoot .mb-head h1{letter-spacing:-.01em}',
+    '#aspRoot .mb-head h1{font:700 27px var(--body);letter-spacing:-.02em}',
+    '#aspRoot .mb-head .lead{font-size:12.5px;line-height:1.55;max-width:58ch;margin-top:6px}',
     '#aspRoot .asp-cta{display:inline-flex;align-items:center;justify-content:center;gap:12px;height:40px;background:var(--paper);color:var(--ink-2);border-radius:8px;padding:8px 16px;flex-shrink:0}',
     '#aspRoot .asp-cta:hover{opacity:.9}',
     // Workspace totals. Four equal tiles that wrap to two, then one, on narrow screens.
     '#aspRoot .mb-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}',
-    '#aspRoot .mb-kpi{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink-2);border:1px solid var(--line);border-radius:14px;padding:14px 16px}',
+    '#aspRoot .mb-kpi{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;padding:14px 16px}',
     '#aspRoot .mb-kpi-k{font:10px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--paper-faint)}',
-    '#aspRoot .mb-kpi-v{font:600 24px var(--body);color:var(--paper);margin-top:3px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:6px}',
+    '#aspRoot .mb-kpi-v{font:450 26px var(--display);color:var(--paper);margin-top:2px;letter-spacing:-.01em;display:flex;align-items:baseline;gap:6px}',
     '#aspRoot .mb-kpi-v span{font:500 11.5px var(--body);color:var(--paper-faint);letter-spacing:0}',
     '#aspRoot .mb-kpi-ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;flex-shrink:0}',
     '#aspRoot .mb-kpi-ic.i-ind{background:rgba(99,102,241,.12);color:var(--indigo)}',
+    '#aspRoot .mb-kpi-ic.i-neu{background:var(--ink-3);color:var(--paper-dim)}',
     '#aspRoot .mb-kpi-ic.i-amb{background:rgba(217,131,36,.14);color:var(--amber)}',
     '#aspRoot .mb-kpi-ic.i-grn{background:rgba(15,157,107,.13);color:var(--green)}',
     // Toolbar: layout toggle · search · sort · environment.
@@ -144,6 +147,13 @@
     '#aspRoot .mb-seg{display:inline-flex;gap:2px;background:rgba(99,102,241,.07);border:1px solid rgba(99,102,241,.10);border-radius:10px;padding:3px}',
     '#aspRoot .mb-seg button{border:0;background:none;font:600 12.5px var(--body);color:var(--paper-dim);padding:5px 14px;border-radius:7px;cursor:pointer}',
     '#aspRoot .mb-seg button[aria-selected=true]{background:var(--ink-2);color:var(--indigo);box-shadow:0 1px 2px rgba(25,20,15,.08)}',
+    // The modules bar sits above a grid of cards, not a table, and the design draws it lighter:
+    // 34px controls against the 40px the test case toolbar uses.
+    '#aspRoot .mb-bar .mb-seg{padding:2px;background:var(--ink-2);border-color:var(--line)}',
+    '#aspRoot .mb-bar .mb-seg button[aria-selected=true]{background:rgba(99,102,241,.16);box-shadow:none}',
+    '#aspRoot .mb-bar .mb-seg button{padding:4px 13px}',
+    '#aspRoot .mb-bar .mb-search{height:34px}',
+    '#aspRoot .mb-bar .mb-dd-btn{height:34px}',
     '#aspRoot .mb-search{display:flex;align-items:center;gap:7px;flex:1;min-width:200px;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;padding-left:11px;color:var(--paper-faint)}',
     '#aspRoot .mb-search:focus-within{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.14)}',
     '#aspRoot .mb-search svg{flex-shrink:0}',
@@ -191,7 +201,7 @@
     '#aspRoot .mb-code{font:10.5px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--paper-faint);margin-top:3px}',
     '#aspRoot .mb-desc{color:var(--paper-dim);font-size:12.5px;line-height:1.5;margin:0 0 12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:calc(2 * 1.5 * 12.5px)}',
     '#aspRoot .mb-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}',
-    '#aspRoot .mb-tile{background:var(--ink-3);border-radius:4px;padding:13px 12px}',
+    '#aspRoot .mb-tile{background:var(--ink-3);border-radius:8px;padding:13px 12px}',
     '#aspRoot .mb-tile-k{font:9.5px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--paper-faint)}',
     '#aspRoot .mb-tile-v{display:flex;align-items:baseline;gap:6px;margin-top:2px;min-width:0}',
     '#aspRoot .mb-tile-v b{font:600 16px var(--body);color:var(--paper);letter-spacing:-.01em}',
@@ -217,8 +227,11 @@
     '#aspRoot .mb-view{display:inline-flex;align-items:center;gap:8px;margin-left:auto;background:var(--indigo);color:#fff;font:600 12px var(--body);height:32px;padding:0 14px;border-radius:8px;text-decoration:none;white-space:nowrap}',
     '#aspRoot .mb-view:hover{background:var(--indigo-deep,var(--indigo))}',
     // Table — the same rows, one line each.
-    '#aspRoot .mb-table{border-radius:14px}',
-    '#aspRoot .mb-table th{padding:11px 12px;white-space:nowrap}',
+    '#aspRoot .table-wrap.mb-table{border-radius:8px}',
+    // The header sits on the same tinted band the detail page's card headers use, through the
+    // same token, so the two cannot drift and dark mode is handled once.
+    '#aspRoot .mb-table thead tr{background:var(--td-head-bg)}',
+    '#aspRoot .mb-table th{padding:11px 12px;white-space:nowrap;font:700 12px var(--body);letter-spacing:0;color:#64748B}',
     '#aspRoot .mb-table td{padding:12px;vertical-align:top}',
     '#aspRoot .mb-table .mb-td-mod{min-width:280px;width:40%}',
     '#aspRoot .mb-table .mb-row-mod{display:flex;align-items:flex-start;gap:10px}',
@@ -226,6 +239,17 @@
     '#aspRoot .mb-table .mb-code{margin-top:4px}',
     '#aspRoot .mb-cell{display:flex;flex-direction:column;gap:2px;white-space:nowrap}',
     '#aspRoot .mb-cell b{font:600 14px var(--body);color:var(--paper)}',
+    // The figure takes the row's verdict, the way the design colours it. Spelled per tone because
+    // '#aspRoot .mb-cell b' is (1,1,1) and a bare '.tn-ok' is (1,1,0) — it would lose. tn-idle is
+    // deliberately absent: an idle figure stays black, only its caption goes grey.
+    '#aspRoot .mb-cell b.tn-ok{color:var(--green)}',
+    '#aspRoot .mb-cell b.tn-warn{color:var(--amber)}',
+    '#aspRoot .mb-cell b.tn-bad{color:var(--rose)}',
+    // Same trap for the caption: '#aspRoot .mb-cell span' is (1,1,1), so the tn- class the markup
+    // has always put there was inert and every caption rendered grey.
+    '#aspRoot .mb-cell span.tn-ok{color:var(--green)}',
+    '#aspRoot .mb-cell span.tn-warn{color:var(--amber)}',
+    '#aspRoot .mb-cell span.tn-bad{color:var(--rose)}',
     '#aspRoot .mb-cell span{font-size:11px;color:var(--paper-faint)}',
     '#aspRoot .mb-cell-act span:first-child{color:var(--paper);font-weight:500}',
     '#aspRoot .mb-table .mb-acts{padding-top:0;margin-top:0;justify-content:flex-end}',
@@ -411,7 +435,7 @@
     // one control that wraps is the only flex item on its row and stretches the full width.
     // Wrapping is decided on the flex BASIS, not the shrunk width, so a basis of 120 pushed the
     // ⋮ onto a line of its own at 1440 even though the row had room once everything shrank.
-    '#aspRoot .tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn{flex:1 1 98px;min-width:92px;max-width:160px;height:40px}',
+    '#aspRoot .tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn{flex:1 1 98px;min-width:92px;max-width:280px;height:40px}',
     '#aspRoot .tc-bar>.btn{justify-content:center;text-align:center;overflow:hidden;padding:0 10px}',
     // The date field is a shell around its button; the button has to fill it or the field
     // would be the right width with the wrong-sized control inside it.
@@ -1358,11 +1382,11 @@
   // "All passing" needs EVERY test case to have passed its latest Walk, not just the ones that ran.
   function testCaseTile(p) {
     var n = p.testCaseCount
-    if (p.testCasesFailing > 0) return { v: n, note: '(' + p.testCasesFailing + ' Fail / ' + p.testCasesPassing + ' Pass)', tone: 'bad' }
-    if (p.testCasesFlaky > 0) return { v: n, note: '(' + p.testCasesFlaky + ' flaky)', tone: 'warn' }
-    if (n > 0 && p.testCasesPassing === n) return { v: n, note: '(All passing)', tone: 'ok' }
-    if (p.testCasesPassing > 0) return { v: n, note: '(' + p.testCasesPassing + ' passing)', tone: 'ok' }
-    return { v: n, note: n ? '(Not run yet)' : '(None yet)', tone: 'idle' }
+    if (p.testCasesFailing > 0) return { v: n, note: p.testCasesFailing + ' Fail / ' + p.testCasesPassing + ' Pass', tone: 'bad' }
+    if (p.testCasesFlaky > 0) return { v: n, note: p.testCasesFlaky + ' flaky', tone: 'warn' }
+    if (n > 0 && p.testCasesPassing === n) return { v: n, note: 'All passing', tone: 'ok' }
+    if (p.testCasesPassing > 0) return { v: n, note: p.testCasesPassing + ' passing', tone: 'ok' }
+    return { v: n, note: n ? 'Not run yet' : 'None yet', tone: 'idle' }
   }
   /** The whole picture behind the TEST CASES note, including the ones that have never run — the
    *  Fail / Pass split alone does not account for them. */
@@ -1511,7 +1535,7 @@
     rows.forEach(function (p) { tc += p.testCaseCount; sims += p.trailCount; fin += p.runsFinished; pass += p.runsPassed })
     return [
       { k: 'Total modules', v: num(rows.length), ic: IC.modules, tone: 'ind' },
-      { k: 'Total test cases', v: num(tc), ic: IC.cases, tone: 'ind' },
+      { k: 'Total test cases', v: num(tc), ic: IC.cases, tone: 'neu' },
       { k: 'Total AutoSims', v: num(sims), ic: IC.sims, tone: 'amb' },
       // No finished Walk means there is no rate to report: say so rather than print a 0%.
       fin ? { k: 'Total health', v: pct(pass, fin) + '%', note: 'pass rate', ic: IC.health, tone: 'grn' }
@@ -1544,7 +1568,7 @@
       '<p class="mb-desc">' + (p.description ? esc(p.description) : '<span class="muted">No description</span>') + '</p>' +
       '<div class="mb-tiles">' + mbTile('Groups', { v: p.groupCount, note: p.groupCount === 1 ? 'group' : 'groups', tone: 'idle' }) +
       mbTile('Test cases', testCaseTile(p), modCaseTitle(p)) +
-      mbTile('AutoSims', autosimTile(p), modRunTitle(p)) +
+      mbTile(autosimTile(p).tone === 'idle' ? 'AutoSims' : 'AutoSim runs', autosimTile(p), modRunTitle(p)) +
       mbTile('Credentials', credentialTile(p)) + '</div>' +
       '<div class="mb-meta"><span>Updated ' + esc(ago(p.updatedAt)) + '</span>' +
       '<span>Created ' + esc(fmtDate(p.createdAt)) + (modWho(p.createdBy) ? ' by ' + esc(modWho(p.createdBy)) : '') + '</span></div>' +
@@ -1553,7 +1577,7 @@
 
   function moduleRowHtml(p) {
     var s = { asp: p.id }, tone = moduleTone(p)
-    var cell = function (t) { return '<td><div class="mb-cell"><b>' + esc(t.v) + '</b><span class="tn-' + t.tone + '">' + esc(t.note) + '</span></div></td>' }
+    var cell = function (t) { return '<td><div class="mb-cell"><b class="tn-' + t.tone + '">' + esc(t.v) + '</b><span class="tn-' + t.tone + '">' + esc(t.note) + '</span></div></td>' }
     return '<tr class="t-' + tone + '">' +
       '<td class="mb-td-mod"><div class="mb-row-mod"><span class="mb-card-ic">' + mbSvg(tone === 'bad' ? IC.alert : IC.box, 16) + '</span>' +
       '<div class="mb-card-id"><h3>' + navLink(s, p.name) + '</h3>' +
@@ -1561,7 +1585,7 @@
       '<div class="mb-code">' + esc(modSubtitle(p)) + '</div></div></div></td>' +
       '<td>' + esc(p.groupCount) + '</td>' +
       cell(testCaseTile(p)) +
-      '<td title="' + esc(modRunTitle(p)) + '"><div class="mb-cell"><b>' + esc(autosimTile(p).v) + '</b><span class="tn-' + autosimTile(p).tone + '">' + esc(autosimTile(p).note) + '</span></div></td>' +
+      '<td title="' + esc(modRunTitle(p)) + '"><div class="mb-cell"><b class="tn-' + autosimTile(p).tone + '">' + esc(autosimTile(p).v) + '</b><span class="tn-' + autosimTile(p).tone + '">' + esc(autosimTile(p).note) + '</span></div></td>' +
       cell(credentialTile(p)) +
       '<td><div class="mb-cell mb-cell-act"><span>Updated ' + esc(ago(p.updatedAt)) + '</span>' +
       '<span>Created ' + esc(fmtDate(p.createdAt)) + (modWho(p.createdBy) ? ' by ' + esc(modWho(p.createdBy)) : '') + '</span></div></td>' +
@@ -1582,7 +1606,7 @@
   }
 
   async function renderList() {
-    crumbs(['<span>AUTOSIMS</span>'])   // top level: the AUTOSIMS tab above already goes back, no back link
+    crumbs(['<span class="asp-eyebrow">AUTOSIMS</span>'])   // top level: the AUTOSIMS tab above already goes back, no back link
     var d = await api('GET', '/api/autosim-projects')
     role = d.role; listData = d.projects
     try { var v = localStorage.getItem(MB_VIEW_KEY); if (v === 'cards' || v === 'table') listState.view = v } catch (e) { }

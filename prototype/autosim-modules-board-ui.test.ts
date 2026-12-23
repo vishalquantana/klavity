@@ -58,17 +58,17 @@ const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim
 // ── the four per-module tiles ────────────────────────────────────────────────────────────────
 test("TEST CASES reads the worst bucket first: failing beats flaky beats all-passing", () => {
   expect(M.testCaseTile(mod({ testCasesFailing: 1, testCasesFlaky: 4, testCasesPassing: 9 })))
-    .toEqual({ v: 14, note: "(1 Fail / 9 Pass)", tone: "bad" })
+    .toEqual({ v: 14, note: "1 Fail / 9 Pass", tone: "bad" })
   expect(M.testCaseTile(mod({ testCasesFlaky: 2, testCasesPassing: 12 })))
-    .toEqual({ v: 14, note: "(2 flaky)", tone: "warn" })
+    .toEqual({ v: 14, note: "2 flaky", tone: "warn" })
   expect(M.testCaseTile(mod({ testCaseCount: 8, testCasesPassing: 8 })))
-    .toEqual({ v: 8, note: "(All passing)", tone: "ok" })
+    .toEqual({ v: 8, note: "All passing", tone: "ok" })
 })
 test("TEST CASES says 'All passing' only when every test case has passed, not just the ones that ran", () => {
   // 9 of 14 passed and the other 5 have never finished a Walk: that is not a green module.
-  expect(M.testCaseTile(mod({ testCasesPassing: 9 }))).toEqual({ v: 14, note: "(9 passing)", tone: "ok" })
-  expect(M.testCaseTile(mod({ testCaseCount: 0 }))).toEqual({ v: 0, note: "(None yet)", tone: "idle" })
-  expect(M.testCaseTile(mod({}))).toEqual({ v: 14, note: "(Not run yet)", tone: "idle" })
+  expect(M.testCaseTile(mod({ testCasesPassing: 9 }))).toEqual({ v: 14, note: "9 passing", tone: "ok" })
+  expect(M.testCaseTile(mod({ testCaseCount: 0 }))).toEqual({ v: 0, note: "None yet", tone: "idle" })
+  expect(M.testCaseTile(mod({}))).toEqual({ v: 14, note: "Not run yet", tone: "idle" })
 })
 test("AUTOSIMS shows live work first, then the pass rate, then just the count", () => {
   expect(M.autosimTile(mod({ runsActive: 12, runsFinished: 500, runsPassed: 500 })))
@@ -165,7 +165,7 @@ test("the table row states the same facts as the card", () => {
   const p = mod({ envs: ["us-east.shop.test"], testCasesPassing: 14, credentialCount: 2 })
   const row = text(M.moduleRowHtml(p)), card = text(M.moduleCardHtml(p))
   for (const fact of ["Sample Module", "MOD-007 \u00b7 us-east.shop.test", "Core checkout funnel.",
-    "(All passing)", "2 logins", "Updated 12 min ago", "Created Nov 23, 2026 by divya", "View Module"]) {
+    "All passing", "2 logins", "Updated 12 min ago", "Created Nov 23, 2026 by divya", "View Module"]) {
     expect(row).toContain(fact)
     expect(card).toContain(fact)
   }
@@ -182,7 +182,7 @@ test("a failing module is marked in both views: red edge, red glyph, and Rerun i
   for (const html of [M.moduleCardHtml(bad), M.moduleRowHtml(bad)]) {
     expect(html).toContain(M.IC_ALERT_MARK)        // the warning glyph, not the plain module box
     expect(text(html)).toContain("Rerun")
-    expect(text(html)).toContain("(1 Fail / 2 Pass)")
+    expect(text(html)).toContain("1 Fail / 2 Pass")
   }
   // A healthy module keeps the plain Run action and the plain glyph.
   const ok = M.moduleCardHtml(mod({ testCaseCount: 8, testCasesPassing: 8 }))
@@ -396,8 +396,8 @@ test("the AutoSims tooltip sits on the tile itself, so every tile is a direct gr
   expect((html.match(/class="mb-tile"/g) || []).length).toBe(4)
 })
 
-test("the stat tile and the card use the design's own radii: 4px inside a 10px card", () => {
-  expect(rule(".mb-tile")).toContain("border-radius:4px")
+test("the stat tile and the card use the design's own radii: 8px inside a 10px card", () => {
+  expect(rule(".mb-tile")).toContain("border-radius:8px")
   expect(rule(".mb-card")).toContain("border-radius:10px")
   expect(rule(".mb-card")).toContain("padding:24px")
 })
@@ -408,7 +408,47 @@ test("the grid minimum leaves room for 24px of padding on both sides", () => {
 test("TEST CASES keeps the total as the headline and puts the verdict split in the note", () => {
   // A module with 295 test cases of which 3 have run must still read 295, not 3.
   expect(M.testCaseTile(mod({ testCaseCount: 295, testCasesFailing: 1, testCasesPassing: 2 })))
-    .toEqual({ v: 295, note: "(1 Fail / 2 Pass)", tone: "bad" })
+    .toEqual({ v: 295, note: "1 Fail / 2 Pass", tone: "bad" })
+})
+test("the table colours the figure and its caption by the module's verdict", () => {
+  // The markup has always put a tn- class on the caption, and it has always been inert:
+  // "#aspRoot .mb-cell span" is (1,1,1) and ".tn-bad" is (1,1,0), so every caption rendered grey.
+  // Measured after: 14/"2 flaky" amber, 98.4%/"pass" green, 2/"1 Fail / 1 Pass" rose.
+  for (const t of ["ok", "warn", "bad"]) {
+    expect(rule(".mb-cell b.tn-" + t)).toContain("color:var(--")
+    expect(rule(".mb-cell span.tn-" + t)).toContain("color:var(--")
+  }
+  expect(rule(".mb-cell b.tn-ok")).toContain("var(--green)")
+  expect(rule(".mb-cell b.tn-bad")).toContain("var(--rose)")
+  // No tn-idle on the figure: an idle count stays black and only its caption goes grey.
+  expect(rule(".mb-cell b.tn-idle")).toBe("")
+  expect(rule(".mb-cell b")).toContain("color:var(--paper)")
+  const row = js.slice(js.indexOf("function moduleRowHtml("), js.indexOf("function moduleTableHtml("))
+  expect(row).toContain('tn-\' + t.tone + \'">\' + esc(t.v)')
+  expect(row).toContain('tn-\' + autosimTile(p).tone + \'">\' + esc(autosimTile(p).v)')
+})
+test("the module table has a tinted header band and the design's corner radius", () => {
+  // Both classes in the selector: the element is <div class="table-wrap mb-table">, and a plain
+  // "#aspRoot .mb-table" ties with "#aspRoot .table-wrap" \u2014 declared later, radius 18px \u2014 and
+  // loses. The 14px the old rule asked for had never once been applied; measured 18px.
+  expect(rule(".table-wrap.mb-table")).toContain("border-radius:8px")
+  expect(rule(".mb-table")).not.toContain("border-radius")
+  const wrapAt = CSS.findIndex((x: string) => x.startsWith("#aspRoot .table-wrap{"))
+  const mine = CSS.findIndex((x: string) => x.startsWith("#aspRoot .table-wrap.mb-table{"))
+  expect(wrapAt).toBeGreaterThan(-1)
+  expect(mine).toBeGreaterThan(-1)
+  // Through the same token the detail page's card headers use, so dark mode is handled once.
+  expect(rule(".mb-table thead tr")).toContain("background:var(--td-head-bg)")
+  expect(rule(".td-hist thead tr")).toContain("background:var(--td-head-bg)")
+})
+test("the module table's headings match the test case list's", () => {
+  // Bold sans in slate, the treatment already asked for on the other table.
+  const th = rule(".mb-table th")
+  expect(th).toContain("font:700 12px var(--body)")
+  expect(th).toContain("color:#64748B")
+  expect(th).toContain("letter-spacing:0")
+  expect(rule(".tc-table th")).toContain("color:#64748B")
+  expect(th).not.toContain("text-transform")   // the base th is uppercase, as the design shows
 })
 test("the TEST CASES tooltip accounts for the test cases the Fail / Pass split leaves out", () => {
   const p = mod({ testCaseCount: 295, testCasesFailing: 1, testCasesFlaky: 0, testCasesPassing: 2 })
@@ -874,10 +914,57 @@ test("the module page has no breadcrumb trail: the back link already says where 
   expect(rule(".asp-crumbs:empty")).toContain("margin:0")
 })
 test("the list page keeps its AUTOSIMS eyebrow, and the test case page keeps its trail", () => {
-  expect(js).toContain("crumbs(['<span>AUTOSIMS</span>'])")
+  expect(js).toContain(`crumbs(['<span class="asp-eyebrow">AUTOSIMS</span>'])`)
   expect(js).toContain("navLink({ asp: p.id, tab: 'test-cases' }, 'Test Cases')")   // test case detail, untouched
 })
 
+test("the Modules header follows the design: indigo eyebrow, sans heading, smaller lead", () => {
+  // The eyebrow gets its own class. .asp-crumbs also paints the "/" separators on every other
+  // page, and those stay grey \u2014 colouring the shared rule would turn them all indigo.
+  expect(rule(".asp-eyebrow")).toContain("color:var(--indigo)")
+  expect(rule(".asp-crumbs")).toContain("color:var(--paper-faint)")
+  // Sans, like the module detail page's h1 already was: the serif was the odd one out.
+  expect(rule(".mb-head h1")).toContain("font:700 27px var(--body)")
+  expect(rule(".md-head h1")).toContain("font:700 27px var(--body)")
+  // Scoped to this header, so the module detail page's own lead is untouched.
+  expect(rule(".mb-head .lead")).toContain("font-size:12.5px")
+  expect(rule(".lead")).toContain("font-size:14px")
+})
+test("the four totals are set in the serif, with the unit beside them in the sans", () => {
+  expect(rule(".mb-kpi-v")).toContain("var(--display)")
+  expect(rule(".mb-kpi-v span")).toContain("var(--body)")
+  expect(rule(".mb-kpi")).toContain("border-radius:10px")
+  // One tint each, and Total test cases is the neutral one.
+  const K = new Function("rows", decl("var IC = {") + "\n" + decl("function num(") + "\n" + decl("function pct(") + "\n" +
+    decl("function moduleKpis(") + "; return moduleKpis(rows)")
+  expect(K([]).map((k: any) => k.tone)).toEqual(["ind", "neu", "amb", "grn"])
+  expect(rule(".mb-kpi-ic.i-neu")).toContain("background:var(--ink-3)")
+  expect(rule(".mb-kpi-ic.i-ind")).toContain("rgba(99,102,241")
+  expect(rule(".mb-kpi-ic.i-amb")).toContain("rgba(217,131,36")
+  expect(rule(".mb-kpi-ic.i-grn")).toContain("rgba(15,157,107")
+})
+test("the Modules controls row is shorter than the test case toolbar, and only there", () => {
+  // Measured: segment 31px, search 34px, dropdowns 34px, New Module 40px.
+  expect(rule(".mb-bar .mb-search")).toContain("height:34px")
+  expect(rule(".mb-bar .mb-dd-btn")).toContain("height:34px")
+  expect(rule(".mb-dd-btn")).toContain("height:40px")          // the shared one is untouched
+  expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("height:40px")
+  // White track, so only the active half carries the tint \u2014 the reverse of the shared default.
+  const seg = rule(".mb-bar .mb-seg")
+  expect(seg).toContain("background:var(--ink-2)")
+  expect(seg).toContain("border-color:var(--line)")
+  expect(rule(".mb-bar .mb-seg button[aria-selected=true]")).toContain("rgba(99,102,241,.16)")
+  // Scoped: the test case toolbar's own toggle keeps its tinted track.
+  expect(rule(".mb-seg")).toContain("background:rgba(99,102,241,.07)")
+})
+test("the runs box is named for what it reports", () => {
+  // AUTOSIM RUNS while it shows a run figure \u2014 a pass rate, or how many are queued \u2014 and
+  // AUTOSIMS while it shows how many exist. Both labels are in the design.
+  const src = js.slice(js.indexOf("function moduleCardHtml("), js.indexOf("function moduleTableHtml("))
+  expect(src).toContain("autosimTile(p).tone === 'idle' ? 'AutoSims' : 'AutoSim runs'")
+  expect(M.autosimTile(mod({ runsFinished: 10, runsPassed: 9 })).tone).not.toBe("idle")
+  expect(M.autosimTile(mod({ runsFinished: 0, runsActive: 0, trailCount: 4 })).tone).toBe("idle")
+})
 test("the shell's own page heading is hidden on the AutoSims view, and only there", () => {
   const r = CSS.find((x) => x.startsWith('body[data-view="autosims"] .content>.head'))!
   expect(r).toContain("display:none")
@@ -1219,10 +1306,13 @@ test("the \u22ee sits on the same line as the rest of the bar", () => {
   const bar = tcBar()
   expect(bar.indexOf("aspTcCollapse")).toBeLessThan(bar.indexOf("tcNavHtml()"))
 })
-test("a wrapped toolbar control stays the size of the others", () => {
-  // Below 1440 the bar still wraps. Without a cap the control that wraps is the only flex item
-  // on its row and grows to the full width: measured 1142px next to its 141px siblings.
-  expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("max-width:160px")
+test("the controls fill the row, and a wrapped one still cannot run away with it", () => {
+  // Flat view has one control fewer than grouped, so a 160px cap left the row ending in a gap:
+  // measured 189px of empty bar after the \u22ee at 1680. The cap is only there to stop a control
+  // that WRAPS \u2014 the lone flex item on its line \u2014 taking the whole width: it was 1142px once.
+  // 280 is wide enough that both views fill to 1920, and narrow enough that a wrapped one is sane.
+  expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("max-width:280px")
+  // Measured, gap after the last control: flat 0 at 1280/1366/1440/1680/1920; grouped 0 from 1366.
 })
 test("the date button names whichever half is in effect", () => {
   const W = decl("var TC_WHEN_OPTS = [", "[", "]")
