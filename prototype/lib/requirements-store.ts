@@ -160,14 +160,69 @@ export async function listDocs(projectId: string, apId: string) {
           FROM autosim_requirement_docs d WHERE d.project_id=? AND d.autosim_project_id=? ORDER BY d.created_at DESC`,
     args: [projectId, apId],
   })
-  const docs = []
-  for (const row of r.rows) {
-    const detail = await docDetail(projectId, apId, s((row as any).id))
-    const tally: Record<string, number> = {}
-    for (const q of detail?.requirements ?? []) tally[q.status] = (tally[q.status] || 0) + 1
-    docs.push({ ...rowToDoc(row), requirementCount: Number((row as any).req_count), scenarioCount: Number((row as any).sc_count), testCaseCount: Number((row as any).tc_count), statusCounts: tally })
+  const docIds = r.rows.map((row) => s((row as any).id))
+  const tallies = await statusTallies(projectId, apId, docIds)
+  return r.rows.map((row) => ({
+    ...rowToDoc(row),
+    requirementCount: Number((row as any).req_count),
+    scenarioCount: Number((row as any).sc_count),
+    testCaseCount: Number((row as any).tc_count),
+    statusCounts: tallies.get(s((row as any).id)) ?? {},
+  }))
+}
+
+/** The per-document requirement-status tally the drafts list shows, for EVERY document at once.
+ *
+ *  This used to call docDetail() once per document — five round-trips each, nearly all of whose
+ *  work (scenario text, test case names, the full requirement objects) was thrown away to count
+ *  statuses. A module with 87 drafts made ~435 sequential queries and took over ten seconds against
+ *  a remote database. The rollup is unchanged: same inputs, same rollupRequirementStatus. */
+export async function statusTallies(projectId: string, apId: string, docIds: string[]): Promise<Map<string, Record<string, number>>> {
+  const out = new Map<string, Record<string, number>>()
+  if (!docIds.length) return out
+  const ph = docIds.map(() => "?").join(",")
+  const [rq, sc] = await db!.batch([
+    { sql: `SELECT id, doc_id FROM autosim_requirements WHERE project_id=? AND doc_id IN (${ph})`, args: [projectId, ...docIds] },
+    { sql: `SELECT doc_id, requirement_ids_json, test_case_id FROM autosim_req_scenarios WHERE project_id=? AND doc_id IN (${ph}) AND test_case_id IS NOT NULL`, args: [projectId, ...docIds] },
+  ], "read")
+  const reqDoc = new Map<string, string>()          // requirement id -> its document
+  for (const row of rq.rows as any[]) reqDoc.set(s(row.id), s(row.doc_id))
+  if (!reqDoc.size) { for (const d of docIds) out.set(d, {}); return out }
+
+  // A test case counts towards a requirement when it carries that requirement_id, or when a
+  // scenario of that requirement produced it — exactly the two links docDetail follows.
+  const byReq = new Map<string, Set<string>>()
+  const link = (reqId: string, tcId: string) => {
+    if (!reqDoc.has(reqId)) return
+    if (!byReq.has(reqId)) byReq.set(reqId, new Set())
+    byReq.get(reqId)!.add(tcId)
   }
-  return docs
+  const reqIds = [...reqDoc.keys()]
+  for (let i = 0; i < reqIds.length; i += 400) {
+    const slice = reqIds.slice(i, i + 400)
+    const rows = (await db!.execute({
+      sql: `SELECT id, requirement_id FROM autosim_test_cases WHERE project_id=? AND autosim_project_id=? AND requirement_id IN (${slice.map(() => "?").join(",")})`,
+      args: [projectId, apId, ...slice],
+    })).rows
+    for (const t of rows as any[]) link(s(t.requirement_id), s(t.id))
+  }
+  for (const row of sc.rows as any[]) {
+    for (const rid of pj<string[]>(row.requirement_ids_json, [])) link(rid, s(row.test_case_id))
+  }
+
+  const allTc = [...new Set([...byReq.values()].flatMap((v) => [...v]))]
+  const latest = new Map<string, LatestValidation>()
+  for (let i = 0; i < allTc.length; i += 400) {
+    for (const [k, v] of await latestValidations(projectId, allTc.slice(i, i + 400))) latest.set(k, v)
+  }
+  for (const d of docIds) out.set(d, {})
+  for (const [reqId, docId] of reqDoc) {
+    const tcs = [...(byReq.get(reqId) ?? [])].map((id) => latest.get(id) ?? null)
+    const st = rollupRequirementStatus(tcs)
+    const t = out.get(docId)!
+    t[st] = (t[st] || 0) + 1
+  }
+  return out
 }
 
 /** Document + requirements (each with linked scenarios/test cases, their latest validation and the

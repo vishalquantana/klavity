@@ -7,8 +7,12 @@
 // The dashboard calls window.klavAsp.sync() whenever the AutoSims view is shown.
 (function () {
   var PAGE = 12
-  var listState = { q: '', sort: 'updated', page: 1 }
-  var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1 }
+  var listState = { q: '', sort: 'updated', page: 1, view: 'cards', env: 'all' }   // view: Cards | Table, remembered per browser
+  var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }
+  var TC_VIEW_KEY = 'klav.testcases.view'   // Grouped | Flat, remembered per browser
+  var tcSel = {}          // id -> true for each selected test case; pruned to what the filters show
+  var tcHost = 'aspTab'   // where the test case table was last rendered: its own half of the
+  function tcHostId() { return tcHost }   // merged tab, or the whole tab on its own
   // Categorization labels (distinct from Test Case Groups, which are user-named folders): a fixed QA
   // taxonomy so every test case is organized the same way, with no setup required.
   var CATEGORY = { functional: 'Functional', smoke: 'Smoke', regression: 'Regression', api: 'API Testing' }
@@ -83,6 +87,8 @@
     '.asp-switch{padding:18px 26px 0}',
     '#aspRoot .asp-crumbs{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--paper-faint);margin-bottom:14px;display:flex;flex-wrap:wrap;gap:6px}',
     '#aspRoot .asp-crumbs a{color:var(--indigo);text-decoration:none}',
+    '#aspRoot .asp-eyebrow{color:var(--indigo);font-weight:600;letter-spacing:.09em}',
+    '#aspRoot .asp-crumbs:empty{display:none;margin:0}',
     '#aspRoot .asp-back{display:inline-flex;align-items:center;gap:4px;margin-bottom:10px;color:var(--paper-dim);font:600 12.5px var(--body);text-decoration:none;cursor:pointer;transition:color .15s}',
     '#aspRoot .asp-back:hover,#aspRoot .asp-back:focus-visible{color:var(--indigo);outline:none}',
     '#aspRoot .asp-back svg{flex-shrink:0}',
@@ -119,12 +125,582 @@
     '#aspRoot .stat .n{font:500 20px var(--display)}',
     '#aspRoot .stat .k{font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint)}',
     '#aspRoot .meta{font:11px var(--mono);color:var(--paper-faint);margin-bottom:10px}',
+    // ── Modules board (Cards + Table) ──────────────────────────────────────────
+    '#aspRoot .mb-head{align-items:flex-start;margin-bottom:18px}',
+    '#aspRoot .mb-head h1{font:700 27px var(--body);letter-spacing:-.02em}',
+    '#aspRoot .mb-head .lead{font-size:12.5px;line-height:1.55;max-width:58ch;margin-top:6px}',
+    '#aspRoot .asp-cta{display:inline-flex;align-items:center;justify-content:center;gap:12px;height:40px;background:var(--paper);color:var(--ink-2);border-radius:8px;padding:8px 16px;flex-shrink:0}',
+    '#aspRoot .asp-cta:hover{opacity:.9}',
+    // Workspace totals. Four equal tiles that wrap to two, then one, on narrow screens.
+    '#aspRoot .mb-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}',
+    '#aspRoot .mb-kpi{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;padding:14px 16px}',
+    '#aspRoot .mb-kpi-k{font:10px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--paper-faint)}',
+    '#aspRoot .mb-kpi-v{font:450 26px var(--display);color:var(--paper);margin-top:2px;letter-spacing:-.01em;display:flex;align-items:baseline;gap:6px}',
+    '#aspRoot .mb-kpi-v span{font:500 11.5px var(--body);color:var(--paper-faint);letter-spacing:0}',
+    '#aspRoot .mb-kpi-ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;flex-shrink:0}',
+    '#aspRoot .mb-kpi-ic.i-ind{background:rgba(99,102,241,.12);color:var(--indigo)}',
+    '#aspRoot .mb-kpi-ic.i-neu{background:var(--ink-3);color:var(--paper-dim)}',
+    '#aspRoot .mb-kpi-ic.i-amb{background:rgba(217,131,36,.14);color:var(--amber)}',
+    '#aspRoot .mb-kpi-ic.i-grn{background:rgba(15,157,107,.13);color:var(--green)}',
+    // Toolbar: layout toggle · search · sort · environment.
+    '#aspRoot .mb-bar{align-items:center;gap:10px}',
+    '#aspRoot .mb-seg{display:inline-flex;gap:2px;background:rgba(99,102,241,.07);border:1px solid rgba(99,102,241,.10);border-radius:10px;padding:3px}',
+    '#aspRoot .mb-seg button{border:0;background:none;font:600 12.5px var(--body);color:var(--paper-dim);padding:5px 14px;border-radius:7px;cursor:pointer}',
+    '#aspRoot .mb-seg button[aria-selected=true]{background:var(--ink-2);color:var(--indigo);box-shadow:0 1px 2px rgba(25,20,15,.08)}',
+    // The modules bar sits above a grid of cards, not a table, and the design draws it lighter:
+    // 34px controls against the 40px the test case toolbar uses.
+    '#aspRoot .mb-bar .mb-seg{padding:2px;background:var(--ink-2);border-color:var(--line)}',
+    '#aspRoot .mb-bar .mb-seg button[aria-selected=true]{background:rgba(99,102,241,.16);box-shadow:none}',
+    '#aspRoot .mb-bar .mb-seg button{padding:4px 13px}',
+    '#aspRoot .mb-bar .mb-search{height:34px}',
+    '#aspRoot .mb-bar .mb-dd-btn{height:34px}',
+    '#aspRoot .mb-search{display:flex;align-items:center;gap:7px;flex:1;min-width:200px;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;padding-left:11px;color:var(--paper-faint)}',
+    '#aspRoot .mb-search:focus-within{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.14)}',
+    '#aspRoot .mb-search svg{flex-shrink:0}',
+    '#aspRoot .mb-search input[type=search]{flex:1;min-width:0;border:0;background:none;padding:8px 10px 8px 0}',
+    '#aspRoot .mb-search input[type=search]:focus{outline:none}',
+    // Both triggers are the same width so the pair reads as one control; the popup is sized to its
+    // own options instead, so a long environment name is never clipped to fit the trigger.
+    '#aspRoot .mb-dd,#aspModalBg .mb-dd{position:relative;flex-shrink:0}',
+    '#aspRoot .mb-dd-btn,#aspModalBg .mb-dd-btn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:178px;height:40px;padding:0 12px;background:var(--ink-2);border:1px solid var(--line);border-radius:8px;font:500 13px var(--body);color:var(--paper);cursor:pointer}',
+    '#aspRoot .mb-dd-btn:hover,#aspModalBg .mb-dd-btn:hover{border-color:var(--paper-faint)}',
+    '#aspRoot .mb-dd.open .mb-dd-btn,#aspModalBg .mb-dd.open .mb-dd-btn{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.14)}',
+    '#aspRoot .mb-dd-btn>svg,#aspModalBg .mb-dd-btn>svg{color:var(--paper-faint);flex-shrink:0;transition:transform .15s}',
+    '#aspRoot .mb-dd.open .mb-dd-btn>svg,#aspModalBg .mb-dd.open .mb-dd-btn>svg{transform:rotate(180deg)}',
+    '#aspRoot .mb-dd-cur,#aspModalBg .mb-dd-cur{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .mb-dd-pop,#aspModalBg .mb-dd-pop{position:absolute;z-index:40;top:calc(100% + 6px);right:0;min-width:100%;width:max-content;max-width:min(340px,80vw);background:var(--ink-2);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(25,20,15,.16);padding:6px;animation:mbDdIn .12s ease-out}',
+    '@keyframes mbDdIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}',
+    '#aspRoot .mb-dd-search,#aspModalBg .mb-dd-search{display:flex;align-items:center;gap:7px;padding:0 9px;margin-bottom:4px;border:1px solid var(--line);border-radius:8px;color:var(--paper-faint)}',
+    '#aspRoot .mb-dd-search:focus-within,#aspModalBg .mb-dd-search:focus-within{border-color:var(--indigo)}',
+    '#aspRoot .mb-dd-search input,#aspModalBg .mb-dd-search input{flex:1;min-width:0;border:0;background:none;border-radius:0;padding:7px 0;font-size:13px}',
+    '#aspRoot .mb-dd-search input:focus,#aspModalBg .mb-dd-search input:focus{outline:none}',
+    '#aspRoot .mb-dd-list,#aspModalBg .mb-dd-list{max-height:264px;overflow-y:auto;display:flex;flex-direction:column;gap:1px}',
+    '#aspRoot .mb-dd-opt,#aspModalBg .mb-dd-opt{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;border:0;background:none;text-align:left;font:500 13px var(--body);color:var(--paper);padding:8px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}',
+    // display:flex above outranks the browser's own [hidden]{display:none}, so a filtered-out
+    // option would stay on screen without this. Filtering sets .hidden; this is what obeys it.
+    '#aspRoot .mb-dd-opt[hidden],#aspModalBg .mb-dd-opt[hidden]{display:none}',
+    '#aspRoot .mb-dd-opt:hover,#aspRoot .mb-dd-opt:focus-visible,#aspModalBg .mb-dd-opt:hover,#aspModalBg .mb-dd-opt:focus-visible{background:var(--ink-3);outline:none}',
+    '#aspRoot .mb-dd-opt[aria-selected=true],#aspModalBg .mb-dd-opt[aria-selected=true]{color:var(--indigo);font-weight:600}',
+    '#aspRoot .mb-dd-opt>svg,#aspModalBg .mb-dd-opt>svg{color:var(--indigo);flex-shrink:0}',
+    '#aspRoot .mb-dd-empty,#aspModalBg .mb-dd-empty{padding:12px 10px;font-size:12.5px;color:var(--paper-faint);text-align:center}',
+    // Cards.
+    '#aspRoot .mb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(336px,1fr));gap:14px}',
+    '#aspRoot .mb-card{display:flex;flex-direction:column;background:var(--ink-2);border:1px solid var(--line);border-top:3px solid var(--line);border-radius:10px;padding:24px;transition:box-shadow .15s,border-color .15s}',
+    '#aspRoot .mb-card:hover{box-shadow:0 6px 20px rgba(25,20,15,.07)}',
+    // A failing module is the one thing on this page that must be visible without reading: red edge + red glyph.
+    '#aspRoot .mb-card.t-bad{border-top-color:var(--rose)}',
+    '#aspRoot .mb-card-top{display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}',
+    '#aspRoot .mb-card-ic{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;flex-shrink:0;background:rgba(99,102,241,.12);color:var(--indigo)}',
+    '#aspRoot .t-bad .mb-card-ic{background:rgba(219,39,119,.12);color:var(--rose)}',
+    '#aspRoot .t-warn .mb-card-ic{background:rgba(217,131,36,.14);color:var(--amber)}',
+    '#aspRoot .t-ok .mb-card-ic{background:rgba(15,157,107,.13);color:var(--green)}',
+    '#aspRoot .mb-card-id{min-width:0;flex:1}',
+    '#aspRoot .mb-card-id h3{font:600 15px var(--body);margin:0;word-break:break-word}',
+    '#aspRoot .mb-card-id h3 a{color:var(--paper);text-decoration:none}',
+    '#aspRoot .mb-card-id h3 a:hover{color:var(--indigo)}',
+    '#aspRoot .mb-code{font:10.5px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--paper-faint);margin-top:3px}',
+    '#aspRoot .mb-desc{color:var(--paper-dim);font-size:12.5px;line-height:1.5;margin:0 0 12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:calc(2 * 1.5 * 12.5px)}',
+    '#aspRoot .mb-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}',
+    '#aspRoot .mb-tile{background:var(--ink-3);border-radius:8px;padding:13px 12px}',
+    '#aspRoot .mb-tile-k{font:9.5px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--paper-faint)}',
+    '#aspRoot .mb-tile-v{display:flex;align-items:baseline;gap:6px;margin-top:2px;min-width:0}',
+    '#aspRoot .mb-tile-v b{font:600 16px var(--body);color:var(--paper);letter-spacing:-.01em}',
+    '#aspRoot .mb-tile-v span{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    // Tone is colour only — the words next to it already say what happened.
+    '#aspRoot .tn-idle{color:var(--paper-faint)}',
+    '#aspRoot .tn-ok{color:var(--green)}',
+    '#aspRoot .tn-warn{color:var(--amber)}',
+    '#aspRoot .tn-bad{color:var(--rose)}',
+    // Exactly one line, always: a long author name must not wrap and shift the footer of one card
+    // out of step with the card beside it.
+    '#aspRoot .mb-meta{display:grid;grid-template-columns:minmax(0,auto) minmax(0,auto);justify-content:space-between;gap:10px;font:500 10.5px var(--body);letter-spacing:.01em;color:var(--paper-faint);margin-bottom:10px}',
+    '#aspRoot .mb-meta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .mb-meta span:last-child{text-align:right}',
+    '#aspRoot .mb-acts{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:2px}',
+    '#aspRoot .mb-act{display:inline-flex;align-items:center;gap:6px;border:0;background:var(--ink-3);color:var(--paper);font:600 12px var(--body);height:32px;padding:0 13px;border-radius:8px;cursor:pointer;transition:filter .15s}',
+    '#aspRoot .mb-act:hover{filter:brightness(.96)}',
+    '#aspRoot .mb-act[data-edit]{background:rgba(99,102,241,.11)}',
+    '#aspRoot .mb-act[data-run]{background:rgba(15,157,107,.13)}',
+    '#aspRoot .mb-act[data-run] svg{color:var(--green)}',
+    '#aspRoot .mb-act.is-bad{background:rgba(219,39,119,.11)}',
+    '#aspRoot .mb-act.is-bad svg{color:var(--rose)}',
+    '#aspRoot .mb-view{display:inline-flex;align-items:center;gap:8px;margin-left:auto;background:var(--indigo);color:#fff;font:600 12px var(--body);height:32px;padding:0 14px;border-radius:8px;text-decoration:none;white-space:nowrap}',
+    '#aspRoot .mb-view:hover{background:var(--indigo-deep,var(--indigo))}',
+    // Table — the same rows, one line each.
+    '#aspRoot .table-wrap.mb-table{border-radius:8px}',
+    // The header sits on the same tinted band the detail page's card headers use, through the
+    // same token, so the two cannot drift and dark mode is handled once.
+    '#aspRoot .mb-table thead tr{background:var(--td-head-bg)}',
+    '#aspRoot .mb-table th{padding:11px 12px;white-space:nowrap;font:700 12px var(--body);letter-spacing:0;color:#64748B}',
+    '#aspRoot .mb-table td{padding:12px;vertical-align:top}',
+    '#aspRoot .mb-table .mb-td-mod{min-width:280px;width:40%}',
+    '#aspRoot .mb-table .mb-row-mod{display:flex;align-items:flex-start;gap:10px}',
+    '#aspRoot .mb-table .mb-desc{margin:3px 0 0;max-width:46ch}',
+    '#aspRoot .mb-table .mb-code{margin-top:4px}',
+    '#aspRoot .mb-cell{display:flex;flex-direction:column;gap:2px;white-space:nowrap}',
+    '#aspRoot .mb-cell b{font:600 14px var(--body);color:var(--paper)}',
+    // The figure takes the row's verdict, the way the design colours it. Spelled per tone because
+    // '#aspRoot .mb-cell b' is (1,1,1) and a bare '.tn-ok' is (1,1,0) — it would lose. tn-idle is
+    // deliberately absent: an idle figure stays black, only its caption goes grey.
+    '#aspRoot .mb-cell b.tn-ok{color:var(--green)}',
+    '#aspRoot .mb-cell b.tn-warn{color:var(--amber)}',
+    '#aspRoot .mb-cell b.tn-bad{color:var(--rose)}',
+    // Same trap for the caption: '#aspRoot .mb-cell span' is (1,1,1), so the tn- class the markup
+    // has always put there was inert and every caption rendered grey.
+    '#aspRoot .mb-cell span.tn-ok{color:var(--green)}',
+    '#aspRoot .mb-cell span.tn-warn{color:var(--amber)}',
+    '#aspRoot .mb-cell span.tn-bad{color:var(--rose)}',
+    '#aspRoot .mb-cell span{font-size:11px;color:var(--paper-faint)}',
+    '#aspRoot .mb-cell-act span:first-child{color:var(--paper);font-weight:500}',
+    '#aspRoot .mb-table .mb-acts{padding-top:0;margin-top:0;justify-content:flex-end}',
+    '#aspRoot .mb-table .mb-td-acts{text-align:right}',
+    '#aspRoot .mb-table tr.t-bad .mb-card-ic{background:rgba(219,39,119,.12);color:var(--rose)}',
+    '@media (max-width:760px){#aspRoot .mb-bar{align-items:stretch}#aspRoot .mb-search{order:-1;flex-basis:100%}}',
+    // The AutoSims view is the page, not a card on it: drop the shell's white panel so the content
+    // sits on the grey background at full width, as the design has it.
+    // The shell's own page heading ("AutoSims — Critical paths…") is redundant here: this view
+    // titles itself, as Modules or as the module you opened. Hidden only on this view; every other
+    // one still uses the shared header, and the browser tab title is untouched.
+    'body[data-view="autosims"] .content>.head{display:none}',
+    '.autosims-card.asp-on{background:transparent;box-shadow:none;border-radius:0;padding:0}',
+    '#aspRoot{padding:4px 2px 28px}',
+    // ── Module detail ─────────────────────────────────────────────────────────
+    '#aspRoot .md-head h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:700 27px var(--body);letter-spacing:-.02em}',
+    // A module description can be anything the author pasted in. Two lines in the header, the rest
+    // on hover — otherwise one long description pushes the tabs and the whole page off the screen.
+    '#aspRoot .md-head .lead{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+    // Module Details keeps the whole description, but scrolls rather than stretching its panel
+    // (and the chart beside it, which shares the row height).
+    '#aspRoot .md-kv dd{max-height:150px;overflow-y:auto;overscroll-behavior:contain}',
+    '#aspRoot .md-kv dd::-webkit-scrollbar{width:6px}',
+    '#aspRoot .md-kv dd::-webkit-scrollbar-thumb{background:var(--line);border-radius:999px}',
+    '#aspRoot .md-code{font:600 11px var(--mono);letter-spacing:.04em;color:var(--indigo);background:rgba(99,102,241,.11);border-radius:999px;padding:4px 10px}',
+    '#aspRoot .md-btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 15px;border-radius:8px;border:1px solid var(--line);background:var(--ink-2);color:var(--paper);font:600 13px var(--body)}',
+    '#aspRoot .md-btn:hover{border-color:var(--paper-faint)}',
+    '#aspRoot .md-btn-danger{color:var(--rose);border-color:rgba(219,39,119,.28);background:rgba(219,39,119,.08)}',
+    '#aspRoot .md-btn-danger:hover{border-color:var(--rose)}',
+    // Tabs are pills on a card, and the open one is filled — the design leads with it.
+    '#aspRoot .md-tabs{gap:4px;border-bottom:0;background:var(--ink-2);border:1px solid var(--line);border-radius:12px;padding:6px;margin-bottom:16px}',
+    '#aspRoot .md-tab{display:inline-flex;align-items:center;gap:7px;border-bottom:0;border-radius:8px;padding:8px 13px;color:var(--paper-dim)}',
+    '#aspRoot .md-tab svg{flex-shrink:0;opacity:.75}',
+    '#aspRoot .md-tab:hover{background:var(--ink-3);color:var(--paper)}',
+    '#aspRoot .md-tabs .md-tab[aria-selected=true]{background:var(--indigo);color:#fff;border-bottom-color:transparent}',
+    '#aspRoot .md-tabs .md-tab[aria-selected=true] svg{opacity:1}',
+    '#aspRoot .md-tabs .md-tab[aria-selected=true]:hover{background:var(--indigo);color:#fff}',
+    '#aspRoot .md-tab-n{font:600 11px var(--mono);background:rgba(25,20,15,.08);border-radius:999px;padding:1px 7px}',
+    // On the open tab the badge is a solid white chip with the tab's own indigo on it. A
+    // translucent white left the number sitting on indigo-over-indigo, barely legible.
+    '#aspRoot .md-tabs .md-tab[aria-selected=true] .md-tab-n{background:#fff;color:var(--indigo)}',
+    // The four measures.
+    '#aspRoot .md-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin-bottom:14px}',
+    '#aspRoot .md-kpi{background:var(--ink-2);border:1px solid var(--line);border-radius:12px;padding:15px 16px}',
+    '#aspRoot .md-kpi-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}',
+    '#aspRoot .md-kpi-k{font:10px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--paper-faint)}',
+    '#aspRoot .md-kpi-ic{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;flex-shrink:0}',
+    '#aspRoot .md-kpi-ic.i-ind{background:rgba(99,102,241,.12);color:var(--indigo)}',
+    '#aspRoot .md-kpi-ic.i-amb{background:rgba(217,131,36,.14);color:var(--amber)}',
+    '#aspRoot .md-kpi-ic.i-grn{background:rgba(15,157,107,.13);color:var(--green)}',
+    '#aspRoot .md-kpi-v{display:flex;align-items:baseline;gap:7px;margin-top:6px;font:600 26px var(--body);color:var(--paper);letter-spacing:-.02em}',
+    '#aspRoot .md-kpi-v span{font:500 12.5px var(--body);color:var(--paper-dim);letter-spacing:0}',
+    '#aspRoot .md-kpi-s{margin-top:7px;font-size:11.5px;color:var(--paper-faint);display:flex;flex-wrap:wrap;gap:5px;align-items:baseline}',
+    '#aspRoot .md-kpi-s i{color:var(--paper-faint);font-style:normal;opacity:.6}',
+    // Details beside the chart.
+    // Both panels take the height of the taller one, so the pair reads as one row.
+    '#aspRoot .md-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:stretch}',
+    '#aspRoot .md-split>.md-panel{display:flex;flex-direction:column}',
+    '#aspRoot .md-chart{display:flex;flex-direction:column;justify-content:space-between;gap:13px;flex:1}',
+    '#aspRoot .md-panel{background:var(--ink-2);border:1px solid var(--line);border-radius:12px;padding:18px}',
+    '#aspRoot .md-panel h3{display:flex;align-items:center;gap:8px;font:600 14px var(--body);color:var(--paper);margin-bottom:14px}',
+    '#aspRoot .md-panel h3 svg{color:var(--indigo);flex-shrink:0}',
+    '#aspRoot .md-tag{margin-left:auto;font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint);font-weight:400}',
+    '#aspRoot .md-who{font:11px var(--mono);background:var(--ink-3);border-radius:6px;padding:2px 7px;color:var(--paper-dim)}',
+    // One bar per category, scaled to the biggest so a small one stays legible.
+    // ── Donut: ring on the left, legend beside it, stacking when the panel narrows ──
+    '#aspRoot .md-donut{display:flex;align-items:center;gap:22px;flex-wrap:wrap;flex:1}',
+    '#aspRoot .md-ring-wrap{position:relative;width:168px;height:168px;flex-shrink:0}',
+    '#aspRoot .md-ring{width:100%;height:100%;display:block;overflow:visible}',
+    '#aspRoot .md-ring-bg{fill:none;stroke:var(--ink-3)}',
+    '#aspRoot .md-slice{fill:none;stroke-linecap:butt;transition:opacity .15s}',
+    '#aspRoot .md-ring:hover .md-slice{opacity:.45}',
+    '#aspRoot .md-ring .md-slice:hover{opacity:1}',
+    '#aspRoot .md-slice.a0{stroke:var(--indigo)}',
+    '#aspRoot .md-slice.a1{stroke:var(--amber)}',
+    '#aspRoot .md-slice.a2{stroke:var(--green)}',
+    '#aspRoot .md-slice.a3{stroke:#7c3aed}',
+    '[data-theme="dark"] #aspRoot .md-slice.a3{stroke:#a78bfa}',
+    // The total sits in the hole, which is what the ring is for.
+    '#aspRoot .md-tip{position:absolute;z-index:20;transform:translate(14px,-50%);pointer-events:none;white-space:nowrap;background:var(--ink-2);color:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(25,20,15,.16);padding:7px 11px;font:500 12px var(--body)}',
+    '#aspRoot .md-tip[hidden]{display:none}',
+    '#aspRoot .md-ring-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}',
+    '#aspRoot .md-ring-mid b{font:600 28px var(--body);color:var(--paper);letter-spacing:-.02em;line-height:1}',
+    '#aspRoot .md-ring-mid span{font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint);margin-top:5px;max-width:90px}',
+    // Four rows and then it scrolls. Without a cap a module with a dozen groups stretches the card
+    // taller and taller, and the panel beside it with it.
+    '#aspRoot .md-legend{--md-legend-row:33px;list-style:none;margin:0;padding:0;flex:1;min-width:190px;display:flex;flex-direction:column;gap:2px;max-height:calc(var(--md-legend-row) * 4);overflow-y:auto;overscroll-behavior:contain}',
+    '#aspRoot .md-legend::-webkit-scrollbar{width:6px}',
+    '#aspRoot .md-legend::-webkit-scrollbar-thumb{background:var(--line);border-radius:999px}',
+    '#aspRoot .md-legend::-webkit-scrollbar-thumb:hover{background:var(--paper-faint)}',
+    '#aspRoot .md-legend li{flex:0 0 auto}',
+    '#aspRoot .md-legend-row{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;padding:7px 8px;border-radius:7px;font:inherit;text-align:left;color:var(--paper)}',
+    '#aspRoot .md-legend-row.is-go{cursor:pointer}',
+    '#aspRoot .md-legend-row.is-go:hover{background:var(--ink-3)}',
+    '#aspRoot .md-legend-row.is-go:hover .md-legend-l{color:var(--indigo)}',
+    '#aspRoot .md-key{width:10px;height:10px;border-radius:3px;flex-shrink:0}',
+    '#aspRoot .md-key.a0{background:var(--indigo)}',
+    '#aspRoot .md-key.a1{background:var(--amber)}',
+    '#aspRoot .md-key.a2{background:var(--green)}',
+    '#aspRoot .md-key.a3{background:#7c3aed}',
+    '[data-theme="dark"] #aspRoot .md-key.a3{background:#a78bfa}',
+    '#aspRoot .md-legend-l{font:500 12.5px var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}',
+    '#aspRoot .md-legend-n{font:600 12.5px var(--body);color:var(--paper);flex-shrink:0}',
+    '#aspRoot .md-legend-n i{font:11px var(--mono);font-style:normal;color:var(--paper-faint);margin-left:7px}',
+    '#aspRoot .md-bar-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:5px}',
+    '#aspRoot .md-bar-l{font:500 12.5px var(--body);color:var(--paper);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .md-bar-n{font:600 12.5px var(--body);color:var(--paper);flex-shrink:0}',
+    '#aspRoot .md-bar-n i{font:11px var(--mono);font-style:normal;color:var(--paper-faint);margin-left:7px}',
+    '#aspRoot .md-bar-track{height:8px;border-radius:999px;background:var(--ink-3);overflow:hidden}',
+    '#aspRoot .md-bar-track span{display:block;height:100%;border-radius:999px;min-width:2px;transition:width .3s}',
+    // Design's category colours: test cases blue, credentials orange, AutoSims green, groups violet.
+    '#aspRoot .md-bar-track .a0{background:var(--indigo)}',
+    '#aspRoot .md-bar-track .a1{background:var(--amber)}',
+    '#aspRoot .md-bar-track .a2{background:var(--green)}',
+    '#aspRoot .md-bar-track .a3{background:#7c3aed}',
+    '[data-theme="dark"] #aspRoot .md-bar-track .a3{background:#a78bfa}',
+    // A category that has its own tab is a link to it; AutoSims has none, so it stays plain text.
+    '#aspRoot .md-asset-l{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;cursor:pointer;font:500 12.5px var(--body);color:var(--paper)}',
+    '#aspRoot .md-asset-l svg{color:var(--paper-faint);transition:transform .15s,color .15s}',
+    '#aspRoot .md-asset-l:hover{color:var(--indigo)}',
+    '#aspRoot .md-asset-l:hover svg{color:var(--indigo);transform:translateX(2px)}',
+    '#aspRoot .md-asset-l.is-flat{cursor:default;color:var(--paper)}',
+    // Details: an icon beside each label, values in their own column.
+    // Labels sit at the top of their row: a multi-line description must not drag its label to the middle.
+    '#aspRoot .md-kv{gap:14px 18px;align-items:start}',
+    '#aspRoot .md-kv dt{display:flex;align-items:center;gap:7px;align-self:start}',
+    '#aspRoot .md-kv dd{color:var(--paper);line-height:1.55}',
+    '#aspRoot .md-kv dt svg{color:var(--paper-faint);flex-shrink:0}',
+    // ── Groups & Test Cases: grouped sections vs one flat table ───────────────
+    // Everything for this tab lives in one card: the controls and the list they act on.
+    '#aspRoot .tc-panel{padding:16px}',
+    '#aspRoot .tc-menu{position:relative;display:inline-flex}',
+    '#aspRoot .tc-menu-pop{position:absolute;z-index:30;top:calc(100% + 4px);right:0;min-width:172px;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px rgba(25,20,15,.16);padding:5px}',
+    '#aspRoot .tc-menu-pop[hidden]{display:none}',
+    '#aspRoot .tc-menu-pop button{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;text-align:left;font:500 13px var(--body);color:var(--paper);padding:8px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}',
+    '#aspRoot .tc-menu-pop button:hover,#aspRoot .tc-menu-pop button:focus-visible{background:var(--ink-3);outline:none}',
+    '#aspRoot .tc-menu-pop button svg{color:var(--paper-faint);flex-shrink:0}',
+    '#aspRoot .tc-menu-pop button.is-bad{color:var(--rose)}',
+    '#aspRoot .tc-menu-pop button.is-bad svg{color:var(--rose)}',
+    // The pale fill marks an open BARE-GLYPH trigger (a row's ⋮). A trigger that is a .btn
+    // already has a fill of its own, and this would wash it out: on the New Test case CTA that
+    // means white text on near-white, i.e. an invisible label. Excluded by shape, not out-
+    // specified, so no future rule can start the fight again. The toolbar's ghost ⋮ is a .btn
+    // too and sets its own open fill below.
+    '#aspRoot .tc-menu.open .tc-menu-btn:not(.btn){background:var(--ink-3)}',
+    '#aspRoot .md-newtc.open .tc-menu-btn.asp-cta{background:var(--paper);color:var(--ink-2)}',
+    '#aspRoot .md-newtc .tc-menu-btn svg:last-child{margin-left:-2px;transition:transform .15s}',
+    '#aspRoot .md-newtc.open .tc-menu-btn svg:last-child{transform:rotate(180deg)}',
+    '#aspRoot .md-newtc .tc-menu-pop{min-width:100%}',
+    '#aspRoot .tc-addmenu .tc-menu-btn svg:last-child{margin-left:-2px;color:var(--paper-faint);transition:transform .15s}',
+    '#aspRoot .tc-addmenu.open .tc-menu-btn svg:last-child{transform:rotate(180deg)}',
+    // The overflow menu on the toolbar: the same popup as a row's, but holding labelled controls.
+    '#aspRoot .tc-filters{min-width:238px;padding:10px}',
+    '#aspRoot .tc-f{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}',
+    '#aspRoot .tc-f>span{font:10px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--paper-faint)}',
+    '#aspRoot .tc-f select,#aspRoot .tc-f .asp-datesearch{width:100%}',
+    '#aspRoot .tc-f-sep{height:1px;background:var(--line);margin:4px 0 8px}',
+    '#aspRoot .tc-filters>button[role=menuitem]{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;text-align:left;font:500 13px var(--body);color:var(--paper);padding:8px 10px;border-radius:7px;cursor:pointer}',
+    '#aspRoot .tc-filters>button[role=menuitem]:hover{background:var(--ink-3)}',
+    // The toolbar's date control is a plain field, not the wide search-styled one it is in a menu.
+    '#aspRoot .tc-bar .asp-datesearch{flex-shrink:0}',
+    '#aspRoot .tc-bar{align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}',
+    // A FIXED width, not flex: Grouped View carries an extra "Collapse all" button, so a flexible
+    // search would be ~115px narrower there than in Flat Table View. It is the one control people
+    // compare between the two views, so it is the one that is pinned.
+    // Fixed, not flexible: the search box must be the SAME width in both views, and a flexible
+    // one could never be — the two views hold a different number of controls beside it.
+    '#aspRoot .tc-bar input[type=search]{flex:0 0 248px;min-width:0}',
+    // The dropdowns take up whatever is left, so the difference between the two views lands on
+    // them rather than as a gap at the end of the bar.
+    '#aspRoot .tc-bar .mb-dd .mb-dd-btn{width:100%}',
+    '#aspRoot .tc-bar>select{flex:0 1 auto;min-width:0;max-width:150px}',
+    // The toggle yields its padding so the four controls after it can be equal on one row.
+    // Its labels stay whole; only the slack around them goes.
+    '#aspRoot .tc-bar .mb-seg{flex:0 1 auto;min-width:0}',
+    '#aspRoot .tc-bar .mb-seg button{padding-left:10px;padding-right:10px}',
+    '#aspRoot .tc-bar .btn{flex-shrink:0;white-space:nowrap}',
+    // Every control after the search box and the layout toggle is one equal division of the
+    // space left over: both dropdowns, the date field and Collapse all. Identical flex and
+    // identical min-width is what makes them equal rather than merely flexible — and this
+    // block must sit AFTER .tc-bar .btn above, which pins flex-shrink:0 at equal specificity.
+    // Equal widths, and a cap: the bar wraps on a narrow screen, and without a max-width the
+    // one control that wraps is the only flex item on its row and stretches the full width.
+    // Wrapping is decided on the flex BASIS, not the shrunk width, so a basis of 120 pushed the
+    // ⋮ onto a line of its own at 1440 even though the row had room once everything shrank.
+    '#aspRoot .tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn{flex:1 1 98px;min-width:92px;max-width:280px;height:40px}',
+    '#aspRoot .tc-bar>.btn{justify-content:center;text-align:center;overflow:hidden;padding:0 10px}',
+    // The date field is a shell around its button; the button has to fill it or the field
+    // would be the right width with the wrong-sized control inside it.
+    '#aspRoot .tc-bar>.tc-date .tc-date-btn{width:100%;justify-content:center}',
+    // Our own date field and month grid: an <input type=date> opens the OS picker, which no
+    // stylesheet can reach, so it always looks like a different product than the page around it.
+    '#aspRoot .tc-date{position:relative;display:inline-flex;flex-shrink:0}',
+    '#aspRoot .tc-date-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:var(--ink-2);border:1px solid var(--line);border-radius:8px;font:500 13px var(--body);color:var(--paper);cursor:pointer;white-space:nowrap}',
+    '#aspRoot .tc-date-btn:hover{border-color:var(--paper-faint)}',
+    '#aspRoot .tc-date.open .tc-date-btn{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.14)}',
+    '#aspRoot .tc-date-btn>svg{color:var(--paper-faint);flex-shrink:0}',
+    '#aspRoot .tc-date.is-set .tc-date-btn{border-color:var(--indigo);color:var(--indigo)}',
+    '#aspRoot .tc-date.is-set .tc-date-btn>svg{color:var(--indigo)}',
+    '#aspRoot .tc-more-menu{position:relative;display:inline-flex;flex-shrink:0}',
+    '#aspRoot .tc-more-menu .tc-menu-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 11px}',
+    '#aspRoot .tc-more-menu.open .tc-menu-btn{background:var(--ink-3);border-color:var(--paper-faint)}',
+    // The filter bar IS the selection bar, minus the sticky footer position: same black pill,
+    // same white pills, same filled-indigo for the one in effect.
+    '#aspRoot .tc-cal{padding:12px;width:266px}',
+    '#aspRoot .tc-cal-head{display:flex;align-items:center;gap:4px;margin-bottom:8px}',
+    '#aspRoot .tc-cal-head b{flex:1;font:600 13px var(--body);color:var(--paper);white-space:nowrap}',
+    '#aspRoot .tc-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}',
+    '#aspRoot .tc-cal-dow{display:flex;align-items:center;justify-content:center;height:26px;font:10px var(--mono);text-transform:uppercase;color:var(--paper-faint)}',
+    '#aspRoot .tc-cal-d,#aspRoot .tc-cal-out{display:flex;align-items:center;justify-content:center;height:30px;border:0;background:none;border-radius:7px;font:500 12.5px var(--body);color:var(--paper)}',
+    '#aspRoot .tc-cal-d{cursor:pointer}',
+    '#aspRoot .tc-cal-d:hover:not(:disabled){background:var(--ink-3)}',
+    '#aspRoot .tc-cal-d:disabled{color:var(--paper-faint);opacity:.45;cursor:default}',
+    '#aspRoot .tc-cal-d.is-today{box-shadow:inset 0 0 0 1px var(--line);font-weight:700}',
+    '#aspRoot .tc-cal-d.is-on{background:var(--indigo);color:#fff;font-weight:700}',
+    '#aspRoot .tc-cal-d.is-on:hover{background:var(--indigo)}',
+    '#aspRoot .tc-cal-out{color:var(--paper-faint);opacity:.4}',
+    '#aspRoot .tc-cal-foot{display:flex;justify-content:space-between;margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}',
+    '#aspRoot .tc-cal-foot button{border:0;background:none;padding:2px 4px;font:600 12.5px var(--body);color:var(--indigo);cursor:pointer}',
+    '#aspRoot .tc-cal-foot button:hover{text-decoration:underline}',
+    // The filter menu holds dropdowns now, so its rows stack label over control.
+    '#aspRoot .tc-f .mb-dd,#aspRoot .tc-f .mb-dd-btn{width:100%}',
+    '#aspRoot .tc-bar input[type=date]{min-width:0;width:118px}',
+    // Below this the row genuinely cannot hold seven controls: let it wrap rather than clip them.
+    // Wrapping is driven by what actually fits, not by a guessed viewport breakpoint: the bar is
+    // narrower than the window. On a phone the search takes the whole first line.
+    '@media (max-width:620px){#aspRoot .tc-bar input[type=search]{flex:1 1 100%}}',
+    '#aspRoot .tc-seg{flex-shrink:0}',
+    '#aspRoot .tc-seg button{display:inline-flex;align-items:center;gap:7px}',
+    '#aspRoot .tc-seg button svg{flex-shrink:0;opacity:.8}',
+    '#aspRoot .tc-seg button[aria-selected=true] svg{opacity:1}',
+    '#aspRoot .tc-group{border:1px solid var(--line);border-radius:12px;background:var(--ink-2);margin-bottom:12px;overflow:hidden}',
+    // overflow:hidden above rounds the table's corners to the section's; it also clips any open
+    // menu inside. bindTcMenus lifts it for exactly as long as one is open.
+    '#aspRoot .tc-group.menu-open{overflow:visible}',
+    '#aspRoot .tc-group-bar{display:flex;align-items:center;background:var(--ink-3)}',
+    '#aspRoot .tc-group-bar:hover{background:rgba(99,102,241,.07)}',
+    '#aspRoot .tc-group-head{display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:none;padding:12px 16px;cursor:pointer;font:inherit;text-align:left}',
+    '#aspRoot .tc-group-acts{display:flex;align-items:center;gap:6px;padding-right:12px;flex-shrink:0;margin-left:auto}',
+    '#aspRoot .tc-group-head>svg{color:var(--paper-faint);flex-shrink:0;transition:transform .15s}',
+    '#aspRoot .tc-group.is-shut .tc-group-head>svg{transform:rotate(-90deg)}',
+    '#aspRoot .tc-group-n{font:600 13.5px var(--body);color:var(--paper)}',
+    '#aspRoot .tc-group-s{font:11.5px var(--mono);color:var(--paper-faint)}',
+    '#aspRoot .tc-group .table-wrap{border:0;border-radius:0;border-top:1px solid var(--line)}',
+    '#aspRoot .tc-more{padding:10px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--paper-faint)}',
+    '#aspRoot .tc-more-go{border:0;background:none;padding:0;font:600 12.5px var(--body);color:var(--indigo);cursor:pointer}',
+    '#aspRoot .tc-more-go:hover{text-decoration:underline}',
+    // Selection: a narrow checkbox column, a tinted row, and a bar that only appears when it has
+    // something to act on.
+    '#aspRoot .tc-ck{width:34px;padding-right:0}',
+    '#aspRoot .tc-ck input{width:15px;height:15px;accent-color:var(--indigo);cursor:pointer;margin:0}',
+    '#aspRoot tr.is-sel>td{background:rgba(99,102,241,.07)}',
+    '#aspRoot tr.is-sel .asp-tcname a{color:var(--indigo)}',
+    '#aspRoot .tc-selbar{position:sticky;bottom:12px;z-index:25;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px auto 0;width:fit-content;max-width:100%;background:var(--paper);color:var(--ink-2);border-radius:999px;padding:8px 10px 8px 16px;box-shadow:0 10px 30px rgba(25,20,15,.28)}',
+    '#aspRoot .tc-selbar-n{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:999px;background:var(--indigo);color:#fff;font:600 12px var(--mono)}',
+    '#aspRoot .tc-selbar-t{font:600 12.5px var(--body);white-space:nowrap}',
+    '#aspRoot .tc-selbar-x{border:0;background:none;color:var(--ink-2);opacity:.7;font:500 12.5px var(--body);text-decoration:underline;cursor:pointer;padding:0 2px}',
+    '#aspRoot .tc-selbar-x:hover{opacity:1}',
+    '#aspRoot .tc-selbar-sep{width:1px;height:18px;background:rgba(255,255,255,.22);margin:0 2px}',
+    '#aspRoot .tc-selbar button:not(.tc-selbar-x){display:inline-flex;align-items:center;gap:7px;border:0;background:rgba(255,255,255,.10);color:var(--ink-2);font:600 12.5px var(--body);padding:7px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}',
+    '#aspRoot .tc-selbar button:not(.tc-selbar-x):hover{background:var(--indigo);color:#fff}',
+    '#aspRoot .tc-selbar button svg{opacity:.85}',
+    '#aspRoot .tc-selbar button.is-bad{color:var(--rose)}',
+    '#aspRoot .tc-selbar button.is-bad:hover{background:var(--rose);color:#fff}',
+    // The one filled action on the bar, as the design has it.
+    '#aspRoot .tc-selbar button.tc-selbar-go{background:var(--indigo);color:#fff}',
+    '#aspRoot .tc-selbar button.tc-selbar-go:hover{background:var(--indigo);filter:brightness(1.1)}',
+    '#aspRoot .tc-selbar button.tc-selbar-go svg{opacity:1;fill:currentColor}',
+    '#aspRoot .tc-selbar button[disabled]{opacity:.6;cursor:default}',
+    '[data-theme="dark"] #aspRoot .tc-selbar{color:var(--ink)}',
+    '[data-theme="dark"] #aspRoot .tc-selbar button:not(.tc-selbar-x){color:var(--ink)}',
+    '[data-theme="dark"] #aspRoot .tc-selbar button.is-bad{color:var(--rose)}',
+    '[data-theme="dark"] #aspRoot .tc-selbar button.tc-selbar-go{color:#fff}',
+    // "+ Add test case" sits with the group's own actions.
+    '#aspRoot .tc-group-acts .btn-sm{padding:5px 11px;font-size:12px}',
+    // The two section buttons are one button, twice: same white card, same border, same weight.
+    // The design distinguishes them by glyph alone, so the styling must not reintroduce a
+    // difference the design does not make.
+    '#aspRoot .tc-gbtn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--ink-2);color:var(--paper);font:600 13px var(--body);cursor:pointer;white-space:nowrap}',
+    '#aspRoot .tc-gbtn:hover{border-color:var(--paper-faint)}',
+    '#aspRoot .tc-gbtn svg{flex-shrink:0}',
+    // mbSvg draws stroke-only; the design's play triangle is solid, so fill it here.
+    '#aspRoot .tc-run svg{color:var(--indigo);fill:currentColor}',
+    // ── the test case list's cells ────────────────────────────────────────────────────────
+    '#aspRoot .tc-table td{vertical-align:top;padding-top:12px;padding-bottom:12px}',
+    // Name, category and the AI badge share a line and wrap together; the ID sits under them.
+    '#aspRoot .tc-name-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px}',
+    '#aspRoot .tc-c-name{min-width:230px;max-width:360px}',
+    '#aspRoot .tc-name-row a{font-weight:600}',
+    // One quiet meta line under the name: id, category, AI. Small and low-contrast, so it
+    // labels the name rather than competing with it.
+    '#aspRoot .tc-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px}',
+    '#aspRoot .tc-code{font:600 10.5px var(--mono);color:var(--paper-faint);letter-spacing:.04em}',
+    '#aspRoot .tc-cat{font:600 9.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;border-radius:4px;padding:2px 6px;white-space:nowrap}',
+    // PLACEHOLDER PALETTE — one tint per category so they are told apart at a glance. Swap these
+    // four for the Figma's own values when they arrive; nothing else needs to change.
+    '#aspRoot .tc-cat-functional{background:rgba(25,20,15,.07);color:var(--paper-dim)}',
+    '#aspRoot .tc-cat-smoke{background:rgba(217,119,6,.12);color:#b45309}',
+    '#aspRoot .tc-cat-regression{background:rgba(99,102,241,.12);color:var(--indigo)}',
+    '#aspRoot .tc-cat-api{background:rgba(13,148,136,.12);color:#0f766e}',
+    // The solid gradient badge is right on the detail page's headline, but in a row of quiet
+    // meta it shouted over the category chip beside it. Same geometry as that chip here.
+    '#aspRoot .tc-meta .asp-ai{font:600 9.5px var(--mono);letter-spacing:.06em;padding:2px 6px;border-radius:4px;background:rgba(139,92,246,.13);color:#7c3aed;gap:2px}',
+    '#aspRoot .tc-c-url{max-width:300px}',
+    '#aspRoot .tc-c-url .asp-url{font:12px var(--mono);color:var(--paper);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .tc-env{font-size:11px;color:var(--paper-faint);margin-top:4px}',
+    '#aspRoot .tc-cred{display:flex;align-items:flex-start;gap:6px;font-size:12.5px;color:var(--paper);max-width:190px}',
+    '#aspRoot .tc-cred svg{color:var(--paper-faint);flex-shrink:0;margin-top:2px}',
+    '#aspRoot .tc-cred i{font-style:normal;color:var(--paper-faint);font-size:11.5px}',
+    '#aspRoot .tc-cred-none{color:var(--paper)}',
+    // Pass rate: the number, then the bar it describes, then the runs it is out of.
+    '#aspRoot .tc-rate{min-width:112px}',
+    '#aspRoot .tc-rate-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}',
+    '#aspRoot .tc-rate-n{font:600 12.5px var(--body)}',
+    '#aspRoot .tc-rate-bar{height:5px;border-radius:999px;background:var(--line);margin:6px 0 0;overflow:hidden}',
+    '#aspRoot .tc-rate-bar i{display:block;height:100%;border-radius:999px;background:currentColor}',
+    '#aspRoot .tc-rate-runs{font:10.5px var(--mono);color:var(--paper-faint)}',
+    '#aspRoot .tcr-good{color:var(--green)}',
+    '#aspRoot .tcr-warn{color:var(--amber)}',
+    '#aspRoot .tcr-bad{color:var(--rose)}',
+    // "Never run" is not 0%: it gets words, not a bar sitting empty at zero.
+    '#aspRoot .tc-rate-none{font-size:12px;color:var(--paper)}',
+    // The flat view's Group picker sized itself to its longest group name and pushed the row
+    // menu off the right edge. Capped, with the full name still on hover via the option list.
+    '#aspRoot .tc-gchip{display:inline-flex;align-items:center;gap:6px;max-width:170px;padding:4px 9px;border-radius:7px;background:rgba(99,102,241,.10);color:var(--indigo);font:600 12px var(--body)}',
+    '#aspRoot .tc-gchip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .tc-gchip svg{flex-shrink:0;opacity:.8}',
+    '#aspRoot .tc-gchip-none{background:rgba(25,20,15,.06);color:var(--paper-dim)}',
+    '#aspRoot .tc-actions-h{text-align:right}',
+    '#aspRoot .tc-run-acts{display:flex;align-items:center;justify-content:flex-end;gap:4px}',
+    '#aspRoot .tc-lastrun{font-size:11.5px;color:var(--paper-faint);white-space:nowrap;margin-right:2px}',
+    '#aspRoot .tc-play{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--paper-dim);cursor:pointer;flex-shrink:0}',
+    '#aspRoot .tc-play:hover{background:rgba(99,102,241,.12);color:var(--indigo)}',
+    '#aspRoot .asp-pill.hist-ok{background:rgba(15,157,107,.14);color:var(--green)}',
+    '#aspRoot .asp-pill.hist-warn{background:rgba(217,131,36,.14);color:var(--amber)}',
+    '#aspRoot .asp-pill.hist-bad{background:rgba(219,39,119,.12);color:var(--rose)}',
+    '#aspRoot .asp-pill.hist-idle{background:var(--ink-3);color:var(--paper-dim)}',
+    // ── Test case detail ──────────────────────────────────────────────────────
+    // Everything below the header is one white card, as the design has it: breadcrumb, title
+    // and buttons stay on the page background above it.
+    // Every card header is a tinted band a shade cooler than the warm page background, which is
+    // what tells it apart from the white rows under it. Its own token: in dark mode the band has
+    // to go the other way, and a hard-coded light grey would be a white stripe there.
+    ':root{--td-head-bg:#f1f5f9}',
+    '[data-theme="dark"]{--td-head-bg:var(--ink-3)}',
+    '#aspRoot .td-well{background:var(--ink-2);border:1px solid var(--line);border-radius:14px;padding:16px}',
+    '#aspRoot .td-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:16px}',
+    '@media (max-width:860px){#aspRoot .td-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+    '#aspRoot .td-kpi{padding:16px 18px;background:var(--ink-3)}',
+    '#aspRoot .td-kpi-n{font:500 26px var(--display);color:var(--paper);line-height:1.1}',
+    '#aspRoot .td-kpi-k{font:10px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--paper-faint);margin-top:6px}',
+    '#aspRoot .td-hist{margin-bottom:0}',
+    '#aspRoot .td-hist .table-wrap{border:0;border-radius:0}',
+    '#aspRoot .td-hist thead tr{background:var(--td-head-bg)}',
+    '#aspRoot .td-hist th{border-bottom:1px solid var(--line);padding:13px 14px}',
+    '#aspRoot .td-hist td{padding:14px}',
+    '#aspRoot .td-head{align-items:center;margin-bottom:16px}',
+    '#aspRoot .td-head h1{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}',
+    '#aspRoot .td-acts{gap:8px}',
+    // One button, four times. Run is the only filled one, as the design has it.
+    '#aspRoot .td-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--ink-2);color:var(--paper);font:600 13px var(--body);cursor:pointer;white-space:nowrap;text-decoration:none}',
+    '#aspRoot .td-btn:hover{border-color:var(--paper-faint)}',
+    '#aspRoot .td-btn svg{flex-shrink:0}',
+    '#aspRoot .td-btn-go{background:var(--indigo);border-color:var(--indigo);color:#fff}',
+    '#aspRoot .td-btn-go:hover{background:var(--indigo);border-color:var(--indigo);filter:brightness(1.07)}',
+    '#aspRoot .td-btn-go svg{fill:currentColor}',
+    '#aspRoot .td-btn-sm{height:30px;padding:0 10px;font-size:12px;border-radius:7px}',
+    '#aspRoot .td-btn-sm.is-ok{border-color:var(--green);color:var(--green)}',
+    '#aspRoot .td-btn-wide{width:100%;margin-top:10px}',
+    // Steps beside configuration. The steps list is the long column, so it takes the slack.
+    '#aspRoot .td-split{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:16px;align-items:start;margin-top:16px}',
+    '@media (max-width:1000px){#aspRoot .td-split{grid-template-columns:minmax(0,1fr)}}',
+    '#aspRoot .td-side{display:flex;flex-direction:column;gap:16px;min-width:0}',
+    '#aspRoot .td-card{padding:0;overflow:hidden}',
+    '#aspRoot .td-card-h{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--td-head-bg)}',
+    '#aspRoot .td-card-h h3{font:700 12px var(--body);text-transform:uppercase;letter-spacing:.04em;color:#64748B;margin:0}',
+    '#aspRoot .td-card-h .td-btn{margin-left:auto}',
+    '#aspRoot .td-chip{font:600 10.5px var(--mono);color:var(--indigo);background:rgba(99,102,241,.11);border-radius:999px;padding:2px 8px}',
+    // Each step is its own numbered line; the circle keeps the number out of the text.
+    '#aspRoot .td-steps-l{list-style:none;margin:0;padding:8px 16px 14px}',
+    '#aspRoot .td-steps-l li{display:flex;align-items:flex-start;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}',
+    '#aspRoot .td-steps-l li:last-child{border-bottom:0}',
+    '#aspRoot .td-step-n{flex:0 0 22px;height:22px;border-radius:50%;background:var(--ink-3);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font:600 10.5px var(--mono);color:var(--paper-dim);margin-top:1px}',
+    '#aspRoot .td-step-t{font-size:13px;line-height:1.5;color:var(--paper)}',
+    '#aspRoot .td-steps .empty{margin:16px}',
+    // Configuration: label left, value right, one row per line.
+    '#aspRoot .td-rows{padding:2px 16px 8px}',
+    '#aspRoot .td-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}',
+    '#aspRoot .td-row:last-child{border-bottom:0}',
+    '#aspRoot .td-k{flex:0 0 auto;font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint);padding-top:3px}',
+    '#aspRoot .td-v{flex:1 1 auto;min-width:0;text-align:right;font-size:13px;color:var(--paper);display:flex;flex-direction:column;align-items:flex-end;gap:2px}',
+    '#aspRoot .td-v a{color:var(--indigo);display:inline-flex;align-items:center;gap:5px;word-break:break-all}',
+    '#aspRoot .td-v select{max-width:170px}',
+    '#aspRoot .td-sub{font-size:11.5px;color:var(--paper-faint)}',
+    '#aspRoot .td-muted{color:var(--paper-faint)}',
+    '#aspRoot .td-warn{color:var(--amber)}',
+    '#aspRoot .td-bad{color:var(--rose)}',
+    '#aspRoot .td-wrap{text-align:right;line-height:1.5;white-space:pre-wrap}',
+    '#aspRoot .td-param{display:flex;flex-direction:column;align-items:flex-end}',
+    '#aspRoot .td-param code{font:600 11px var(--mono);color:var(--indigo);background:rgba(99,102,241,.11);border-radius:4px;padding:2px 6px}',
+    '#aspRoot .td-link{border:0;background:none;color:var(--indigo);font:600 13px var(--body);cursor:pointer;padding:0}',
+    '#aspRoot .td-runner-p{font-size:12.5px;color:var(--paper-dim);line-height:1.5;margin:14px 16px 0}',
+    '#aspRoot .td-runner-note{font-size:12px;color:var(--paper-faint);margin:8px 16px 0}',
+    '#aspRoot .td-card .td-btn-wide{width:calc(100% - 32px);margin:10px 16px}',
+    '#aspRoot .td-menu .tc-menu-pop{right:0;left:auto}',
+    // ── Credentials panel ─────────────────────────────────────────────────────
+    '#aspRoot .cr-panel{padding:18px 18px 8px}',
+    // Title block and controls sit on one line and stay bottom-aligned, so the 40px filters
+    // line up with the note rather than floating above it.
+    '#aspRoot .cr-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}',
+    '#aspRoot .cr-head-l{min-width:0}',
+    '#aspRoot .cr-head h3{margin-bottom:5px}',
+    '#aspRoot .cr-n{font:600 11px var(--mono);color:var(--indigo);background:rgba(99,102,241,.11);border-radius:999px;padding:2px 8px}',
+    // One line of policy, two clauses, a dot between them. It no longer wraps mid-sentence
+    // around a link, because the link is no longer in it.
+    // Deliberately NOT a flex row: flex makes every text run its own item, so the gap lands
+    // between "Shared" and the word after it and the sentence reads broken.
+    '#aspRoot .cr-note{font-size:12.5px;color:var(--paper-dim);margin:0}',
+    '#aspRoot .cr-note b{font-weight:600;color:var(--paper)}',
+    '#aspRoot .cr-sep{display:inline-block;width:3px;height:3px;border-radius:50%;background:var(--paper-faint);margin:0 8px;vertical-align:middle}',
+    '#aspRoot .cr-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0}',
+    // The action reads as an action: same height as the filters beside it, indigo, not prose.
+    '#aspRoot .cr-verify{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 14px;border-radius:8px;border:1px solid rgba(99,102,241,.28);background:rgba(99,102,241,.08);color:var(--indigo);font:600 13px var(--body);text-decoration:none;white-space:nowrap}',
+    '#aspRoot .cr-verify:hover{border-color:var(--indigo);background:rgba(99,102,241,.14)}',
+    '#aspRoot .cr-locked{display:flex;align-items:center;gap:8px;margin-bottom:14px;padding:9px 12px;border-radius:8px;background:var(--ink-3);border:1px solid var(--line);font-size:12.5px;color:var(--paper-dim)}',
+    '#aspRoot .cr-locked svg{color:var(--paper-faint);flex-shrink:0}',
+    // The table reads as a block inside the panel: tinted head, banded rows, no outer frame.
+    '#aspRoot .cr-table{border:0;border-radius:10px;background:var(--ink-3)}',
+    '#aspRoot .cr-table thead tr{background:rgba(99,102,241,.06)}',
+    '#aspRoot .cr-table th{border-bottom:1px solid var(--line);padding:11px 14px;white-space:nowrap}',
+    '#aspRoot .cr-table td{padding:13px 14px;border-bottom:1px solid var(--line);vertical-align:top;background:var(--ink-2)}',
+    '#aspRoot .cr-table tbody tr:nth-child(even) td{background:rgba(99,102,241,.04)}',
+    '#aspRoot .cr-table tbody tr:last-child td{border-bottom:0}',
+    '#aspRoot .cr-mono{font:12.5px var(--mono);color:var(--paper-dim)}',
+    // Type and the masked secret share one cell, as the design stacks them.
+    '#aspRoot .cr-type{display:flex;align-items:center;gap:7px;font-weight:500}',
+    '#aspRoot .cr-dot{width:7px;height:7px;border-radius:50%;background:var(--indigo);flex-shrink:0}',
+    '#aspRoot .cr-secret{font:12px var(--mono);color:var(--paper-faint);margin-top:4px;letter-spacing:.08em}',
+    '#aspRoot .cr-when{font-size:12px;color:var(--paper-faint);white-space:nowrap}',
+    '#aspRoot .cr-acts .actions{justify-content:flex-end}',
+    '#aspRoot .cr-acts .btn-sm{padding:5px 10px;font-size:12px}',
     '#aspRoot .asp-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto}',
     '#aspRoot .asp-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font:600 13px var(--body);color:var(--paper-dim);cursor:pointer;white-space:nowrap}',
     '#aspRoot .asp-tab[aria-selected=true]{color:var(--paper);border-bottom-color:var(--indigo)}',
     '#aspRoot .table-wrap{overflow-x:auto;background:var(--ink-2);border:1px solid var(--line);border-radius:18px}',
     '#aspRoot table{width:100%;border-collapse:collapse;font-size:13.5px}',
     '#aspRoot th{text-align:left;font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint);padding:10px;border-bottom:1px solid var(--line)}',
+    // The test case list's headings, to the Figma's own spec: 700, 12px, uppercase, no
+    // letter-spacing, #64748B. A heading is a label for the column, not content — it stays
+    // lighter than the values under it, which carry the ink.
+    '#aspRoot .tc-table th{font:700 12px var(--body);letter-spacing:0;color:#64748B}',
     '#aspRoot td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}',
     '#aspRoot tr:last-child td{border-bottom:none}',
     '#aspRoot td a{color:var(--indigo);text-decoration:none;font-weight:600}',
@@ -163,6 +739,15 @@
     '#aspModalBg h2{font:500 21px var(--display);margin-bottom:14px}',
     '#aspModalBg .field{margin-bottom:12px}',
     '#aspModalBg .field>label{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px}',
+    // A 'dd' field's caption is a <span>: its control is a button, and a <label for> pointing at
+    // one would steal the click that opens the list.
+    '#aspModalBg .field>.field-l{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px}',
+    '#aspModalBg .field .mb-dd{width:100%}',
+    '#aspModalBg .field .mb-dd-btn{width:100%;height:42px}',
+    // In the flow, not floating: .modal is overflow:auto and these forms are short, so an
+    // absolutely-positioned list hangs past the modal and gets clipped (measured: 148px lost).
+    // Static, the modal grows instead, and its own max-height:92vh scrolls the long case.
+    '#aspModalBg .field .mb-dd-pop{position:static;width:auto;max-width:none;margin-top:6px;box-shadow:none;animation:none}',
     '#aspModalBg .field input,#aspModalBg .field select,#aspModalBg .field textarea{width:100%}',
     '#aspModalBg textarea{min-height:110px;resize:vertical}',
     '#aspModalBg .radios{display:grid;gap:8px}',
@@ -178,7 +763,6 @@
     '#aspRoot .asp-ai{display:inline-flex;align-items:center;gap:3px;font:700 10px var(--body);letter-spacing:.04em;padding:2px 7px;border-radius:99px;color:#fff;background:linear-gradient(135deg,#8b5cf6,var(--indigo));white-space:nowrap;cursor:default}',
     '#aspRoot .asp-url{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '#aspRoot .asp-nowrap{white-space:nowrap}',
-    '#aspRoot .asp-tc-num{width:1%;white-space:nowrap;text-align:right}',
     '#aspRoot .asp-tc-acts{display:flex;gap:6px;justify-content:flex-end}',
     '#aspRoot .asp-ibtn{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--line);background:var(--ink-2);color:var(--paper-dim);cursor:pointer;transition:background .15s,color .15s,border-color .15s}',
     '#aspRoot .asp-ibtn:hover{color:var(--indigo);border-color:var(--indigo);background:rgba(99,102,241,.07)}',
@@ -558,7 +1142,7 @@
     ok.disabled = !!on
     $('aspModalCancel').disabled = !!on
     if (modal) modal.setAttribute('aria-busy', on ? 'true' : 'false')
-    $('aspModalBody').querySelectorAll('input,textarea,select').forEach(function (el) {
+    $('aspModalBody').querySelectorAll('input,textarea,select,.mb-dd-btn').forEach(function (el) {
       if (on) { el.dataset.aspWasDisabled = el.disabled ? '1' : ''; el.disabled = true }
       else { el.disabled = el.dataset.aspWasDisabled === '1'; delete el.dataset.aspWasDisabled }
     })
@@ -580,15 +1164,29 @@
         }).join('') + '</div>'
         else if (f.type === 'textarea') ctl = '<textarea id="' + id + '" maxlength="' + (f.max || 4000) + '"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>' + esc(v) + '</textarea>'
         else if (f.type === 'params') ctl = paramsEditorHtml(id, f.value)
+        // 'dd' is the product's own dropdown, not a native <select>: a <select>'s open list is
+        // drawn by the OS and cannot be styled at all.
+        else if (f.type === 'dd') ctl = mbDropdownHtml(id, f.label, f.options, v, {})
         else if (f.type === 'select') ctl = '<select id="' + id + '">' + f.options.map(function (o) { return '<option value="' + esc(o.value) + '"' + (String(o.value) === String(v) ? ' selected' : '') + '>' + esc(o.label) + '</option>' }).join('') + '</select>'
         else ctl = '<input id="' + id + '" type="' + (f.type || 'text') + '" value="' + esc(v) + '" maxlength="' + (f.max || 200) + '"' + (f.type === 'password' ? ' autocomplete="new-password"' : '') + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>'
-        return '<div class="field" id="fld_' + f.key + '"><label for="' + id + '">' + esc(f.label) + (f.required ? ' *' : '') + '</label>' + ctl + (f.hint ? '<div class="muted">' + esc(f.hint) + '</div>' : '') + '</div>'
+        return '<div class="field" id="fld_' + f.key + '">' +
+          (f.type === 'dd' ? '<span class="field-l">' + esc(f.label) + '</span>'
+            : '<label for="' + id + '">' + esc(f.label) + (f.required ? ' *' : '') + '</label>') + ctl +
+          (f.hint ? '<div class="muted">' + esc(f.hint) + '</div>' : '') + '</div>'
       }).join('')
     // showIf: { key, value } — shown (and validated/submitted) only while that radio has that value.
     var radioVal = function (key) { var c = document.querySelector('input[name="mf_' + key + '"]:checked'); return c ? c.value : '' }
     var shown = function (f) { return !f.showIf || radioVal(f.showIf.key) === f.showIf.value }
     var sync = function () { (opts.fields || []).forEach(function (f) { if (f.showIf) $('fld_' + f.key).style.display = shown(f) ? '' : 'none' }) }
     $('aspModalBody').querySelectorAll('input[type=radio]').forEach(function (r) { r.addEventListener('change', sync) })
+    // bindDropdown reports a pick and nothing more, so the chosen value is held here and the
+    // tick moved by hand — there is no element to read it back off at submit time.
+    var ddVals = {}
+    ;(opts.fields || []).filter(function (f) { return f.type === 'dd' }).forEach(function (f) {
+      var id = 'mf_' + f.key
+      ddVals[f.key] = f.value == null ? '' : String(f.value)
+      bindDropdown(id, function (v) { ddVals[f.key] = v; ddSetValue(id, f.options, v) })
+    })
     sync()
     modalSubmit = async function () {
       var vals = {}
@@ -596,6 +1194,7 @@
         var f = opts.fields[i], el = $('mf_' + f.key)
         if (!shown(f)) continue
         if (f.type === 'radio') { vals[f.key] = radioVal(f.key); continue }
+        if (f.type === 'dd') { vals[f.key] = ddVals[f.key]; continue }
         if (f.type === 'params') { var pr = readParamsEditor('mf_' + f.key); if (pr.error) { $('aspModalErr').textContent = pr.error; pr.el.focus(); return } vals[f.key] = pr.params; continue }
         var v = f.type === 'password' ? el.value : el.value.trim()
         if (f.required && !v) { $('aspModalErr').textContent = f.label + ' is required.'; el.focus(); return }
@@ -608,7 +1207,7 @@
       catch (e) { setModalBusy(false, '', opts.okLabel); $('aspModalErr').textContent = e.message }
     }
     $('aspModalBg').classList.add('show')
-    var first = $('aspModalBody').querySelector('input:not([type=radio]),textarea,select'); if (first) first.focus()
+    var first = $('aspModalBody').querySelector('input:not([type=radio]),textarea,select,.mb-dd-btn'); if (first) first.focus()
   }
   // cancelLabel: the dismiss button's text (default "Cancel") — pass one when the action itself is a "cancel"
   // so the two buttons can't be confused ("Cancel" vs "Cancel run").
@@ -683,13 +1282,15 @@
     } catch (e) {
       // A project/test case from another Klavity project (e.g. after switching projects) → back to the list.
       if (e.status === 404 && s.asp !== 'list') { go({ asp: 'list' }, true); return }
-      $('aspMain').innerHTML = '<div class="empty">' + esc(e.message) + '<br><br>' + navLink({ asp: 'list' }, 'Back to modules') + '</div>'
+        $('aspMain').innerHTML = '<div class="empty">' + esc(e.message) + '<br><br>' + navLink({ asp: 'list' }, 'Back to modules') + '</div>'
     }
   }
   async function refresh() { if (state().asp) await sync() }
 
   // ── Project list ──────────────────────────────────────────────────────────────
   function stat(n, k) { return '<div class="stat"><div class="n">' + esc(n) + '</div><div class="k">' + esc(k) + '</div></div>' }
+  /** One measure as its own card, for the test case detail page's five across the top. */
+  function tdKpi(n, k) { return '<div class="md-panel td-kpi"><div class="td-kpi-n">' + esc(n) + '</div><div class="td-kpi-k">' + esc(k) + '</div></div>' }
   function pager(page, pages, total, key) {
     if (pages <= 1) return ''
     return '<div class="pager"><span>' + total + ' total</span><button class="btn btn-ghost btn-sm" data-pg-' + key + '="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>Previous</button>' +
@@ -697,44 +1298,379 @@
   }
   function bindPager(key, fn) { document.querySelectorAll('[data-pg-' + key + ']').forEach(function (b) { b.onclick = function () { fn(Number(b.getAttribute('data-pg-' + key))) } }) }
 
+  // ── Modules board ─────────────────────────────────────────────────────────────
+  // Two views over the same rows: Cards (default) and Table. Every number on them is derived
+  // server-side in lib/autosim-projects.ts — nothing here invents a value it was not given.
+  var MB_VIEW_KEY = 'klav.modules.view'
+  function mbSvg(d, size) {
+    return '<svg width="' + (size || 16) + '" height="' + (size || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'
+  }
+  var IC = {
+    modules: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    cases: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+    sims: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    health: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    box: '<path d="m21 16-9 5-9-5V8l9-5 9 5z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    chev: '<path d="m6 9 6 6 6-6"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    specs: '<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="12" r="2"/><circle cx="15" cy="18" r="2"/>',
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+    chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><rect x="7" y="13" width="3" height="5" rx="1"/><rect x="12" y="9" width="3" height="9" rx="1"/><rect x="17" y="5" width="3" height="13" rx="1"/>',
+    trash: '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
+    tag: '<path d="M12.6 2.7a2 2 0 0 0-1.4-.6H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8 8a2 2 0 0 0 2.8 0l6.8-6.8a2 2 0 0 0 0-2.8z"/><circle cx="7" cy="7" r="1.2"/>',
+    doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>',
+    calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    dots: '<circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/>',
+    grouped: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/>',
+    flat: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14.5h18M9 9v11"/>',
+    grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+    key: '<circle cx="7.5" cy="12" r="3.5"/><path d="M11 12h9M17.5 12v3M20 12v2.5"/>',
+    history: '<path d="M3 12a9 9 0 1 0 2.6-6.36L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/>',
+    download: '<path d="M12 3v12M7 11l5 5 5-5M5 21h14"/>',
+    ext: '<path d="M15 3h6v6M10 14 21 3M18 13v8H3V6h8"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    play: '<path d="m6 3 14 9-14 9z"/>',
+    sliders: '<path d="M4 6h9M19 6h1M4 12h1M11 12h9M4 18h9M19 18h1"/><circle cx="16" cy="6" r="2.4"/><circle cx="8" cy="12" r="2.4"/><circle cx="16" cy="18" r="2.4"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    rerun: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  }
+
+  // Same wording as the dashboard's own relative clock (KLA-833): every unit spelled so "min" and
+  // "mo" can never be read as each other.
+  function ago(ts) {
+    if (!ts) return ''
+    var s = Math.max(0, Math.floor((Date.now() - Number(ts)) / 1000))
+    if (s < 45) return 'just now'
+    var m = Math.floor(s / 60); if (m < 60) return m + ' min ago'
+    var h = Math.floor(s / 3600); if (h < 24) return h + (h === 1 ? ' hr ago' : ' hrs ago')
+    var d = Math.floor(s / 86400); if (d < 7) return d + (d === 1 ? ' day ago' : ' days ago')
+    var w = Math.floor(d / 7); if (d < 30) return w + (w === 1 ? ' wk ago' : ' wks ago')
+    var mo = Math.floor(d / 30); if (mo < 12) return mo + (mo === 1 ? ' mo ago' : ' mos ago')
+    var y = Math.floor(d / 365); return y + (y === 1 ? ' yr ago' : ' yrs ago')
+  }
+  function num(n) { return String(Number(n) || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',') }
+  function pct(n, d) { return d > 0 ? Math.round((Number(n) / Number(d)) * 1000) / 10 : 0 }
+  /** The module's number, in the order modules were created: MOD-001, MOD-002, ... The server
+   *  assigns it once and never reuses it, so deleting a module does not renumber the rest.
+   *  Padded to three digits and allowed to grow past 999. '' when the row has no number yet. */
+  function modCode(p) {
+    var n = Math.floor(Number(p && p.seq) || 0)
+    if (n < 1) return ''
+    var d = String(n)
+    while (d.length < 3) d = '0' + d
+    return 'MOD-' + d
+  }
+  /** The person, short enough for a card: the local part of an email, else whatever was stored. */
+  function modWho(by) {
+    var v = String(by == null ? '' : by).trim()
+    if (!v) return ''
+    var at = v.indexOf('@')
+    return at > 0 ? v.slice(0, at) : v
+  }
+  /** The module's start environments: one host, or how many when its test cases span several. */
+  function modEnvLabel(p) {
+    var e = (p && p.envs) || []
+    return e.length === 0 ? '' : e.length === 1 ? e[0] : e.length + ' envs'
+  }
+  function modSubtitle(p) {
+    var code = modCode(p), env = modEnvLabel(p)
+    return code && env ? code + ' \u00b7 ' + env : (code || env)
+  }
+
+  // ── The four per-module tiles. Each returns { v, note, tone }; tone drives colour only. ──
+  // Read from the most alarming bucket down, so a module with a failing test case says so first.
+  // "All passing" needs EVERY test case to have passed its latest Walk, not just the ones that ran.
+  function testCaseTile(p) {
+    var n = p.testCaseCount
+    if (p.testCasesFailing > 0) return { v: n, note: p.testCasesFailing + ' Fail / ' + p.testCasesPassing + ' Pass', tone: 'bad' }
+    if (p.testCasesFlaky > 0) return { v: n, note: p.testCasesFlaky + ' flaky', tone: 'warn' }
+    if (n > 0 && p.testCasesPassing === n) return { v: n, note: 'All passing', tone: 'ok' }
+    if (p.testCasesPassing > 0) return { v: n, note: p.testCasesPassing + ' passing', tone: 'ok' }
+    return { v: n, note: n ? 'Not run yet' : 'None yet', tone: 'idle' }
+  }
+  /** The whole picture behind the TEST CASES note, including the ones that have never run — the
+   *  Fail / Pass split alone does not account for them. */
+  function modCaseTitle(p) {
+    var bucketed = p.testCasesFailing + p.testCasesFlaky + p.testCasesPassing
+    return p.testCaseCount + (p.testCaseCount === 1 ? ' test case' : ' test cases') + ' \u00b7 ' +
+      p.testCasesFailing + ' failing \u00b7 ' + p.testCasesFlaky + ' flaky \u00b7 ' + p.testCasesPassing + ' passing \u00b7 ' +
+      Math.max(0, p.testCaseCount - bucketed) + ' not run yet'
+  }
+  // Walks in flight win — that is the module's live state. Otherwise the pass rate over every
+  // finished Walk. With no Walks at all there is no rate to show, so show the AutoSim count.
+  function autosimTile(p) {
+    if (p.runsActive > 0) return { v: p.runsActive, note: 'queued', tone: 'warn' }
+    if (p.runsFinished > 0) {
+      var r = pct(p.runsPassed, p.runsFinished)
+      return { v: r + '%', note: 'pass', tone: r >= 95 ? 'ok' : r >= 80 ? 'warn' : 'bad' }
+    }
+    return { v: p.trailCount, note: p.trailCount === 1 ? 'AutoSim' : 'AutoSims', tone: 'idle' }
+  }
+  // Credentials: the Test Accounts this module's AutoSims log in with.
+  function credentialTile(p) {
+    return { v: p.credentialCount, note: p.credentialCount === 1 ? 'login' : 'logins', tone: 'idle' }
+  }
+  function moduleTone(p) {
+    if (p.testCasesFailing > 0) return 'bad'
+    if (p.runsActive > 0 || p.testCasesFlaky > 0) return 'warn'
+    if (p.testCaseCount > 0 && p.testCasesPassing === p.testCaseCount) return 'ok'
+    return 'idle'
+  }
+  /** What the AUTOSIMS tile is not showing, kept in its tooltip so no measured number is lost. */
+  function modRunTitle(p) {
+    return p.trailCount + (p.trailCount === 1 ? ' AutoSim' : ' AutoSims') + ' \u00b7 ' +
+      p.runsFinished + ' finished Walks, ' + p.runsPassed + ' passed \u00b7 ' +
+      p.runsActive + ' in flight \u00b7 ' + p.runsToday + ' started in the last 24 hrs'
+  }
+
+  // ── Dropdown ──────────────────────────────────────────────────────────────────
+  // A listbox, not a native <select>: the triggers can then be a matched pair while each popup
+  // sizes itself to its own options, and a long list can be filtered. Keyboard and screen-reader
+  // behaviour is carried by role=listbox/option + aria-expanded, which a styled <select> loses.
+  // A dropdown gets a search box when it has at least this many options, unless the caller opts
+  // out with search:false. Sort opts out: its four options are a fixed vocabulary you read, not a
+  // set you hunt through. Env keeps it — that list grows with the workspace.
+  var DD_SEARCH_MIN = 2
+  function ddLabel(opts, value) {
+    var hit = null
+    opts.forEach(function (o) { if (String(o.value) === String(value)) hit = o })
+    return hit ? hit.label : (opts[0] ? opts[0].label : '')
+  }
+  function ddOptionsHtml(opts, value) {
+    return opts.map(function (o) {
+      var on = String(o.value) === String(value)
+      return '<button type="button" role="option" class="mb-dd-opt" data-dd-v="' + esc(o.value) + '" aria-selected="' + on + '">' +
+        '<span>' + esc(o.label) + '</span>' + (on ? mbSvg(IC.check, 15) : '') + '</button>'
+    }).join('')
+  }
+  function mbDropdownHtml(key, label, opts, value, cfg) {
+    cfg = cfg || {}
+    var prefix = cfg.prefix || ''
+    return '<div class="mb-dd" data-dd="' + esc(key) + '" data-dd-prefix="' + esc(prefix) + '">' +
+      '<button type="button" class="mb-dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="' + esc(label) + '">' +
+      '<span class="mb-dd-cur">' + esc(prefix + ddLabel(opts, value)) + '</span>' + mbSvg(IC.chev, 15) + '</button>' +
+      '<div class="mb-dd-pop" role="listbox" aria-label="' + esc(label) + '" hidden>' +
+      (cfg.search !== false && opts.length >= DD_SEARCH_MIN
+        ? '<div class="mb-dd-search">' + mbSvg(IC.search, 14) +
+        '<input type="text" data-dd-q placeholder="' + esc(cfg.searchPlaceholder || 'Search') + '" aria-label="' + esc(cfg.searchPlaceholder || 'Search') + '"></div>'
+        : '') +
+      '<div class="mb-dd-list">' + ddOptionsHtml(opts, value) + '</div>' +
+      '<div class="mb-dd-empty" hidden>No matches</div></div></div>'
+  }
+  /** Move the tick and the trigger text to `value` without re-rendering, so handlers survive. */
+  function ddSetValue(key, opts, value) {
+    var root = document.querySelector('.mb-dd[data-dd="' + key + '"]'); if (!root) return
+    root.querySelector('.mb-dd-cur').textContent = (root.getAttribute('data-dd-prefix') || '') + ddLabel(opts, value)
+    root.querySelectorAll('.mb-dd-opt').forEach(function (o) {
+      var on = o.getAttribute('data-dd-v') === String(value)
+      o.setAttribute('aria-selected', String(on))
+      var mark = o.querySelector('svg')
+      if (on && !mark) o.insertAdjacentHTML('beforeend', mbSvg(IC.check, 15))
+      if (!on && mark) mark.remove()
+    })
+  }
+  function ddCloseAll(except) {
+    document.querySelectorAll('.mb-dd').forEach(function (d) {
+      if (d === except) return
+      d.classList.remove('open')
+      var pop = d.querySelector('.mb-dd-pop'); if (pop) pop.hidden = true
+      var b = d.querySelector('.mb-dd-btn'); if (b) b.setAttribute('aria-expanded', 'false')
+    })
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('.mb-dd')) ddCloseAll(null)
+  })
+  function bindDropdown(key, onPick) {
+    var root = document.querySelector('.mb-dd[data-dd="' + key + '"]'); if (!root) return
+    var btn = root.querySelector('.mb-dd-btn'), pop = root.querySelector('.mb-dd-pop')
+    var q = root.querySelector('[data-dd-q]'), empty = root.querySelector('.mb-dd-empty')
+    var opts = function () { return [].slice.call(root.querySelectorAll('.mb-dd-opt')) }
+    var filter = function () {
+      var t = (q ? q.value : '').trim().toLowerCase(), n = 0
+      opts().forEach(function (o) {
+        var hit = !t || o.textContent.toLowerCase().indexOf(t) >= 0
+        o.hidden = !hit; if (hit) n++
+      })
+      if (empty) empty.hidden = n > 0
+    }
+    var open = function (on) {
+      ddCloseAll(root)
+      root.classList.toggle('open', on); pop.hidden = !on; btn.setAttribute('aria-expanded', String(on))
+      if (!on) return
+      if (q) { q.value = ''; filter(); q.focus() }
+      else { var sel = root.querySelector('.mb-dd-opt[aria-selected=true]'); (sel || opts()[0] || btn).focus() }
+    }
+    btn.onclick = function (e) { e.stopPropagation(); open(pop.hidden) }
+    if (q) q.oninput = filter
+    opts().forEach(function (o) {
+      o.onclick = function () { open(false); btn.focus(); onPick(o.getAttribute('data-dd-v')) }
+    })
+    root.onkeydown = function (e) {
+      if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); open(false); btn.focus(); return }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      e.preventDefault()
+      if (pop.hidden) { open(true); return }
+      var vis = opts().filter(function (o) { return !o.hidden }); if (!vis.length) return
+      var step = e.key === 'ArrowDown' ? 1 : -1, i = vis.indexOf(document.activeElement)
+      vis[i < 0 ? (step > 0 ? 0 : vis.length - 1) : (i + step + vis.length) % vis.length].focus()
+    }
+  }
+  var SORT_OPTS = [
+    { value: 'updated', label: 'Last updated' }, { value: 'created', label: 'Newest' },
+    { value: 'name', label: 'Name' }, { value: 'trails', label: 'Most AutoSims' },
+  ]
+  function envDdOptions(envs) {
+    return [{ value: 'all', label: 'All (' + envs.length + ')' }]
+      .concat(envs.map(function (h) { return { value: h, label: h } }))
+  }
+
+  function mbTile(label, t, title) {
+    return '<div class="mb-tile"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="mb-tile-k">' + esc(label) + '</div>' +
+      '<div class="mb-tile-v"><b>' + esc(t.v) + '</b><span class="tn-' + t.tone + '">' + esc(t.note) + '</span></div></div>'
+  }
+  /** The four workspace totals above the list. Sums the rows it is given, so it always agrees
+   *  with what is on screen when a filter is on. */
+  function moduleKpis(rows) {
+    var tc = 0, sims = 0, fin = 0, pass = 0
+    rows.forEach(function (p) { tc += p.testCaseCount; sims += p.trailCount; fin += p.runsFinished; pass += p.runsPassed })
+    return [
+      { k: 'Total modules', v: num(rows.length), ic: IC.modules, tone: 'ind' },
+      { k: 'Total test cases', v: num(tc), ic: IC.cases, tone: 'neu' },
+      { k: 'Total AutoSims', v: num(sims), ic: IC.sims, tone: 'amb' },
+      // No finished Walk means there is no rate to report: say so rather than print a 0%.
+      fin ? { k: 'Total health', v: pct(pass, fin) + '%', note: 'pass rate', ic: IC.health, tone: 'grn' }
+        : { k: 'Total health', v: '\u2014', note: 'no Walks yet', ic: IC.health, tone: 'grn' },
+    ]
+  }
+  function kpiStripHtml(rows) {
+    return '<div class="mb-strip">' + moduleKpis(rows).map(function (s) {
+      return '<div class="mb-kpi"><div class="mb-kpi-txt"><div class="mb-kpi-k">' + esc(s.k) + '</div>' +
+        '<div class="mb-kpi-v">' + esc(s.v) + (s.note ? '<span>' + esc(s.note) + '</span>' : '') + '</div></div>' +
+        '<span class="mb-kpi-ic i-' + s.tone + '">' + mbSvg(s.ic, 18) + '</span></div>'
+    }).join('') + '</div>'
+  }
+
+  function modActionsHtml(p, tone) {
+    var s = { asp: p.id }
+    return '<button type="button" class="mb-act" data-edit="' + esc(p.id) + '">Edit</button>' +
+      '<button type="button" class="mb-act' + (tone === 'bad' ? ' is-bad' : '') + '" data-run="' + esc(p.id) + '" ' +
+      'title="Open this module&#39;s test cases, where a run is started">' +
+      mbSvg(tone === 'bad' ? IC.rerun : IC.play, 13) + (tone === 'bad' ? 'Rerun' : 'Run') + '</button>' +
+      '<a class="mb-view" href="' + esc(urlFor(s)) + '" data-asp-nav="' + esc(JSON.stringify(s)) + '">View Module' + mbSvg(IC.arrow, 14) + '</a>'
+  }
+
+  function moduleCardHtml(p) {
+    var s = { asp: p.id }, tone = moduleTone(p)
+    return '<article class="mb-card t-' + tone + '">' +
+      '<div class="mb-card-top"><span class="mb-card-ic">' + mbSvg(tone === 'bad' ? IC.alert : IC.box, 17) + '</span>' +
+      '<div class="mb-card-id"><h3>' + navLink(s, p.name) + '</h3>' +
+      '<div class="mb-code">' + esc(modSubtitle(p)) + '</div></div></div>' +
+      '<p class="mb-desc">' + (p.description ? esc(p.description) : '<span class="muted">No description</span>') + '</p>' +
+      '<div class="mb-tiles">' + mbTile('Groups', { v: p.groupCount, note: p.groupCount === 1 ? 'group' : 'groups', tone: 'idle' }) +
+      mbTile('Test cases', testCaseTile(p), modCaseTitle(p)) +
+      mbTile(autosimTile(p).tone === 'idle' ? 'AutoSims' : 'AutoSim runs', autosimTile(p), modRunTitle(p)) +
+      mbTile('Credentials', credentialTile(p)) + '</div>' +
+      '<div class="mb-meta"><span>Updated ' + esc(ago(p.updatedAt)) + '</span>' +
+      '<span>Created ' + esc(fmtDate(p.createdAt)) + (modWho(p.createdBy) ? ' by ' + esc(modWho(p.createdBy)) : '') + '</span></div>' +
+      '<div class="mb-acts">' + modActionsHtml(p, tone) + '</div></article>'
+  }
+
+  function moduleRowHtml(p) {
+    var s = { asp: p.id }, tone = moduleTone(p)
+    var cell = function (t) { return '<td><div class="mb-cell"><b class="tn-' + t.tone + '">' + esc(t.v) + '</b><span class="tn-' + t.tone + '">' + esc(t.note) + '</span></div></td>' }
+    return '<tr class="t-' + tone + '">' +
+      '<td class="mb-td-mod"><div class="mb-row-mod"><span class="mb-card-ic">' + mbSvg(tone === 'bad' ? IC.alert : IC.box, 16) + '</span>' +
+      '<div class="mb-card-id"><h3>' + navLink(s, p.name) + '</h3>' +
+      '<div class="mb-desc">' + (p.description ? esc(p.description) : '<span class="muted">No description</span>') + '</div>' +
+      '<div class="mb-code">' + esc(modSubtitle(p)) + '</div></div></div></td>' +
+      '<td>' + esc(p.groupCount) + '</td>' +
+      cell(testCaseTile(p)) +
+      '<td title="' + esc(modRunTitle(p)) + '"><div class="mb-cell"><b class="tn-' + autosimTile(p).tone + '">' + esc(autosimTile(p).v) + '</b><span class="tn-' + autosimTile(p).tone + '">' + esc(autosimTile(p).note) + '</span></div></td>' +
+      cell(credentialTile(p)) +
+      '<td><div class="mb-cell mb-cell-act"><span>Updated ' + esc(ago(p.updatedAt)) + '</span>' +
+      '<span>Created ' + esc(fmtDate(p.createdAt)) + (modWho(p.createdBy) ? ' by ' + esc(modWho(p.createdBy)) : '') + '</span></div></td>' +
+      '<td class="mb-td-acts"><div class="mb-acts">' + modActionsHtml(p, tone) + '</div></td></tr>'
+  }
+  function moduleTableHtml(rows) {
+    return '<div class="table-wrap mb-table"><table><thead><tr>' +
+      ['Module', 'Groups', 'Test cases', 'AutoSims', 'Credentials', 'Activity', 'Actions']
+        .map(function (h) { return '<th>' + h + '</th>' }).join('') +
+      '</tr></thead><tbody>' + rows.map(moduleRowHtml).join('') + '</tbody></table></div>'
+  }
+
+  /** Every distinct start-environment host across the modules, for the Env filter. */
+  function envOptions(rows) {
+    var seen = {}
+    rows.forEach(function (p) { (p.envs || []).forEach(function (h) { seen[h] = 1 }) })
+    return Object.keys(seen).sort()
+  }
+
   async function renderList() {
-    crumbs(['<span>Modules</span>'])   // top level: the AUTOSIMS tab above already goes back, no back link
+    crumbs(['<span class="asp-eyebrow">AUTOSIMS</span>'])   // top level: the AUTOSIMS tab above already goes back, no back link
     var d = await api('GET', '/api/autosim-projects')
     role = d.role; listData = d.projects
+    try { var v = localStorage.getItem(MB_VIEW_KEY); if (v === 'cards' || v === 'table') listState.view = v } catch (e) { }
+    var envs = envOptions(listData)
+    if (listState.env !== 'all' && envs.indexOf(listState.env) < 0) listState.env = 'all'
     $('aspMain').innerHTML =
-      '<div class="head"><div><h1>Modules &amp; Test Cases</h1><p class="lead">Group AutoSims into modules and test cases. Each module keeps its own login credentials.</p></div>' +
-      '<button class="btn btn-indigo" id="aspNewProj">+ New module</button></div>' +
-      '<div class="toolbar"><input type="search" id="aspPq" placeholder="Search modules" aria-label="Search modules" value="' + esc(listState.q) + '">' +
-      '<select id="aspPsort" aria-label="Sort"><option value="updated">Last updated</option><option value="created">Newest</option><option value="name">Name</option><option value="trails">Most AutoSims</option></select></div>' +
-      '<div id="aspPlist"></div>'
-    $('aspPsort').value = listState.sort
+      '<div class="head mb-head"><div><h1>Modules</h1><p class="lead">Group AutoSims into modules and test cases. ' +
+      'Each module keeps its own test cases, login credentials and start environments.</p></div>' +
+      '<button class="btn asp-cta" id="aspNewProj">' + mbSvg('<path d="M12 5v14M5 12h14"/>', 15) + 'New Module</button></div>' +
+      '<div id="aspKpis"></div>' +
+      '<div class="toolbar mb-bar">' +
+      '<div class="mb-seg" role="tablist" aria-label="Module layout">' +
+      ['cards', 'table'].map(function (v) {
+        return '<button type="button" role="tab" data-mb-view="' + v + '" aria-selected="' + (listState.view === v) + '">' + (v === 'cards' ? 'Cards' : 'Table') + '</button>'
+      }).join('') + '</div>' +
+      '<div class="mb-search">' + mbSvg(IC.search, 15) +
+      '<input type="search" id="aspPq" placeholder="Search modules by name or description" aria-label="Search modules" value="' + esc(listState.q) + '"></div>' +
+      mbDropdownHtml('sort', 'Sort modules', SORT_OPTS, listState.sort, { search: false }) +
+      mbDropdownHtml('env', 'Filter by environment', envDdOptions(envs), listState.env, { prefix: 'Env: ', searchPlaceholder: 'Search environments' }) +
+      '</div><div id="aspPlist"></div>'
     $('aspPq').addEventListener('input', function () { listState.q = this.value; listState.page = 1; drawList() })
-    $('aspPsort').addEventListener('change', function () { listState.sort = this.value; drawList() })
+    bindDropdown('sort', function (v) { listState.sort = v; ddSetValue('sort', SORT_OPTS, v); drawList() })
+    bindDropdown('env', function (v) { listState.env = v; ddSetValue('env', envDdOptions(envs), v); listState.page = 1; drawList() })
     $('aspNewProj').addEventListener('click', openModuleWizard)
+    $('aspMain').querySelectorAll('[data-mb-view]').forEach(function (b) {
+      b.onclick = function () {
+        listState.view = b.getAttribute('data-mb-view')
+        try { localStorage.setItem(MB_VIEW_KEY, listState.view) } catch (e) { }
+        $('aspMain').querySelectorAll('[data-mb-view]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)) })
+        drawList()
+      }
+    })
     drawList()
   }
   function drawList() {
     var q = listState.q.trim().toLowerCase()
-    var rows = listData.filter(function (p) { return !q || (p.name + ' ' + p.description).toLowerCase().indexOf(q) >= 0 })
+    var rows = listData.filter(function (p) {
+      if (q && (p.name + ' ' + p.description).toLowerCase().indexOf(q) < 0) return false
+      return listState.env === 'all' || (p.envs || []).indexOf(listState.env) >= 0
+    })
     rows.sort({ updated: function (a, b) { return b.updatedAt - a.updatedAt }, created: function (a, b) { return b.createdAt - a.createdAt }, name: function (a, b) { return a.name.localeCompare(b.name) }, trails: function (a, b) { return b.trailCount - a.trailCount } }[listState.sort])
+    $('aspKpis').innerHTML = kpiStripHtml(rows)
     if (!listData.length) { $('aspPlist').innerHTML = '<div class="empty">No modules yet. Create one to start organising your AutoSims into test cases.</div>'; return }
-    if (!rows.length) { $('aspPlist').innerHTML = '<div class="empty">No modules match "' + esc(listState.q) + '".</div>'; return }
+    if (!rows.length) { $('aspPlist').innerHTML = '<div class="empty">No modules match these filters.</div>'; return }
     var pages = Math.max(1, Math.ceil(rows.length / PAGE)); listState.page = Math.min(listState.page, pages)
-    $('aspPlist').innerHTML = '<div class="asp-grid">' + rows.slice((listState.page - 1) * PAGE, listState.page * PAGE).map(function (p) {
-      var s = { asp: p.id }
-      return '<div class="asp-card"><h3>' + navLink(s, p.name) + '</h3>' +
-        '<div class="desc">' + (p.description ? esc(p.description) : '<span class="muted">No description</span>') + '</div>' +
-        '<div class="stats">' + stat(p.groupCount, 'Groups') + stat(p.testCaseCount, 'Test cases') + stat(p.trailCount, 'AutoSims') + '</div>' +
-        '<div class="meta">Created ' + esc(fmtDate(p.createdAt)) + ' · Updated ' + esc(fmtDate(p.updatedAt)) + '</div>' +
-        '<div class="actions"><a class="btn btn-ghost btn-sm" href="' + esc(urlFor(s)) + '" data-asp-nav="' + esc(JSON.stringify(s)) + '">View</a>' +
-        '<button class="btn btn-ghost btn-sm" data-edit="' + esc(p.id) + '">Edit</button>' +
-        '<button class="btn btn-ghost btn-sm btn-danger" data-del="' + esc(p.id) + '">Delete</button></div></div>'
-    }).join('') + '</div>' + pager(listState.page, pages, rows.length, 'p')
+    var page = rows.slice((listState.page - 1) * PAGE, listState.page * PAGE)
+    $('aspPlist').innerHTML = (listState.view === 'table'
+      ? moduleTableHtml(page)
+      : '<div class="mb-grid">' + page.map(moduleCardHtml).join('') + '</div>') + pager(listState.page, pages, rows.length, 'p')
     var byId = function (id) { return listData.find(function (p) { return p.id === id }) }
     $('aspPlist').querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { editProject(byId(b.dataset.edit)) } })
-    $('aspPlist').querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { deleteProject(byId(b.dataset.del), true) } })
+    $('aspPlist').querySelectorAll('[data-run]').forEach(function (b) { b.onclick = function () { go({ asp: b.dataset.run, tab: 'test-cases' }) } })
     bindPager('p', function (n) { listState.page = n; drawList() })
   }
+
   // ── New module wizard (steps 1-2 of 4) ─────────────────────────────────────────
   // 1 = name + description, 2 = which path to add. Steps 3-4 (test case form, run view) plug in at wizNext.
   var WIZ_PATHS = [   // TODO: replace with the paths AutoSims already knows once that list has an API
@@ -1620,63 +2556,312 @@
   async function renderProject(apId, tab) {
     await loadProject(apId)
     var p = cur.project
-    crumbs([navLink({ asp: 'list' }, 'Modules'), '<span>' + esc(p.name) + '</span>'], { to: { asp: 'list' }, label: 'Back to Modules' })
+    crumbs([], { to: { asp: 'list' }, label: 'Back to Modules' })   // the back link already says where this goes; the trail repeated it
     var nDrafts = draftDocs().length
-    var TABS = [['overview', 'Overview'], ['credentials', 'Credentials'], ['groups', 'Test Case Groups'], ['test-cases', 'Test Cases'], ['drafts', 'Drafts' + (nDrafts ? ' (' + nDrafts + ')' : '')]]
-    if (tab === 'requirements') tab = 'test-cases'   // the Requirements tab was removed: extracted test cases live under Test Cases
+    // Counts ride on the tab itself, so the shape of the module is readable without opening each one.
+    var TABS = [['overview', 'Overview', null, IC.grid], ['credentials', 'Credentials', cur.accounts.length, IC.key],
+      [WORK_TAB, 'Groups & Test cases', p.groupCount + p.testCaseCount, IC.folder],
+      // Renamed on request. What it lists is unchanged: uploaded documents part-way through
+      // becoming test cases, each resumable.
+      ['drafts', 'Execution History', nDrafts || null, IC.history]]
+    tab = normTab(tab)   // ?asp_tab=groups | test-cases | requirements all open the merged tab
     if (!TABS.some(function (t) { return t[0] === tab })) tab = 'overview'
+    var code = modCode(p)
     $('aspMain').innerHTML =
-      '<div class="head"><div><h1>' + esc(p.name) + '</h1>' + (p.description ? '<p class="lead">' + esc(p.description) + '</p>' : '') + '</div>' +
-      '<div class="actions"><button class="btn btn-ghost" id="aspPEdit">Edit</button><button class="btn btn-ghost btn-danger" id="aspPDel">Delete</button></div></div>' +
-      '<div class="asp-tabs" role="tablist">' + TABS.map(function (t) { return '<button class="asp-tab" role="tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === tab) + '">' + t[1] + '</button>' }).join('') + '</div>' +
+      '<div class="head md-head"><div><h1>' + esc(p.name) + (code ? '<span class="md-code">#' + esc(code) + '</span>' : '') + '</h1>' +
+      (p.description ? '<p class="lead" title="' + esc(p.description) + '">' + esc(p.description) + '</p>' : '') + '</div>' +
+      '<div class="actions" id="aspHeadActs">' + headActsHtml(tab) + '</div></div>' +
+      '<div class="asp-tabs md-tabs" role="tablist">' + TABS.map(function (t) {
+        return '<button class="asp-tab md-tab" role="tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === tab) + '">' +
+          mbSvg(t[3], 15) + esc(t[1]) + (t[2] ? '<span class="md-tab-n">' + esc(t[2]) + '</span>' : '') + '</button>'
+      }).join('') + '</div>' +
       '<section id="aspTab"></section>'
-    $('aspPEdit').onclick = function () { editProject(p) }
-    $('aspPDel').onclick = function () { deleteProject(p, false) }
+    bindHeadActs()
     $('aspMain').querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { switchTab(b.dataset.tab) } })
     drawTab(tab)
   }
+  // The header's action belongs to the tab you are on: the design puts "+ Add credential" where
+  // Edit / Delete Module sit everywhere else.
+  function headActsHtml(tab) {
+    if (normTab(tab) === 'credentials') {
+      return role === 'admin'
+        ? '<button class="btn asp-cta" id="aspCredAdd">' + mbSvg('<path d="M12 5v14M5 12h14"/>', 15) + 'Add credential</button>'
+        : ''
+    }
+    if (normTab(tab) === WORK_TAB) {
+      return '<button class="btn md-btn" id="aspGAdd">' + mbSvg('<path d="M12 5v14M5 12h14"/>', 15) + 'New group</button>' +
+        // Two ways to make test cases, so the button that makes them offers both. Upload &
+        // Extract used to hide in the filter menu, which is for filters.
+        '<div class="tc-menu md-newtc" data-tc-menu>' +
+        '<button class="btn asp-cta tc-menu-btn" id="aspTcAddHead" aria-haspopup="menu" aria-expanded="false">' +
+        mbSvg('<path d="M12 5v14M5 12h14"/>', 15) + 'New Test case' + mbSvg(IC.chev, 15) + '</button>' +
+        '<div class="tc-menu-pop" role="menu" hidden>' +
+        '<button type="button" role="menuitem" id="aspTcAddOne" title="Fill in one test case: name, start URL and its steps">' + mbSvg(IC.pencil, 15) + 'Create manually</button>' +
+        '<button type="button" role="menuitem" id="aspTcExtract" title="Create test cases from a requirements document (PDF, DOCX, TXT)">' + ui('upload', 15) + 'Upload &amp; Extract</button>' +
+        '</div></div>'
+    }
+    return '<button class="btn md-btn" id="aspPEdit">' + mbSvg(IC.pencil, 15) + 'Edit Module</button>' +
+      '<button class="btn md-btn md-btn-danger" id="aspPDel">' + mbSvg(IC.trash, 15) + 'Delete Module</button>'
+  }
+  function bindHeadActs() {
+    var p = cur.project
+    if ($('aspPEdit')) $('aspPEdit').onclick = function () { editProject(p) }
+    if ($('aspPDel')) $('aspPDel').onclick = function () { deleteProject(p, false) }
+    if ($('aspGAdd')) $('aspGAdd').onclick = function () { groupForm(null) }
+    if ($('aspTcAddOne')) $('aspTcAddOne').onclick = function () { openTestCaseWizard() }
+    if ($('aspTcExtract')) $('aspTcExtract').onclick = function () { uxOpen() }
+    // The header is re-rendered on every tab switch, so its menu is bound here, not once.
+    bindTcMenus()
+  }
   function switchTab(tab) {
+    tab = normTab(tab)
     history.replaceState(null, '', urlFor({ asp: cur.project.id, tab: tab }))
     $('aspMain').querySelectorAll('[data-tab]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.tab === tab)) })
+    if ($('aspHeadActs')) { $('aspHeadActs').innerHTML = headActsHtml(tab); bindHeadActs() }
     drawTab(tab)
   }
   async function refreshTab(tab) { await loadProject(cur.project.id); drawTab(tab) }
+  // The design shows one "Groups & Test Cases" tab. Both bodies still render themselves, each into
+  // its own half, so every action inside them keeps working and their URLs keep resolving.
+  var WORK_TAB = 'work'
+  function normTab(tab) {
+    return (tab === 'groups' || tab === 'test-cases' || tab === 'requirements') ? WORK_TAB : tab
+  }
+  function drawWork() { drawTestCases('aspTab') }
   function drawTab(tab) {
+    tab = normTab(tab)
     if (tab === 'credentials') return drawCreds()
-    if (tab === 'groups') return drawGroups()
-    if (tab === 'test-cases') return drawTestCases()
+    if (tab === WORK_TAB) return drawWork()
     if (tab === 'drafts') return drawDrafts()
-    var p = cur.project
-    $('aspTab').innerHTML = '<div class="asp-card"><div class="stats" style="margin-bottom:16px">' +
-      stat(p.groupCount, 'Test case groups') + stat(p.testCaseCount, 'Test cases') + stat(p.trailCount, 'AutoSims') + stat(cur.accounts.length, 'Credentials') + '</div>' +
-      '<dl class="kv"><dt>Name</dt><dd>' + esc(p.name) + '</dd><dt>Description</dt><dd>' + (p.description ? esc(p.description) : '<span class="muted">None</span>') + '</dd>' +
-      '<dt>Created</dt><dd>' + esc(fmtDate(p.createdAt)) + (p.createdBy ? ' <span class="muted">by ' + esc(p.createdBy) + '</span>' : '') + '</dd><dt>Last updated</dt><dd>' + esc(fmtDate(p.updatedAt)) + '</dd></dl></div>'
+    return drawOverview()
+  }
+
+  // ── Module overview ───────────────────────────────────────────────────────────
+  // Four measures across the top, then the module's own details beside a chart of where its test
+  // cases actually sit. Every figure is read off the loaded module; none is a placeholder.
+  function mdNames(list, key) {
+    var names = list.map(function (x) { return x[key] }).filter(Boolean)
+    if (!names.length) return ''
+    return names.length <= 3 ? names.join(', ') : names.slice(0, 2).join(', ') + ' +' + (names.length - 2) + ' more'
+  }
+  /** The TEST CASES caption: every bucket named, including the ones that have never run. */
+  function mdCaseBreakdown(p) {
+    var bits = []
+    if (p.testCasesPassing) bits.push({ t: p.testCasesPassing + ' passing', tone: 'ok' })
+    if (p.testCasesFlaky) bits.push({ t: p.testCasesFlaky + ' flaky', tone: 'warn' })
+    if (p.testCasesFailing) bits.push({ t: p.testCasesFailing + ' failing', tone: 'bad' })
+    var notRun = Math.max(0, p.testCaseCount - p.testCasesPassing - p.testCasesFlaky - p.testCasesFailing)
+    if (notRun) bits.push({ t: notRun + ' not run', tone: 'idle' })
+    return bits.length ? bits : [{ t: 'No test cases yet', tone: 'idle' }]
+  }
+  /** The AUTOSIMS caption. The design shows "last run / average duration"; neither is loaded here,
+   *  so this reports what is: the pass rate over finished Walks and how many ran in the last day. */
+  function mdRunCaption(p) {
+    if (!p.trailCount) return [{ t: 'None yet', tone: 'idle' }]
+    var bits = []
+    if (p.runsFinished) bits.push({ t: pct(p.runsPassed, p.runsFinished) + '% pass', tone: pct(p.runsPassed, p.runsFinished) >= 95 ? 'ok' : 'warn' })
+    if (p.runsActive) bits.push({ t: p.runsActive + ' in flight', tone: 'warn' })
+    bits.push({ t: p.runsToday + ' in last 24 hrs', tone: 'idle' })
+    return bits
+  }
+  function mdKpis(c) {
+    var p = c.project
+    return [
+      { k: 'Test case groups', v: p.groupCount, unit: p.groupCount === 1 ? 'Group' : 'Groups', ic: IC.folder, tone: 'ind',
+        sub: [{ t: mdNames(c.groups, 'name') || 'No groups yet', tone: 'idle' }] },
+      { k: 'Test cases', v: p.testCaseCount, unit: p.testCaseCount === 1 ? 'Spec' : 'Specs', ic: IC.specs, tone: 'ind',
+        sub: mdCaseBreakdown(p) },
+      { k: 'AutoSims', v: p.trailCount, unit: p.trailCount === 1 ? 'AutoSim' : 'AutoSims', ic: IC.sims, tone: 'amb',
+        sub: mdRunCaption(p) },
+      { k: 'Credentials', v: c.accounts.length, unit: c.accounts.length === 1 ? 'Vaulted' : 'Vaulted', ic: IC.lock, tone: 'grn',
+        sub: [{ t: mdNames(c.accounts, 'displayName') || 'No credentials yet', tone: 'idle' }] },
+    ]
+  }
+  function mdKpisHtml(c) {
+    return '<div class="md-kpis">' + mdKpis(c).map(function (s) {
+      return '<div class="md-kpi"><div class="md-kpi-head"><span class="md-kpi-k">' + esc(s.k) + '</span>' +
+        '<span class="md-kpi-ic i-' + s.tone + '">' + mbSvg(s.ic, 16) + '</span></div>' +
+        '<div class="md-kpi-v">' + esc(s.v) + '<span>' + esc(s.unit) + '</span></div>' +
+        '<div class="md-kpi-s">' + s.sub.map(function (b) { return '<span class="tn-' + b.tone + '">' + esc(b.t) + '</span>' }).join('<i>\u00b7</i>') + '</div></div>'
+    }).join('') + '</div>'
+  }
+
+  /** Test cases per group: one bar per group, plus the ungrouped ones gathered at the end.
+   *  Counts come from the loaded module, so the chart follows the data with nothing hardcoded. */
+  function mdGroupBars(c) {
+    var total = c.testCases.length
+    var bars = c.groups.map(function (g) {
+      return { id: g.id, label: g.name, n: c.testCases.filter(function (t) { return t.groupId === g.id }).length, grouped: true }
+    })
+    var loose = c.testCases.filter(function (t) { return !t.groupId }).length
+    if (loose) bars.push({ id: null, label: 'Ungrouped', n: loose, grouped: false })
+    bars.sort(function (a, b) { return b.n - a.n || (a.grouped === b.grouped ? a.label.localeCompare(b.label) : a.grouped ? -1 : 1) })
+    var top = bars.reduce(function (m, b) { return Math.max(m, b.n) }, 0)
+    return bars.map(function (b, i) {
+      // Bars are scaled to the BIGGEST group so a small one is still a visible bar; the percentage
+      // beside it is its share of every test case in the module, which is what the number means.
+      return {
+        id: b.id, label: b.label, n: b.n, grouped: b.grouped, c: 'a' + (i % 4),
+        width: top ? Math.round((b.n / top) * 100) : 0,
+        share: total ? Math.round((b.n / total) * 100) : 0,
+      }
+    })
+  }
+  /** What the bar says on hover — the count in full, which the bar itself only approximates. */
+  function mdBarTitle(b, total) {
+    return b.label + ' \u00b7 ' + b.n + ' of ' + total + (total === 1 ? ' test case' : ' test cases') + ' (' + b.share + '%)'
+  }
+  // ── The donut ────────────────────────────────────────────────────────────────
+  // Drawn as real arc paths rather than a dashed circle: an arc's geometry is exactly the slice,
+  // so hovering one hits that slice and nothing else. No charting library is pulled in for this.
+  var RING = { cx: 50, cy: 50, r: 36, w: 15, gap: 0.03 }   // gap in radians, so slices read apart
+  function mdRingPoint(a) {
+    return { x: +(RING.cx + RING.r * Math.cos(a)).toFixed(2), y: +(RING.cy + RING.r * Math.sin(a)).toFixed(2) }
+  }
+  function mdRingArc(a0, a1) {
+    var p0 = mdRingPoint(a0), p1 = mdRingPoint(a1)
+    return 'M' + p0.x + ' ' + p0.y + ' A' + RING.r + ' ' + RING.r + ' 0 ' + ((a1 - a0) > Math.PI ? 1 : 0) + ' 1 ' + p1.x + ' ' + p1.y
+  }
+  /** One slice per group that HAS test cases, sized by its count; groups with none cannot be drawn
+   *  but still appear in the legend. Starts at twelve o'clock and runs clockwise. */
+  function mdDonut(c) {
+    var bars = mdGroupBars(c), total = c.testCases.length
+    var drawn = bars.filter(function (b) { return b.n > 0 })
+    var acc = -Math.PI / 2   // twelve o'clock
+    var segs = drawn.map(function (b) {
+      var sweep = (b.n / total) * Math.PI * 2
+      // One slice filling the ring has no two ends to separate, so it keeps the whole circle.
+      var gap = drawn.length > 1 ? Math.min(RING.gap, sweep / 3) : 0
+      var seg = { id: b.id, label: b.label, n: b.n, share: b.share, c: b.c, full: drawn.length === 1, d: mdRingArc(acc + gap / 2, acc + sweep - gap / 2) }
+      acc += sweep
+      return seg
+    })
+    return { total: total, segs: segs, legend: bars }
+  }
+  function mdGroupChartHtml(c) {
+    var d = mdDonut(c), total = d.total
+    if (!d.legend.length || !total) {
+      return '<div class="md-panel"><h3>' + mbSvg(IC.chart, 16) + 'Test Cases by Group' +
+        '<span class="md-tag">' + esc(total) + (total === 1 ? ' test case' : ' test cases') + '</span></h3>' +
+        '<div class="empty">' + (total ? 'No test case groups yet. Group this module\u2019s test cases to see how they are spread.'
+          : 'No test cases yet. Add some to see how this module is spread across its groups.') + '</div></div>'
+    }
+    var ring = '<svg class="md-ring" viewBox="0 0 100 100" role="img" aria-label="Test cases by group">' +
+      '<circle class="md-ring-bg" cx="' + RING.cx + '" cy="' + RING.cy + '" r="' + RING.r + '" stroke-width="' + RING.w + '"/>' +
+      d.segs.map(function (g) {
+        var label = esc(mdBarTitle(g, total))
+        var shape = g.full
+          ? '<circle class="md-slice ' + g.c + '" cx="' + RING.cx + '" cy="' + RING.cy + '" r="' + RING.r + '" stroke-width="' + RING.w + '"'
+          : '<path class="md-slice ' + g.c + '" d="' + g.d + '" stroke-width="' + RING.w + '"'
+        return shape + ' data-tip="' + label + '" role="listitem" aria-label="' + label + '"></' + (g.full ? 'circle' : 'path') + '>'
+      }).join('') + '</svg><div class="md-tip" role="tooltip" hidden></div>'
+    var legend = '<ul class="md-legend">' + d.legend.map(function (b) {
+      var inner = '<span class="md-key ' + b.c + '"></span><span class="md-legend-l">' + esc(b.label) + '</span>' +
+        '<span class="md-legend-n">' + esc(b.n) + '<i>(' + esc(b.share) + '%)</i></span>'
+      return '<li title="' + esc(mdBarTitle(b, total)) + '">' + (b.id
+        ? '<button type="button" class="md-legend-row is-go" data-md-group="' + esc(b.id) + '">' + inner + '</button>'
+        : '<span class="md-legend-row">' + inner + '</span>') + '</li>'
+    }).join('') + '</ul>'
+    return '<div class="md-panel"><h3>' + mbSvg(IC.chart, 16) + 'Test Cases by Group' +
+      '<span class="md-tag">' + esc(total) + (total === 1 ? ' test case' : ' test cases') + '</span></h3>' +
+      '<div class="md-donut"><div class="md-ring-wrap">' + ring +
+      '<div class="md-ring-mid"><b>' + esc(total) + '</b><span>Total Test Cases</span></div></div>' + legend + '</div></div>'
+  }
+  function mdDetailsHtml(p) {
+    var row = function (ic, label, value) {
+      return '<dt>' + mbSvg(ic, 14) + esc(label) + '</dt><dd>' + value + '</dd>'
+    }
+    return '<div class="md-panel"><h3>' + mbSvg(IC.info, 16) + 'Module Details</h3>' +
+      '<dl class="kv md-kv">' +
+      row(IC.tag, 'Name', esc(p.name)) +
+      row(IC.doc, 'Description', p.description ? esc(p.description) : '<span class="muted">None</span>') +
+      row(IC.calendar, 'Created', esc(fmtDate(p.createdAt)) + (p.createdBy ? ' <span class="md-who">' + esc(p.createdBy) + '</span>' : '')) +
+      row(IC.clock, 'Last Updated', esc(fmtDate(p.updatedAt))) +
+      '</dl></div>'
+  }
+  function drawOverview() {
+    $('aspTab').innerHTML = mdKpisHtml(cur) +
+      '<div class="md-split">' + mdDetailsHtml(cur.project) + mdGroupChartHtml(cur) + '</div>'
+    // A bar opens the merged tab filtered to that group — the same jump its row in the group list makes.
+    $('aspTab').querySelectorAll('[data-md-group]').forEach(function (b) {
+      b.onclick = function () { tcState.group = b.dataset.mdGroup; tcState.page = 1; switchTab(WORK_TAB) }
+    })
+    bindDonutTip()
+  }
+  /** Our own tooltip for the ring. The browser's native one is black, slow to appear and cannot be
+   *  styled, so the slices carry data-tip and this follows the pointer inside the ring. */
+  function bindDonutTip() {
+    var wrap = $('aspTab').querySelector('.md-ring-wrap'); if (!wrap) return
+    var tip = wrap.querySelector('.md-tip'); if (!tip) return
+    var place = function (e) {
+      var box = wrap.getBoundingClientRect()
+      tip.style.left = (e.clientX - box.left) + 'px'
+      tip.style.top = (e.clientY - box.top) + 'px'
+    }
+    wrap.querySelectorAll('.md-slice').forEach(function (el) {
+      el.addEventListener('mouseenter', function (e) { tip.textContent = el.getAttribute('data-tip'); tip.hidden = false; place(e) })
+      el.addEventListener('mousemove', place)
+      el.addEventListener('mouseleave', function () { tip.hidden = true })
+    })
   }
 
   // ── Credentials (existing Test Accounts API; secrets are write-only) ─────────
+  // ── Credentials: one panel of configured logins, filterable by scope ──
+  var credState = { scope: 'all' }
+  var CRED_TYPES = { password: 'Password', otp: 'One-time code', token: 'API token' }
+  function credTypeLabel(shape) { return CRED_TYPES[shape] || shape }
+  var CRED_SCOPES = [{ value: 'all', label: 'All' }, { value: 'mine', label: 'This Module' }, { value: 'shared', label: 'Shared' }]
+  /** The rows the scope filter leaves visible. Scope is derived, not stored: a credential belongs
+   *  to this module when it carries its id, and is shared otherwise. */
+  function credVisible(rows, apId, st) {
+    return rows.filter(function (a) {
+      if (st.scope === 'mine') return a.autosimProjectId === apId
+      if (st.scope === 'shared') return a.autosimProjectId !== apId
+      return true
+    })
+  }
+  function credRowHtml(a, apId, isAdmin) {
+    var mine = a.autosimProjectId === apId, otp = a.authShape === 'otp'
+    return '<tr><td><b>' + esc(a.displayName) + '</b></td>' +
+      '<td class="cr-mono">' + esc(a.loginEmail) + '</td>' +
+      '<td><div class="cr-type"><span class="cr-dot"></span>' + esc(credTypeLabel(a.authShape)) + '</div>' +
+      (otp ? '<div class="cr-secret muted">n/a</div>' : '<div class="cr-secret" aria-label="hidden">\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022</div>') + '</td>' +
+      '<td>' + (mine ? 'This Module' : 'Shared') + '</td>' +
+      '<td class="cr-when">' + esc(fmtDate(a.updatedAt)) + '</td>' +
+      '<td class="cr-acts">' + (isAdmin ? '<div class="actions">' +
+        '<button class="btn btn-ghost btn-sm" data-cedit="' + esc(a.id) + '">Edit</button>' +
+        (otp ? '' : '<button class="btn btn-ghost btn-sm" data-cpw="' + esc(a.id) + '">Update password</button>') +
+        '<button class="btn btn-ghost btn-sm" data-cscope="' + esc(a.id) + '">' + (mine ? 'Make shared' : 'Use only here') + '</button>' +
+        '<button class="btn btn-ghost btn-sm btn-danger" data-cdel="' + esc(a.id) + '">Delete</button></div>' : '') + '</td></tr>'
+  }
   function drawCreds() {
     var isAdmin = role === 'admin', apId = cur.project.id, rows = cur.accounts
     var base = '/api/projects/' + encodeURIComponent(cur.projectId) + '/test-accounts'
+    var shown = credVisible(rows, apId, credState)
     $('aspTab').innerHTML =
-      '<p class="note">Store as many logins as this module needs, each with its own reference name. Passwords are encrypted and never shown again after saving. ' +
-      '<b>Shared</b> credentials are available to every module. <a href="/autosims/auth?project=' + esc(encodeURIComponent(cur.projectId)) + '">Verify a login</a></p>' +
-      (isAdmin ? '<div class="toolbar"><button class="btn btn-indigo" id="aspCredAdd">+ Add credentials</button></div>' : '<p class="note">Only project admins can add or change credentials.</p>') +
-      (rows.length ? '<div class="table-wrap"><table><thead><tr><th>Reference name</th><th>Email / username</th><th>Type</th><th>Password</th><th>Scope</th><th>Updated</th><th></th></tr></thead><tbody>' +
-        rows.map(function (a) {
-          var mine = a.autosimProjectId === apId
-          return '<tr><td><b>' + esc(a.displayName) + '</b></td><td>' + esc(a.loginEmail) + '</td><td>' + esc(a.authShape) + '</td>' +
-            '<td>' + (a.authShape === 'otp' ? '<span class="muted">n/a</span>' : '<span aria-label="hidden">••••••••</span>') + '</td>' +
-            '<td>' + (mine ? '<span class="asp-pill green">This module</span>' : '<span class="asp-pill">Shared</span>') + '</td>' +
-            '<td class="muted">' + esc(fmtDate(a.updatedAt)) + '</td><td><div class="actions">' +
-            (isAdmin ? '<button class="btn btn-ghost btn-sm" data-cedit="' + esc(a.id) + '">Edit</button>' +
-              (a.authShape !== 'otp' ? '<button class="btn btn-ghost btn-sm" data-cpw="' + esc(a.id) + '">Update password</button>' : '') +
-              '<button class="btn btn-ghost btn-sm" data-cscope="' + esc(a.id) + '">' + (mine ? 'Make shared' : 'Use only here') + '</button>' +
-              '<button class="btn btn-ghost btn-sm btn-danger" data-cdel="' + esc(a.id) + '">Delete</button>' : '') +
-            '</div></td></tr>'
-        }).join('') + '</tbody></table></div>'
-        : '<div class="empty">No credentials yet. Add the login an AutoSim should use for this module.</div>')
+      // Three unrelated facts and a call to action used to run together in one wrapping
+      // paragraph, which read as an accident. They are now three things of three kinds: a
+      // titled count, one short line of policy, and the action as a button beside the filters.
+      '<div class="md-panel cr-panel"><div class="cr-head"><div class="cr-head-l">' +
+      '<h3>' + mbSvg(IC.key, 16) + 'Configured Keys &amp; Logins' +
+      (rows.length ? '<span class="cr-n">' + rows.length + '</span>' : '') + '</h3>' +
+      '<p class="cr-note">Encrypted on save, never shown again' +
+      '<span class="cr-sep" aria-hidden="true"></span><b>Shared</b> credentials work in every module</p></div>' +
+      '<div class="cr-filters">' +
+      '<a class="cr-verify" href="/autosims/auth?project=' + esc(encodeURIComponent(cur.projectId)) + '">' +
+      mbSvg(IC.check, 15) + 'Verify a login</a>' +
+      mbDropdownHtml('crscope', 'Filter by scope', CRED_SCOPES, credState.scope, { prefix: 'Status: ', search: false }) +
+      '</div></div>' +
+      // A permission state is not part of the policy sentence; it gets its own strip.
+      (isAdmin ? '' : '<div class="cr-locked">' + mbSvg(IC.lock, 14) + 'Only project admins can add or change credentials.</div>') +
+      (!rows.length ? '<div class="empty">No credentials yet. Add the login an AutoSim should use for this module.</div>'
+        : !shown.length ? '<div class="empty">No credentials match this filter.</div>'
+          : '<div class="table-wrap cr-table"><table><thead><tr><th>Reference name</th><th>Email / username</th><th>Type</th><th>Scope</th><th>Updated</th><th></th></tr></thead><tbody>' +
+            shown.map(function (a) { return credRowHtml(a, apId, isAdmin) }).join('') + '</tbody></table></div>') +
+      '</div>'
+    bindDropdown('crscope', function (v) { credState.scope = v; drawCreds() })
     var acc = function (id) { return rows.find(function (a) { return a.id === id }) }
-    if ($('aspCredAdd')) $('aspCredAdd').onclick = function () {
+    if ($('aspCredAdd')) $('aspCredAdd').onclick = function () {   // the button lives in the page header
       openForm({
         title: 'Add credentials', okLabel: 'Save credentials',
         fields: [
@@ -1724,41 +2909,27 @@
   }
 
   // ── Groups ────────────────────────────────────────────────────────────────────
-  function drawGroups() {
+  // ── Test case groups ──────────────────────────────────────────────────────────
+  // The grid of group cards is gone: the grouped view already lists every group with its count.
+  // What the cards owned lives on: creating a group is a header action, and editing or deleting
+  // one is on that group's own section head.
+  function groupCount(gid) { return cur.testCases.filter(function (t) { return t.groupId === gid }).length }
+  function groupOf(id) { return cur.groups.find(function (g) { return g.id === id }) }
+  function groupForm(g) {
     var apBase = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
-    var count = function (gid) { return cur.testCases.filter(function (t) { return t.groupId === gid }).length }
-    var ungrouped = count(null)
-    $('aspTab').innerHTML = '<div class="toolbar"><button class="btn btn-indigo" id="aspGAdd">+ New group</button></div>' +
-      (cur.groups.length || ungrouped ? '<div class="asp-grid">' + cur.groups.map(function (g) {
-        return '<div class="asp-card"><h3>' + esc(g.name) + '</h3><div class="desc">' + (g.description ? esc(g.description) : '<span class="muted">No description</span>') + '</div>' +
-          '<div class="stats">' + stat(count(g.id), 'Test cases') + '</div><div class="actions">' +
-          '<button class="btn btn-ghost btn-sm" data-gview="' + esc(g.id) + '">View test cases</button><button class="btn btn-ghost btn-sm" data-gedit="' + esc(g.id) + '">Edit</button>' +
-          '<button class="btn btn-ghost btn-sm btn-danger" data-gdel="' + esc(g.id) + '">Delete</button></div></div>'
-      }).join('') +
-        '<div class="asp-card"><h3>Ungrouped</h3><div class="desc muted">Test cases not in any group.</div><div class="stats">' + stat(ungrouped, 'Test cases') + '</div>' +
-        '<div class="actions"><button class="btn btn-ghost btn-sm" data-gview="none">View test cases</button></div></div></div>'
-        : '<div class="empty">No groups yet. Groups keep large modules tidy, for example Login Scenarios or Payment Scenarios.</div>')
-    var grp = function (id) { return cur.groups.find(function (g) { return g.id === id }) }
-    var form = function (g) {
-      openForm({
-        title: g ? 'Edit group' : 'New group', okLabel: g ? 'Save' : 'Create group',
-        fields: [{ key: 'name', label: 'Group name', required: true, max: 80, value: g && g.name }, { key: 'description', label: 'Description', type: 'textarea', max: 2000, value: g && g.description }],
-        submit: async function (v) {
-          if (g) await api('PATCH', apBase + '/groups/' + encodeURIComponent(g.id), v); else await api('POST', apBase + '/groups', v)
-          toast(g ? 'Group updated' : 'Group created'); refreshTab('groups')
-        }
-      })
-    }
-    $('aspGAdd').onclick = function () { form(null) }
-    $('aspTab').querySelectorAll('[data-gedit]').forEach(function (b) { b.onclick = function () { form(grp(b.dataset.gedit)) } })
-    $('aspTab').querySelectorAll('[data-gview]').forEach(function (b) { b.onclick = function () { tcState.group = b.dataset.gview; tcState.page = 1; switchTab('test-cases') } })
-    $('aspTab').querySelectorAll('[data-gdel]').forEach(function (b) {
-      b.onclick = function () {
-        var g = grp(b.dataset.gdel)
-        confirmDanger('Delete group "' + g.name + '"?', 'Its ' + plural(count(g.id), 'test case') + ' will become ungrouped. No test cases or AutoSims are deleted.', 'Delete group',
-          async function () { await api('DELETE', apBase + '/groups/' + encodeURIComponent(g.id)); toast('Group deleted'); refreshTab('groups') })
+    openForm({
+      title: g ? 'Edit group' : 'New group', okLabel: g ? 'Save' : 'Create group',
+      fields: [{ key: 'name', label: 'Group name', required: true, max: 80, value: g && g.name }, { key: 'description', label: 'Description', type: 'textarea', max: 2000, value: g && g.description }],
+      submit: async function (v) {
+        if (g) await api('PATCH', apBase + '/groups/' + encodeURIComponent(g.id), v); else await api('POST', apBase + '/groups', v)
+        toast(g ? 'Group updated' : 'Group created'); refreshTab(WORK_TAB)
       }
     })
+  }
+  function groupDelete(g) {
+    var apBase = '/api/autosim-projects/' + encodeURIComponent(cur.project.id)
+    confirmDanger('Delete group "' + g.name + '"?', 'Its ' + plural(groupCount(g.id), 'test case') + ' will become ungrouped. No test cases or AutoSims are deleted.', 'Delete group',
+      async function () { await api('DELETE', apBase + '/groups/' + encodeURIComponent(g.id)); toast('Group deleted'); refreshTab(WORK_TAB) })
   }
 
   // ── Test cases ────────────────────────────────────────────────────────────────
@@ -1899,26 +3070,140 @@
       api('PATCH', reqBase() + '/requirement-docs/' + encodeURIComponent(d.docId), { last_step: step }).catch(function () { })
     })
   }
-  function drawTestCases() {
-    $('aspTab').innerHTML = '<div class="toolbar"><input type="search" id="aspTq" placeholder="Search test cases" aria-label="Search test cases" value="' + esc(tcState.q) + '">' +
-      '<select id="aspTgroup" aria-label="Group"><option value="all">All groups</option><option value="none">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>' }).join('') + '</select>' +
-      '<select id="aspTstatus" aria-label="Status"><option value="all">Any status</option><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select>' +
-      '<select id="aspTcategory" aria-label="Category"><option value="all">All categories</option>' + Object.keys(CATEGORY).map(function (k) { return '<option value="' + k + '">' + CATEGORY[k] + '</option>' }).join('') + '</select>' +
-      '<div class="asp-datesearch"><button type="button" class="asp-datesearch-ic" id="aspTdateSearchBtn" aria-label="Search by date" title="Search by date">' + ui('search', 14) + '</button>' +
-      '<input type="date" id="aspTdatePick" aria-label="Pick or type a date" title="Type a date (day / month / year) or click the calendar to pick one" max="' + esc(todayStr()) + '"></div>' +
-      '<button class="btn btn-ghost" id="aspTcExtract" title="Create test cases from a requirements document (PDF, DOCX, TXT)">' + ui('upload', 15) + ' Upload &amp; Extract</button>' +
-      '<button class="btn btn-indigo" id="aspTcAdd">+ New test case</button></div><div id="aspTcList"></div>'
+  var TC_STATUS_OPTS = [{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' },
+    { value: 'draft', label: 'Draft' }, { value: 'archived', label: 'Archived' }]
+  function tcCategoryOpts() {
+    return [{ value: 'all', label: 'All categories' }]
+      .concat(Object.keys(CATEGORY).map(function (k) { return { value: k, label: CATEGORY[k] } }))
+  }
+
+  // ── Date filter ───────────────────────────────────────────────────────────────
+  // A month grid of our own. <input type="date"> opens the operating system's picker, which no
+  // stylesheet can reach, so it would always look like a different product than the page it is on.
+  var tcCal = { year: 0, month: 0 }   // the month the grid is showing, not the chosen day
+  var TC_DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+  var TC_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+  function tcIso(y, m, d) { return y + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + d).slice(-2) }
+  function tcDateLabel(iso) {
+    if (!iso) return 'Any date'
+    var p = String(iso).split('-')
+    return p.length === 3 ? Number(p[2]) + ' ' + TC_MONTHS[Number(p[1]) - 1].slice(0, 3) + ' ' + p[0] : iso
+  }
+  function tcDateFieldHtml() {
+    return '<div class="tc-date" data-tc-menu><button type="button" class="tc-date-btn tc-menu-btn" aria-haspopup="dialog" aria-expanded="false">' +
+      mbSvg(IC.calendar, 15) + '<span class="tc-date-l">' + esc(tcDateLabel(tcState.customDate)) + '</span></button>' +
+      '<div class="tc-menu-pop tc-cal" role="dialog" aria-label="Filter by created date" hidden></div></div>'
+  }
+  /** The visible month, as a grid. Days outside it are shown faint so the weeks stay whole. */
+  function tcCalHtml() {
+    var y = tcCal.year, m = tcCal.month
+    var first = new Date(y, m, 1), lead = first.getDay()
+    var days = new Date(y, m + 1, 0).getDate(), prevDays = new Date(y, m, 0).getDate()
+    var today = new Date(), todayIso = tcIso(today.getFullYear(), today.getMonth(), today.getDate())
+    var cells = []
+    for (var i = 0; i < lead; i++) cells.push({ d: prevDays - lead + 1 + i, out: true })
+    for (var d = 1; d <= days; d++) cells.push({ d: d, iso: tcIso(y, m, d) })
+    while (cells.length % 7) cells.push({ d: cells.length - lead - days + 1, out: true })
+    return '<div class="tc-cal-head"><b>' + TC_MONTHS[m] + ' ' + y + '</b>' +
+      '<button type="button" class="asp-ibtn" data-cal-step="-1" aria-label="Previous month">' + mbSvg('<path d="m15 18-6-6 6-6"/>', 15) + '</button>' +
+      '<button type="button" class="asp-ibtn" data-cal-step="1" aria-label="Next month">' + mbSvg('<path d="m9 18 6-6-6-6"/>', 15) + '</button></div>' +
+      '<div class="tc-cal-grid">' + TC_DOW.map(function (w) { return '<span class="tc-cal-dow">' + w + '</span>' }).join('') +
+      cells.map(function (c) {
+        if (c.out) return '<span class="tc-cal-out">' + c.d + '</span>'
+        var cls = 'tc-cal-d' + (c.iso === tcState.customDate ? ' is-on' : '') + (c.iso === todayIso ? ' is-today' : '')
+        var future = c.iso > todayIso
+        return '<button type="button" class="' + cls + '" data-cal-pick="' + c.iso + '"' + (future ? ' disabled' : '') + '>' + c.d + '</button>'
+      }).join('') + '</div>' +
+      '<div class="tc-cal-foot"><button type="button" data-cal-clear>Clear</button><button type="button" data-cal-today>Today</button></div>'
+  }
+  function tcDateRefresh() {
+    var root = document.querySelector('#aspRoot .tc-date'); if (!root) return
+    root.querySelector('.tc-date-l').textContent = tcDateLabel(tcState.customDate)
+    root.classList.toggle('is-set', !!tcState.customDate)
+  }
+  function bindTcDateField(onPick) {
+    var root = document.querySelector('#aspRoot .tc-date'); if (!root) return
+    var pop = root.querySelector('.tc-cal')
+    var seed = tcState.customDate ? tcState.customDate.split('-') : null
+    var now = new Date()
+    tcCal = seed ? { year: Number(seed[0]), month: Number(seed[1]) - 1 } : { year: now.getFullYear(), month: now.getMonth() }
+    var paint = function () {
+      pop.innerHTML = tcCalHtml()
+      pop.querySelectorAll('[data-cal-step]').forEach(function (b) {
+        b.onclick = function (e) {
+          e.stopPropagation()
+          var m = tcCal.month + Number(b.getAttribute('data-cal-step'))
+          tcCal = { year: tcCal.year + Math.floor(m / 12), month: ((m % 12) + 12) % 12 }
+          paint()
+        }
+      })
+      pop.querySelectorAll('[data-cal-pick]').forEach(function (b) {
+        b.onclick = function () { tcState.customDate = b.getAttribute('data-cal-pick'); tcMenuCloseAll(null); tcDateRefresh(); onPick() }
+      })
+      pop.querySelector('[data-cal-clear]').onclick = function () { tcState.customDate = ''; tcMenuCloseAll(null); tcDateRefresh(); onPick() }
+      pop.querySelector('[data-cal-today]').onclick = function () {
+        var t = new Date(); tcState.customDate = tcIso(t.getFullYear(), t.getMonth(), t.getDate())
+        tcMenuCloseAll(null); tcDateRefresh(); onPick()
+      }
+    }
+    paint()
+    root.querySelector('.tc-date-btn').addEventListener('click', function () { if (!pop.hidden) paint() })
+    tcDateRefresh()
+  }
+  /** Keep the \u22ee badge honest after a filter changes without the toolbar being rebuilt. */
+  function tcNavHtml() {
+    return '<div class="tc-more-menu">' +
+      '<button type="button" class="btn btn-ghost tc-menu-btn" id="aspTcMore" aria-expanded="false"' +
+      ' aria-label="More filters">' + mbSvg(IC.dots, 16) + '</button></div>'
+  }
+  function drawTestCases(host) {
+    var tHost = tcHost = host || 'aspTab'   // the merged Groups & Test Cases tab renders both into their own halves
+    var groupOpts = [{ value: 'all', label: 'All groups' }, { value: 'none', label: 'Ungrouped' }]
+      .concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } }))
+    $(tHost).innerHTML = '<div class="md-panel tc-panel"><div class="toolbar tc-bar"><input type="search" id="aspTq" placeholder="Search test cases or groups…" aria-label="Search test cases" value="' + esc(tcState.q) + '">' +
+      '<div class="mb-seg tc-seg" role="tablist" aria-label="Test case layout">' +
+      [['grouped', 'Grouped', IC.grouped], ['flat', 'Flat Table', IC.flat]].map(function (v) {
+        return '<button type="button" role="tab" data-tc-view="' + v[0] + '" aria-selected="' + (tcState.view === v[0]) + '">' + mbSvg(v[2], 14) + v[1] + '</button>'
+      }).join('') + '</div>' +
+      // The group filter reads as a refinement of the layout you just chose, so it follows it.
+      mbDropdownHtml('tcgroup', 'Filter by group', groupOpts, tcState.group, { searchPlaceholder: 'Search groups' }) +
+      // The design's sixth slot ("Authenticated & Public") is the date filter here: a calendar is
+      // what people actually reach for on this list.
+      mbDropdownHtml('tcstatus', 'Filter by status', TC_STATUS_OPTS, tcState.status, { search: false }) +
+      mbDropdownHtml('tccat', 'Filter by category', tcCategoryOpts(), tcState.category, { search: false }) +
+      tcDateFieldHtml() +
+      (tcState.view === 'grouped' ? '<button class="btn btn-ghost" id="aspTcCollapse">Collapse all</button>' : '') +
+      // Last on the bar. Below ~1440 the row wraps and the ⋮ is what drops to line two.
+      tcNavHtml() +
+      '</div><div id="aspTcList"></div></div>'
+    try { var v = localStorage.getItem(TC_VIEW_KEY); if (v === 'grouped' || v === 'flat') tcState.view = v } catch (e) { }
     if (tcState.group !== 'all' && tcState.group !== 'none' && !cur.groups.some(function (g) { return g.id === tcState.group })) tcState.group = 'all'
-    $('aspTgroup').value = tcState.group; $('aspTstatus').value = tcState.status; $('aspTcategory').value = tcState.category; $('aspTdatePick').value = tcState.customDate
     $('aspTq').oninput = function () { tcState.q = this.value; tcState.page = 1; drawTcRows() }
-    $('aspTgroup').onchange = function () { tcState.group = this.value; tcState.page = 1; drawTcRows() }
-    $('aspTstatus').onchange = function () { tcState.status = this.value; tcState.page = 1; drawTcRows() }
-    $('aspTcategory').onchange = function () { tcState.category = this.value; tcState.page = 1; drawTcRows() }
-    var applyCustomDate = function () { tcState.customDate = $('aspTdatePick').value; tcState.page = 1; drawTcRows() }
-    $('aspTdatePick').onchange = applyCustomDate
-    $('aspTdateSearchBtn').onclick = applyCustomDate
-    $('aspTcAdd').onclick = function () { openTestCaseWizard() }
-    $('aspTcExtract').onclick = function () { uxOpen() }
+    bindDropdown('tcgroup', function (v) { tcState.group = v; tcState.page = 1; ddSetValue('tcgroup', groupOpts, v); drawTcRows() })
+    bindDropdown('tcstatus', function (v) { tcState.status = v; tcState.page = 1; ddSetValue('tcstatus', TC_STATUS_OPTS, v); drawTcRows() })
+    bindDropdown('tccat', function (v) { tcState.category = v; tcState.page = 1; ddSetValue('tccat', tcCategoryOpts(), v); drawTcRows() })
+    bindTcDateField(function () { tcState.page = 1; drawTcRows() })
+    $('aspTcMore').onclick = function () {
+      tcState.navOpen = !tcState.navOpen
+      this.setAttribute('aria-expanded', String(tcState.navOpen))
+      this.parentNode.classList.toggle('open', tcState.navOpen)
+      drawTcRows()
+    }
+    if ($('aspTcAdd')) $('aspTcAdd').onclick = function () { openTestCaseWizard() }   // now lives in the page header
+    bindTcMenus()   // the ⋮ filter menu uses the same open/close behaviour as a row's
+    $(tHost).querySelectorAll('[data-tc-view]').forEach(function (b) {
+      b.onclick = function () {
+        tcState.view = b.getAttribute('data-tc-view'); tcState.page = 1
+        try { localStorage.setItem(TC_VIEW_KEY, tcState.view) } catch (e) { }
+        drawTestCases(host)   // the toolbar itself changes with the view
+      }
+    })
+    if ($('aspTcCollapse')) $('aspTcCollapse').onclick = function () {
+      // "Collapse all" becomes "Expand all" once everything is shut — one button, both ways.
+      var anyOpen = tcGroupsOf(tcFiltered()).some(function (g) { return !tcState.collapsed[g.key] })
+      tcGroupsOf(tcFiltered()).forEach(function (g) { tcState.collapsed[g.key] = anyOpen })
+      drawTcRows()
+    }
     drawTcRows()
   }
   function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
@@ -1930,46 +3215,439 @@
     var start = d.getTime()
     return [start, start + 86400000]
   }
-  function drawTcRows() {
+  var TC_PAGE = 20
+  /** The test cases the toolbar's filters leave visible. Both views read from this one list, so
+   *  switching view never changes which test cases you are looking at. */
+  /** The keys of the groups whose NAME matches the query — real group ids, plus '_none' for the
+   *  Ungrouped section, which is labelled in the UI and so has to be searchable too.
+   *  Null-prototype: a group called "constructor" must not match every query. */
+  function tcGroupMatches(q) {
+    var hit = Object.create(null)
+    cur.groups.forEach(function (g) { if (String(g.name || '').toLowerCase().indexOf(q) >= 0) hit[g.id] = true })
+    if ('ungrouped'.indexOf(q) >= 0) hit._none = true
+    return hit
+  }
+  function tcFiltered() {
     var q = tcState.q.trim().toLowerCase()
     var customRange = tcCustomDateRange(tcState.customDate)
-    var rows = cur.testCases.filter(function (t) {
-      if (q && (t.name + ' ' + t.description).toLowerCase().indexOf(q) < 0) return false
+    // "Search test cases or groups" is what the box promises, so a group name has to match its
+    // whole section. Without this, typing a group's name returned nothing at all.
+    var groupHit = q ? tcGroupMatches(q) : null
+    return cur.testCases.filter(function (t) {
+      // `|| ''`: a null description used to stringify to "undefined", so searching that word
+      // matched every test case that had no description.
+      if (q && !groupHit[t.groupId || '_none'] &&
+        (t.name + ' ' + (t.description || '')).toLowerCase().indexOf(q) < 0) return false
       if (tcState.group === 'none' && t.groupId) return false
       if (tcState.group !== 'all' && tcState.group !== 'none' && t.groupId !== tcState.group) return false
       if (tcState.status !== 'all' && t.status !== tcState.status) return false
       if (tcState.category !== 'all' && (t.category || 'functional') !== tcState.category) return false
       return !customRange || (t.createdAt >= customRange[0] && t.createdAt < customRange[1])
     })
+  }
+  /** Those test cases split into their groups, in group order, with the ungrouped ones last.
+   *  A group the filters emptied is left out — an empty section says nothing. */
+  function tcGroupsOf(rows) {
+    var out = cur.groups.map(function (g) {
+      return { key: g.id, id: g.id, name: g.name, rows: rows.filter(function (t) { return t.groupId === g.id }) }
+    })
+    var loose = rows.filter(function (t) { return !t.groupId })
+    if (loose.length) out.push({ key: '_none', id: null, name: 'Ungrouped', rows: loose })
+    return out.filter(function (g) { return g.rows.length })
+  }
+  function tcGroupSummary(g) {
+    var sims = g.rows.reduce(function (n, t) { return n + t.trailCount }, 0)
+    return g.rows.length + (g.rows.length === 1 ? ' test case' : ' test cases') + ' \u00b7 ' + sims + (sims === 1 ? ' AutoSim' : ' AutoSims')
+  }
+  /** The selected test cases that the filters still show. Selecting rows, then filtering them away,
+   *  must not leave an action pointed at something off screen. */
+  function tcSelected(rows) { return rows.filter(function (t) { return tcSel[t.id] }) }
+  /** The bar that appears once something is selected.
+   *  Run Selected starts ONE run: the box reserves a single walk slot, so a second trigger is a
+   *  409. With several selected it starts the first and says so, rather than firing N requests
+   *  that would all fail but one. */
+  /** One bar, one shape: the ⋮ and a tick in a row both open this. With nothing ticked it says
+   *  so and its actions are disabled — the same bar, not a second one with different contents. */
+  function tcSelBarHtml(n, first) {
+    if (!n && !tcState.navOpen) return ''
+    var off = n ? '' : ' disabled'
+    return '<div class="tc-selbar" role="region" aria-label="Selection actions">' +
+      '<span class="tc-selbar-n">' + n + '</span>' +
+      '<span class="tc-selbar-t">' + (n === 1 ? 'test case selected' : 'test cases selected') +
+      (n ? '' : ' \u2014 tick a row to act on it') + '</span>' +
+      (n ? '<button type="button" class="tc-selbar-x" data-sel-none>Deselect all</button>' : '') +
+      '<span class="tc-selbar-sep"></span>' +
+      '<button type="button" class="tc-selbar-go" data-sel-run' + off +
+      (n > 1 && first ? ' title="Runs happen one at a time \u2014 this starts \u201c' + esc(first.name) + '\u201d"' : '') +
+      '>' + mbSvg(IC.play, 12) + 'Run Selected (' + n + ')</button>' +
+      '<button type="button" data-sel-move' + off + '>' + mbSvg(IC.grid, 14) + 'Move to Group</button>' +
+      '<button type="button" data-sel-status' + off + '>' + mbSvg(IC.sliders, 14) + 'Change Status</button>' +
+      '<button type="button" data-sel-cat' + off + '>' + mbSvg(IC.tag, 14) + 'Change Category</button>' +
+      '<button type="button" data-sel-csv' + off + '>' + mbSvg(IC.download, 14) + 'Export (CSV)</button>' +
+      '<button type="button" class="is-bad" data-sel-del' + off + '>' + mbSvg(IC.trash, 14) + 'Delete</button>' +
+      '</div>'
+  }
+  function drawTcRows() {
+    var rows = tcFiltered()
     if (!cur.testCases.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases yet. Create one, then add AutoSims to it.</div>'; return }
     if (!rows.length) { $('aspTcList').innerHTML = '<div class="empty">No test cases match these filters.</div>'; return }
-    var pages = Math.max(1, Math.ceil(rows.length / 20)); tcState.page = Math.min(tcState.page, pages)
-    var opts = function (sel) { return '<option value="">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === sel ? ' selected' : '') + '>' + esc(g.name) + '</option>' }).join('') }
-    var pageStart = (tcState.page - 1) * 20
-    $('aspTcList').innerHTML = '<div class="table-wrap"><table><thead><tr><th class="asp-tc-num">#</th><th>Test case</th><th>Start URL</th><th>Group</th><th>Category</th><th>Login</th><th>Status</th><th>AutoSims</th><th>Created</th><th>Updated</th><th></th></tr></thead><tbody>' +
-      rows.slice(pageStart, tcState.page * 20).map(function (t, i) {
-        var c = credOf(t)
-        // Created from an uploaded requirements document (Upload & Extract) → AI badge.
-        var ai = t.requirementId ? ' <span class="asp-ai" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : ''
-        return '<tr><td class="muted asp-tc-num">' + (pageStart + i + 1) + '</td><td><div class="asp-tcname">' + navLink({ asp: cur.project.id, tc: t.id }, t.name) + ai + '</div></td>' +
-          '<td class="muted"><div class="asp-url"' + (t.startUrl ? ' title="' + esc(t.startUrl) + '"' : '') + '>' + (t.startUrl ? esc(t.startUrl.replace(/^https?:\/\//, '')) : '<span style="color:var(--amber)">Not set</span>') + '</div></td>' +
-          '<td><select data-move="' + esc(t.id) + '" aria-label="Move ' + esc(t.name) + ' to group">' + opts(t.groupId) + '</select></td>' +
-          '<td><span class="asp-pill">' + esc(categoryLabel(t.category)) + '</span></td>' +
-          '<td>' + (c ? '<span class="asp-pill green">' + esc(c.name) + '</span>' : '<span class="muted">None</span>') + '</td>' +
-          '<td><span class="asp-pill ' + esc(t.status) + '">' + esc(t.status) + '</span></td><td>' + t.trailCount + '</td>' +
-          '<td class="muted asp-nowrap">' + esc(fmtDate(t.createdAt)) + '</td><td class="muted asp-nowrap">' + esc(fmtDate(t.updatedAt)) + '</td>' +
-          '<td><div class="asp-tc-acts">' +
-          '<button type="button" class="asp-ibtn" data-tedit="' + esc(t.id) + '" title="Edit" aria-label="Edit ' + esc(t.name) + '">' + ui('pencil', 15) + '</button>' +
-          '<button type="button" class="asp-ibtn danger" data-tdel="' + esc(t.id) + '" title="Delete" aria-label="Delete ' + esc(t.name) + '">' + ui('trash', 15) + '</button>' +
-          '</div></td></tr>'
-      }).join('') + '</tbody></table></div>' + pager(tcState.page, pages, rows.length, 't')
-    var tcOf = function (id) { return cur.testCases.find(function (t) { return t.id === id }) }
-    $('aspTcList').querySelectorAll('[data-move]').forEach(function (s) {
-      s.onchange = async function () {
-        s.disabled = true
-        try { await moveTestCase(tcOf(s.dataset.move), s.value); await refreshTab('test-cases') } catch (e) { toast(e.message, true); s.disabled = false }
+    var picked = tcSelected(rows)
+    $('aspTcList').innerHTML = (tcState.view === 'grouped' ? tcGroupedHtml(rows) : tcFlatHtml(rows)) + tcSelBarHtml(picked.length, picked[0])
+    bindTcRows()
+    bindTcSelection(rows, picked)
+  }
+  function bindTcSelection(rows, picked) {
+    var host = $('aspTcList')
+    host.querySelectorAll('[data-tc-pick]').forEach(function (b) {
+      b.onchange = function () { tcSel[b.getAttribute('data-tc-pick')] = b.checked || undefined; drawTcRows() }
+    })
+    host.querySelectorAll('[data-tc-pickall]').forEach(function (b) {
+      b.onchange = function () {
+        var ids = b.getAttribute('data-tc-pickall').split(',').filter(Boolean)
+        ids.forEach(function (id) { tcSel[id] = b.checked || undefined })
+        drawTcRows()
       }
     })
+    host.querySelectorAll('[data-tc-play]').forEach(function (b) {
+      // STATIC, same as Run group: no run-one-test-case endpoint exists yet.
+      b.onclick = function () { toast('Running a test case from the list is not available yet.') }
+    })
+    host.querySelectorAll('[data-tc-run]').forEach(function (b) {
+      // STATIC placeholder. A button that silently does nothing reads as broken, so it is
+      // honest about not being wired up yet.
+      b.onclick = function () { toast('Running a whole group is not available yet.') }
+    })
+    host.querySelectorAll('[data-tc-add]').forEach(function (b) {
+      // Both flows prefill their group from tcState.group, so point that at this section first.
+      b.onclick = function () { tcState.group = b.getAttribute('data-tc-add') || 'none'; openTestCaseWizard() }
+    })
+    host.querySelectorAll('[data-tc-extract]').forEach(function (b) {
+      b.onclick = function () { tcState.group = b.getAttribute('data-tc-extract') || 'none'; uxOpen() }
+    })
+    if (!picked.length) return
+    var ids = picked.map(function (t) { return t.id })
+    var bulk = async function (label, fn) {
+      var done = 0, failed = []
+      for (var i = 0; i < picked.length; i++) {
+        try { await fn(picked[i]); done++ } catch (e) { failed.push(picked[i].name + ': ' + e.message) }
+      }
+      // Every failure is named: a bulk action that half-worked must say which half.
+      toast(failed.length ? done + ' of ' + picked.length + ' ' + label + '. Failed — ' + failed.slice(0, 3).join('; ') : done + ' ' + label, !!failed.length)
+      ids.forEach(function (id) { delete tcSel[id] })
+      await refreshTab(WORK_TAB)
+    }
+    host.querySelector('[data-sel-none]').onclick = function () { ids.forEach(function (id) { delete tcSel[id] }); drawTcRows() }
+    // Run Selected: start the first selection's AutoSim, then open its test case, where the run
+    // history is live. No AutoSim recorded yet → still open it, because recording starts there.
+    host.querySelector('[data-sel-run]').onclick = async function () {
+      var b = this, was = b.innerHTML, t = picked[0]
+      var auto = (cur.trails || []).filter(function (r) { return r.testCaseId === t.id })[0] || null
+      if (!auto) {
+        toast('No AutoSim recorded for \u201c' + t.name + '\u201d yet \u2014 record one here.')
+        go({ asp: cur.project.id, tc: t.id }); return
+      }
+      b.disabled = true; b.textContent = 'Starting\u2026'
+      try {
+        await api('POST', '/api/trails/' + encodeURIComponent(auto.id) + '/walk')
+        toast(picked.length > 1 ? 'Runs happen one at a time \u2014 started \u201c' + t.name + '\u201d.' : 'Run started')
+        go({ asp: cur.project.id, tc: t.id })
+      } catch (e) {
+        // Stay put on a failure: navigating away would hide the reason and lose the selection.
+        toast(e.status === 409 ? 'Another AutoSim run is in progress. Try again when it finishes.' : e.message, true)
+        b.disabled = false; b.innerHTML = was
+      }
+    }
+    host.querySelector('[data-sel-move]').onclick = function () {
+      openForm({
+        title: 'Move ' + plural(picked.length, 'test case') + ' to a group', okLabel: 'Move',
+        fields: [{ key: 'group_id', label: 'Group', type: 'dd', value: '', options: [{ value: '', label: 'Ungrouped' }].concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } })) }],
+        submit: function (v) { return bulk('moved', function (t) { return moveTestCase(t, v.group_id) }) },
+      })
+    }
+    host.querySelector('[data-sel-status]').onclick = function () {
+      openForm({
+        title: 'Change status of ' + plural(picked.length, 'test case'), okLabel: 'Change status',
+        fields: [{ key: 'status', label: 'Status', type: 'dd', value: 'active', options: [{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }, { value: 'archived', label: 'Archived' }] }],
+        submit: function (v) {
+          return bulk('updated', function (t) { return api('PATCH', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/test-cases/' + encodeURIComponent(t.id), { status: v.status }) })
+        },
+      })
+    }
+    host.querySelector('[data-sel-cat]').onclick = function () {
+      openForm({
+        title: 'Change category of ' + plural(picked.length, 'test case'), okLabel: 'Change category',
+        // Built from CATEGORY, the same source the chips and the filter read, so the three
+        // cannot offer different sets. 'All categories' is a filter, never a value to set.
+        fields: [{ key: 'category', label: 'Category', type: 'dd', value: picked[0].category || 'functional',
+          options: Object.keys(CATEGORY).map(function (k) { return { value: k, label: CATEGORY[k] } }) }],
+        submit: function (v) {
+          return bulk('updated', function (t) { return api('PATCH', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/test-cases/' + encodeURIComponent(t.id), { category: v.category }) })
+        },
+      })
+    }
+    host.querySelector('[data-sel-csv]').onclick = function () { tcExportCsv(picked) }
+    host.querySelector('[data-sel-del]').onclick = function () {
+      confirmDanger('Delete ' + plural(picked.length, 'test case') + '?',
+        'Their AutoSims stay in this module, unassigned to a test case. No AutoSims are deleted.', 'Delete test cases',
+        function () {
+          return bulk('deleted', function (t) { return api('DELETE', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/test-cases/' + encodeURIComponent(t.id)) })
+        })
+    }
+  }
+  /** CSV of exactly what is selected. Built here: the rows are already loaded, so this costs no
+   *  request, and every value is quoted so a comma or a quote in a name cannot shift the columns. */
+  function tcCsv(rows) {
+    var cell = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"' }
+    var head = ['Name', 'Group', 'Status', 'Category', 'Start URL', 'AutoSims', 'Created', 'Updated']
+    return [head.map(cell).join(',')].concat(rows.map(function (t) {
+      return [t.name, t.groupId ? groupName(t.groupId) : 'Ungrouped', t.status, categoryLabel(t.category),
+        t.startUrl || '', t.trailCount, fmtDate(t.createdAt), fmtDate(t.updatedAt)].map(cell).join(',')
+    })).join('\r\n')
+  }
+  function tcExportCsv(rows) {
+    var blob = new Blob([tcCsv(rows)], { type: 'text/csv;charset=utf-8' })
+    var a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'test-cases-' + (cur.project.name || 'module').replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.csv'
+    document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(function () { URL.revokeObjectURL(a.href) }, 1000)
+    toast(plural(rows.length, 'test case') + ' exported')
+  }
+  /** Every group as its own collapsible section. Long groups are capped so one huge group cannot
+   *  render thousands of rows; the link hands off to the flat view filtered to that group. */
+  function tcGroupedHtml(rows) {
+    return tcGroupsOf(rows).map(function (g) {
+      var open = !tcState.collapsed[g.key]
+      var shown = g.rows.slice(0, TC_PAGE)
+      return '<section class="tc-group' + (open ? '' : ' is-shut') + '">' +
+        '<div class="tc-group-bar">' +
+        '<button type="button" class="tc-group-head" data-tc-fold="' + esc(g.key) + '" aria-expanded="' + open + '">' +
+        mbSvg(IC.chev, 15) + '<span class="tc-group-n">' + esc(g.name) + '</span>' +
+        // The count belongs beside the name it counts, not adrift at the far edge.
+        '<span class="tc-group-s">' + esc(tcGroupSummary(g)) + '</span></button>' +
+        '<div class="tc-group-acts">' +
+        // Figma order: Add Test case, then Run Group. Both are plain bordered buttons of the
+        // same weight; only the play glyph carries the accent colour.
+        // Both ways in, same as the page header's New Test case. The chosen group is set on
+        // tcState first, which is where BOTH flows read their default group from — so a
+        // document extracted from this section's button lands in this section.
+        '<div class="tc-menu tc-addmenu" data-tc-menu>' +
+        '<button type="button" class="tc-gbtn tc-menu-btn" aria-haspopup="menu" aria-expanded="false"' +
+        ' aria-label="Add a test case to ' + esc(g.name) + '">' +
+        mbSvg(IC.plus, 14) + 'Add Test case' + mbSvg(IC.chev, 14) + '</button>' +
+        '<div class="tc-menu-pop" role="menu" hidden>' +
+        '<button type="button" role="menuitem" data-tc-add="' + esc(g.id || '') + '">' + mbSvg(IC.pencil, 15) + 'Create manually</button>' +
+        '<button type="button" role="menuitem" data-tc-extract="' + esc(g.id || '') + '">' + ui('upload', 15) + 'Upload &amp; Extract</button>' +
+        '</div></div>' +
+        // STATIC for now: there is no run-a-whole-group endpoint yet, so the handler says so
+        // rather than pretending. Wire it to that endpoint when it lands; the markup need not change.
+        '<button type="button" class="tc-gbtn tc-run" data-tc-run="' + esc(g.key) + '"' +
+        ' title="Run every test case in ' + esc(g.name) + '">' + mbSvg(IC.play, 12) + 'Run Group</button>' +
+        // Rename and delete move into the overflow menu rather than disappearing: Ungrouped is not
+        // a real group, so it gets no menu at all.
+        (g.id
+          ? '<div class="tc-menu" data-tc-menu><button type="button" class="asp-ibtn tc-menu-btn" aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More actions for group ' + esc(g.name) + '">' + mbSvg(IC.dots, 16) + '</button>' +
+            '<div class="tc-menu-pop" role="menu" hidden>' +
+            '<button type="button" role="menuitem" data-gedit="' + esc(g.id) + '">' + mbSvg(IC.pencil, 14) + 'Rename group</button>' +
+            '<button type="button" role="menuitem" class="is-bad" data-gdel="' + esc(g.id) + '">' + mbSvg(IC.trash, 14) + 'Delete group</button>' +
+            '</div></div>'
+          : '') +
+        '</div></div>' +
+        (open ? tcTableHtml(shown, false) +
+          (g.rows.length > shown.length
+            ? '<div class="tc-more">Showing ' + shown.length + ' of ' + g.rows.length +
+              ' \u00b7 <button type="button" class="tc-more-go" data-tc-all="' + esc(g.id || 'none') + '">View all in this group</button></div>'
+            : '')
+          : '') + '</section>'
+    }).join('')
+  }
+  function tcFlatHtml(rows) {
+    var pages = Math.max(1, Math.ceil(rows.length / TC_PAGE)); tcState.page = Math.min(tcState.page, pages)
+    var start = (tcState.page - 1) * TC_PAGE
+    return tcTableHtml(rows.slice(start, start + TC_PAGE), true) + pager(tcState.page, pages, rows.length, 't')
+  }
+  /** The shared table. `showGroup` adds the Group column — redundant inside a group section. */
+  // ── the list's cells, one helper each ──────────────────────────────────────────────────────
+  /** "#TC-001" — the test case's stored per-module number. '' until applySchema has numbered it. */
+  function tcCode(t) {
+    var n = Number(t && t.seq) || 0
+    return n > 0 ? '#TC-' + (n < 1000 ? ('00' + n).slice(-3) : String(n)) : ''
+  }
+  /** The category's class suffix. Whitelisted, so the value can only ever name a rule we ship —
+   *  an unknown category falls back to functional rather than emitting a dead class. */
+  var TC_CATS = ['functional', 'smoke', 'regression', 'api']
+  function tcCatKey(c) { return TC_CATS.indexOf(c) >= 0 ? c : 'functional' }
+  function tcHostOf(t) {
+    try { return t.startUrl ? new URL(t.startUrl).hostname.toLowerCase() : '' } catch (e) { return '' }
+  }
+  /** The environment a host names, when it names one. Unknown hosts get NO label rather than a
+   *  guess — calling someone's unrecognised host "Production" would be a claim we cannot make. */
+  function tcEnvLabel(host) {
+    if (!host) return ''
+    if (/(^|\.)localhost$|^127\.0\.0\.1$|^0\.0\.0\.0$/.test(host)) return 'Local'
+    if (/(^|[.\-])(qa\d*)([.\-]|$)/.test(host)) return 'QA'
+    if (/(^|[.\-])(staging|stage|stg)([.\-]|$)/.test(host)) return 'Staging'
+    if (/(^|[.\-])(uat)([.\-]|$)/.test(host)) return 'UAT'
+    if (/(^|[.\-])(dev|develop)([.\-]|$)/.test(host)) return 'Dev'
+    if (/(^|[.\-])(test|tst)([.\-]|$)/.test(host)) return 'Test'
+    return ''
+  }
+  function tcEnvLine(t) {
+    var host = tcHostOf(t); if (!host) return ''
+    var label = tcEnvLabel(host)
+    return label ? label + ' \u00b7 ' + host : host
+  }
+  /** { pct, runs, tone } for the pass-rate cell. finished === 0 is "never run", which is NOT 0%:
+   *  a test case nobody has run has not failed. */
+  function tcPassRate(t) {
+    var fin = Number(t.runsFinished) || 0, ok = Number(t.runsPassed) || 0
+    if (!fin) return null
+    var p = Math.round((ok / fin) * 100)
+    return { pct: p, passed: ok, finished: fin, tone: p >= 90 ? 'good' : p >= 70 ? 'warn' : 'bad' }
+  }
+  function tcRateCellHtml(t) {
+    var r = tcPassRate(t)
+    if (!r) return '<div class="tc-rate tc-rate-none">' + (t.trailCount ? 'Not run yet' : 'No AutoSims') + '</div>'
+    // Percentage and run count share the top line, the bar sits under both, as the design has it.
+    return '<div class="tc-rate tcr-' + r.tone + '">' +
+      '<div class="tc-rate-top"><span class="tc-rate-n">' + r.pct + '% pass</span>' +
+      '<span class="tc-rate-runs">' + r.passed + '/' + r.finished + ' runs</span></div>' +
+      '<div class="tc-rate-bar"><i style="width:' + r.pct + '%"></i></div></div>'
+  }
+  /** Credentials, with the glyph saying what kind: a lock for a stored secret, a person for a
+   *  one-time-code login, a globe for none at all. */
+  function tcCredCellHtml(t) {
+    var c = credOf(t)
+    if (!c) return '<div class="tc-cred tc-cred-none">' + mbSvg(IC.globe, 13) + 'None (Public)</div>'
+    var otp = c.authShape === 'otp'
+    return '<div class="tc-cred">' + mbSvg(otp ? IC.user : IC.lock, 13) +
+      '<span>' + esc(c.displayName || c.name || '') + (otp ? '' : ' <i>(Encrypted)</i>') + '</span></div>'
+  }
+  /** The group a test case is in, as a chip. It used to be a native <select> in every row of a
+   *  read-only column — a control the OS drew, repeated down the page. Moving a single test case
+   *  now lives in that row's ⋮, beside Edit and Delete. */
+  function tcGroupChipHtml(t) {
+    var name = t.groupId ? groupName(t.groupId) : ''
+    if (!name) return '<span class="tc-gchip tc-gchip-none">Ungrouped</span>'
+    return '<span class="tc-gchip" title="' + esc(name) + '">' + mbSvg(IC.folder, 13) + '<span>' + esc(name) + '</span></span>'
+  }
+  function tcTableHtml(rows, showGroup) {
+    var allOn = rows.length > 0 && rows.every(function (t) { return tcSel[t.id] })
+    return '<div class="table-wrap"><table class="tc-table"><thead><tr>' +
+      '<th class="tc-ck"><input type="checkbox" aria-label="Select all shown"' + (allOn ? ' checked' : '') +
+      ' data-tc-pickall="' + esc(rows.map(function (t) { return t.id }).join(',')) + '"></th>' +
+      '<th>Test case &amp; ID</th><th>Start URL &amp; environment</th>' +
+      (showGroup ? '<th>Group</th>' : '') +
+      '<th>Login credentials</th><th>Status</th><th>AutoSims pass rate</th>' +
+      '<th class="tc-actions-h">Actions / Run</th></tr></thead><tbody>' +
+      rows.map(function (t) {
+        // Created from an uploaded requirements document (Upload & Extract) → AI badge.
+        var ai = t.requirementId ? '<span class="asp-ai" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : ''
+        var on = !!tcSel[t.id], code = tcCode(t), env = tcEnvLine(t)
+        return '<tr' + (on ? ' class="is-sel"' : '') + '>' +
+          '<td class="tc-ck"><input type="checkbox" aria-label="Select ' + esc(t.name) + '"' + (on ? ' checked' : '') + ' data-tc-pick="' + esc(t.id) + '"></td>' +
+          // The name owns the first line and nothing else, so a long one wraps without pushing
+          // chips around. Everything that labels it — id, category, AI — is one quiet meta line
+          // underneath. Three stacked lines of mixed weight read as clutter; two do not.
+          '<td class="tc-c-name"><div class="tc-name-row">' + navLink({ asp: cur.project.id, tc: t.id }, t.name) + '</div>' +
+          // The design has no Created/Updated columns. Both dates stay reachable here rather than
+          // being dropped outright — the list filters on created date, so it must remain findable.
+          '<div class="tc-meta" title="Created ' + esc(fmtDate(t.createdAt)) + ' \u00b7 Updated ' + esc(fmtDate(t.updatedAt)) + '">' +
+          (code ? '<span class="tc-code">' + esc(code) + '</span>' : '') +
+          '<span class="tc-cat tc-cat-' + esc(tcCatKey(t.category)) + '">' + esc(categoryLabel(t.category)) + '</span>' +
+          ai + '</div></td>' +
+          '<td class="tc-c-url">' + (t.startUrl
+            ? '<div class="asp-url" title="' + esc(t.startUrl) + '">' + esc(t.startUrl) + '</div>' +
+              (env ? '<div class="tc-env">' + esc(env) + '</div>' : '')
+            : '<span style="color:var(--amber)">Not set</span>') + '</td>' +
+          (showGroup ? '<td>' + tcGroupChipHtml(t) + '</td>' : '') +
+          '<td>' + tcCredCellHtml(t) + '</td>' +
+          '<td><span class="asp-pill ' + esc(t.status) + '">' + esc(t.status) + '</span></td>' +
+          '<td>' + tcRateCellHtml(t) + '</td>' +
+          '<td><div class="asp-tc-acts tc-run-acts">' +
+          '<span class="tc-lastrun" title="Last run">' + esc(t.lastRunAt ? ago(t.lastRunAt) : '\u2014') + '</span>' +
+          // STATIC, like Run group: there is no run-one-test-case endpoint yet.
+          '<button type="button" class="tc-play" data-tc-play="' + esc(t.id) + '" title="Run ' + esc(t.name) + '" aria-label="Run ' + esc(t.name) + '">' + mbSvg(IC.play, 12) + '</button>' +
+          tcRowMenuHtml(t) + '</div></td></tr>'
+      }).join('') + '</tbody></table></div>'
+  }
+  /** The row's overflow menu. Every action the row used to show as its own icon is in here, so
+   *  nothing is lost — the row just stops carrying a button bar. */
+  function tcRowMenuHtml(t) {
+    return '<div class="tc-menu" data-tc-menu>' +
+      '<button type="button" class="asp-ibtn tc-menu-btn" aria-haspopup="menu" aria-expanded="false" ' +
+      'title="More actions" aria-label="More actions for ' + esc(t.name) + '">' + mbSvg(IC.dots, 16) + '</button>' +
+      '<div class="tc-menu-pop" role="menu" hidden>' +
+      '<button type="button" role="menuitem" data-topen="' + esc(t.id) + '">' + mbSvg(IC.arrow, 14) + 'Open test case</button>' +
+      '<button type="button" role="menuitem" data-tedit="' + esc(t.id) + '">' + mbSvg(IC.pencil, 14) + 'Edit</button>' +
+      '<button type="button" role="menuitem" data-tmove="' + esc(t.id) + '">' + mbSvg(IC.grid, 14) + 'Move to group</button>' +
+      '<button type="button" role="menuitem" class="is-bad" data-tdel="' + esc(t.id) + '">' + mbSvg(IC.trash, 14) + 'Delete</button>' +
+      '</div></div>'
+  }
+  function tcMenuCloseAll(except) {
+    document.querySelectorAll('#aspRoot [data-tc-menu]').forEach(function (m) {
+      if (m === except) return
+      m.classList.remove('open')
+      var pop = m.querySelector('.tc-menu-pop'); if (pop) pop.hidden = true
+      var b = m.querySelector('.tc-menu-btn'); if (b) b.setAttribute('aria-expanded', 'false')
+    })
+    document.querySelectorAll('#aspRoot .tc-group.menu-open').forEach(function (sec) {
+      if (!sec.querySelector('[data-tc-menu].open')) sec.classList.remove('menu-open')
+    })
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#aspRoot [data-tc-menu]')) tcMenuCloseAll(null)
+  })
+  /** Wires every overflow menu on the page — the toolbar's and each row's. Binding is marked on
+   *  the element, so calling this again after a row redraw cannot double-bind the toolbar's. */
+  function bindTcMenus() {
+    document.querySelectorAll('#aspRoot [data-tc-menu]').forEach(function (m) {
+      if (m.getAttribute('data-tc-bound')) return
+      m.setAttribute('data-tc-bound', '1')
+      var btn = m.querySelector('.tc-menu-btn'), pop = m.querySelector('.tc-menu-pop')
+      btn.onclick = function (e) {
+        e.stopPropagation()
+        var open = pop.hidden
+        tcMenuCloseAll(m)
+        m.classList.toggle('open', open); pop.hidden = !open; btn.setAttribute('aria-expanded', String(open))
+        // .tc-group clips to its rounded corners, so a popup that reaches past the section is
+        // cut off — the whole menu on a collapsed group, the lower half on the last row.
+        // Let the section overflow only while one of its menus is open.
+        var sec = m.closest && m.closest('.tc-group'); if (sec) sec.classList.toggle('menu-open', open)
+      }
+      m.onkeydown = function (e) { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); tcMenuCloseAll(null); btn.focus() } }
+      pop.querySelectorAll('[role=menuitem]').forEach(function (i) { i.addEventListener('click', function () { tcMenuCloseAll(null) }) })
+    })
+  }
+  function bindTcRows() {
+    var tcOf = function (id) { return cur.testCases.find(function (t) { return t.id === id }) }
+    $('aspTcList').querySelectorAll('[data-gedit]').forEach(function (b) { b.onclick = function () { groupForm(groupOf(b.dataset.gedit)) } })
+    $('aspTcList').querySelectorAll('[data-gdel]').forEach(function (b) { b.onclick = function () { groupDelete(groupOf(b.dataset.gdel)) } })
+    $('aspTcList').querySelectorAll('[data-tc-fold]').forEach(function (b) {
+      b.onclick = function () { var k = b.getAttribute('data-tc-fold'); tcState.collapsed[k] = !tcState.collapsed[k]; drawTcRows() }
+    })
+    // The markup emits data-tc-all; this bound [data-tc-more], which nothing renders, so
+    // "View all in this group" was a dead button from the day the two were renamed apart.
+    $('aspTcList').querySelectorAll('[data-tc-all]').forEach(function (b) {
+      b.onclick = function () {
+        tcState.group = b.getAttribute('data-tc-all'); tcState.view = 'flat'; tcState.page = 1
+        try { localStorage.setItem(TC_VIEW_KEY, 'flat') } catch (e) { }
+        drawTestCases(tcHostId())
+      }
+    })
+    $('aspTcList').querySelectorAll('[data-tmove]').forEach(function (b) {
+      b.onclick = function () {
+        var t = tcOf(b.dataset.tmove)
+        openForm({
+          title: 'Move “' + t.name + '” to a group', okLabel: 'Move',
+          fields: [{ key: 'group_id', label: 'Group', type: 'dd', value: t.groupId || '',
+            options: [{ value: '', label: 'Ungrouped' }].concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } })) }],
+          submit: async function (v) { await moveTestCase(t, v.group_id); await refreshTab('test-cases') },
+        })
+      }
+    })
+    bindTcMenus()
+    $('aspTcList').querySelectorAll('[data-topen]').forEach(function (b) { b.onclick = function () { go({ asp: cur.project.id, tc: b.dataset.topen }) } })
     $('aspTcList').querySelectorAll('[data-tedit]').forEach(function (b) { b.onclick = function () { testCaseForm(tcOf(b.dataset.tedit)) } })
     $('aspTcList').querySelectorAll('[data-tdel]').forEach(function (b) { b.onclick = function () { deleteTestCaseConfirm(tcOf(b.dataset.tdel), function () { refreshTab('test-cases') }) } })
     bindPager('t', function (n) { tcState.page = n; drawTcRows() })
@@ -2078,49 +3756,70 @@
     var tc = cur.testCases.find(function (t) { return t.id === tcId })
     if (!tc) { var e = new Error('This test case no longer exists.'); e.status = 404; throw e }
     var p = cur.project, P = encodeURIComponent(cur.projectId)
-    crumbs([navLink({ asp: 'list' }, 'Modules'), navLink({ asp: p.id }, p.name), navLink({ asp: p.id, tab: 'test-cases' }, 'Test Cases'), '<span>' + esc(tc.name) + '</span>'], { to: { asp: p.id, tab: 'test-cases' }, label: 'Back to Test Cases' })
+    crumbs([navLink({ asp: 'list' }, 'Modules'), navLink({ asp: p.id }, p.name), navLink({ asp: p.id, tab: 'test-cases' }, 'Test Cases'), '<span>' + esc(tc.name) + '</span>'])
     var auto = cur.trails.filter(function (t) { return t.testCaseId === tc.id })[0] || null
     var cred = credOf(tc)
     var tcBase = '/api/autosim-projects/' + encodeURIComponent(p.id) + '/test-cases/' + encodeURIComponent(tc.id)
 
-    var autoHtml = auto
-      ? '<div class="asp-card" style="margin-bottom:18px"><div class="head" style="margin-bottom:10px"><div>' +
-      '<div class="muted" style="font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em">AutoSim</div>' +
-      '<h2 style="font:500 20px var(--display);margin-top:2px">' + esc(auto.name) + ' <span class="asp-pill ' + esc(auto.status) + '">' + esc(auto.status) + '</span></h2></div>' +
-      '<div class="actions"><button class="btn btn-indigo" id="aspRun">Run</button>' +
-      (auto.status === 'draft' ? '<button class="btn btn-ghost" id="aspActivate" title="Active AutoSims can run on a schedule and file findings">Activate</button>' : '') +
-      '<button class="btn btn-ghost" id="aspRerecord">Re-record</button>' +
-      '<a class="btn btn-ghost" href="' + esc(tcBase + '/script?project=' + P) + '" download title="Playwright script; also importable on another Klavity server">Export script</a>' +
-      '<button class="btn btn-ghost btn-danger" id="aspUnlink">Remove</button></div></div>' +
-      '<p class="muted">Run replays the recorded script exactly, without AI. If your app changed and runs start failing, update the execution steps if needed, then Re-record to generate a new script. Past results are kept.</p>' +
-      (auto.status === 'draft' ? '<p class="muted" style="margin-top:6px">This AutoSim is a draft: you can run it now; activate it to run it on a schedule and file findings.</p>' : '') +
-      (auto.status === 'paused' ? '<p class="muted" style="margin-top:6px;color:var(--amber)">This AutoSim is paused in AutoSims. Resume it there to run it.</p>' : '') +
-      '</div>'
-      : '<div class="asp-card" style="margin-bottom:18px"><div class="head" style="margin-bottom:8px"><div>' +
-      '<h2 style="font:500 20px var(--display)">No AutoSim yet</h2>' +
-      '<p class="muted" style="margin-top:4px">Create AutoSim records these steps once and saves them as a script. After that, every run replays the script without AI.</p></div>' +
-      '<div class="actions"><button class="btn btn-ghost" id="aspImport" title="Use a script exported from Klavity (this or another server)">Import script</button><button class="btn btn-indigo" id="aspTcCreate">+ Create AutoSim</button></div></div></div>'
+    // ── the page, as the Figma lays it out ────────────────────────────────────────────────
+    // Header, five measures, run history, then steps beside configuration.
+    var runnerHtml = auto
+      ? '<div class="md-panel td-card"><div class="td-card-h"><h3>AutoSim runner</h3>' +
+        '<span class="asp-pill ' + esc(auto.status) + '">' + esc(auto.status) + '</span></div>' +
+        '<p class="td-runner-p">Replays the recorded script without AI. Re-record if your app changes.</p>' +
+        '<a class="td-btn td-btn-wide" href="' + esc(tcBase + '/script?project=' + P) + '" download' +
+        ' title="Playwright script; also importable on another Klavity server">' + mbSvg(IC.download, 14) + 'Export script</a>' +
+        (auto.status === 'draft' ? '<p class="td-runner-note">A draft runs on demand; activate it to run on a schedule and file findings.</p>' : '') +
+        (auto.status === 'paused' ? '<p class="td-runner-note td-warn">Paused in AutoSims. Resume it there to run it.</p>' : '') +
+        '</div>'
+      : '<div class="md-panel td-card"><div class="td-card-h"><h3>AutoSim runner</h3>' +
+        '<span class="asp-pill">None yet</span></div>' +
+        '<p class="td-runner-p">Create AutoSim records these steps once and saves them as a script. Every run after that replays the script without AI.</p>' +
+        '<button class="td-btn td-btn-wide td-btn-go" id="aspTcCreate">+ Create AutoSim</button>' +
+        '<button class="td-btn td-btn-wide" id="aspImport" title="Use a script exported from Klavity (this or another server)">Import script</button></div>'
 
     $('aspMain').innerHTML =
-      '<div class="head"><div><h1>' + esc(tc.name) + (tc.requirementId ? ' <span class="asp-ai" style="vertical-align:middle" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : '') + '</h1></div>' +
-      '<div class="actions"><button class="btn btn-ghost" id="aspTcEdit">Edit</button><button class="btn btn-ghost btn-danger" id="aspTcDel">Delete</button></div></div>' +
-      '<div class="asp-card" style="margin-bottom:18px"><dl class="kv">' +
-      '<dt>Start URL</dt><dd>' + (tc.startUrl ? '<a href="' + esc(tc.startUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--indigo)">' + esc(tc.startUrl) + '</a>' : '<span style="color:var(--amber)">Not set. Edit the test case to add where it starts.</span>') + '</dd>' +
-      (tc.preconditions ? '<dt>Preconditions</dt><dd><div class="steps">' + esc(tc.preconditions) + '</div></dd>' : '') +
-      '<dt>Execution steps</dt><dd>' + (tc.description ? '<div class="steps">' + esc(tc.description) + '</div>' : '<span class="muted">None yet. Edit the test case to describe what the AutoSim should do.</span>') + '</dd>' +
-      (tc.params && tc.params.length ? '<dt>Parameters</dt><dd>' + paramsSummary(tc.params) + '</dd>' : '') +
-      '<dt>Expected result</dt><dd>' + (tc.expectedResult ? '<div class="steps">' + esc(tc.expectedResult) + '</div>' : '<span class="muted">Not set. Add one so runs are validated against it.</span>') + '</dd>' +
-      (tc.requirementId ? '<dt>Requirement</dt><dd id="aspTcReq"><span class="muted">Loading…</span></dd>' : '') +
-      '<dt>Execution</dt><dd>' + (cred
-        ? 'With credentials: <b>' + esc(cred.name) + '</b> <span class="muted">(' + esc(cred.loginEmail) + ')</span>'
-        : (tc.testAccountId ? '<span style="color:var(--rose)">Its credentials are no longer available.</span> ' : 'Without credentials <span class="muted">(no login step)</span>')) + '</dd>' +
-      '<dt>Group</dt><dd><select id="aspTcGroup" aria-label="Group"><option value="">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === tc.groupId ? ' selected' : '') + '>' + esc(g.name) + '</option>' }).join('') + '</select></dd>' +
-      '<dt>Status</dt><dd><span class="asp-pill ' + esc(tc.status) + '">' + esc(tc.status) + '</span></dd>' +
-      '<dt>Last updated</dt><dd>' + esc(fmtDate(tc.updatedAt)) + '</dd></dl></div>' +
-      autoHtml +
-      '<div id="aspVal"></div>' +
-      '<h2 style="font:500 20px var(--display);margin-bottom:10px">Execution results</h2><div id="aspRuns"><div class="loading">Loading results…</div></div>'
-
+      '<div class="head td-head"><div><h1>' + esc(tc.name) +
+      ' <span class="asp-pill ' + esc(tc.status) + '">' + esc(tc.status) + '</span>' +
+      (tc.requirementId ? ' <span class="asp-ai" style="vertical-align:middle" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : '') + '</h1></div>' +
+      '<div class="actions td-acts">' +
+      (auto ? '<button class="td-btn td-btn-go" id="aspRun">' + mbSvg(IC.play, 12) + 'Run</button>' +
+        '<button class="td-btn" id="aspRerecord">' + mbSvg(IC.rerun, 14) + 'Re-record</button>' +
+        '<a class="td-btn" href="' + esc(tcBase + '/script?project=' + P) + '" download>' + mbSvg(IC.download, 14) + 'Export Script</a>' : '') +
+      '<button class="td-btn" id="aspTcEdit">Edit</button>' +
+      // The design shows four buttons. Everything else this page can do still has to be
+      // reachable, so the rest goes behind one overflow rather than off the page.
+      '<div class="tc-menu td-menu" data-tc-menu><button type="button" class="asp-ibtn tc-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">' + mbSvg(IC.dots, 16) + '</button>' +
+      '<div class="tc-menu-pop" role="menu" hidden>' +
+      (auto && auto.status === 'draft' ? '<button type="button" role="menuitem" id="aspActivate">' + mbSvg(IC.check, 14) + 'Activate AutoSim</button>' : '') +
+      (auto ? '<button type="button" role="menuitem" id="aspUnlink">' + mbSvg(IC.arrow, 14) + 'Remove AutoSim</button>' : '') +
+      '<button type="button" role="menuitem" class="is-bad" id="aspTcDel">' + mbSvg(IC.trash, 14) + 'Delete test case</button>' +
+      '</div></div></div></div>' +
+      '<div class="td-well">' +
+      '<div id="aspRuns"><div class="loading">Loading results…</div></div>' +
+      '<div class="td-split">' +
+      '<div class="md-panel td-card td-steps">' +
+      '<div class="td-card-h"><h3>Execution steps</h3>' +
+      '<span class="td-chip">' + plural(tcSteps(tc).length, 'step') + '</span>' +
+      '<button type="button" class="td-btn td-btn-sm" id="aspCopySteps">' + mbSvg(IC.doc, 13) + 'Copy steps</button></div>' +
+      tcStepsHtml(tc) + '</div>' +
+      '<div class="td-side">' +
+      '<div class="md-panel td-card"><div class="td-card-h"><h3>Test configuration</h3></div>' +
+      tcConfigHtml(tc, cred) + '</div>' +
+      runnerHtml + '</div></div>' +
+      '<div id="aspVal"></div></div>'
+    bindTcMenus()
+    if ($('aspCopySteps')) $('aspCopySteps').onclick = function () {
+      var b = this
+      var text = tcSteps(tc).map(function (st, i) { return (i + 1) + '. ' + st }).join('\n')
+      // Numbered on the way out: the list shows numbers, so a copy without them would not be
+      // the same thing the user is looking at.
+      navigator.clipboard.writeText(text).then(function () {
+        b.classList.add('is-ok'); toast(plural(tcSteps(tc).length, 'step') + ' copied')
+        setTimeout(function () { b.classList.remove('is-ok') }, 1200)
+      }, function () { toast('Could not copy to the clipboard.', true) })
+    }
+    if ($('aspAddExpected')) $('aspAddExpected').onclick = function () { testCaseForm(tc) }
     $('aspTcEdit').onclick = function () { testCaseForm(tc) }
     $('aspTcDel').onclick = function () { deleteTestCaseConfirm(tc, function () { go({ asp: p.id, tab: 'test-cases' }) }) }
     $('aspTcGroup').onchange = async function () {
@@ -2141,10 +3840,10 @@
       if (!tc.startUrl) { toast('Add a Start URL to this test case first.', true); testCaseForm(tc); return }
       if ((tc.description || '').trim().length < 10) { toast('Describe the execution steps (at least 10 characters) first.', true); testCaseForm(tc); return }
       if (tc.testAccountId && !cred) { toast('This test case\'s credentials no longer exist. Pick another login first.', true); testCaseForm(tc); return }
-      var label = btn.textContent; btn.disabled = true; btn.textContent = 'Starting…'
+      var label = btn.innerHTML; btn.disabled = true; btn.textContent = 'Starting…'
       try { openAutosimWizard(tc, objectiveFor(tc, tcReq)) }
       catch (e) { toast(e.message, true) }
-      finally { btn.disabled = false; btn.textContent = label }
+      finally { btn.disabled = false; btn.innerHTML = label }
     }
     if ($('aspTcCreate')) $('aspTcCreate').onclick = function () { record(this, false) }
 
@@ -2164,14 +3863,16 @@
 
     if (auto) {
       $('aspRun').onclick = async function () {
-        var b = this; b.disabled = true; b.textContent = 'Starting…'
+        // innerHTML, not textContent: the button holds a glyph, and setting its text would
+        // drop the glyph and never bring it back.
+        var b = this, was = b.innerHTML; b.disabled = true; b.textContent = 'Starting…'
         try {
           await api('POST', '/api/trails/' + encodeURIComponent(auto.id) + '/walk'); toast('Run started')
           // KD-3104: the run has started; don't hold the button on "Starting…" for the runs-list refetch (a 2nd round trip).
           drawRuns(tc, tcBase).catch(function () { /* drawRuns shows its own error in the list */ })
         }
         catch (e) { toast(e.status === 409 ? (e.message.indexOf('paused') >= 0 ? e.message : 'Another AutoSim run is in progress. Try again when it finishes.') : e.message, true) }
-        finally { b.disabled = false; b.textContent = 'Run' }
+        finally { b.disabled = false; b.innerHTML = was }
       }
       $('aspRerecord').onclick = function () {
         var b = this
@@ -2190,6 +3891,53 @@
       }
     }
     drawRuns(tc, tcBase)
+  }
+
+  // ── the test case detail page's own pieces ───────────────────────────────────────────────
+  /** The execution steps as a list. The description is free text that people write numbered
+   *  ("1. Log in…"), so the leading marker is stripped and the list supplies the number —
+   *  otherwise every row would read "1. 1. Log in". Blank lines are not steps. */
+  function tcSteps(tc) {
+    return String((tc && tc.description) || '').split(/\r?\n/)
+      .map(function (l) { return l.replace(/^\s*(?:\d+[.)]|[-*\u2022])\s*/, '').trim() })
+      .filter(function (l) { return l.length > 0 })
+  }
+  function tcStepsHtml(tc) {
+    var steps = tcSteps(tc)
+    if (!steps.length) return '<div class="empty">No steps yet. Edit the test case to describe what the AutoSim should do.</div>'
+    return '<ol class="td-steps-l">' + steps.map(function (st, i) {
+      return '<li><span class="td-step-n">' + (i + 1) + '</span><span class="td-step-t">' + esc(st) + '</span></li>'
+    }).join('') + '</ol>'
+  }
+  /** One label/value row of the configuration card. */
+  function tcRow(label, value, cls) {
+    return '<div class="td-row' + (cls ? ' ' + cls : '') + '"><span class="td-k">' + esc(label) + '</span>' +
+      '<span class="td-v">' + value + '</span></div>'
+  }
+  function tcConfigHtml(tc, cred) {
+    var out = tcRow('Start URL', tc.startUrl
+      ? '<a href="' + esc(tc.startUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(tc.startUrl) + mbSvg(IC.ext, 12) + '</a>'
+      : '<span class="td-warn">Not set</span>')
+    out += tcRow('Credentials', cred
+      ? '<b>' + esc(cred.name) + '</b><span class="td-sub">' + esc(cred.loginEmail) + '</span>'
+      : (tc.testAccountId ? '<span class="td-bad">No longer available</span>' : '<span class="td-muted">None (runs without login)</span>'))
+    out += tcRow('Group', '<select id="aspTcGroup" aria-label="Group"><option value="">Ungrouped</option>' +
+      cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === tc.groupId ? ' selected' : '') + '>' + esc(g.name) + '</option>' }).join('') + '</select>')
+    out += tcRow('Parameters', tc.params && tc.params.length
+      ? tc.params.map(function (pm) {
+        return '<span class="td-param"><code>{{' + esc(pm.name) + '}}</code>' +
+          '<span class="td-sub">' + esc(pm.type === 'constant' ? '= ' + pm.value : pm.value + ' (new each run)') + '</span></span>'
+      }).join('')
+      : '<span class="td-muted">None</span>')
+    // Preconditions and the requirement are not in the Figma's card, but they hold real content
+    // on this page today; dropping their columns must not drop the data with them.
+    if (tc.preconditions) out += tcRow('Preconditions', '<span class="td-wrap">' + esc(tc.preconditions) + '</span>')
+    out += tcRow('Expected result', tc.expectedResult
+      ? '<span class="td-wrap">' + esc(tc.expectedResult) + '</span>'
+      : '<button type="button" class="td-link" id="aspAddExpected">+ Add expected result</button>')
+    if (tc.requirementId) out += tcRow('Requirement', '<span class="td-wrap" id="aspTcReq"><span class="td-muted">Loading…</span></span>')
+    out += tcRow('Last updated', esc(fmtDate(tc.updatedAt)))
+    return '<div class="td-rows">' + out + '</div>'
   }
 
   // Execution results: summary strip + one row per run. Polls while a run is in progress.
@@ -2221,11 +3969,12 @@
     var P = encodeURIComponent(cur.projectId)
     var STEPS_SLOT = '\u0000steps\u0000'   // stands in for each open step list; filled from stepsHtml below
     var tableHtml =
-      '<div class="asp-card" style="margin-bottom:12px"><div class="stats" style="margin:0">' +
-      stat(runs.length, 'Runs') + stat(passed, 'Passed') + stat(done.length - passed, 'Failed') +
-      stat(done.length ? Math.round(passed * 100 / done.length) + '%' : '–', 'Pass rate') +
-      stat((RESULT[last.status] || [last.status])[0], 'Last result') + '</div></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>When</th><th>Result</th><th>Steps</th><th>Duration</th><th>Mode</th><th title="How the run started: by you, its schedule, your CI pipeline or the API">Started by</th><th></th></tr></thead><tbody>' +
+      // Five measures, one card each, as the design has them — not five figures in one box.
+      '<div class="td-kpis">' +
+      tdKpi(runs.length, 'Runs') + tdKpi(passed, 'Passed') + tdKpi(done.length - passed, 'Failed') +
+      tdKpi(done.length ? Math.round(passed * 100 / done.length) + '%' : '–', 'Pass rate') +
+      tdKpi((RESULT[last.status] || [last.status])[0], 'Last result') + '</div>' +
+      '<div class="md-panel td-card td-hist"><div class="table-wrap"><table><thead><tr><th>When</th><th>Result</th><th>Steps</th><th>Duration</th><th>Mode</th><th title="How the run started: by you, its schedule, your CI pipeline or the API">Started by</th><th class="tc-actions-h">Actions</th></tr></thead><tbody>' +
       runs.map(function (r) {
         var res = RESULT[r.status] || [r.status, '']
         // Agreed formula: executed / total steps. Every executed step is in exactly one bucket — passed, fixed
@@ -2251,7 +4000,7 @@
           '</div></td></tr>' +
           (openRuns[r.runId] ? '<tr class="asp-steps-row"><td colspan="7"><div id="aspSteps_' + esc(r.runId) + '" class="muted">' + STEPS_SLOT + '</div></td></tr>' : '') +
           (r.recordingStatus === 'ready' && openVideos[r.runId] ? recordingRow(r, P) : '')
-      }).join('') + '</tbody></table></div>'
+      }).join('') + '</tbody></table></div></div>'
     // Live polling: rebuild the table only when its content changed (the step lists are compared separately in
     // drawRunSteps). Replacing identical markup every 3s made the whole results area flicker during a run.
     if (box._aspTable !== tableHtml) {
@@ -2435,7 +4184,7 @@
     document.body.style.overflow = ''   // #539: restore background scroll
     if (!touched || !cur) return
     // The new test cases (and their run results) are listed under Test Cases.
-    if (currentTab() === 'test-cases') refreshTab('test-cases'); else go({ asp: cur.project.id, tab: 'test-cases' })
+    if (normTab(currentTab()) === WORK_TAB) refreshTab(WORK_TAB); else go({ asp: cur.project.id, tab: WORK_TAB })
   }
   function currentTab() { var t = document.querySelector('#aspMain .asp-tab[aria-selected="true"]'); return t ? t.dataset.tab : 'test-cases' }
   // Selection changed on "Review Test Scenarios": update the Run button + "Run N ready" box in place
