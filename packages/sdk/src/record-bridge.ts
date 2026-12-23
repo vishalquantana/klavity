@@ -88,8 +88,11 @@ const fmtTime = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); 
 // brings the shared tab to the front (recorder-window.ts → Conditional Focus), and because the recorder window
 // sits entirely within the app window's bounds, the app covers it — no manual minimise needed.
 export const RECORDER_WINDOW_SIZE = { w: 400, h: 560 }
-export function recorderWindowFeatures(win: { screenX?: number; screenY?: number; outerWidth?: number; outerHeight?: number } = window): string {
-  const { w, h } = RECORDER_WINDOW_SIZE
+// When it opens straight into Chrome's share dialog: that dialog is sized to the window, and at 400px its tab list
+// is cut to two letters. The window shrinks itself to a strip once recording starts.
+export const SHARE_DIALOG_WINDOW_SIZE = { w: 820, h: 680 }
+export function recorderWindowFeatures(win: { screenX?: number; screenY?: number; outerWidth?: number; outerHeight?: number } = window, size = RECORDER_WINDOW_SIZE): string {
+  const { w, h } = size
   const sx = Number(win.screenX) || 0
   const sy = Number(win.screenY) || 0
   const ow = Number(win.outerWidth) || w
@@ -397,7 +400,7 @@ export function createRecordBridge(opts: RecordBridgeOptions): RecordBridge {
         + '&origin=' + encodeURIComponent(location.origin) + '&project=' + encodeURIComponent(opts.projectId)
         + (choice ? `&go=1&cam=${choice.wantCamera ? 1 : 0}&mic=${choice.wantMic ? 1 : 0}` : '')
       let win: Window | null = null
-      try { win = window.open(url, WINDOW_NAME, recorderWindowFeatures()) } catch { win = null }
+      try { win = window.open(url, WINDOW_NAME, recorderWindowFeatures(window, choice ? SHARE_DIALOG_WINDOW_SIZE : RECORDER_WINDOW_SIZE)) } catch { win = null }
       if (!win) return null // popup blocked → caller falls back to the in-page recorder
       stored = { session, projectId: opts.projectId, startedAt: Date.now(), ...(purpose ? { purpose } : {}) }
       writeStored(stored)
