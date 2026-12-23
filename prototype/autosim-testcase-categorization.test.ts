@@ -24,7 +24,7 @@ test("filter bar: a Category filter sits next to Any status, with the fixed QA t
 test("filter bar: the category select is initialized and wired to tcState, like group/status", () => {
   expect(js).toContain("$('aspTcategory').value = tcState.category")
   expect(js).toContain("$('aspTcategory').onchange = function () { tcState.category = this.value; tcState.page = 1; drawTcRows() }")
-  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1 }")
+  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1 }")
 })
 
 test("CATEGORY carries the ticket's exact labels: Functional, Smoke, Regression, API Testing", () => {
