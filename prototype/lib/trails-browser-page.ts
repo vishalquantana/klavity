@@ -11,6 +11,11 @@ import { visibleErrorTextsInPage } from "./trails-app-error"
 import type { Fingerprint, NetworkMock as TrailNetworkMock, TrailViewport } from "./trails-types"
 import { KREF_SNAPSHOT_CAP } from "./trails-snapshot"
 import { clickWithTransitionFallback, selectOptionAnyWidget, gotoPastRedirect } from "./trails-click"
+// Runs in the browser: a native <select>'s chosen option, or null for anything that is not one.
+export const SELECTED_OPTION = (e: any): { value: string; text: string } | null => {
+  const o = e && e.tagName === "SELECT" ? e.selectedOptions?.[0] : null
+  return o ? { value: String(o.value), text: String(o.text).trim() } : null
+}
 import { SteelPolicyError, assertSteelEndpointAllowed, detectEnvironment, describeProvider, resolveBrowserProvider, localFallbackAllowed } from "./steel-provider"
 export { SteelPolicyError } from "./steel-provider"
 // KLA-786 (dialog-capture): keep at most the last N captured dialogs per page so an alert-spamming page
@@ -847,6 +852,8 @@ export interface BrowserPage {
   fill(selector: string, value: string, timeoutMs: number, sensitive?: boolean): Promise<void>
   /** Current value of an input/textarea (null if it has none / can't be read). Used to avoid re-typing what a field already holds. */
   fieldValue?(selector: string): Promise<string | null>
+  /** A native <select>'s chosen option {value, text}; null for anything else (custom dropdown widgets). */
+  selectedOption?(selector: string): Promise<{ value: string; text: string } | null>
   /** KD-3263: visible error messages on the page. */
   errorTexts?(): Promise<string[]>
   /** Whether a checkbox/radio is currently checked (null if it isn't one / can't be read). Lets a repeated click be skipped only when it WOULD un-select. */
@@ -1004,6 +1011,7 @@ class PlaywrightPage implements BrowserPage {
   async keyPress(selector: string, key: string, timeoutMs: number) { await this.page.locator(selector).press(key, { timeout: timeoutMs }) }
   async clearField(selector: string, timeoutMs: number) { await this.page.locator(selector).clear({ timeout: timeoutMs }) }
   async fieldValue(selector: string) { try { return await this.page.locator(selector).first().inputValue({ timeout: 2_000 }) } catch { return null } }
+  async selectedOption(selector: string) { try { return await this.page.locator(selector).first().evaluate(SELECTED_OPTION, undefined, { timeout: 2_000 }) } catch { return null } }
   async isChecked(selector: string) { try { return await this.page.locator(selector).first().isChecked({ timeout: 2_000 }) } catch { return null } }
   async setInputFiles(selector: string, files: string[], timeoutMs: number) { await this.page.locator(selector).setInputFiles(files, { timeout: timeoutMs }) }
   async waitForSelector(selector: string, timeoutMs: number) { await this.page.locator(selector).first().waitFor({ state: "visible", timeout: timeoutMs }) }
@@ -1214,6 +1222,7 @@ export class PuppeteerPage implements BrowserPage {
   async hover(selector: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.hover(selector) }
   async keyPress(selector: string, key: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.focus(selector); await this.page.keyboard.press(key) }
   async fieldValue(selector: string) { try { return await this.page.$eval(selector, (e: any) => (typeof e.value === "string" ? e.value : null)) } catch { return null } }
+  async selectedOption(selector: string) { try { return await this.page.$eval(selector, SELECTED_OPTION) } catch { return null } }
   async isChecked(selector: string) { try { return await this.page.$eval(selector, (e: any) => (e.type === "checkbox" || e.type === "radio" ? !!e.checked : null)) } catch { return null } }
   async clearField(selector: string, timeoutMs: number) {
     const el = await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs })

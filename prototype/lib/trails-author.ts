@@ -1624,7 +1624,13 @@ export async function authorTrail(
             }
           } else if (a.op === "select") {
             appErrors.input(a.value ?? "")
-            await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
+            // Picking the option a dropdown already shows still fires its change handler, and apps reset the fields that depend on it
+            // (Charantra: re-picking User Type "Investor" blanked the Investor Deal chosen after it, so Create Task failed). Same rule as
+            // re-typing a field's exact value above: skip it. Native <select> only; custom widgets have no readable state here.
+            const cur = page.selectedOption ? await bounded(page.selectedOption(a.selector!), 3_000, "selected option").catch(() => null) : null
+            const want = (a.value ?? "").trim()
+            if (cur && want && (cur.text === want || cur.value === want)) skipRepeatNote = `skipped: that dropdown already shows "${cur.text}", so it was not picked again (picking it again can reset the fields that depend on it). Continue with the next step.`
+            else await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
           }
           else if (a.op === "assert") {
             // A checkpoint that carries the expected TEXT is verified on the real page now AND recorded as textContains, so replay
