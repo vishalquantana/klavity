@@ -62,6 +62,12 @@ test("descriptions generate the described value", () => {
   expect(g("tomorrow")).toBe(iso(day(1)))
   expect(g("date 7 days from now")).toBe(iso(day(7)))
   expect(g("date 3 days ago")).toBe(iso(day(-3)))
+  expect(g("Day After Tomorrow Date")).toBe(iso(day(2)))
+  expect(g("day before yesterday")).toBe(iso(day(-2)))
+  expect(g("Task+time stamp")).toMatch(/^Task\d{17}$/)                                          // literal + generated
+  expect(g("Test + random 5 digit number + Run")).toMatch(/^Test[1-9]\d{4}Run$/)
+  expect(g("phone number starting with +91")).toMatch(/^\+91\d{10}$/)                              // plus after "with" is the prefix, not a join
+  expect(generateFromDescription("foo + bar")).toBeNull()                                        // nothing understood
   expect(g("today in dd/mm/yyyy")).toBe(iso(day(0)).split("-").reverse().join("/"))
   expect(generateFromDescription("something magical")).toBeNull()
 })

@@ -23,7 +23,8 @@ const numberWithPrefix = (prefix: string, n: number) =>
 // "today's date", "tomorrow", "date 7 days from now", "yesterday in dd/mm/yyyy". Default format yyyy-mm-dd.
 const dateFrom = (d: string) => {
   const m = /(\d{1,4})\s*days?\s*(from now|later|ahead|after|ago|before|back)/.exec(d)
-  const days = m ? Number(m[1]) * (/ago|before|back/.test(m[2]) ? -1 : 1) : /tomorrow/.test(d) ? 1 : /yesterday/.test(d) ? -1 : 0
+  const days = m ? Number(m[1]) * (/ago|before|back/.test(m[2]) ? -1 : 1)
+    : /day\s+after\s+tomorrow/.test(d) ? 2 : /day\s+before\s+yesterday/.test(d) ? -2 : /tomorrow/.test(d) ? 1 : /yesterday/.test(d) ? -1 : 0
   const t = new Date(); t.setDate(t.getDate() + days)
   const fmt = /\b(?:dd|mm|yyyy)([\/.-])(?:dd|mm)\1(?:dd|yyyy)\b/.exec(d)?.[0] ?? "yyyy-mm-dd"
   return fmt.replace("yyyy", String(t.getFullYear())).replace("mm", pad(t.getMonth() + 1)).replace("dd", pad(t.getDate()))
@@ -39,9 +40,16 @@ export const GENERATE_EXAMPLES = ["random email id", "random 10 digit phone numb
  * name, timestamp / date time, date (today / tomorrow / yesterday / N days from now|ago, optional dd/mm/yyyy-style format), uuid / guid. Optional "starting with X" / "prefix X" goes in front.
  */
 export function generateFromDescription(desc: string): string | null {
+  // "Task+time stamp" = the literal "Task" followed by a timestamp: each "+" part is generated when understood, else kept as text.
+  // Not after "with"/"prefix", so "phone number starting with +91" keeps its plus.
+  const plus = /^(.*?\S)\s*\+\s*(\S.*)$/.exec(desc)
+  if (plus && !/(with|prefix(?:ed)?)\s*$/i.test(plus[1])) {
+    const parts = [plus[1], plus[2]].map((p) => ({ p: p.trim(), v: generateFromDescription(p) }))
+    return parts.some((x) => x.v != null) ? parts.map((x) => x.v ?? x.p).join("") : null
+  }
   const d = desc.toLowerCase()
   const n = Number(/(\d{1,2})\s*-?\s*(digit|letter|char)/.exec(d)?.[1] ?? 0)
-  const prefix = /(?:starting with|starts with|prefix(?:ed with)?)\s+["']?([A-Za-z0-9_.-]+)/i.exec(desc)?.[1] ?? ""
+  const prefix = /(?:starting with|starts with|prefix(?:ed with)?)\s+["']?([+A-Za-z0-9_.-]+)/i.exec(desc)?.[1] ?? ""
   let v: string | null = null
   if (/e-?mail/.test(d)) {
     const domain = /@([a-z0-9.-]+\.[a-z]{2,})/.exec(d)?.[1] ?? /domain\s+([a-z0-9.-]+\.[a-z]{2,})/.exec(d)?.[1] ?? "example.com"
