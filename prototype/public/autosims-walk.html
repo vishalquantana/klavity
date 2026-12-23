@@ -702,11 +702,13 @@ async function runJudge(trail){
 }
 
 // ── Share ──
+// KD-3299: send the page's ?project= (qs). Without it the server looked the run up in the user's default project, so a run
+// from any other project (opened via Replay in the test execution popup) answered "Not found".
 async function handleShare(runId,qs){
   var overlay=$("shareOverlay"),urlEl=$("shareUrl"),msg=$("shareMsg")
   overlay.style.display="flex";urlEl.textContent="Generating…";msg.textContent=""
   try{
-    var r=await fetch("/api/trails/walks/"+encodeURIComponent(runId)+"/share",{method:"POST",headers:{"content-type":"application/json"},body:"{}"})
+    var r=await fetch("/api/trails/walks/"+encodeURIComponent(runId)+"/share"+(qs||""),{method:"POST",headers:{"content-type":"application/json"},body:"{}"})
     var d=await r.json().catch(function(){return {}})
     if(r.ok&&d.url){urlEl.textContent=d.url}
     else{msg.style.color="var(--rose)";msg.textContent=d.error||"Could not create share link.";urlEl.textContent=""}
