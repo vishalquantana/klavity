@@ -86,7 +86,7 @@ import { docContentType } from "./lib/attachment-doc"
 import { buildIssueHtml, escapeHtml, sanitizeClientContext, clientContextLines, sanitizeReporter, sanitizeClientInfo, reporterLines, clientInfoLines, buildLogAttachmentText, LOG_ATTACHMENT_FILENAME, redactSensitiveUrlsInText } from "./lib/feedback"
 import { evaluateLabelRules, hostConventionEnv } from "./lib/label-rules"
 import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
-import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName } from "./lib/test-accounts"
+import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName, resolveTestAccountRef } from "./lib/test-accounts"
 import { adoptObjectiveOtpCode } from "./lib/trails-creds"
 import * as asp from "./lib/autosim-projects"
 import { parseParams as parseTestParams, generateValues as generateParamValues, applyValues as applyParamValues } from "./lib/test-params"
@@ -12259,7 +12259,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // No maximum (was 4000, before that 2000): long multi-turn / multi-flow objectives are allowed from the wizard.
       if (objective.length < 10) return json({ error: "objective must be at least 10 characters" }, 400)
       if (!/^https?:\/\//.test(baseUrl) || baseUrl.length > 500) return json({ error: "base_url must be an http(s) URL" }, 400)
-      if (testAccount && !(await getTestAccountByName(projectId, testAccount))) return json({ error: `unknown test account "${testAccount}"` }, 400)
+      // KD-3297: accept the Reference name as typed too (a new login is saved under a derived key); the run uses the key.
+      if (testAccount) {
+        const acc = await resolveTestAccountRef(projectId, testAccount)
+        if (!acc) return json({ error: `unknown test account "${testAccount}"` }, 400)
+        testAccount = acc.name
+      }
       // Objective pre-flight (shared with the v1 route): ask for missing MANDATORY inputs BEFORE any session/browser exists.
       // 422 carries `error` text too so older UI builds still show the questions. AUTOSIM_PREFLIGHT=0 disables.
       // KD-3155: `without_credentials: true` = the user chose "Execute without credentials"; no account question then.
