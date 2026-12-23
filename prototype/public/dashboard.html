@@ -20115,7 +20115,8 @@
       </details>
 
       <!-- Bug tracking: Klavity Cloud (default) + pluggable connectors -->
-      <details class="drawer" id="settingsDrawer" data-view="tickets settings">
+      <!-- KD-3343: Settings only. It was also shown under the Tickets board ("Project settings - bug tracking"). -->
+      <details class="drawer" id="settingsDrawer" data-view="settings">
         <summary><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="18" height="18" viewBox="0 0 24 24"
             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
             aria-hidden="true">
@@ -24384,7 +24385,8 @@
           function loadViewData(view) {
             if (!state || !state.active) return
             const admin = state.active.role === "admin"
-            // settingsDrawer (connectors + label-rules + labels) is shown in BOTH tickets and settings views.
+            // settingsDrawer (connectors + label-rules + labels) is shown in the settings view only (KD-3343); the tickets view
+            // still loads the same data for the board.
             const loadConnGroup = () => {
               _subOnce("connectors", () => loadConnectors(admin))
               _subOnce("labelRules", () => loadLabelRules(admin))
