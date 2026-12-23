@@ -377,6 +377,20 @@ const OPS_DAILY_CAP_USD = Number(process.env.OPS_DAILY_CAP_USD || 50)
 const FREETOOL_DAILY_CAP_USD = Number(process.env.KLAV_FREETOOL_DAILY_CAP_USD || 5)
 const SITE = import.meta.dir + "/../site"
 const PUB = import.meta.dir + "/public"
+
+/** A script that changes per deploy. `no-cache` alone means "always ask", but with no validator to
+ *  ask WITH the answer is always the whole file — /vendor/autosim-projects.js is ~350 KB, re-sent on
+ *  every page load. Size+mtime is a cheap, correct weak validator: it changes whenever the file does,
+ *  and costs a stat instead of reading and hashing the bytes. A refresh now costs a 304. */
+async function jsAsset(file: string, req: Request): Promise<Response> {
+  const headers: Record<string, string> = { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }
+  try {
+    const st = await import("node:fs/promises").then((m) => m.stat(file))
+    headers.etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`
+    if (req.headers.get("if-none-match") === headers.etag) return new Response(null, { status: 304, headers })
+  } catch { /* unreadable stat: fall through and just send the file */ }
+  return new Response(Bun.file(file), { headers })
+}
 const REPO_ROOT = import.meta.dir + "/.."
 const DOCS = import.meta.dir + "/docs"
 const SESSION_DAYS = 90 // 90-day sessions — matches projectCookie precedent in lib/auth.ts
@@ -4421,11 +4435,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   // ── canonical AutoSims copy (KLAVITYKLA-269) — single source of truth for the hero/banner
   // strings shared by /autosims (trails.html) and the dashboard AutoSims view. ──
   // KD-2255: AutoSim Projects UI, mounted inside the dashboard's AutoSims view.
-  if (req.method === "GET" && path === "/vendor/autosim-projects.js") {
-    return new Response(Bun.file(PUB + "/vendor/autosim-projects.js"), {
-      headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" },
-    })
-  }
+  if (req.method === "GET" && path === "/vendor/autosim-projects.js") return jsAsset(PUB + "/vendor/autosim-projects.js", req)
   if (req.method === "GET" && path === "/vendor/autosims-copy.js") {
     return new Response(Bun.file(PUB + "/vendor/autosims-copy.js"), {
       headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400" },

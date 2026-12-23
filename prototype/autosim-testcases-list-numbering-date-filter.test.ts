@@ -17,42 +17,49 @@ test("filter bar: a date filter sits next to Any status, with Any time/Today/Las
   const i = js.indexOf("id=\"aspTgroup\"")
   const j = js.indexOf("Upload &amp; Extract", i)
   const toolbar = js.slice(i, j)
-  expect(toolbar).toContain('id="aspTdate" aria-label="Created"')
-  expect(toolbar).toContain('<option value="all">Any time</option>')
-  expect(toolbar).toContain('<option value="today">Today</option>')
-  expect(toolbar).toContain('<option value="7d">Last 7 days</option>')
-  expect(toolbar).toContain('<option value="30d">Last 30 days</option>')
+  // The native <select> became the app's own listbox, with the same four choices.
+  expect(js).toContain("mbDropdownHtml('tcwhen'")
+  const W = js.slice(js.indexOf("var TC_WHEN_OPTS = ["), js.indexOf("]", js.indexOf("var TC_WHEN_OPTS = [")))
+  for (const bit of ["'all', label: 'Any time'", "'today', label: 'Today'", "'7d', label: 'Last 7 days'", "'30d', label: 'Last 30 days'"]) {
+    expect(W).toContain(bit)
+  }
 })
 
-test("filter bar: the date select is initialized and wired to tcState, like group/status", () => {
-  expect(js).toContain("$('aspTdate').value = tcState.date")
-  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1 }")
+test("filter bar: the date filter is initialized from, and wired to, tcState like group/status", () => {
+  expect(js).toContain("TC_WHEN_OPTS, tcState.date")   // opens on whatever is in state
+  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {} }")
 })
 
 // ── Calendar date picker: a search-styled, typeable+pickable exact-date field ─────────────────────
-test("filter bar: a date-search field (search icon + native date input, typeable and pickable) sits next to the relative-date dropdown", () => {
-  const i = js.indexOf('id="aspTgroup"')
-  const j = js.indexOf("Upload &amp; Extract", i)
-  const toolbar = js.slice(i, j)
-  expect(toolbar).toContain('<div class="asp-datesearch">')
-  expect(toolbar).toContain('id="aspTdateSearchBtn" aria-label="Search by date"')
-  expect(toolbar).toContain("ui('search', 14)")
-  expect(toolbar).toContain('<input type="date" id="aspTdatePick" aria-label="Pick or type a date"')
-  expect(toolbar).toContain("esc(todayStr())")
+test("filter bar: an exact-date field on the bar, opening a month grid of our own", () => {
+  // <input type="date"> opens the operating system's picker, which no stylesheet can reach. The
+  // field is now a button plus our own calendar; it still filters on an exact created date.
+  const bar = js.slice(js.indexOf("function drawTestCases("), js.indexOf('<div id="aspTcList">'))
+  expect(bar).toContain("tcDateFieldHtml()")
+  expect(bar).not.toContain('type="date"')
+  expect(js).toContain("function tcCalHtml(")
+  expect(js).toContain("data-cal-pick=")
+  expect(js).toContain("mbDropdownHtml('tcwhen'")   // the relative-date dropdown, in the menu
 })
 
 test("the picker can't be set to a future date (max = today)", () => {
   expect(js).toContain("function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }")
 })
 
-test("the preset dropdown and the exact-date picker are mutually exclusive: picking one clears the other", () => {
-  expect(js).toContain("$('aspTdate').onchange = function () { tcState.date = this.value; tcState.customDate = ''; $('aspTdatePick').value = ''; tcState.page = 1; drawTcRows() }")
-  expect(js).toContain("var applyCustomDate = function () { tcState.customDate = $('aspTdatePick').value; tcState.date = 'all'; $('aspTdate').value = 'all'; tcState.page = 1; drawTcRows() }")
+test("the preset dropdown and the exact date are mutually exclusive: picking one clears the other", () => {
+  expect(js).toContain("tcState.date = v; tcState.customDate = ''")                       // preset clears the exact date
+  const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
+  expect(pick).toContain("tcState.customDate = b.getAttribute('data-cal-pick')")
+  expect(pick).toContain("tcState.date = 'all'")                                           // and a day clears the preset
 })
 
-test("the search icon button applies the exact same filter as changing the date field (an explicit 'search' action, not just a decoration)", () => {
-  expect(js).toContain("$('aspTdatePick').onchange = applyCustomDate")
-  expect(js).toContain("$('aspTdateSearchBtn').onclick = applyCustomDate")
+test("the calendar offers Clear and Today, so the filter can be undone without guessing", () => {
+  // The old search-icon button was the one explicit way to apply a typed date; with a month grid
+  // the day itself is the action, and these two cover the other intents.
+  expect(js).toContain("data-cal-clear")
+  expect(js).toContain("data-cal-today")
+  const clear = js.slice(js.indexOf("[data-cal-clear]')"), js.indexOf("[data-cal-today]')"))
+  expect(clear).toContain("tcState.customDate = ''")
 })
 
 test("search icon is defined and the date-search field has polished, theme-aware CSS (not the bare default browser look)", () => {
@@ -64,12 +71,15 @@ test("search icon is defined and the date-search field has polished, theme-aware
 
 // ── Table: a numbering column ──────────────────────────────────────────────────────────────────────
 test("test case table: a '#' numbering column heads the table and every row gets a sequential number", () => {
-  const rows = helper("drawTcRows")
+  const rows = helper("tcFiltered") + helper("tcTableHtml")
   expect(rows).toContain('<th class="asp-tc-num">#</th>')
   expect(rows).toContain('<td class="muted asp-tc-num">')
-  // numbers must account for the current page, not restart at 1 on page 2+
-  expect(rows).toContain("var pageStart = (tcState.page - 1) * 20")
-  expect(rows).toContain("rows.slice(pageStart, tcState.page * 20).map(function (t, i)")
+  // numbers must account for the current page, not restart at 1 on page 2+. The flat view now
+  // slices and hands the offset to the shared table; a group section starts its own count at 1.
+  expect(helper("tcFlatHtml")).toContain("var start = (tcState.page - 1) * TC_PAGE")
+  expect(helper("tcFlatHtml")).toContain("tcTableHtml(rows.slice(start, start + TC_PAGE), true, start)")
+  expect(rows).toContain("var pageStart = startIdx || 0")
+  expect(rows).toContain("(pageStart + i + 1)")
   expect(rows).toContain("(pageStart + i + 1)")
 })
 
@@ -80,7 +90,7 @@ test("numbering column has its own narrow, right-aligned style", () => {
 // ── Table: a "Created" column alongside "Updated" (createdAt and updatedAt are different timestamps) ──
 test("test case table: a 'Created' column shows createdAt next to the existing 'Updated' (updatedAt) column", () => {
   expect(js).toContain('<th>Created</th><th>Updated</th>')
-  const rows = helper("drawTcRows")
+  const rows = helper("tcFiltered") + helper("tcTableHtml")
   expect(rows).toContain("esc(fmtDate(t.createdAt))")
   expect(rows).toContain("esc(fmtDate(t.updatedAt))")
   expect(rows.indexOf("esc(fmtDate(t.createdAt))")).toBeLessThan(rows.indexOf("esc(fmtDate(t.updatedAt))"))
@@ -123,7 +133,7 @@ test("cutoffs get strictly older as the window widens, and 'today' is never in t
 
 // ── Date filter actually applied to the row list ──────────────────────────────────────────────────
 test("the date cutoff and the custom-date range are both used to filter test cases by createdAt, custom taking priority", () => {
-  const rows = helper("drawTcRows")
+  const rows = helper("tcFiltered") + helper("tcTableHtml")
   expect(rows).toContain("var dateCutoff = tcDateCutoff(tcState.date)")
   expect(rows).toContain("var customRange = tcCustomDateRange(tcState.customDate)")
   expect(rows).toContain("if (customRange) return t.createdAt >= customRange[0] && t.createdAt < customRange[1]")

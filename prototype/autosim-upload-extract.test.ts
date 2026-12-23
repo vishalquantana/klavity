@@ -7,9 +7,12 @@ import { join } from "node:path"
 
 const js = readFileSync(join(import.meta.dir, "public/vendor/autosim-projects.js"), "utf8")
 
-test("Upload & Extract button sits beside + New test case and opens the flow", () => {
-  expect(js).toMatch(/id="aspTcExtract"[^']*'\s*\+\s*ui\('upload', 15\) \+ ' Upload &amp; Extract<\/button>'\s*\+\s*'<button class="btn btn-indigo" id="aspTcAdd">\+ New test case/)
+test("Upload & Extract is in the test case toolbar's overflow menu and opens the flow", () => {
+  // "+ New test case" moved to the page header; Upload & Extract moved into the toolbar's menu,
+  // where the filters that did not fit the bar also live. It still opens the same flow.
+  expect(js).toMatch(/role="menuitem" id="aspTcExtract"[^']*'\s*\+\s*ui\('upload', 15\) \+ 'Upload &amp; Extract<\/button>'/)
   expect(js).toContain("$('aspTcExtract').onclick = function () { uxOpen() }")
+  expect(js).toContain("aspTcAddHead")   // the create action, now in the header
 })
 
 test("the flow has every step up to adding the test cases, with the pre-filled details step", () => {
@@ -115,17 +118,18 @@ test("no backdrop close; closing after extraction parks it as a draft instead of
 })
 
 test("no Requirements tab: extracted test cases all land in the Test Cases tab", () => {
-  expect(js).toContain("['test-cases', 'Test Cases']")
+  // Test cases now live in the merged "Groups & Test Cases" tab; the guarantee is unchanged.
+  expect(js).toContain("[WORK_TAB, 'Groups & Test cases'")
   expect(js).not.toContain("['requirements', 'Requirements']")
   expect(js).not.toContain("function drawRequirements(")
   expect(js).not.toContain("function drawReqDoc(")
   expect(js).not.toContain("function uxOpenFromDoc(")
   // old ?asp_tab=requirements links open Test Cases instead
-  expect(js).toContain("if (tab === 'requirements') tab = 'test-cases'")
+  expect(js).toContain("tab === 'requirements') ? WORK_TAB")
   // every extracted scenario is selected by default, not just the "ready" ones
   expect(js).toContain("d.scenarios.forEach(function (s) { ux.selected[s.id] = true })")
   // closing/finishing after adding goes to the Test Cases tab
-  expect(js).toContain("go({ asp: cur.project.id, tab: 'test-cases' })")
+  expect(js).toContain("go({ asp: cur.project.id, tab: WORK_TAB })")
   expect(js).not.toContain("tab: 'requirements'")
   // the requirement link + validation history stay on the test case page
   expect(js).toContain("function evidenceLinks(ev)")
@@ -330,14 +334,17 @@ test("editing a test case's steps/expected result does NOT clear the document's 
   expect(missingFns({ "TS-002": { steps: "1. a", exp: "Date saved" } })(s)).toEqual(["a valid date", "expected result"])
 })
 
-test("test case list: AI badge for document-created test cases; Edit/Delete as side-by-side icon buttons", () => {
-  const rows = helper("drawTcRows")
+test("test case list: AI badge for document-created test cases; Edit/Delete in the row menu", () => {
+  // The row markup moved into tcTableHtml (shared by the grouped and flat views) and its two icon
+  // buttons became one overflow menu. Both actions are still on every row.
+  const rows = helper("tcTableHtml")
   expect(rows).toContain("var ai = t.requirementId ? ' <span class=\"asp-ai\"")
   expect(rows).toContain('class="asp-tc-acts"')
-  expect(rows).toContain("class=\"asp-ibtn\" data-tedit=")
-  expect(rows).toContain("class=\"asp-ibtn danger\" data-tdel=")
-  expect(rows).toContain("ui('pencil', 15)")
-  expect(rows).toContain("ui('trash', 15)")
+  const menu = helper("tcRowMenuHtml")
+  expect(menu).toContain("data-tedit=")
+  expect(menu).toContain("data-tdel=")
+  expect(menu).toContain("IC.pencil")
+  expect(menu).toContain("IC.trash")
   expect(js).toContain("'#aspRoot .asp-tc-acts{display:flex;gap:6px;justify-content:flex-end}'")
   // long URLs stay on one line (full URL on hover)
   expect(rows).toContain('class="asp-url"')

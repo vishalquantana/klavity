@@ -25,7 +25,10 @@ function constant(name: string): number {
 const NAMES = ["mbSvg", "ago", "num", "pct", "modCode", "modWho", "modEnvLabel", "modSubtitle",
   "testCaseTile", "autosimTile", "credentialTile", "moduleTone", "modRunTitle", "mbTile",
   "moduleKpis", "kpiStripHtml", "modActionsHtml", "moduleCardHtml", "moduleRowHtml",
-  "moduleTableHtml", "envOptions", "modCaseTitle", "ddLabel", "ddOptionsHtml", "mbDropdownHtml", "envDdOptions"]
+  "moduleTableHtml", "envOptions", "modCaseTitle", "mdNames", "mdCaseBreakdown",
+  "mdRunCaption", "mdKpis", "mdKpisHtml", "mdGroupBars", "mdBarTitle", "mdRingPoint", "mdRingArc", "mdDonut", "tcRowMenuHtml", "mdGroupChartHtml", "mdDetailsHtml",
+  "credTypeLabel", "credTypeOptions", "credVisible", "credRowHtml",
+    "ddLabel", "ddOptionsHtml", "mbDropdownHtml", "envDdOptions"]
 
 const esc = (x: any) => String(x == null ? "" : x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as any)[c])
 const fmtDate = (ms: number) => (ms ? "Nov 23, 2026" : "")
@@ -34,9 +37,13 @@ const navLink = (s: any, label: string) => '<a href="' + esc(urlFor(s)) + '">' +
 
 const DD_SEARCH_MIN = constant("DD_SEARCH_MIN")
 const src = [decl("var IC = {"), `var DD_SEARCH_MIN = ${DD_SEARCH_MIN}`, decl("var SORT_OPTS = [", "[", "]"),
+  decl("var RING = {"), decl("var CRED_TYPES = {"), decl("var CRED_SCOPES = [", "[", "]"),
+  
   ...NAMES.map((n) => decl("function " + n + "("))].join("\n")
-const M = new Function("esc", "fmtDate", "navLink", "urlFor",
-  src + "; return Object.assign({IC_ALERT_MARK: IC.alert.slice(0, 28), IC, SORT_OPTS, DD_SEARCH_MIN}, {" + NAMES.join(",") + "})")(esc, fmtDate, navLink, urlFor) as any
+// histRowsHtml links to the open module, so the sandbox needs one.
+const M = new Function("esc", "fmtDate", "navLink", "urlFor", "cur",
+  src + "; return Object.assign({IC_ALERT_MARK: IC.alert.slice(0, 28), IC, SORT_OPTS, DD_SEARCH_MIN, CRED_SCOPES}, {" + NAMES.join(",") + "})")(
+  esc, fmtDate, navLink, urlFor, { project: { id: "asp_d" } }) as any
 
 /** A module as /api/autosim-projects returns it. Overrides make the case under test. */
 const mod = (o: Partial<Record<string, any>> = {}) => ({
@@ -359,7 +366,7 @@ test("the popup and its empty-state obey [hidden] on their own", () => {
 
 test("the four stat tiles are separate boxes with a gap, not one block split by dividers", () => {
   const tiles = rule(".mb-tiles"), tile = rule(".mb-tile")
-  expect(tiles).toContain("gap:12px")
+  expect(tiles).toContain("gap:10px")
   expect(tiles).not.toContain("gap:1px")        // the divider trick
   expect(tiles).not.toContain("border")         // no frame around the group
   expect(tiles).not.toContain("background")
@@ -405,11 +412,12 @@ test("the TEST CASES tooltip accounts for the test cases the Fail / Pass split l
   expect(M.moduleCardHtml(p)).toContain(esc(tip))
 })
 
-test("the stat grid uses one gap in both directions, at the design's 12px", () => {
-  // Figma: tile 1 is 151 wide and tile 2 starts at x=163, so the gap between them is 12.
-  // `gap` is shorthand for row and column alike, so the two can never drift apart.
+test("the stat grid uses one gap in both directions, so they can never drift apart", () => {
+  // Figma derives 12px (tile 1 is 151 wide, tile 2 starts at x=163); tightened to 10px on review,
+  // since the cards render wider here than the 370px frame the design was drawn at.
+  // `gap` is shorthand for row and column alike.
   const g = rule(".mb-tiles")
-  expect(g).toContain("gap:12px")
+  expect(g).toContain("gap:10px")
   expect(g).not.toContain("row-gap")
   expect(g).not.toContain("column-gap")
 })
@@ -433,4 +441,840 @@ test("the selected view is named in indigo on a white chip, over a faintly indig
 test("the unselected view stays muted, so only one of the two reads as active", () => {
   expect(rule(".mb-seg button")).toContain("color:var(--paper-dim)")
   expect(rule(".mb-seg button")).toContain("background:none")
+})
+
+// ── module detail: overview ──────────────────────────────────────────────────────────────────
+/** A loaded module, as renderProject holds it. Overrides make the case under test. */
+const det = (o: any = {}) => ({
+  project: { id: "asp_d", seq: 3, name: "Parameterised Entity creation", description: "A module.",
+    createdBy: "arunkumar@quantana.in", createdAt: 1_700_000_000_000, updatedAt: 1_700_100_000_000,
+    groupCount: 3, testCaseCount: 14, trailCount: 48, setupSteps: "", credentialCount: 2,
+    runsFinished: 300, runsPassed: 288, runsActive: 0, runsToday: 42,
+    testCasesPassing: 12, testCasesFlaky: 2, testCasesFailing: 0, envs: [], ...(o.project || {}) },
+  groups: o.groups ?? [{ id: "g1", name: "Checkout" }, { id: "g2", name: "Auth" }, { id: "g3", name: "Settings" }],
+  testCases: o.testCases ?? [
+    ...Array.from({ length: 7 }, (_, i) => ({ id: "a" + i, groupId: "g1" })),
+    ...Array.from({ length: 4 }, (_, i) => ({ id: "b" + i, groupId: "g2" })),
+    ...Array.from({ length: 2 }, (_, i) => ({ id: "c" + i, groupId: "g3" })),
+    { id: "d0", groupId: null },
+  ],
+  accounts: o.accounts ?? [{ displayName: "QA Admin" }, { displayName: "Public Shopper" }],
+})
+
+test("the four overview measures read straight off the loaded module", () => {
+  const k = M.mdKpis(det())
+  expect(k.map((x: any) => [x.k, x.v, x.unit])).toEqual([
+    ["Test case groups", 3, "Groups"], ["Test cases", 14, "Specs"],
+    ["AutoSims", 48, "AutoSims"], ["Credentials", 2, "Vaulted"],
+  ])
+  expect(k[0].sub[0].t).toBe("Checkout, Auth, Settings")
+  expect(k[3].sub[0].t).toBe("QA Admin, Public Shopper")
+})
+test("a long list of names is cut with a count rather than running off the card", () => {
+  expect(M.mdNames([{ n: "a" }, { n: "b" }, { n: "c" }], "n")).toBe("a, b, c")
+  expect(M.mdNames([{ n: "a" }, { n: "b" }, { n: "c" }, { n: "d" }], "n")).toBe("a, b +2 more")
+  expect(M.mdNames([], "n")).toBe("")
+})
+test("the TEST CASES caption accounts for every test case, the never-run ones included", () => {
+  // 14 total, 12 passing, 2 flaky → nothing unaccounted for
+  expect(M.mdCaseBreakdown(det().project).map((b: any) => b.t)).toEqual(["12 passing", "2 flaky"])
+  // 295 total with 3 verdicts → the other 292 must still be named
+  const p = det({ project: { testCaseCount: 295, testCasesPassing: 2, testCasesFlaky: 0, testCasesFailing: 1 } }).project
+  expect(M.mdCaseBreakdown(p).map((b: any) => b.t)).toEqual(["2 passing", "1 failing", "292 not run"])
+  expect(M.mdCaseBreakdown(det({ project: { testCaseCount: 0, testCasesPassing: 0, testCasesFlaky: 0, testCasesFailing: 0 } }).project))
+    .toEqual([{ t: "No test cases yet", tone: "idle" }])
+})
+test("the AutoSims caption reports measured run health, never an unmeasured 'last run'", () => {
+  expect(M.mdRunCaption(det().project).map((b: any) => b.t)).toEqual(["96% pass", "42 in last 24 hrs"])
+  expect(M.mdRunCaption(det({ project: { runsActive: 5 } }).project).map((b: any) => b.t)).toContain("5 in flight")
+  expect(M.mdRunCaption(det({ project: { trailCount: 0 } }).project)).toEqual([{ t: "None yet", tone: "idle" }])
+})
+
+test("the chart is one bar per group, counting that group's test cases", () => {
+  expect(M.mdGroupBars(det()).map((b: any) => [b.label, b.n])).toEqual([
+    ["Checkout", 7], ["Auth", 4], ["Settings", 2], ["Ungrouped", 1],
+  ])
+})
+test("each group's share is of every test case in the module", () => {
+  const bars = M.mdGroupBars(det())
+  expect(bars.map((b: any) => [b.n, b.share])).toEqual([[7, 50], [4, 29], [2, 14], [1, 7]])
+  expect(bars.reduce((t: number, b: any) => t + b.n, 0)).toBe(14)   // every test case is in exactly one group
+})
+test("an empty group is still counted, at zero", () => {
+  const bars = M.mdGroupBars(det({ testCases: [{ id: "x", groupId: "g1" }] }))
+  expect(bars.map((b: any) => [b.label, b.n])).toEqual([["Checkout", 1], ["Auth", 0], ["Settings", 0]])
+})
+test("no ungrouped bar appears when every test case has a group", () => {
+  expect(M.mdGroupBars(det({ testCases: [{ id: "x", groupId: "g2" }] })).some((b: any) => b.label === "Ungrouped")).toBe(false)
+})
+test("on a tie a real group is listed ahead of the ungrouped pile", () => {
+  const bars = M.mdGroupBars(det({ groups: [{ id: "g1", name: "Zeta" }], testCases: [{ id: "x", groupId: "g1" }, { id: "y", groupId: null }] }))
+  expect(bars.map((b: any) => b.label)).toEqual(["Zeta", "Ungrouped"])
+})
+test("one donut slice per group that has test cases, sized by its count", () => {
+  const d = M.mdDonut(det())
+  expect(d.total).toBe(14)
+  expect(d.segs.map((g: any) => [g.label, g.n])).toEqual([["Checkout", 7], ["Auth", 4], ["Settings", 2], ["Ungrouped", 1]])
+  expect(d.segs.reduce((t: number, g: any) => t + g.n, 0)).toBe(d.total)   // the ring accounts for every test case
+})
+test("a group with no test cases cannot be drawn, but is still named in the legend", () => {
+  const d = M.mdDonut(det({ testCases: [{ id: "x", groupId: "g1" }] }))
+  expect(d.segs.map((g: any) => g.label)).toEqual(["Checkout"])              // only the one with cases
+  expect(d.legend.map((b: any) => b.label)).toEqual(["Checkout", "Auth", "Settings"])
+})
+test("the slices run clockwise from twelve o'clock and together close the circle", () => {
+  // Reconstructed from the arc endpoints: the first slice starts at the top, the last ends there,
+  // each nudged by half the inter-slice gap — which is why these are near 50, not exactly 50.
+  const d = M.mdDonut(det())
+  const first = d.segs[0].d.match(/^M([\d.-]+) ([\d.-]+)/)!
+  const last = d.segs[d.segs.length - 1].d.match(/([\d.-]+) ([\d.-]+)$/)!
+  expect(Math.abs(Number(first[1]) - 50)).toBeLessThan(1.5)   // just clockwise of the centre line
+  expect(Math.abs(Number(last[1]) - 50)).toBeLessThan(1.5)    // just anticlockwise of it
+  expect(Number(first[1])).toBeGreaterThan(50)
+  expect(Number(last[1])).toBeLessThan(50)
+  expect(Number(first[2])).toBeLessThan(20)                   // both at the top of the ring
+  expect(Number(last[2])).toBeLessThan(20)
+})
+/** The angle a slice actually sweeps, read back out of its arc path. */
+const sweepOf = (d: string) => {
+  const m = d.match(/^M([\d.-]+) ([\d.-]+) A[\d.]+ [\d.]+ 0 \d 1 ([\d.-]+) ([\d.-]+)$/)!
+  const a = (x: number, y: number) => Math.atan2(y - 50, x - 50)
+  let sweep = a(Number(m[3]), Number(m[4])) - a(Number(m[1]), Number(m[2]))
+  return sweep < 0 ? sweep + Math.PI * 2 : sweep
+}
+
+test("a slice's ARC is sized by its count, not merely its label", () => {
+  // Without this the slices can all be drawn the same size while the legend still reads correctly.
+  const d = M.mdDonut(det())
+  const full = Math.PI * 2
+  for (const g of d.segs) {
+    // each sweep is its share of the circle, less the gap it gives up to its neighbours
+    expect(sweepOf(g.d) / full).toBeGreaterThan(g.n / d.total - 0.02)
+    expect(sweepOf(g.d) / full).toBeLessThanOrEqual(g.n / d.total)
+  }
+  // and they are strictly ordered: 7 sweeps more than 4 sweeps more than 2 sweeps more than 1
+  const sweeps = d.segs.map((g: any) => sweepOf(g.d))
+  expect(sweeps).toEqual([...sweeps].sort((x, y) => y - x))
+  expect(sweeps[0]).toBeGreaterThan(sweeps[3] * 5)   // 7 against 1
+})
+test("the slices together fill the circle, give or take the gaps between them", () => {
+  const d = M.mdDonut(det())
+  const total = d.segs.reduce((t: number, g: any) => t + sweepOf(g.d), 0)
+  expect(total).toBeLessThan(Math.PI * 2)                       // gaps are taken out
+  expect(total).toBeGreaterThan(Math.PI * 2 - d.segs.length * 0.04)   // but no more than that
+})
+test("a single group fills the ring as a circle: an arc cannot close on itself", () => {
+  const d = M.mdDonut(det({ groups: [{ id: "g1", name: "Only" }], testCases: [{ id: "a", groupId: "g1" }, { id: "b", groupId: "g1" }] }))
+  expect(d.segs.length).toBe(1)
+  expect(d.segs[0].full).toBe(true)
+  expect(M.mdGroupChartHtml(det({ groups: [{ id: "g1", name: "Only" }], testCases: [{ id: "a", groupId: "g1" }] })))
+    .toContain('<circle class="md-slice a0"')
+})
+test("every slice carries its own tooltip naming the group and its count", () => {
+  const html = M.mdGroupChartHtml(det())
+  expect(html).toContain('data-tip="Checkout \u00b7 7 of 14 test cases (50%)"')
+  expect(html).toContain('data-tip="Ungrouped \u00b7 1 of 14 test cases (7%)"')
+  expect((html.match(/data-tip=/g) || []).length).toBe(4)   // one per slice, none missing
+})
+test("the tooltip is ours, not the browser's: no <title> is left to render a second black one", () => {
+  const html = M.mdGroupChartHtml(det())
+  expect(html).not.toContain("<title>")
+  expect(html).toContain('<div class="md-tip" role="tooltip" hidden>')
+  expect(rule(".md-tip")).toContain("background:var(--ink-2)")   // a white card, not the native black
+  expect(rule(".md-tip")).toContain("pointer-events:none")       // never swallows the hover it describes
+})
+test("a slice still announces itself to a screen reader, which cannot see a hover tooltip", () => {
+  expect(M.mdGroupChartHtml(det())).toContain('aria-label="Checkout \u00b7 7 of 14 test cases (50%)"')
+})
+test("the hole holds the total and says what it counts", () => {
+  const html = M.mdGroupChartHtml(det())
+  expect(html).toContain('<div class="md-ring-mid"><b>14</b><span>Total Test Cases</span></div>')
+})
+test("a legend row opens its own group; the ungrouped pile has nothing to open", () => {
+  const html = M.mdGroupChartHtml(det())
+  expect((html.match(/<button[^>]*data-md-group="g\d"/g) || []).length).toBe(3)
+  expect(html).toContain('<span class="md-legend-row">')   // Ungrouped is not a button
+  expect(html).not.toContain('data-md-group="null"')
+})
+test("a module with test cases but no groups still draws, as one Ungrouped ring", () => {
+  const d = M.mdDonut(det({ groups: [], testCases: [{ id: "a", groupId: null }, { id: "b", groupId: null }] }))
+  expect(d.segs.map((g: any) => [g.label, g.n, g.full])).toEqual([["Ungrouped", 2, true]])
+})
+test("no test cases draws no ring at all, and says why", () => {
+  const html = M.mdGroupChartHtml(det({ testCases: [] }))
+  expect(html).not.toContain("md-slice")
+  expect(html).toContain("No test cases yet")
+  expect(html).toContain("0 test cases")
+})
+test("the arc helpers are sound: the ring's top is the centre x, and a half turn is the far side", () => {
+  const top = M.mdRingPoint(-Math.PI / 2), bottom = M.mdRingPoint(Math.PI / 2)
+  expect(top.x).toBeCloseTo(50, 1)
+  expect(bottom.x).toBeCloseTo(50, 1)
+  expect(top.y).toBeCloseTo(14, 1)      // cy 50 - r 36
+  expect(bottom.y).toBeCloseTo(86, 1)   // cy 50 + r 36
+  expect(M.mdRingArc(-Math.PI / 2, Math.PI / 2)).toContain(" 0 1 ")   // half turn: small-arc flag
+  expect(M.mdRingArc(-Math.PI / 2, Math.PI)).toContain(" 1 1 ")       // three quarters: large-arc flag
+})
+test("a group named with HTML cannot break out of a slice, its tooltip or the legend", () => {
+  const html = M.mdGroupChartHtml(det({ groups: [{ id: "g1", name: '"><img src=x onerror=alert(1)>' }], testCases: [{ id: "t", groupId: "g1" }] }))
+  expect(html).not.toContain("<img src=x")
+  expect(html).toContain("&lt;img src=x")
+  expect(html).not.toContain('title=""><img')
+})
+test("the two overview panels are one row of equal height", () => {
+  expect(rule(".md-split")).toContain("align-items:stretch")
+  expect(rule(".md-split>.md-panel")).toContain("display:flex")
+  expect(rule(".md-donut")).toContain("flex:1")           // the chart fills whatever height it is given
+})
+test("the details panel shows the module's own facts and attributes the author", () => {
+  const t = text(M.mdDetailsHtml(det().project))
+  expect(t).toContain("Parameterised Entity creation")
+  expect(t).toContain("arunkumar@quantana.in")
+  expect(t).toContain("Last Updated")
+  expect(text(M.mdDetailsHtml(det({ project: { description: "" } }).project))).toContain("None")
+})
+test("the detail labels carry a glyph and sit at the top of their row", () => {
+  const html = M.mdDetailsHtml(det().project)
+  for (const label of ["Name", "Description", "Created", "Last Updated"]) expect(html).toContain(">" + label + "</dt>")
+  expect((html.match(/<dt>/g) || []).length).toBe(4)
+  expect(html.slice(html.indexOf("<dt>"), html.indexOf("</dt>"))).toContain("<svg")
+  expect(rule(".md-kv dt")).toContain("align-self:start")   // a tall description must not centre its label
+})
+
+// ── module detail: header and tabs ───────────────────────────────────────────────────────────
+test("the detail header carries the module number, and both actions name what they act on", () => {
+  const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function switchTab("))
+  expect(src).toContain("md-code")
+  expect(src).toContain("Edit Module")
+  expect(src).toContain("Delete Module")
+  expect(src).toContain("IC.trash")
+})
+test("each tab carries its own count, and Overview carries none", () => {
+  const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function switchTab("))
+  expect(src).toContain("['overview', 'Overview', null, IC.grid]")
+  expect(src).toContain("['credentials', 'Credentials', cur.accounts.length, IC.key]")
+  expect(src).toContain("[WORK_TAB, 'Groups & Test cases', p.groupCount + p.testCaseCount, IC.folder]")
+})
+test("the open tab is filled indigo, not just underlined, and its label is white", () => {
+  expect(rule(".md-tabs .md-tab[aria-selected=true]")).toContain("background:var(--indigo)")
+  expect(rule(".md-tabs .md-tab[aria-selected=true]")).toContain("color:#fff")
+  // The selector must stay scoped under .md-tabs. Unscoped it is specificity-tied with the
+  // generic '.asp-tab[aria-selected=true]' rule further down the sheet, which sets the dark
+  // --paper label and, declared later, wins — the open tab's text went dark on indigo.
+  const mine = CSS.findIndex((r) => r.startsWith("#aspRoot .md-tabs .md-tab[aria-selected=true]{"))
+  const generic = CSS.findIndex((r) => r.startsWith("#aspRoot .asp-tab[aria-selected=true]{"))
+  expect(mine).toBeGreaterThan(-1)
+  expect(generic).toBeGreaterThan(mine)                                   // the tie this outranks is real
+  expect(CSS.some((r) => r.startsWith("#aspRoot .md-tab[aria-selected=true]{"))).toBe(false)
+})
+test("the open tab's count is a solid white chip, legible on the indigo", () => {
+  // Translucent white over indigo reads as indigo-on-indigo. The chip is opaque, the digits indigo.
+  const sel = rule(".md-tabs .md-tab[aria-selected=true] .md-tab-n")
+  expect(sel).toContain("background:#fff")
+  expect(sel).toContain("color:var(--indigo)")
+  expect(sel).not.toContain("rgba(255,255,255")
+  expect(rule(".md-tab-n")).toContain("background:rgba(25,20,15,.08)")    // closed tabs keep the grey chip
+})
+
+// ── module detail: merged tab ────────────────────────────────────────────────────────────────
+test("Groups and Test Cases share one tab, in the design's order, with Drafts preserved", () => {
+  const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function switchTab("))
+  expect(src).toContain("[WORK_TAB, 'Groups & Test cases', p.groupCount + p.testCaseCount, IC.folder]")
+  expect(src).toContain("['overview', 'Overview'")
+  expect(src).toContain("['credentials', 'Credentials'")
+  expect(src).toContain("['drafts', 'Execution History'")   // renamed on request; same tab, same body
+  expect(src).not.toContain("'Test Case Groups'")       // folded into the merged tab
+})
+test("every old tab URL still resolves, so saved links and in-page jumps keep working", () => {
+  const norm = js.slice(js.indexOf("function normTab("), js.indexOf("function drawWork("))
+  for (const old of ["groups", "test-cases", "requirements"]) expect(norm).toContain("'" + old + "'")
+  expect(norm).toContain("WORK_TAB")
+  expect(js).toContain("tab = normTab(tab)")
+})
+test("the merged tab renders the test case views, and remembers where, to redraw on a view switch", () => {
+  expect(js).toContain("function drawTestCases(host)")
+  expect(js).toContain("var tHost = tcHost = host || 'aspTab'")
+  const work = js.slice(js.indexOf("function drawWork()"), js.indexOf("function drawTab("))
+  expect(work).toContain("drawTestCases('aspTab')")
+})
+test("the AutoSims view is the page, not a card on it", () => {
+  const flat = CSS.find((r) => r.startsWith(".autosims-card.asp-on{"))!
+  expect(flat).toContain("background:transparent")
+  expect(flat).toContain("box-shadow:none")
+  expect(flat).toContain("padding:0")
+})
+test("the detail title is set in the sans face the design uses, not the page serif", () => {
+  expect(rule(".md-head h1")).toContain("var(--body)")
+  expect(rule(".md-head h1")).not.toContain("var(--display)")
+})
+
+// ── module detail: credentials ───────────────────────────────────────────────────────────────
+const AP = "asp_d"
+const cred = (o: any = {}) => ({ id: "c1", displayName: "Staging QA Account", loginEmail: "qa@test.local",
+  authShape: "password", autosimProjectId: null, updatedAt: 1_700_000_000_000, ...o })
+const creds = [
+  cred(), cred({ id: "c2", displayName: "Admin QA", authShape: "password", autosimProjectId: AP }),
+  cred({ id: "c3", displayName: "Token", authShape: "token", autosimProjectId: AP }),
+  cred({ id: "c4", displayName: "OTP", authShape: "otp", autosimProjectId: AP }),
+]
+
+test("the type filter offers only the types actually present, never an empty choice", () => {
+  expect(M.credTypeOptions(creds).map((t: any) => t.label)).toEqual(["All Types", "One-time code", "Password", "API token"])
+  expect(M.credTypeOptions([cred()]).map((t: any) => t.value)).toEqual(["all", "password"])
+  expect(M.credTypeOptions([]).map((t: any) => t.value)).toEqual(["all"])
+})
+test("the two filters narrow the list, together and apart", () => {
+  const names = (st: any) => M.credVisible(creds, AP, st).map((a: any) => a.displayName)
+  expect(names({ type: "all", scope: "all" })).toEqual(["Staging QA Account", "Admin QA", "Token", "OTP"])
+  expect(names({ type: "token", scope: "all" })).toEqual(["Token"])
+  expect(names({ type: "all", scope: "shared" })).toEqual(["Staging QA Account"])
+  expect(names({ type: "all", scope: "mine" })).toEqual(["Admin QA", "Token", "OTP"])
+  expect(names({ type: "password", scope: "mine" })).toEqual(["Admin QA"])
+  expect(names({ type: "token", scope: "shared" })).toEqual([])
+})
+test("scope is derived from the credential itself, not stored as a field", () => {
+  // Belongs to this module when it carries its id; shared otherwise.
+  expect(M.credRowHtml(cred({ autosimProjectId: AP }), AP, true)).toContain("<td>This Module</td>")
+  expect(M.credRowHtml(cred({ autosimProjectId: null }), AP, true)).toContain("<td>Shared</td>")
+  expect(M.credRowHtml(cred({ autosimProjectId: "asp_other" }), AP, true)).toContain("<td>Shared</td>")
+})
+test("type and the masked secret share one cell, as the design stacks them", () => {
+  const row = M.credRowHtml(cred(), AP, true)
+  expect(row).toContain('<div class="cr-type"><span class="cr-dot"></span>Password</div>')
+  expect(row).toContain('class="cr-secret"')
+  expect(row).toContain("\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022")
+  expect(row).not.toContain("<th>Password</th>")    // no separate password column any more
+})
+test("a one-time-code login has no password to mask, and no password action", () => {
+  const row = M.credRowHtml(cred({ authShape: "otp" }), AP, true)
+  expect(row).toContain("One-time code")
+  expect(row).toContain("n/a")
+  expect(row).not.toContain("data-cpw")
+  expect(M.credRowHtml(cred({ authShape: "password" }), AP, true)).toContain("data-cpw")
+})
+test("every credential action survives the redesign, and none is shown to a non-admin", () => {
+  const admin = M.credRowHtml(cred(), AP, true)
+  for (const a of ["data-cedit", "data-cpw", "data-cscope", "data-cdel"]) expect(admin).toContain(a)
+  const member = M.credRowHtml(cred(), AP, false)
+  for (const a of ["data-cedit", "data-cpw", "data-cscope", "data-cdel"]) expect(member).not.toContain(a)
+})
+test("the scope action offers the opposite of where the credential is now", () => {
+  expect(M.credRowHtml(cred({ autosimProjectId: AP }), AP, true)).toContain(">Make shared<")
+  expect(M.credRowHtml(cred({ autosimProjectId: null }), AP, true)).toContain(">Use only here<")
+})
+test("a credential named with HTML cannot break out of its row", () => {
+  const row = M.credRowHtml(cred({ displayName: '<img src=x onerror=alert(1)>', loginEmail: '"><script>' }), AP, true)
+  expect(row).not.toContain("<img src=x")
+  expect(row).not.toContain("<script>")
+  expect(row).toContain("&lt;img src=x")
+})
+test("the header action follows the tab: Add credential on Credentials, Edit/Delete elsewhere", () => {
+  const js2 = js   // headActsHtml reads `role`, so assert on its source rather than calling it
+  const src = js2.slice(js2.indexOf("function headActsHtml("), js2.indexOf("function bindHeadActs("))
+  expect(src).toContain("normTab(tab) === 'credentials'")
+  expect(src).toContain("aspCredAdd")
+  expect(src).toContain("Add credential")
+  expect(src).toContain("role === 'admin'")     // a member gets no Add button
+  expect(src).toContain("Edit Module")
+  expect(src).toContain("Delete Module")
+})
+test("switching tabs re-renders the header action and rebinds it", () => {
+  const src = js.slice(js.indexOf("function switchTab("), js.indexOf("async function refreshTab("))
+  expect(src).toContain("$('aspHeadActs').innerHTML = headActsHtml(tab)")
+  expect(src).toContain("bindHeadActs()")
+})
+test("the credentials table is banded with a tinted head, and carries no outer frame", () => {
+  expect(rule(".cr-table")).toContain("border:0")
+  expect(rule(".cr-table thead tr")).toContain("background:rgba(99,102,241")
+  expect(rule(".cr-table tbody tr:nth-child(even) td")).toContain("background:rgba(99,102,241")
+})
+
+test("the legend shows four groups and scrolls, so a many-group module cannot stretch the card", () => {
+  const l = rule(".md-legend")
+  expect(l).toContain("max-height:calc(var(--md-legend-row) * 4)")
+  expect(l).toContain("overflow-y:auto")
+  expect(l).toContain("--md-legend-row:33px")
+  // rows must not be squashed to fit: each keeps its own height and the list scrolls instead
+  expect(rule(".md-legend li")).toContain("flex:0 0 auto")
+})
+test("a long group name is cut rather than widening the legend", () => {
+  expect(rule(".md-legend-l")).toContain("text-overflow:ellipsis")
+  expect(rule(".md-legend-l")).toContain("white-space:nowrap")
+  const html = M.mdGroupChartHtml(det({ groups: [{ id: "g1", name: "testing".padEnd(60, "g") }], testCases: [{ id: "t", groupId: "g1" }] }))
+  expect(html).toContain("testinggg")   // the name is still rendered in full; CSS does the cutting
+})
+
+test("the module page has no breadcrumb trail: the back link already says where it goes", () => {
+  const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function headActsHtml("))
+  expect(src).toContain("crumbs([], { to: { asp: 'list' }, label: 'Back to Modules' })")
+  expect(src).not.toContain("navLink({ asp: 'list' }, 'Modules')")
+  // an empty trail must not leave its margin behind
+  expect(rule(".asp-crumbs:empty")).toContain("display:none")
+  expect(rule(".asp-crumbs:empty")).toContain("margin:0")
+})
+test("the list page keeps its AUTOSIMS eyebrow, and the test case page keeps its trail", () => {
+  expect(js).toContain("crumbs(['<span>AUTOSIMS</span>'])")
+  expect(js).toContain("navLink({ asp: p.id, tab: 'test-cases' }, 'Test Cases')")   // test case detail, untouched
+})
+
+test("the shell's own page heading is hidden on the AutoSims view, and only there", () => {
+  const r = CSS.find((x) => x.startsWith('body[data-view="autosims"] .content>.head'))!
+  expect(r).toContain("display:none")
+  // scoped to this view: every other one keeps the shared header
+  expect(CSS.filter((x) => x.includes(".content>.head") && !x.includes('data-view="autosims"'))).toEqual([])
+  // and it does not reach the module's own heading, which is nested far deeper
+  expect(r).not.toContain("#aspRoot")
+})
+test("hiding the heading does not touch the browser tab title", () => {
+  // applyDocTitle still runs for this view; only the on-page block is hidden, in CSS.
+  expect(js).not.toContain("applyDocTitle")
+  expect(js).not.toContain("VIEW_TITLES")
+})
+
+// ── Groups & Test Cases: grouped view vs flat table ──────────────────────────────────────────
+// These helpers read module-scope state (cur, tcState), so they are driven through a sandbox
+// rather than the shared extractor above.
+const tcSandbox = (cur: any, tcState: any, sel: Record<string, boolean> = {}) => {
+  const names = ["tcFiltered", "tcGroupsOf", "tcGroupSummary", "tcGroupedHtml", "tcFlatHtml", "tcTableHtml"]
+  const src = ["var TC_PAGE = 20;", decl("var IC = {"), decl("function mbSvg("), decl("function tcRowMenuHtml("),
+    `var tcSel = ${JSON.stringify(sel)}`, "function groupName(id){return (cur.groups.find(g=>g.id===id)||{}).name||''}",
+    decl("function tcSelBarHtml("), decl("function tcSelected("), decl("function tcCsv("),
+    ...names.map((n) => decl("function " + n + "("))].join("\n")
+  return new Function("esc", "fmtDate", "navLink", "ui", "cur", "tcState", "CATEGORY", "tcDateCutoff", "tcCustomDateRange", "categoryLabel", "credOf", "pager",
+    src + "; return Object.assign({tcSelBarHtml,tcSelected,tcCsv},{" + names.join(",") + "})")(esc, fmtDate, navLink, () => "", cur, tcState,
+    { functional: "Functional" }, () => null, () => null, () => "Functional", () => null, () => "<nav></nav>") as any
+}
+const tc = (id: string, groupId: string | null, trails = 1) => ({ id, name: "Case " + id, description: "", groupId,
+  status: "active", category: "functional", startUrl: "https://x.test/" + id, trailCount: trails,
+  requirementId: null, testAccountId: null, createdAt: 1, updatedAt: 1 })
+const tcCur = (testCases: any[], groups: any[] = [{ id: "g1", name: "Checkout" }, { id: "g2", name: "Auth" }]) =>
+  ({ project: { id: "asp_x" }, projectId: "p", groups, testCases, accounts: [] })
+const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", date: "all", customDate: "", page: 1, view: "grouped", collapsed: {}, ...o })
+
+test("grouped view splits the test cases into their groups, ungrouped last", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", null), tc("c", "g2"), tc("d", "g1")]), tcSt())
+  expect(T.tcGroupsOf(T.tcFiltered()).map((g: any) => [g.name, g.rows.length]))
+    .toEqual([["Checkout", 2], ["Auth", 1], ["Ungrouped", 1]])
+})
+test("a group the filters emptied is left out — an empty section says nothing", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  expect(T.tcGroupsOf(T.tcFiltered()).map((g: any) => g.name)).toEqual(["Checkout"])
+})
+test("no ungrouped section when every test case has a group", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g2")]), tcSt())
+  expect(T.tcGroupsOf(T.tcFiltered()).some((g: any) => g.name === "Ungrouped")).toBe(false)
+})
+test("each section head counts its own test cases and their AutoSims", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1", 3), tc("b", "g1", 4)]), tcSt())
+  expect(T.tcGroupSummary(T.tcGroupsOf(T.tcFiltered())[0])).toBe("2 test cases \u00b7 7 AutoSims")
+  const one = tcSandbox(tcCur([tc("a", "g1", 1)]), tcSt())
+  expect(one.tcGroupSummary(one.tcGroupsOf(one.tcFiltered())[0])).toBe("1 test case \u00b7 1 AutoSim")
+})
+test("both views show the same test cases: the toggle changes shape, never content", () => {
+  const rows = [tc("a", "g1"), tc("b", null), tc("c", "g2")]
+  const T = tcSandbox(tcCur(rows), tcSt())
+  const inGroups = T.tcGroupsOf(T.tcFiltered()).reduce((n: number, g: any) => n + g.rows.length, 0)
+  expect(inGroups).toBe(T.tcFiltered().length)
+})
+test("the Group column appears in the flat table and not inside a group section", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  expect(T.tcTableHtml(T.tcFiltered(), true)).toContain("<th>Group</th>")
+  expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain("<th>Group</th>")
+  // and the move-to-group control goes with it, so a row never offers it twice
+  expect(T.tcTableHtml(T.tcFiltered(), true)).toContain("data-move=")
+  expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain("data-move=")
+})
+test("a section is foldable, and a shut one renders no rows at all", () => {
+  const rows = [tc("a", "g1"), tc("b", "g1")]
+  const open = tcSandbox(tcCur(rows), tcSt())
+  expect(open.tcGroupedHtml(open.tcFiltered())).toContain('aria-expanded="true"')
+  const shut = tcSandbox(tcCur(rows), tcSt({ collapsed: { g1: true } }))
+  const html = shut.tcGroupedHtml(shut.tcFiltered())
+  expect(html).toContain('aria-expanded="false"')
+  expect(html).toContain("is-shut")
+  expect(html).not.toContain("<tbody>")      // shut means not rendered, not merely hidden
+  expect(html).toContain("2 test cases")     // the head still reports what is inside
+})
+test("one huge group is capped, with a way through to the rest", () => {
+  const many = Array.from({ length: 26 }, (_, i) => tc("t" + i, "g1"))
+  const T = tcSandbox(tcCur(many), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  expect((html.match(/<tr><td/g) || []).length).toBe(20)     // TC_PAGE body rows, not 26
+  expect(html).toContain("Showing 20 of 26")
+  expect(html).toContain('data-tc-all="g1"')                 // hands off to the flat view, filtered
+})
+test("a group small enough to fit shows no 'view all' line", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  expect(T.tcGroupedHtml(T.tcFiltered())).not.toContain("tc-more")
+})
+test("the flat view paginates where the grouped view sections", () => {
+  const many = Array.from({ length: 45 }, (_, i) => tc("t" + i, null))
+  const T = tcSandbox(tcCur(many), tcSt({ view: "flat" }))
+  const html = T.tcFlatHtml(T.tcFiltered())
+  expect((html.match(/<tr><td/g) || []).length).toBe(20)
+  expect(html).toContain("<nav></nav>")   // the pager
+})
+test("a group named with HTML cannot break out of its section head", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")], [{ id: "g1", name: '<img src=x onerror=alert(1)>' }]), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  expect(html).not.toContain("<img src=x")
+  expect(html).toContain("&lt;img src=x")
+})
+test("the view toggle is wired to both layouts and is remembered", () => {
+  expect(js).toContain("var TC_VIEW_KEY = 'klav.testcases.view'")
+  expect(js).toContain("tcState.view === 'grouped' ? tcGroupedHtml(rows) : tcFlatHtml(rows)")
+  expect(js).toContain("data-tc-view=")
+  expect(js).toContain("localStorage.setItem(TC_VIEW_KEY, tcState.view)")
+})
+test("Collapse all folds every section, and folds back open when they are all shut", () => {
+  const src = js.slice(js.indexOf("if ($('aspTcCollapse'))"), js.indexOf("drawTcRows()\n  }"))
+  expect(src).toContain("var anyOpen = tcGroupsOf(tcFiltered()).some")
+  expect(src).toContain("tcState.collapsed[g.key] = anyOpen")   // all shut → anyOpen false → all reopen
+})
+
+// ── the group cards are gone; what they owned is not ─────────────────────────────────────────
+test("the grid of group cards is gone: the grouped view already lists every group", () => {
+  expect(js).not.toContain("function drawGroups(")
+  expect(js).not.toContain("aspTabG")
+  expect(js).toContain("function drawWork() { drawTestCases('aspTab') }")
+})
+test("creating a group survives, as a header action on the Groups & Test Cases tab", () => {
+  const src = js.slice(js.indexOf("function headActsHtml("), js.indexOf("function bindHeadActs("))
+  expect(src).toContain("normTab(tab) === WORK_TAB")
+  expect(src).toContain("aspGAdd")
+  expect(src).toContain("New group")
+  expect(src).toContain("New Test case")
+  // the whole binding, not just the call: `if (false) … groupForm(null)` would satisfy the call alone
+  const bind = js.slice(js.indexOf("function bindHeadActs("), js.indexOf("function switchTab("))
+  expect(bind).toContain("if ($('aspGAdd')) $('aspGAdd').onclick = function () { groupForm(null) }")
+  expect(bind).toContain("if ($('aspTcAddHead')) $('aspTcAddHead').onclick = function () { openTestCaseWizard() }")
+})
+test("editing and deleting a group survive, on that group's own section head", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  expect(html).toContain('data-gedit="g1"')
+  expect(html).toContain('data-gdel="g1"')
+  expect(js).toContain("groupForm(groupOf(b.dataset.gedit))")
+  expect(js).toContain("groupDelete(groupOf(b.dataset.gdel))")
+})
+test("Ungrouped offers neither: it is not a real group", () => {
+  const T = tcSandbox(tcCur([tc("a", null)], []), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  expect(html).toContain("Ungrouped")
+  expect(html).not.toContain("data-gedit")
+  expect(html).not.toContain("data-gdel")
+})
+test("deleting a group still warns what happens to its test cases, and deletes none of them", () => {
+  const src = js.slice(js.indexOf("function groupDelete("), js.indexOf("function credLabel("))
+  expect(src).toContain("will become ungrouped")
+  expect(src).toContain("No test cases or AutoSims are deleted")
+  expect(src).toContain("plural(groupCount(g.id), 'test case')")
+})
+
+// ── a very long module description ───────────────────────────────────────────────────────────
+test("the header shows two lines of the description, however long it is", () => {
+  // Someone can paste a whole document into the description; unclamped it pushes the tabs and the
+  // rest of the page off the screen.
+  const r = rule(".md-head .lead")
+  expect(r).toContain("-webkit-line-clamp:2")
+  expect(r).toContain("overflow:hidden")
+})
+test("the full description is still reachable: on hover, and in Module Details", () => {
+  const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function headActsHtml("))
+  expect(src).toContain(`'<p class="lead" title="' + esc(p.description) + '">' + esc(p.description) + '</p>'`)
+  // Module Details carries it in full, uncut
+  const long = "x".repeat(4000)
+  expect(M.mdDetailsHtml({ name: "n", description: long, createdAt: 1, updatedAt: 1, createdBy: null })).toContain(long)
+})
+test("Module Details scrolls a huge description instead of stretching its panel", () => {
+  // The chart beside it shares the row height, so an unbounded value would stretch both.
+  expect(rule(".md-kv dd")).toContain("max-height:150px")
+  expect(rule(".md-kv dd")).toContain("overflow-y:auto")
+})
+test("the header tooltip escapes the description: it is user text in an attribute", () => {
+  const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function headActsHtml("))
+  const lead = src.slice(src.indexOf("p.description ?"), src.indexOf("</p>"))
+  expect((lead.match(/esc\(p\.description\)/g) || []).length).toBe(2)   // attribute AND body
+})
+
+// ── the row overflow menu ────────────────────────────────────────────────────────────────────
+test("the row's actions move into one menu, and none of them is lost", () => {
+  const html = M.tcRowMenuHtml({ id: "t1", name: "Case" })
+  for (const a of ["data-topen", "data-tedit", "data-tdel"]) expect(html).toContain(a)
+  expect(html).toContain('aria-haspopup="menu"')
+  expect(html).toContain('role="menu"')
+  expect((html.match(/role="menuitem"/g) || []).length).toBe(3)
+  expect(html).toContain("hidden")   // shut until asked for
+})
+test("the row no longer carries a bar of icon buttons", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const row = T.tcTableHtml(T.tcFiltered(), false)
+  expect(row).toContain("tc-menu")
+  expect((row.match(/asp-ibtn/g) || []).length).toBe(1)   // the menu trigger only
+})
+test("the menu is wired: opens, closes on an outside click, and Escape shuts it", () => {
+  const src = js.slice(js.indexOf("function bindTcMenus("), js.indexOf("function bindTcRows("))
+  // the live call, not a commented-out one: only one menu may be open at a time
+  expect(src).toMatch(/\n\s*tcMenuCloseAll\(m\)/)
+  expect(src).toContain("aria-expanded")
+  expect(src).toContain("e.key === 'Escape'")
+  expect(js).toContain("if (!e.target.closest || !e.target.closest('#aspRoot [data-tc-menu]')) tcMenuCloseAll(null)")
+})
+test("a test case named with HTML cannot break out of the menu's labels", () => {
+  const html = M.tcRowMenuHtml({ id: "t1", name: '"><img src=x onerror=alert(1)>' })
+  expect(html).not.toContain("<img src=x")
+  expect(html).toContain("&lt;img src=x")
+})
+test("the Groups & Test Cases tab is one card holding its controls and its list", () => {
+  expect(js).toContain('<div class="md-panel tc-panel"><div class="toolbar tc-bar">')
+  expect(rule(".tc-panel")).toContain("padding:16px")
+  expect(rule(".tc-bar")).toContain("align-items:center")
+})
+
+// ── the test case toolbar ────────────────────────────────────────────────────────────────────
+const tcBar = () => js.slice(js.indexOf("function drawTestCases("), js.indexOf("<div id=\"aspTcList\">"))
+
+test("the bar carries search, groups, the view toggle, status, a date filter and Collapse all", () => {
+  const bar = tcBar()
+  for (const bit of ["aspTq", "'tcgroup'", "data-tc-view", "'tcstatus'", "tcDateFieldHtml()", "aspTcCollapse"]) {
+    expect(bar).toContain(bit)
+  }
+  expect(bar).not.toContain(">Authenticated")   // not rendered as a control (it is only named in a comment)
+})
+test("what is left over is behind the menu, not dropped", () => {
+  const bar = tcBar()
+  const menu = bar.slice(bar.indexOf('class="tc-menu-pop tc-filters"'))
+  for (const bit of ["'tccat'", "'tcwhen'", "aspTcExtract"]) expect(menu).toContain(bit)
+  // and they are still wired to the same state they always were
+  expect(js).toContain("bindDropdown('tccat', function (v) { tcState.category = v;")
+  expect(js).toContain("$('aspTcExtract').onclick = function () { uxOpen() }")
+})
+test("the menu badge counts only the filters you cannot see", () => {
+  const src = js.slice(js.indexOf("function tcExtraFilterCount("), js.indexOf("function drawTestCases("))
+  expect(src).toContain("tcState.category !== 'all'")
+  expect(src).toContain("tcState.date !== 'all'")
+  expect(src).not.toContain("tcState.status")      // status is on the bar, in plain sight
+  expect(src).not.toContain("tcState.customDate")  // so is the exact date
+})
+test("the toolbar menu is wired too, not just the row menus", () => {
+  // bindTcMenus used to scan only #aspTcList, which left the toolbar's button dead.
+  const src = js.slice(js.indexOf("function bindTcMenus("), js.indexOf("function bindTcRows("))
+  expect(src).toContain("document.querySelectorAll('#aspRoot [data-tc-menu]')")
+  expect(src).not.toContain("$('aspTcList').querySelectorAll('[data-tc-menu]')")
+  expect(src).toContain("data-tc-bound")   // and cannot double-bind on a row redraw
+})
+test("the search is the same width in both views, which a flexible one could never be", () => {
+  // Grouped View carries an extra "Collapse all"; a flex search absorbs the leftover space, so it
+  // came out ~115px narrower there. Pinned, because it is the control people compare across views.
+  expect(rule(".tc-bar input[type=search]")).toContain("flex:0 0 272px")
+  expect(rule(".tc-bar input[type=search]")).not.toContain("flex:1 1 1")
+})
+test("the dropdowns take the leftover space, so the bar never ends in a gap", () => {
+  // With the search pinned, the slack has to land somewhere. On the dropdowns it reads as layout;
+  // collected at the end of the bar it reads as a hole — which is what it looked like.
+  expect(rule(".tc-bar .mb-dd")).toContain("flex:1 1 130px")
+  expect(rule(".tc-bar .mb-dd .mb-dd-btn")).toContain("width:100%")
+  // nothing pushes the overflow button away from the controls any more
+  expect(CSS.filter((r: string) => r.includes(".tc-bar") && r.includes("margin-left:auto"))).toEqual([])
+})
+test("the bar wraps on what fits, not on a guessed viewport width", () => {
+  // The bar is narrower than the window, so a max-width media query wrapped at the wrong moment.
+  expect(rule(".tc-bar")).toContain("flex-wrap:wrap")
+  expect(CSS.some((r: string) => r.includes("@media") && r.includes("1140px"))).toBe(false)
+  // on a phone the search still takes the whole first line
+  expect(CSS.some((r: string) => r.startsWith("@media (max-width:620px)") && r.includes("flex:1 1 100%"))).toBe(true)
+})
+
+// ── styled dropdowns and a calendar of our own ───────────────────────────────────────────────
+test("no native select or date input is left on the test case bar", () => {
+  // The OS renders both, and no stylesheet can reach them — they always look like another product.
+  const bar = tcBar()
+  expect(bar).not.toContain("<select")
+  expect(bar).not.toContain('type="date"')
+  expect(bar).toContain("mbDropdownHtml('tcgroup'")
+  expect(bar).toContain("mbDropdownHtml('tcstatus'")
+  expect(bar).toContain("mbDropdownHtml('tccat'")
+  expect(bar).toContain("mbDropdownHtml('tcwhen'")
+})
+test("the group list is searchable; the short fixed lists are not", () => {
+  const bar = tcBar()
+  expect(bar).toContain("searchPlaceholder: 'Search groups'")
+  for (const k of ["'tcstatus'", "'tccat'", "'tcwhen'"]) {
+    const call = bar.slice(bar.indexOf("mbDropdownHtml(" + k))
+    expect(call.slice(0, call.indexOf("\n"))).toContain("search: false")
+  }
+})
+test("the status, category and created lists carry the same options as before", () => {
+  const S = new Function(decl("var TC_STATUS_OPTS = [", "[", "]") + "; return TC_STATUS_OPTS")()
+  expect(S.map((o: any) => o.value)).toEqual(["all", "active", "draft", "archived"])
+  const W = new Function(decl("var TC_WHEN_OPTS = [", "[", "]") + "; return TC_WHEN_OPTS")()
+  expect(W.map((o: any) => o.value)).toEqual(["all", "today", "7d", "30d"])
+})
+test("the calendar is ours: a month grid, not the operating system's picker", () => {
+  expect(js).toContain("function tcCalHtml(")
+  expect(js).toContain("data-cal-pick=")
+  expect(js).toContain("data-cal-step=")
+  expect(js).toContain("data-cal-clear")
+  expect(js).toContain("data-cal-today")
+  expect(rule(".tc-cal-d.is-on")).toContain("background:var(--indigo)")
+})
+test("a future date cannot be chosen, and today is marked", () => {
+  const src = js.slice(js.indexOf("function tcCalHtml("), js.indexOf("function tcDateRefresh("))
+  expect(src).toContain("var future = c.iso > todayIso")
+  expect(src).toContain("(future ? ' disabled' : '')")
+  expect(src).toContain("is-today")
+})
+test("picking a date clears the relative-date filter, and vice versa — only one can be in effect", () => {
+  const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
+  expect(pick).toContain("tcState.date = 'all'")
+  expect(js).toContain("tcState.date = v; tcState.customDate = ''")
+})
+test("the date button says which date is in effect", () => {
+  const L = new Function(decl("var TC_MONTHS = [", "[", "]") + "\n" + decl("function tcDateLabel(") + "; return tcDateLabel")()
+  expect(L("2026-12-22")).toBe("22 Dec 2026")
+  expect(L("")).toBe("Any date")
+  expect(L(null)).toBe("Any date")
+})
+test("the badge is refreshed in place when a hidden filter changes", () => {
+  // drawTcRows redraws only the list, so the toolbar's badge has to be updated by hand.
+  expect(js).toContain("function tcSyncMoreBadge(")
+  expect(js).toContain("ddSetValue('tccat', tcCategoryOpts(), v); tcSyncMoreBadge()")
+})
+
+// ── selection ────────────────────────────────────────────────────────────────────────────────
+test("every row has a checkbox, and each table has one to select all it shows", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g1")]), tcSt())
+  const html = T.tcTableHtml(T.tcFiltered(), false)
+  expect((html.match(/data-tc-pick="/g) || []).length).toBe(2)
+  expect(html).toContain('data-tc-pickall="a,b"')   // the select-all knows exactly what it covers
+})
+test("a selected row is checked and tinted, so the selection is visible without the bar", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g1")]), tcSt(), { a: true })
+  const html = T.tcTableHtml(T.tcFiltered(), false)
+  expect(html).toContain('<tr class="is-sel">')
+  expect((html.match(/<tr class="is-sel">/g) || []).length).toBe(1)
+  expect(rule("tr.is-sel>td")).toContain("background:rgba(99,102,241")
+})
+test("select-all is only pre-checked when every shown row is already selected", () => {
+  const some = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g1")]), tcSt(), { a: true })
+  expect(some.tcTableHtml(some.tcFiltered(), false)).not.toContain('aria-label="Select all shown" checked')
+  const all = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g1")]), tcSt(), { a: true, b: true })
+  expect(all.tcTableHtml(all.tcFiltered(), false)).toContain('aria-label="Select all shown" checked')
+})
+test("the selection only ever covers test cases the filters still show", () => {
+  // Select two, then filter one away: the action must not reach the one off screen.
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g2")]), tcSt({ group: "g1" }), { a: true, b: true })
+  expect(T.tcSelected(T.tcFiltered()).map((t: any) => t.id)).toEqual(["a"])
+})
+test("the bar appears only when something is selected, and counts it", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  expect(T.tcSelBarHtml(0)).toBe("")
+  expect(text(T.tcSelBarHtml(1))).toContain("1 test case selected")
+  expect(text(T.tcSelBarHtml(4))).toContain("4 test cases selected")
+})
+test("the bar offers only actions with an API behind them — no bulk Run", () => {
+  // Runs are serialised per workspace (the single-run path already 409s on a second), so a bulk
+  // Run would mostly fail. It needs a queue, not a button.
+  const html = M.tcSelBarHtml ? M.tcSelBarHtml(2) : tcSandbox(tcCur([]), tcSt()).tcSelBarHtml(2)
+  for (const a of ["data-sel-move", "data-sel-status", "data-sel-csv", "data-sel-del", "data-sel-none"]) {
+    expect(html).toContain(a)
+  }
+  expect(html).not.toContain("data-sel-run")
+  expect(text(html)).not.toContain("Run")
+})
+test("each bulk action is wired to the API the single-row action already uses", () => {
+  const src = js.slice(js.indexOf("function bindTcSelection("), js.indexOf("function tcCsv("))
+  expect(src).toContain("moveTestCase(t, v.group_id)")
+  expect(src).toContain("'/test-cases/' + encodeURIComponent(t.id), { status: v.status }")
+  expect(src).toContain("api('DELETE', '/api/autosim-projects/'")
+  // a half-finished bulk action has to say which half
+  expect(src).toContain("failed.push(")
+  expect(src).toContain("done + ' of ' + picked.length")
+})
+test("every group header offers Add test case, Ungrouped included", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", null)]), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  expect(html).toContain('data-tc-add="g1"')
+  expect(html).toContain('data-tc-add=""')          // Ungrouped: the wizard opens with no group
+  expect((html.match(/data-tc-add=/g) || []).length).toBe(2)
+})
+test("CSV quotes every value, so a comma or quote in a name cannot shift the columns", () => {
+  const T = tcSandbox(tcCur([{ ...tc("a", "g1"), name: 'Bad, "name"' }]), tcSt())
+  const csv = T.tcCsv(T.tcFiltered())
+  const [head, row] = csv.split("\r\n")
+  expect(head).toBe('"Name","Group","Status","Category","Start URL","AutoSims","Created","Updated"')
+  expect(row).toContain('"Bad, ""name"""')
+  expect(row.split('","').length).toBe(8)   // still eight columns
+})
+
+test("the view toggle carries an icon per layout, as the design has it", () => {
+  const bar = tcBar()
+  expect(bar).toContain("['grouped', 'Grouped View', IC.grouped]")
+  expect(bar).toContain("['flat', 'Flat Table View', IC.flat]")
+  expect(bar).toContain("mbSvg(v[2], 14)")
+  expect(M.IC.grouped).toBeTruthy()
+  expect(M.IC.flat).toBeTruthy()
+})
+test("the group filter follows the view toggle, not the search", () => {
+  const bar = tcBar()
+  expect(bar.indexOf("mb-seg tc-seg")).toBeLessThan(bar.indexOf("mbDropdownHtml('tcgroup'"))
+  expect(bar.indexOf("aspTq")).toBeLessThan(bar.indexOf("mb-seg tc-seg"))
+})
+
+test("each tab carries the design's own glyph, and the label matches its casing", () => {
+  const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function headActsHtml("))
+  expect(src).toContain("IC.grid")     // Overview: a four-pane dashboard, not the copy/layers mark
+  expect(src).toContain("IC.key")      // Credentials: a key, not a padlock
+  expect(src).toContain("IC.folder")
+  expect(src).toContain("'Groups & Test cases'")   // lower-case c, as the design writes it
+  expect(src).not.toContain("'Groups & Test Cases'")
+  // the glyphs exist and are distinct from the ones they replaced
+  expect(M.IC.grid).toBeTruthy()
+  expect(M.IC.key).toBeTruthy()
+  expect(M.IC.grid).not.toBe(M.IC.modules)
+  expect(M.IC.key).not.toBe(M.IC.lock)
+})
+
+
+// ── the group header bar ─────────────────────────────────────────────────────────────────────
+test("the count sits beside the group name, not adrift at the far edge", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  // both inside the same fold button, name first
+  const head = html.slice(html.indexOf("tc-group-head"), html.indexOf("</button>"))
+  expect(head).toContain("tc-group-n")
+  expect(head).toContain("tc-group-s")
+  expect(head.indexOf("tc-group-n")).toBeLessThan(head.indexOf("tc-group-s"))
+  expect(rule(".tc-group-s")).not.toContain("margin-left:auto")   // it no longer floats right
+  expect(rule(".tc-group-acts")).toContain("margin-left:auto")    // the actions do instead
+})
+test("Rename and Delete leave the bar but not the product: they move into the group's menu", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  expect(html).not.toContain('class="asp-ibtn" data-gedit')        // no bare icon buttons
+  expect(html).not.toContain('class="asp-ibtn danger" data-gdel')
+  expect(html).toContain('data-tc-menu')
+  expect(html).toContain('role="menuitem" data-gedit="g1"')
+  expect(html).toContain('role="menuitem" class="is-bad" data-gdel="g1"')
+  expect(html).toContain("Rename group")
+  expect(html).toContain("Delete group")
+})
+test("Ungrouped gets Add test case but no menu: it is not a real group", () => {
+  const T = tcSandbox(tcCur([tc("a", null)], []), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  // scope to the header bar: the test case rows below it carry their own overflow menus
+  const bar = html.slice(html.indexOf("tc-group-bar"), html.indexOf("table-wrap"))
+  expect(bar).toContain('data-tc-add=""')
+  expect(bar).not.toContain("data-tc-menu")
+  expect(bar).not.toContain("data-gedit")
+})
+test("one Execution History tab, and it is the drafts one renamed", () => {
+  const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function headActsHtml("))
+  expect(src).toContain("['drafts', 'Execution History', nDrafts || null, IC.history]")
+  expect(src).not.toContain("['history',")
+  expect((src.match(/Execution History/g) || []).length).toBe(1)
+  expect(js).toContain("if (tab === 'drafts') return drawDrafts()")
+  // the separate renderer is gone, not left dangling
+  expect(js).not.toContain("drawHistory")
+  expect(js).not.toContain("histState")
 })

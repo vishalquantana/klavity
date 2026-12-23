@@ -13,18 +13,19 @@ const helper = (name: string) => {
 }
 
 // ── Filter bar: a Category filter next to All groups / Any status ────────────────────────────────
-test("filter bar: a Category filter sits next to Any status, with the fixed QA taxonomy as options", () => {
-  const i = js.indexOf('id="aspTgroup"')
-  const j = js.indexOf("Upload &amp; Extract", i)
-  const toolbar = js.slice(i, j)
-  expect(toolbar).toContain('id="aspTcategory" aria-label="Category"')
-  expect(toolbar).toContain('<option value="all">All categories</option>')
+test("filter bar: a Category filter is offered, with the fixed QA taxonomy as options", () => {
+  // The native <select> became the app's own listbox (in the toolbar's overflow menu); the options
+  // are built from CATEGORY exactly as before.
+  const src = helper("tcCategoryOpts")
+  expect(src).toContain("{ value: 'all', label: 'All categories' }")
+  expect(src).toContain("Object.keys(CATEGORY)")
+  expect(js).toContain("mbDropdownHtml('tccat', 'Filter by category', tcCategoryOpts(), tcState.category")
 })
 
-test("filter bar: the category select is initialized and wired to tcState, like group/status", () => {
-  expect(js).toContain("$('aspTcategory').value = tcState.category")
-  expect(js).toContain("$('aspTcategory').onchange = function () { tcState.category = this.value; tcState.page = 1; drawTcRows() }")
-  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1 }")
+test("filter bar: the category filter is initialized from, and wired to, tcState like group/status", () => {
+  expect(js).toContain("tcCategoryOpts(), tcState.category")   // opens on whatever is in state
+  expect(js).toContain("bindDropdown('tccat', function (v) { tcState.category = v; tcState.page = 1;")
+  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {} }")
 })
 
 test("CATEGORY carries the ticket's exact labels: Functional, Smoke, Regression, API Testing", () => {
@@ -33,13 +34,13 @@ test("CATEGORY carries the ticket's exact labels: Functional, Smoke, Regression,
 
 // ── Table: a Category column + pill, and the filter actually applied ─────────────────────────────
 test("test case table: a Category column heads the table and every row shows a category pill", () => {
-  const rows = helper("drawTcRows")
+  const rows = helper("tcFiltered") + helper("tcTableHtml")
   expect(rows).toContain("<th>Category</th>")
   expect(rows).toContain("'<td><span class=\"asp-pill\">' + esc(categoryLabel(t.category)) + '</span></td>' +")
 })
 
 test("the category filter is actually applied to the row list, defaulting an uncategorized row to functional", () => {
-  const rows = helper("drawTcRows")
+  const rows = helper("tcFiltered") + helper("tcTableHtml")
   expect(rows).toContain("if (tcState.category !== 'all' && (t.category || 'functional') !== tcState.category) return false")
 })
 
