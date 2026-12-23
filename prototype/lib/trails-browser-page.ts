@@ -16,6 +16,34 @@ export const SELECTED_OPTION = (e: any): { value: string; text: string } | null 
   const o = e && e.tagName === "SELECT" ? e.selectedOptions?.[0] : null
   return o ? { value: String(o.value), text: String(o.text).trim() } : null
 }
+// Runs in the browser. Native date/time inputs ignore typed keystrokes in ISO form (Chrome splits them into mm/dd/yyyy segments), so
+// Puppeteer's type() left Charantra's Meeting/Start/Due Date empty and the submit failed "Due Date is required". Set the value the
+// way React sees it instead (native setter + input/change), after normalising: "04:20 PM" -> "16:20", "2026-12-25 16:20" -> "...T16:20".
+// true = set, false = the input rejected the value, null = not a date/time input (type it as before).
+export const SET_PICKER_VALUE = (el: any, raw: string): boolean | null => {
+  const t = el && el.tagName === "INPUT" ? String(el.type).toLowerCase() : ""
+  if (!["date", "time", "datetime-local", "month", "week"].includes(t)) return null
+  let v = String(raw).trim()
+  const hm = (x: string) => {
+    const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?$/i.exec(x) || /^(\d{1,2}):(\d{2})(?::(\d{2}))?()$/.exec(x)
+    if (!m) return x
+    let h = Number(m[1]) % (m[4] ? 12 : 24); if (m[4] && /p/i.test(m[4])) h += 12
+    return `${String(h).padStart(2, "0")}:${m[2]}${m[3] ? ":" + m[3] : ""}`
+  }
+  if (t === "time") v = hm(v)
+  if (t === "date") v = v.replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, "$1-$2-$3")
+  if (t === "datetime-local") { const m = /^(\d{4}-\d{2}-\d{2})[ T](.+)$/.exec(v); if (m) v = `${m[1]}T${hm(m[2])}` }
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v)
+  el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }))
+  return el.value !== "" && el.value === v
+}
+// Runs in the browser: the value of the <select>'s option whose value or visible text is `want` (value first), else null.
+export const OPTION_VALUE_FOR = (e: any, want: string): string | null => {
+  const opts = Array.from((e && e.options) || []) as any[]
+  const w = String(want).trim().replace(/\s+/g, " ")
+  const o = opts.find((x) => x.value === want) || opts.find((x) => String(x.text).trim().replace(/\s+/g, " ") === w)
+  return o ? String(o.value) : null
+}
 import { SteelPolicyError, assertSteelEndpointAllowed, detectEnvironment, describeProvider, resolveBrowserProvider, localFallbackAllowed } from "./steel-provider"
 export { SteelPolicyError } from "./steel-provider"
 // KLA-786 (dialog-capture): keep at most the last N captured dialogs per page so an alert-spamming page
@@ -226,7 +254,9 @@ export function krefSnapshotBody(): string {
     const cand = isFormControl(el)
       ? labelFor(el) || el.getAttribute("aria-label") || el.getAttribute("placeholder") ||
         el.getAttribute("name") || el.getAttribute("title") || ""
-      : el.getAttribute("aria-label") || (el as HTMLImageElement).alt || (el.textContent || "").trim() ||
+      // A table row's cells are glued together by textContent ("Task 1vamsi investor demo..."): join them with spaces instead.
+      : el.getAttribute("aria-label") || (el as HTMLImageElement).alt ||
+        (el.tagName === "TR" ? Array.from(el.children).map((c) => (c.textContent || "").trim()).filter(Boolean).join(" ") : (el.textContent || "").trim()) ||
         el.getAttribute("name") || el.getAttribute("title") || ""
     return clean(cand.replace(/\s+/g, " ").slice(0, 80))
   }
@@ -286,10 +316,18 @@ export function krefSnapshotBody(): string {
               const optText = clean((sel.selectedOptions?.[0]?.textContent || "").trim().slice(0, 40))
               if (optText) line += ` {selected: "${optText}"}`
             }
-            else if (typeof iv.value === "string" && iv.value.length) line += ` {filled: ${iv.value.length} chars}`
+            else {
+              // A date/time box is often unlabelled (`textbox ""`), so the model could not tell Start Date from Due Date and re-typed
+              // the one it had already filled (Charantra Create Task). Name it by its field, and show date/time values (never secrets).
+              const f = nameOf(child) ? "" : fieldOf(child)
+              if (f) line += ` {field: "${f}"}`
+              if (typeof iv.value === "string" && iv.value.length)
+                line += /^(date|time|datetime-local|month|week)$/i.test(iv.type || "") ? ` {value: "${clean(iv.value.slice(0, 20))}"}` : ` {filled: ${iv.value.length} chars}`
+            }
           }
           if (role === "combobox" || role === "listbox") line += dropdownInfo(child)
-          if (clickable || INTERACTIVE.has(t) || child.getAttribute("role")) {
+          // Headings get a ref too: they are the natural target of a visibility check ("the Task Detail popup is open").
+          if (clickable || INTERACTIVE.has(t) || child.getAttribute("role") || role === "heading") {
             const ref = `e${++n}`
             child.setAttribute("data-kref", ref)
             line += ` [ref=${ref}]`
@@ -382,6 +420,13 @@ export function targetCheckBody(arg: { selector: string; label: string }): Targe
   const el = document.querySelector(arg.selector)
   if (!el) return { ok: true, html: "", candidates: [] }
   if (!want || names(el).includes(want)) return { ok: true, html: "", candidates: [] }
+  // A clickable row / list item is named by one of its cells ("click the task Task 1" -> the <tr> whose cell reads "Task 1"). Its own
+  // text is the whole row, so it never equals the label - accept it when a cell or child inside it carries the label exactly.
+  if (el.matches("tr, [role=row], li, [role=listitem], [role=option]") && Array.from(el.querySelectorAll("*")).some((c) => names(c).includes(want)))
+    return { ok: true, html: "", candidates: [] }
+  // ...or by the row's own snapshot name, which the snapshot cuts at 80 characters: a label that is the start of the row's text is it.
+  if (el.matches("tr, [role=row]") && want.length >= 3 && [Array.from(el.children).map((c) => c.textContent).join(" "), el.textContent].some((t) => norm(t).startsWith(want)))
+    return { ok: true, html: "", candidates: [] }
   // A checkbox/radio has no visible text, so the model names it by role ("checkbox", "1st check box on the page"). That is a
   // correct description of an <input type=checkbox>, not a mismatch (PX4 Pending Actions rejected it 4 times).
   const inType = el.tagName === "INPUT" ? ((el as HTMLInputElement).type || "").toLowerCase() : ""
@@ -1214,11 +1259,23 @@ export class PuppeteerPage implements BrowserPage {
   async click(selector: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.click(selector) }
   async fill(selector: string, value: string, timeoutMs: number, sensitive = false) {
     const el = await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs })
-    await el.evaluate(selectAllBody).catch(() => {}) // select existing text so type() replaces it (mirrors fill)
-    await el.type(value)
+    const picked = await el.evaluate(SET_PICKER_VALUE, value).catch(() => null)
+    if (picked === false) throw new Error(`the field did not accept "${value}" (a date field needs yyyy-mm-dd, a time field hh:mm)`)
+    if (picked !== true) {
+      await el.evaluate(selectAllBody).catch(() => {}) // select existing text so type() replaces it (mirrors fill)
+      await el.type(value)
+    }
     if (sensitive) await el.evaluate((node: Element) => node.setAttribute("data-autosim-sensitive", "1")).catch(() => {})
   }
-  async selectOption(selector: string, value: string, timeoutMs: number) { await this.page.waitForSelector(selector, { timeout: timeoutMs }); await this.page.select(selector, value) }
+  async selectOption(selector: string, value: string, timeoutMs: number) {
+    await this.page.waitForSelector(selector, { timeout: timeoutMs })
+    // page.select() matches option VALUES only and silently selects nothing on a miss. The model names options by their visible text
+    // (Charantra's Investor Deal: text "vamsi investor demo", value a UUID), so resolve value-or-label first - as Playwright's
+    // selectOption does - and fail loudly when neither matches, instead of leaving the dropdown unchanged and reporting success.
+    const v = await this.page.$eval(selector, OPTION_VALUE_FOR, value)
+    if (v == null) throw new Error(`the dropdown has no option "${value}"`)
+    await this.page.select(selector, v)
+  }
   async hover(selector: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.hover(selector) }
   async keyPress(selector: string, key: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.focus(selector); await this.page.keyboard.press(key) }
   async fieldValue(selector: string) { try { return await this.page.$eval(selector, (e: any) => (typeof e.value === "string" ? e.value : null)) } catch { return null } }

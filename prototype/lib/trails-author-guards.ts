@@ -91,6 +91,13 @@ export function isStepBacktrack(op: string, tag: number | null, furthest: number
   return tag != null && furthest != null && tag < furthest && (op === "click" || op === "navigate")
 }
 
+/** Steps a step may jump ahead by without being questioned: header lines ("Enter the following details:") and "wait for ..." steps need no action. */
+export const MAX_STEP_JUMP = 3
+/** Is this action jumping far past steps that were never worked on (Charantra: Step 8 -> Step 25, so the form was never filled)? Any op counts. */
+export function isStepSkipAhead(tag: number | null, furthest: number | null): boolean {
+  return tag != null && furthest != null && tag - furthest > MAX_STEP_JUMP
+}
+
 // ── 3. Repeated checks ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 //
 // A check is READ-ONLY: run against the same element, the same expected text and an unchanged page, it can only return what it returned

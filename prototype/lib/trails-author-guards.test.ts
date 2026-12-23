@@ -1,7 +1,7 @@
 // Pure unit tests for lib/trails-author-guards.ts (cross-origin navigation, repeated clicks, secret redaction helpers).
 import { test, expect, describe } from "bun:test"
 import {
-  originOf, trustedOriginsFromEnv, checkNavigationOrigin, domStateKey, clickRepeatKey, isRepeatedClick, isStepBacktrack,
+  originOf, trustedOriginsFromEnv, checkNavigationOrigin, domStateKey, clickRepeatKey, isRepeatedClick, isStepBacktrack, isStepSkipAhead,
   normalizeExpectText, assertRepeatKey, findPassedAssert, verifiedCheckpointNote,
   classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, isTextEntryField,
   type PassedAssert,
@@ -236,4 +236,12 @@ test("isStepBacktrack: a click/navigate tagged with an earlier step than the fur
   expect(isStepBacktrack("type", 7, 8)).toBe(false)
   expect(isStepBacktrack("click", null, 8)).toBe(false)  // untagged
   expect(isStepBacktrack("click", 3, null)).toBe(false)  // nothing reached yet
+})
+
+test("isStepSkipAhead: jumping more than a few steps past the furthest reached is questioned", () => {
+  expect(isStepSkipAhead(25, 8)).toBe(true)    // Charantra: from Investor Deal straight to the All Tasks search
+  expect(isStepSkipAhead(11, 8)).toBe(false)   // small jumps over header / wait steps are fine
+  expect(isStepSkipAhead(9, 8)).toBe(false)
+  expect(isStepSkipAhead(1, null)).toBe(false) // first tag of the run
+  expect(isStepSkipAhead(null, 8)).toBe(false)
 })

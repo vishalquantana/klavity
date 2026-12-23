@@ -23,7 +23,7 @@ import { uploadScreenshotMeta } from "./s3"
 import type { AuthorModel, AuthorAction, ObjectiveVerifier, ObjectiveVerificationResult } from "./trails-author-model"
 import { ModelCallError, openRouterObjectiveVerifier } from "./trails-author-model"
 import { isKrefSelector } from "./trails-snapshot"
-import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, isStepBacktrack, assertRepeatKey, findPassedAssert, verifiedCheckpointNote, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick, type PassedAssert } from "./trails-author-guards"
+import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, isStepBacktrack, isStepSkipAhead, assertRepeatKey, findPassedAssert, verifiedCheckpointNote, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick, type PassedAssert } from "./trails-author-guards"
 import type { StepAction, TrailViewport } from "./trails-types"
 import { makeFileResolver, type FileResolver, type AttachmentManifest } from "./trails-attachments"
 import { normalizeTrailViewport } from "./trails-viewport"
@@ -743,6 +743,12 @@ export async function authorTrail(
       if (sig) { onAbort = () => rej(new Error("cancelled by user")); sig.addEventListener("abort", onAbort, { once: true }) }
     })]).finally(() => { clearTimeout(timer); if (sig && onAbort) sig.removeEventListener("abort", onAbort); progress(`after ${what}`, false) })
   }
+  // A step picture is best effort, but its upload had no time limit: object storage that hung for 90s made the watchdog end a
+  // healthy run (local Charantra run, step 10). Bounded like every other wait, so a slow upload only loses that one picture.
+  const SHOT_UPLOAD_MS = 20_000
+  const uploadShot = (bytes: Uint8Array) =>
+    bounded(opts.shotUploader ? opts.shotUploader(bytes, "image/jpeg") : uploadScreenshotMeta(bytes, "image/jpeg"), SHOT_UPLOAD_MS, "screenshot upload")
+
   // Persistence hooks (DB writes) used to be awaited with no limit. A timeout is logged and skipped (best effort, the next
   // step saves again); a real error still propagates exactly as before.
   const SAVE_TIMEOUT_MS = opts.saveTimeoutMs ?? 15_000
@@ -928,7 +934,7 @@ export async function authorTrail(
         const b64 = await page.screenshotJpeg(45, 10_000)
         if (b64) {
           const bytes = Buffer.from(b64, "base64")
-          trajShots[0] = (opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")).key
+          trajShots[0] = (await uploadShot(bytes)).key
         }
       } catch { /* a missing first screenshot must not fail authoring */ }
       observeUrl(page.url())
@@ -1274,6 +1280,13 @@ export async function authorTrail(
             `Look at the current snapshot and continue with Step ${furthestUserStep}. Only if the snapshot proves Step ${tag}'s result is really gone (signed out, the form is no longer there), send this action again.`)
           continue
         }
+        // Jumping far ahead (the objective says "never skip ahead") is refused the same way, once per page state.
+        if (isStepSkipAhead(tag, furthestUserStep) && backtrackRefusedOn !== domStateKey(dom)) {
+          backtrackRefusedOn = domStateKey(dom)
+          history.push(`${a.op}${a.selector ? " " + a.selector : ""} — NOT PERFORMED: it is for Step ${tag}, but the run has only reached Step ${furthestUserStep}; Steps ${furthestUserStep! + 1} to ${tag! - 1} have not been done. ` +
+            `Do the next step first. Only if the snapshot proves those steps are already done or cannot apply, send this action again.`)
+          continue
+        }
         if (tag != null) { curUserStep = tag; if (furthestUserStep == null || tag > furthestUserStep) furthestUserStep = tag }
       }
       if (a.op === "done") {
@@ -1510,8 +1523,9 @@ export async function authorTrail(
             }
           }
           // Demo-stability: selecting a checkbox / radio is NOT a business commit - it must not arm the unconfirmed-commit read-back
-          // or delay the repeated-action stall guard (see the post-action block below).
-          let selectionOnly = false
+          // or delay the repeated-action stall guard (see the post-action block below). Nor is choosing a dropdown option: inside an
+          // open form it saves nothing, and the read-back it armed reloaded the page and threw the unsaved form away (Charantra Create Task).
+          let selectionOnly = a.op === "select"
           const submits = (a.op === "keyPress" && (a.value ?? "Enter") === "Enter") || (a.op === "click" && !isTextEntryField(fp) && !["checkbox", "radio"].includes((fp as any)?.inputType))
           const submitKey = `${persistSelector ?? a.selector}|${pagePath(page.url())}`
           const readErrors = async (): Promise<string[]> => page.errorTexts ? await bounded(page.errorTexts(), 3_000, "error messages").catch(() => []) : []
@@ -1772,7 +1786,7 @@ export async function authorTrail(
                 if (b64 && b64.length > 0) {
                   try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
                   const bytes = Buffer.from(b64, "base64")
-                  const upload = opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")
+                  const upload = await uploadShot(bytes)
                   entry.screenshotKey = upload.key
                 }
               } catch {}
@@ -1837,7 +1851,7 @@ export async function authorTrail(
             if (b64 && b64.length > 0) {
               try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
               const bytes = Buffer.from(b64, "base64")
-              const upload = opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")
+              const upload = await uploadShot(bytes)
               entry.screenshotKey = upload.key
             }
           } catch {}
@@ -1854,7 +1868,7 @@ export async function authorTrail(
         if (b64 && b64.length > 0) {
           try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
           const bytes = Buffer.from(b64, "base64")
-          const upload = opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")
+          const upload = await uploadShot(bytes)
           entry.screenshotKey = upload.key
           if (entry.ok && traj.length) trajShots[traj.length - 1] ??= upload.key
         }
