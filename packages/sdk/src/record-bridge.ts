@@ -88,9 +88,9 @@ const fmtTime = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); 
 // brings the shared tab to the front (recorder-window.ts → Conditional Focus), and because the recorder window
 // sits entirely within the app window's bounds, the app covers it — no manual minimise needed.
 export const RECORDER_WINDOW_SIZE = { w: 400, h: 560 }
-// When it opens straight into Chrome's share dialog: that dialog is sized to the window, and at 400px its tab list
-// is cut to two letters. The window shrinks itself to a strip once recording starts.
-export const SHARE_DIALOG_WINDOW_SIZE = { w: 820, h: 680 }
+// When it opens straight into Chrome's share dialog: that dialog is ~760x670 and is squeezed (tab names cut to two
+// letters) or clipped in a smaller window. Same value as recorder-window.ts, which also grows a reused window.
+export const SHARE_DIALOG_WINDOW_SIZE = { w: 1000, h: 820 }
 export function recorderWindowFeatures(win: { screenX?: number; screenY?: number; outerWidth?: number; outerHeight?: number } = window, size = RECORDER_WINDOW_SIZE): string {
   const { w, h } = size
   const sx = Number(win.screenX) || 0

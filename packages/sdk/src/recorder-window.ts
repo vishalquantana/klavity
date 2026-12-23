@@ -81,6 +81,14 @@ function setCompact(on: boolean) {
   try { window.resizeTo(size.w, size.h) } catch { /* browser refused — layout still adapts */ }
   if (phase === 'recording' || phase === 'paused') render()
 }
+// Chrome's share dialog is ~760x670 and is squeezed or clipped in a smaller window (a reused window keeps its old
+// size, so the opener's size alone is not enough). Grow around the current centre; sendBehindApp() shrinks it again.
+const SHARE_DIALOG_SIZE = { w: 1000, h: 820 }
+function fitShareDialog() {
+  const dw = SHARE_DIALOG_SIZE.w - window.outerWidth, dh = SHARE_DIALOG_SIZE.h - window.outerHeight
+  if (dw <= 0 && dh <= 0) return
+  try { window.resizeTo(Math.max(window.outerWidth, SHARE_DIALOG_SIZE.w), Math.max(window.outerHeight, SHARE_DIALOG_SIZE.h)); window.moveBy(-Math.max(0, dw) / 2, -Math.max(0, dh) / 2) } catch { /* refused — the dialog is just tighter */ }
+}
 function sendBehindApp() {
   setCompact(true)
   try { opener?.focus() } catch { /* cross-window focus is best-effort; Conditional Focus is the main path */ }
@@ -182,6 +190,7 @@ async function begin() {
     wantMic: (document.getElementById('mic') as HTMLInputElement).checked,
   }
   let fallback: string | null = null
+  fitShareDialog()
   try {
     controller = await startRecording({
       wantCamera, wantMic,
@@ -199,6 +208,7 @@ async function begin() {
   } catch (e) {
     // Reporter dismissed the share picker — stay on the consent panel so they can retry or cancel.
     controller = null
+    try { window.resizeTo(FULL_SIZE.w, FULL_SIZE.h) } catch { /* no-op */ }
     const h = document.getElementById('hint'); if (h) h.textContent = (chosen ? 'Screen sharing was not started. Click Choose what to share to try again.' : 'Screen sharing was not started. Click Start recording to try again.')
       + (e instanceof Error && e.name !== 'NotAllowedError' ? ` (${e.name}: ${e.message})` : '')
     return
