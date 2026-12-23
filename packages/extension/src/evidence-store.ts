@@ -17,6 +17,8 @@
 // strings round-trip through storage without engine quirks. A count + byte cap keeps us well under
 // chrome.storage.local's quota.
 
+import type { WalkState } from '@klavity/core/modal'
+
 /** One captured screenshot, tagged with the page (and its origin) it came from. */
 export interface ExtEvidenceShot {
   id: string
@@ -33,6 +35,8 @@ export interface ExtEvidenceShot {
 
 /** A bug report in progress. One active session at a time (spans origins), under a single fixed key. */
 export interface ExtEvidenceSession {
+  /** KD-3151: the issues marked in a walkthrough (pictures + notes), so a navigation never loses them. */
+  walk?: WalkState | null
   id: string
   projectId: string   // the project matched when the FIRST shot was captured (may be '')
   createdAt: number
@@ -149,11 +153,13 @@ export function sessionBytes(session: ExtEvidenceSession): number {
 
 /** True when the session holds anything worth keeping a dock for (a shot or a recorded video). */
 export function hasEvidence(session: ExtEvidenceSession | null): boolean {
-  return !!session && (session.shots.length > 0 || (session.recordings?.length ?? 0) > 0 || (session.files?.length ?? 0) > 0)
+  return !!session && (session.shots.length > 0 || (session.recordings?.length ?? 0) > 0 || (session.files?.length ?? 0) > 0 || (session.walk?.issues.length ?? 0) > 0)
 }
 
 /** Dock label — "N shots · M pages · not lost" (plus "· K video(s)" when a recording is held). */
 export function evCountText(session: ExtEvidenceSession | null): string {
+  const w = session?.walk?.issues.length ?? 0
+  if (w) return `${w} issue${w === 1 ? '' : 's'} marked · not lost`
   const n = session ? session.shots.length : 0
   const m = session ? pageCount(session) : 0
   const r = session?.recordings?.length ?? 0
@@ -305,6 +311,16 @@ export async function setFiles(storage: EvidenceStorage, files: ExtEvidenceFile[
   const cur = await readRaw(storage)
   if (!cur) return null
   cur.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, dataUrl: f.dataUrl || '' }))
+  cur.updatedAt = Date.now()
+  await storage.set(EVIDENCE_KEY, cur)
+  return cur
+}
+
+/** KD-3151: store (or clear with null) the walkthrough's marked issues. */
+export async function setWalk(storage: EvidenceStorage, walk: WalkState | null): Promise<ExtEvidenceSession | null> {
+  const cur = await readRaw(storage)
+  if (!cur) return null
+  cur.walk = walk
   cur.updatedAt = Date.now()
   await storage.set(EVIDENCE_KEY, cur)
   return cur

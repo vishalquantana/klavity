@@ -1,13 +1,13 @@
 // KD-3264: video recording for an AUTHORING run (new test case / re-record). The authoring drive already has a browser page;
 // this attaches Chrome's screencast to that same page (no second browser, no replay) and, only when the authoring run
-// crystallizes, saves the frames against the run the authoring pass created - using the same lifecycle the replay engine
+// crystallizes (or, KD-3222, stalls with a partial draft), saves the frames against the run the authoring pass created - using the same lifecycle the replay engine
 // uses (markRecordingPending -> captureAndPersistRecording, lib/trails-runner.ts).
 //
 // Rules this module enforces:
 //   - recording disabled (shouldRecordWalk() false, or enabled=false)  -> nothing starts, nothing is saved
 //   - stop() is idempotent: the screencast is stopped exactly once, on every exit path
 //   - save() runs at most once, only with frames, and never throws: a persistence failure must not fail authoring
-//   - a failed, stalled or cancelled authoring run is never saved (its caller simply never calls save())
+//   - a failed authoring run with no trail is never saved (its caller simply never calls save()); a stalled run that left a partial draft IS (KD-3222)
 
 import { RunRecorder, shouldRecordWalk, captureAndPersistRecording, markRecordingPending } from "./trails-recording"
 import { startCdpScreencast } from "./trails-browser-page"
@@ -41,7 +41,7 @@ export interface AuthoringRecording {
   start(page: unknown): Promise<void>
   /** Stops the screencast. Idempotent: the screencast is stopped exactly once however many times this is called. */
   stop(): Promise<void>
-  /** Saves the captured frames against `ctx.runId`. Only for a crystallized run. Returns false when nothing was saved. Never throws. */
+  /** Saves the captured frames against `ctx.runId`. Only for a crystallized run or a stalled run's partial draft (KD-3222). Returns false when nothing was saved. Never throws. */
   save(ctx: AuthoringRecordingContext): Promise<boolean>
 }
 

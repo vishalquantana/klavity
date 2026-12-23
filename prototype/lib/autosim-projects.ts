@@ -8,6 +8,7 @@
 //   delete project      → its groups + test cases are deleted; Trails and Test Accounts are UNLINKED
 // Nothing here ever deletes a Trail, a walk, or a credential.
 import { db } from "./db"
+import { stepFailureMessage } from "./step-failure-message"
 import { RECORDING_PENDING_TTL_MS } from "./trails-recording"
 import { groupByUserStep, overallFromGroups, parseUserSteps, type UserStepResult } from "./user-step-groups"
 import { paramsFromJson, runSwapFromJson, swapValues, type TestParam } from "./test-params"
@@ -276,13 +277,13 @@ export async function unlinkTrail(projectId: string, trailId: string, testCaseId
  *  (if any) onto it. A test case holds ONE AutoSim, so a re-recording archives the previous one —
  *  only now, after the new script exists (a failed re-record leaves the old AutoSim untouched).
  *  Archived Trails keep test_case_id, so the test case's execution history spans re-recordings. */
-export async function stampTrailFromAuthorSession(projectId: string, sessionId: string, trailId: string): Promise<void> {
+export async function stampTrailFromAuthorSession(projectId: string, sessionId: string, trailId: string, replaced: "archived" | "draft" = "archived"): Promise<void> {
   const r = await db!.execute({
     sql: `SELECT t.id, t.autosim_project_id FROM author_sessions a JOIN autosim_test_cases t ON t.id=a.test_case_id AND t.project_id=a.project_id WHERE a.project_id=? AND a.id=?`,
     args: [projectId, sessionId],
   })
   if (!r.rows.length) return
-  await fileTrailUnderTestCase(projectId, s(r.rows[0].id), s(r.rows[0].autosim_project_id), trailId)
+  await fileTrailUnderTestCase(projectId, s(r.rows[0].id), s(r.rows[0].autosim_project_id), trailId, replaced)
   // The parameter values the recording typed: replays swap them for fresh ones (trails-runner walkTrail).
   await db!.execute({
     sql: `UPDATE trails SET param_values_json=(SELECT param_values_json FROM author_sessions WHERE project_id=? AND id=?) WHERE project_id=? AND id=?`,
@@ -290,10 +291,39 @@ export async function stampTrailFromAuthorSession(projectId: string, sessionId: 
   })
 }
 
+/** KD-3222: a stalled recording leaves a PARTIAL DRAFT trail that is deliberately not filed under the test case (KD-2255: a failed
+ *  re-record must not replace the working AutoSim). When the user explicitly activates that draft ("Review partial draft" -> Activate)
+ *  it must become the test case's AutoSim (the AutoSim it replaces becomes a DRAFT, not archived), otherwise the trail goes active but the test case still shows no AutoSim. Called by the
+ *  approve route. No-op (false) for a trail with no author session / no test case, one already linked, or another project's session. */
+export async function stampPartialDraftOnApprove(projectId: string, trailId: string): Promise<boolean> {
+  const t = await db!.execute({ sql: `SELECT test_case_id FROM trails WHERE project_id=? AND id=?`, args: [projectId, trailId] })
+  if (!t.rows.length || t.rows[0].test_case_id) return false
+  const r = await db!.execute({
+    sql: `SELECT a.id FROM author_sessions a JOIN autosim_test_cases c ON c.id=a.test_case_id AND c.project_id=a.project_id
+          WHERE a.project_id=? AND a.trail_id=? AND a.test_case_id IS NOT NULL ORDER BY a.created_at DESC LIMIT 1`,
+    args: [projectId, trailId],
+  })
+  if (!r.rows.length) return false
+  await stampTrailFromAuthorSession(projectId, s(r.rows[0].id), trailId, "draft")
+  // KD-3222: the security code written in the test case's steps becomes the account's saved code, so the activated script's
+  // {{cred:<account>:otp}} step replays with the code the user wrote (never logged; skipped in production, for non-password accounts and
+  // when the steps carry no labelled code - see adoptObjectiveOtpCode).
+  try {
+    const sess = await db!.execute({ sql: `SELECT objective, test_account FROM author_sessions WHERE project_id=? AND id=?`, args: [projectId, s(r.rows[0].id)] })
+    const acct = s(sess.rows[0]?.test_account), objective = s(sess.rows[0]?.objective)
+    if (acct && objective) await (await import("./trails-creds")).adoptObjectiveOtpCode(projectId, acct, objective, { overwrite: true })
+  } catch (e) { console.warn("[approve] security-code update skipped:", String((e as any)?.message ?? e)) }
+  return true
+}
+
 /** Make `trailId` the test case's one AutoSim, archiving the previous one (history is kept). */
-async function fileTrailUnderTestCase(projectId: string, tcId: string, apId: string, trailId: string): Promise<void> {
+async function fileTrailUnderTestCase(projectId: string, tcId: string, apId: string, trailId: string, replaced: "archived" | "draft" = "archived"): Promise<void> {
+  // KD-3222: activating a partial draft demotes the AutoSim it replaces to DRAFT (still reviewable / re-activatable) instead of archiving it.
+  const retire = replaced === "draft"
+    ? { sql: `UPDATE trails SET status='draft', updated_at=? WHERE project_id=? AND test_case_id=? AND id!=? AND status='active'`, args: [now(), projectId, tcId, trailId] }
+    : { sql: `UPDATE trails SET status='archived', updated_at=? WHERE project_id=? AND test_case_id=? AND id!=? AND status!='archived'`, args: [now(), projectId, tcId, trailId] }
   await db!.batch([
-    { sql: `UPDATE trails SET status='archived', updated_at=? WHERE project_id=? AND test_case_id=? AND id!=? AND status!='archived'`, args: [now(), projectId, tcId, trailId] },
+    retire,
     { sql: `UPDATE trails SET test_case_id=?, autosim_project_id=? WHERE project_id=? AND id=?`, args: [tcId, apId, projectId, trailId] },
   ], "write")
 }
@@ -301,7 +331,7 @@ async function fileTrailUnderTestCase(projectId: string, tcId: string, apId: str
 /** The test case's current (non-archived) AutoSim, if any. */
 export async function currentTrailId(projectId: string, testCaseId: string): Promise<string | null> {
   const r = await db!.execute({
-    sql: `SELECT id FROM trails WHERE project_id=? AND test_case_id=? AND status!='archived' ORDER BY updated_at DESC LIMIT 1`,
+    sql: `SELECT id FROM trails WHERE project_id=? AND test_case_id=? AND status!='archived' ORDER BY CASE WHEN status='active' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1`,
     args: [projectId, testCaseId],
   })
   return r.rows.length ? s(r.rows[0].id) : null
@@ -379,6 +409,18 @@ export async function testCaseRuns(projectId: string, testCaseId: string, limit 
   return runs
 }
 
+/** KD-3222: trails whose script is an UNFINISHED recording - the author session that produced them stalled / needed login / was
+ *  cancelled instead of crystallizing. Their trailing numbered steps were never recorded, so they are "not run", not "passed". */
+export async function incompleteTrailIds(projectId: string, trailIds: string[]): Promise<Set<string>> {
+  const ids = Array.from(new Set(trailIds.filter(Boolean)))
+  if (!ids.length) return new Set()
+  const r = await db!.execute({
+    sql: `SELECT DISTINCT trail_id FROM author_sessions WHERE project_id=? AND status IN ('stalled','needs_auth','failed') AND trail_id IN (${ids.map(() => "?").join(",")})`,
+    args: [projectId, ...ids],
+  }).catch(() => ({ rows: [] as any[] }))
+  return new Set(r.rows.map((x: any) => s(x.trail_id)))
+}
+
 /**
  * KD-3155: for runs whose recording knows the test case's own steps, count and judge by THOSE steps (e.g. 4) instead
  * of every browser action (e.g. 10): a step's result is its last action's (see lib/user-step-groups.ts), and a
@@ -402,9 +444,10 @@ async function applyUserStepResults(projectId: string, runs: TestCaseRun[]): Pro
     if (!byRun.has(id)) byRun.set(id, { intent: s(x.intent), actions: [] })
     byRun.get(id)!.actions.push({ userStep: x.user_step == null ? null : Number(x.user_step), verdict: x.verdict == null ? null : s(x.verdict), healed: Number(x.healed) === 1 })
   }
+  const incomplete = await incompleteTrailIds(projectId, runs.map((x) => x.trailId))
   for (const run of runs) {
     const d = byRun.get(run.runId)
-    const groups = d ? groupByUserStep(d.actions, parseUserSteps(d.intent)) : null
+    const groups = d ? groupByUserStep(d.actions, parseUserSteps(d.intent), { incomplete: incomplete.has(run.trailId), finished: run.status === "green" || run.status === "amber" || run.status === "red" }) : null
     if (!groups) continue
     const executed = groups.filter((g) => g.verdict === "green" || g.verdict === "amber" || g.verdict === "red")
     run.steps = groups.length
@@ -424,6 +467,8 @@ export interface RunStepRow {
   idx: number; action: string; value: string | null; target: string | null; checkpoint: string | null
   /** null = not reached yet (run still going, or it stopped before this step). */
   verdict: string | null; healed: boolean; diagnosis: string | null
+  /** KD-3262: why a red step failed, in plain words (null when its evidence records none). */
+  message: string | null
   /** KD-3155: the test case's own numbered step this action belongs to (null = recorded before step tags). */
   userStep: number | null
 }
@@ -438,7 +483,7 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
   })
   if (!own.rows.length) return null
   const r = await db!.execute({
-    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, ts.user_step, rs.verdict, rs.healed, rs.diagnosis, tr.param_swap_json
+    sql: `SELECT ts.idx, ts.action, ts.action_value, ts.target_json, ts.checkpoint_json, ts.user_step, rs.verdict, rs.healed, rs.diagnosis, rs.evidence_json, tr.param_swap_json
           FROM trail_runs tr
           JOIN trail_steps ts ON ts.trail_id=tr.trail_id AND ts.project_id=tr.project_id
           LEFT JOIN run_steps rs ON rs.run_id=tr.id AND rs.step_id=ts.id AND rs.project_id=tr.project_id
@@ -455,6 +500,7 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
       target: t ? (t.accessibleName || t.text || t.testId || (t.inputType ? t.inputType + " field" : null) || t.role || null) : null,
       checkpoint: c ? (c.description || null) : null,
       verdict: x.verdict == null ? null : s(x.verdict), healed: Number(x.healed) === 1, diagnosis: x.diagnosis == null ? null : s(x.diagnosis),
+      message: x.verdict == null || s(x.verdict) !== "red" ? null : stepFailureMessage(x.evidence_json),
       userStep: x.user_step == null ? null : Number(x.user_step),
     }
   }), swap)
@@ -464,11 +510,13 @@ export async function testCaseRunSteps(projectId: string, testCaseId: string, ru
 export async function testCaseRunUserSteps(projectId: string, runId: string, actions: RunStepRow[]): Promise<UserStepResult[] | null> {
   if (!actions.some((a) => a.userStep != null)) return null
   const t = await db!.execute({
-    sql: `SELECT t.intent, tr.param_swap_json FROM trail_runs tr JOIN trails t ON t.id=tr.trail_id AND t.project_id=tr.project_id WHERE tr.project_id=? AND tr.id=?`,
+    sql: `SELECT t.intent, tr.param_swap_json, tr.trail_id, tr.status AS run_status FROM trail_runs tr JOIN trails t ON t.id=tr.trail_id AND t.project_id=tr.project_id WHERE tr.project_id=? AND tr.id=?`,
     args: [projectId, runId],
   })
   const row: any = t.rows[0]
-  return groupByUserStep(actions, parseUserSteps(row ? swapValues(s(row.intent), runSwapFromJson(row.param_swap_json)) : ""))
+  const incomplete = row ? (await incompleteTrailIds(projectId, [s(row.trail_id)])).has(s(row.trail_id)) : false
+  const finished = row ? ["green", "amber", "red"].includes(s(row.run_status)) : true
+  return groupByUserStep(actions, parseUserSteps(row ? swapValues(s(row.intent), runSwapFromJson(row.param_swap_json)) : ""), { incomplete, finished })
 }
 
 /** The Playwright script a Trail replays (from its steps + cached selectors). Credentials appear as

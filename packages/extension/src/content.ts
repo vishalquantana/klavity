@@ -1,6 +1,6 @@
 import type { ContentMessage, BackgroundMessage, ReportType, IssueKind, ReportFileAttachment, ReportRecording, ClientInfo, SubmitReportPayload, KlavConfig, KlavMonitoredProject } from '@klavity/core'
 import { parseComposerOpts, type ExtComposerOpts } from './composer-opts'
-import { buildModal, installRegionDrag, isEditableTarget, type ModalController, type CaptureQuality } from '@klavity/core/modal'
+import { buildModal, installRegionDrag, isEditableTarget, walkRunsInThisTab, type ModalController, type CaptureQuality } from '@klavity/core/modal'
 import { icon } from '@klavity/core/icons'
 // KLA-726: keep in sync with widget.ts card menu — shared source of truth in @klavity/core/context-menu.
 import { CONTEXT_MENU_CSS, buildMenuCard, renderSimChips, type SimChip } from '@klavity/core/context-menu'
@@ -42,6 +42,7 @@ import {
   hasEvidence as evHasEvidence,
   setRecordings as evSetRecordings,
   setFiles as evSetFiles,
+  setWalk as evSetWalk,
   MAX_SHOTS as EV_MAX_SHOTS,
   type ExtEvidenceSession,
   type EvidenceStorage,
@@ -471,7 +472,7 @@ async function openComposer(
   const session = opts.session ?? null
   const seedShots = session ? session.shots.slice() : []
   const seedFiles = session ? evRestoreFiles(session) : []
-  const hasSeed = seedShots.length > 0 || (session?.recordings?.length ?? 0) > 0 || seedFiles.length > 0
+  const hasSeed = seedShots.length > 0 || (session?.recordings?.length ?? 0) > 0 || seedFiles.length > 0 || !!session?.walk
   modalCtrl = buildModal(type, {
     // Right-click-drag region: the cropped selection is the default first image, so skip the full-page
     // auto-capture and let the zoomed-in region lead. In session mode with already-captured shots, also
@@ -497,6 +498,13 @@ async function openComposer(
     onRecord: (composer.record && recordingSupported())
       ? (onPhase?: (phase: 'consent' | 'recording' | 'preview') => void) => recordMe({ onPhase })
       : undefined,
+    // KD-3151 (ext↔widget parity): "Report Multiple Issues" records; marking issues is the no-recorder fallback.
+    allowWalkthrough: composer.record && config.reportClarity === true,
+    initialWalk: session?.walk ?? undefined,
+    onWalkChange: session ? (walk) => {
+      session.walk = walk
+      void queueEvWrite(async () => { evSession = (await evSetWalk(evStorage, walk)) ?? evSession })
+    } : undefined,
     // KD-1074 (ext↔widget parity): a recorded video used to live ONLY in the open composer, so Minimize (─)
     // → Resume came back without it. Seed the session's saved recordings on open and persist every
     // add/remove to chrome.storage so the video survives minimize and cross-page navigation.
@@ -816,6 +824,7 @@ async function evResumeDockOnBoot(): Promise<void> {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return
     if (widgetPresent()) return // the in-page widget owns reporting (and its own dock) — never double up
     const s = await evGetActive(evStorage)
+    if (s?.walk?.active && walkRunsInThisTab()) { evSession = s; await resumeEvidence(); return } // KD-3151: carry on marking
     if (s && evHasEvidence(s)) { evSession = s; showEvDock() }
   } catch { /* best-effort */ }
 }

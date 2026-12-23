@@ -2645,9 +2645,10 @@ export async function deleteExpiredSessions(now = Date.now()): Promise<number> {
 }
 // Screenshots are deleted in two steps so the caller can purge the S3 object too: first collect the keys
 // of rows past their (non-null) expires_at, then DELETE those rows. Rows with a NULL expires_at never expire.
-export async function expiredScreenshotKeys(now = Date.now()): Promise<{ id: string; s3Key: string }[]> {
-  const r = await db!.execute({ sql: "SELECT id, s3_key FROM screenshots WHERE expires_at IS NOT NULL AND expires_at < ?", args: [now] })
-  return r.rows.map((x: any) => ({ id: String(x.id), s3Key: String(x.s3_key) }))
+export async function expiredScreenshotKeys(now = Date.now()): Promise<{ id: string; s3Key: string; thumbKey: string | null }[]> {
+  const r = await db!.execute({ sql: "SELECT id, s3_key, thumb_key FROM screenshots WHERE expires_at IS NOT NULL AND expires_at < ?", args: [now] })
+  // KD-3247: thumbKey too, so the retention sweep deletes the thumbnail object along with the full image.
+  return r.rows.map((x: any) => ({ id: String(x.id), s3Key: String(x.s3_key), thumbKey: x.thumb_key != null ? String(x.thumb_key) : null }))
 }
 export async function deleteScreenshotRow(id: string): Promise<void> {
   await db!.execute({ sql: "DELETE FROM screenshots WHERE id=?", args: [id] })
@@ -4152,6 +4153,38 @@ export type ScreenshotRow = {
   contentType: string; acl: string; bytes: number | null; ownerEmail: string | null
   expiresAt: number | null; createdAt: number; thumbKey: string | null
 }
+// KD-3247: batch lookup (one query) so the Sim Reports list can attach every row's thumbnail link up front instead of
+// the dashboard making one /api/screenshots/:id round-trip per row. Scoped to the project the caller already has access to.
+export async function screenshotsByIds(projectId: string, ids: string[]): Promise<Map<string, ScreenshotRow>> {
+  const out = new Map<string, ScreenshotRow>()
+  const uniq = [...new Set(ids.filter(Boolean))]
+  for (let i = 0; i < uniq.length; i += 200) {
+    const part = uniq.slice(i, i + 200)
+    const r = await db!.execute({
+      sql: `SELECT * FROM screenshots WHERE project_id=? AND id IN (${part.map(() => "?").join(",")})`,
+      args: [projectId, ...part],
+    })
+    for (const x of r.rows as any[]) {
+      out.set(String(x.id), {
+        id: String(x.id), projectId: x.project_id != null ? String(x.project_id) : null,
+        s3Key: String(x.s3_key), bucket: String(x.bucket), contentType: String(x.content_type),
+        acl: String(x.acl || "private"), bytes: x.bytes != null ? Number(x.bytes) : null,
+        ownerEmail: x.owner_email != null ? String(x.owner_email) : null,
+        expiresAt: x.expires_at != null ? Number(x.expires_at) : null, createdAt: Number(x.created_at),
+        thumbKey: x.thumb_key != null ? String(x.thumb_key) : null,
+      })
+    }
+  }
+  return out
+}
+
+// KD-3247: attach a server-generated thumbnail to an existing screenshot row (Sim captures arrive without one).
+// Only fills an EMPTY thumb_key so it never overwrites a client-supplied thumbnail.
+export async function setScreenshotThumbKey(id: string, thumbKey: string): Promise<boolean> {
+  const r = await db!.execute({ sql: "UPDATE screenshots SET thumb_key=? WHERE id=? AND thumb_key IS NULL", args: [thumbKey, id] })
+  return (r.rowsAffected ?? 0) > 0
+}
+
 // Look up one screenshot ledger row by id (for the membership-checked signed-URL endpoint).
 export async function screenshotById(id: string): Promise<ScreenshotRow | null> {
   const r = await db!.execute({ sql: "SELECT * FROM screenshots WHERE id=?", args: [id] })
@@ -6632,12 +6665,18 @@ export async function transcriptById(projectId: string, id: string): Promise<Tra
 
 // Distinct transcripts referenced by the sim's trait_events.transcriptId, excluding the
 // "legacy_import" sentinel, joined to the project's transcript rows, newest-first by sourceDate.
+// KD-3244: also includes transcripts reconciled against this sim (reconcile_runs) — a transcript
+// added from the Sim profile that yields zero trait changes must still show as a source.
 export async function sourceTranscriptsForSim(
   simId: string,
   projectId: string,
 ): Promise<{ id: string; title: string | null; sourceDate: number; addedBy: string }[]> {
   const events = await listTraitEvents(simId)
-  const ids = [...new Set(events.map((e) => e.transcriptId).filter((t): t is string => !!t && t !== "legacy_import"))]
+  const runs = await db!.execute({ sql: "SELECT transcript_id FROM reconcile_runs WHERE sim_id=?", args: [simId] })
+  const ids = [...new Set([
+    ...events.map((e) => e.transcriptId),
+    ...runs.rows.map((r: any) => String(r.transcript_id)),
+  ].filter((t): t is string => !!t && t !== "legacy_import"))]
   if (!ids.length) return []
   const byId = new Map((await listTranscripts(projectId)).map((t) => [t.id, t]))
   return ids
@@ -9115,19 +9154,80 @@ export async function computeDashboardInsights(projectId: string) {
   } catch { return empty }
 }
 
+// KD-3322: the Sim Reports board has one swim lane per priority. A row's lane is its priority (legacy rows: severity);
+// anything that is not urgent/high/low lands in Medium — the exact bucketing the board's renderTriageBoard uses.
+export type TriageLane = "urgent" | "high" | "medium" | "low"
+export const TRIAGE_LANES: TriageLane[] = ["urgent", "high", "medium", "low"]
+const TRIAGE_LANE_SQL = `(CASE WHEN COALESCE(f.priority, f.severity) IN ('urgent','high','low') THEN COALESCE(f.priority, f.severity) ELSE 'medium' END)`
+// KLAVITYKLA-256: exclude the bare /app Studio DEMO funnel's sandbox saves (source='studio-demo').
+// Those file mock "Acme Finance" findings against studio.klavity.local and must never interleave
+// with real client findings in the New-reports triage.
+const TRIAGE_WHERE_SQL = `f.project_id=? AND f.status='new'
+            AND f.merged_into IS NULL
+            AND (f.source IS NULL OR f.source <> 'studio-demo')`
+export const TRIAGE_DEFAULT_LIMIT = 200
+
+export type TriageListOpts = {
+  /** Only rows in this priority lane. */
+  lane?: TriageLane
+  /** Keyset cursor: only rows strictly older than this (created_at DESC, id DESC order). */
+  before?: { createdAt: number; id: string }
+  /** Max rows, 1..200 (default 200). */
+  limit?: number
+}
+
 // All un-triaged ("new") feedback for a project, newest first — feeds the Triage inbox.
-export async function listTriageFeedback(projectId: string): Promise<any[]> {
+// With opts it returns one page of one lane (KD-3322: a lane loads more as you scroll it).
+export async function listTriageFeedback(projectId: string, opts: TriageListOpts = {}): Promise<any[]> {
+  return (await queryTriageFeedback(projectId, opts)).items
+}
+
+// KD-3322: one page of the triage inbox plus whether more rows follow it (fetches limit+1 to know).
+export async function listTriagePage(projectId: string, opts: TriageListOpts = {}): Promise<{ items: any[]; hasMore: boolean }> {
+  const limit = clampTriageLimit(opts.limit)
+  const page = await queryTriageFeedback(projectId, { ...opts, limit: limit + 1 })
+  return { items: page.items.slice(0, limit), hasMore: page.items.length > limit }
+}
+
+// KD-3322: how many un-triaged reports each board lane holds in total — the board shows these as the lane counts
+// and uses them to know a lane has more rows than the first page loaded.
+export async function countTriageByLane(projectId: string): Promise<Record<TriageLane, number>> {
+  const out: Record<TriageLane, number> = { urgent: 0, high: 0, medium: 0, low: 0 }
   const r = await db!.execute({
-    // KLAVITYKLA-256: exclude the bare /app Studio DEMO funnel's sandbox saves (source='studio-demo').
-    // Those file mock "Acme Finance" findings against studio.klavity.local and must never interleave
-    // with real client findings in the New-reports triage.
+    sql: `SELECT ${TRIAGE_LANE_SQL} AS lane, COUNT(*) AS n FROM feedback f WHERE ${TRIAGE_WHERE_SQL} GROUP BY lane`,
+    args: [projectId],
+  })
+  for (const row of r.rows as any[]) {
+    const lane = String(row.lane) as TriageLane
+    if (lane in out) out[lane] = Number(row.n) || 0
+  }
+  return out
+}
+
+function clampTriageLimit(limit: unknown): number {
+  const n = Math.floor(Number(limit))
+  return Number.isFinite(n) && n > 0 ? Math.min(TRIAGE_DEFAULT_LIMIT, n) : TRIAGE_DEFAULT_LIMIT
+}
+
+async function queryTriageFeedback(projectId: string, opts: TriageListOpts): Promise<{ items: any[] }> {
+  // +1 headroom so listTriagePage can ask for limit+1 even at the 200 cap.
+  const limit = Math.min(TRIAGE_DEFAULT_LIMIT + 1, Math.max(1, Math.floor(Number(opts.limit)) || TRIAGE_DEFAULT_LIMIT))
+  const where: string[] = [TRIAGE_WHERE_SQL]
+  const args: any[] = [projectId]
+  if (opts.lane && TRIAGE_LANES.includes(opts.lane)) { where.push(`${TRIAGE_LANE_SQL} = ?`); args.push(opts.lane) }
+  if (opts.before && Number.isFinite(Number(opts.before.createdAt))) {
+    where.push(`(f.created_at < ? OR (f.created_at = ? AND f.id < ?))`)
+    const ts = Number(opts.before.createdAt)
+    args.push(ts, ts, String(opts.before.id ?? ""))
+  }
+  args.push(limit)
+  const r = await db!.execute({
+    // id DESC breaks created_at ties so the keyset cursor never skips or repeats a row.
     sql: `SELECT f.*, p.name AS sim_name FROM feedback f
           LEFT JOIN personas p ON p.id = f.sim_id
-          WHERE f.project_id=? AND f.status='new'
-            AND f.merged_into IS NULL
-            AND (f.source IS NULL OR f.source <> 'studio-demo')
-          ORDER BY f.created_at DESC LIMIT 200`,
-    args: [projectId],
+          WHERE ${where.join(" AND ")}
+          ORDER BY f.created_at DESC, f.id DESC LIMIT ?`,
+    args,
   })
   // JTBD 2.8: the triage inbox now expands each row inline to full evidence (screenshot, replay,
   // console/network context, grounding quote) before you decide. Enrich each row with `hasReplay`
@@ -9145,7 +9245,7 @@ export async function listTriageFeedback(projectId: string): Promise<any[]> {
     }).catch(() => ({ rows: [] as any[] }))
     for (const row of rr.rows) replaySet.add(String((row as any).feedback_id))
   }
-  return r.rows.map((x: any) => {
+  const items = r.rows.map((x: any) => {
     let bug: any = null
     try { bug = x.suggested_bug_json ? JSON.parse(x.suggested_bug_json) : null } catch { bug = null }
     return {
@@ -9183,6 +9283,7 @@ export async function listTriageFeedback(projectId: string): Promise<any[]> {
       source: x.source != null ? String(x.source) : (x.sim_id != null ? "sim" : null),
     }
   })
+  return { items }
 }
 
 // ── KLAVITYKLA-201: Cross-project inbox ──────────────────────────────────────
@@ -9348,6 +9449,34 @@ export async function agencyClientOutcomes(
   })
 }
 
+/** Every distinct reporter on a project's tickets, for the "Reported by" filter's option list.
+ *
+ *  The dashboard used to derive this from whichever tickets happened to be loaded, so the dropdown
+ *  started as a short list (the payload's truncated preview) and silently grew to the full set once the
+ *  board's own 200-row fetch landed — it looked like the filter had reset itself to "everyone".
+ *  Answered here instead, from the whole project, so the list is the same whatever is on screen.
+ *
+ *  Matches listTicketsPaginated's own reporter expression and visibility rules, so it offers exactly the
+ *  people that filter can match. `status != 'new'` is deliberately NOT applied: that is only the board's
+ *  DEFAULT, and a reporter whose tickets are all un-triaged must still be selectable when the status
+ *  filter asks for them. Anonymous reports have no email and are covered by the static "Anonymous" option.
+ */
+export async function listProjectReporters(projectId: string): Promise<string[]> {
+  if (!db) return []
+  const r = await db.execute({
+    sql: `SELECT DISTINCT LOWER(TRIM(COALESCE(f.contact_email, f.actor_email))) AS email
+            FROM feedback f
+           WHERE f.project_id=?
+             AND f.merged_into IS NULL
+             AND NOT (f.status = 'new' AND f.sim_id IS NOT NULL)
+             AND TRIM(COALESCE(f.contact_email, f.actor_email, '')) != ''
+           ORDER BY email
+           LIMIT 500`,
+    args: [projectId],
+  })
+  return r.rows.map((x: any) => String(x.email || "")).filter(Boolean)
+}
+
 // Paginated, filterable ticket list for the /tickets view (KLA-169).
 // Returns triaged tickets (status != 'new') with optional filters.
 export async function listTicketsPaginated(
@@ -9432,8 +9561,12 @@ export async function listTicketsPaginated(
     const rParts: string[] = []
     if (hasAnon) rParts.push(`(${REPORTER_EXPR} IS NULL OR ${REPORTER_EXPR}='')`)
     if (named.length) {
-      rParts.push(`${REPORTER_EXPR} IN (${named.map(() => "?").join(",")})`)
-      args.push(...named)
+      // Compared case/whitespace-insensitively, the same way listProjectReporters normalizes the options
+      // it offers. Emails are stored verbatim (setFeedbackContactEmail does not normalize), so an exact
+      // match silently dropped a reporter's own tickets whenever a row was filed as "Alice@Example.com "
+      // and the dropdown offered the normalized "alice@example.com".
+      rParts.push(`LOWER(TRIM(${REPORTER_EXPR})) IN (${named.map(() => "?").join(",")})`)
+      args.push(...named.map(r => String(r).trim().toLowerCase()))
     }
     if (rParts.length) conditions.push(`(${rParts.join(" OR ")})`)
   } else if (opts.reporter !== undefined) {
@@ -9723,12 +9856,18 @@ export async function getSimRun(id: string): Promise<SimRunRow | null> {
   return r.rows.length ? rowToSimRun(r.rows[0]) : null
 }
 
-export async function listSimRuns(projectId: string, limit = 20): Promise<SimRunRow[]> {
+export async function listSimRuns(projectId: string, limit = 20, offset = 0): Promise<SimRunRow[]> {
   const r = await db!.execute({
-    sql: "SELECT * FROM sim_runs WHERE project_id=? ORDER BY created_at DESC LIMIT ?",
-    args: [projectId, limit],
+    // id tiebreak keeps page boundaries stable when several runs share a created_at.
+    sql: "SELECT * FROM sim_runs WHERE project_id=? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+    args: [projectId, limit, offset],
   })
   return r.rows.map(rowToSimRun)
+}
+
+export async function countSimRuns(projectId: string): Promise<number> {
+  const r = await db!.execute({ sql: "SELECT COUNT(*) AS n FROM sim_runs WHERE project_id=?", args: [projectId] })
+  return Number((r.rows[0] as any)?.n || 0)
 }
 
 // The most recent 'done' run of the SAME url in this project that finished BEFORE the given

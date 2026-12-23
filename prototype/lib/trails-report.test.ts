@@ -10,7 +10,7 @@ import { join } from "node:path"
 // ---------------------------------------------------------------------------
 // Section A — Pure renderWalkReportHtml tests (no DB needed)
 // ---------------------------------------------------------------------------
-import { renderWalkReportHtml } from "./trails-report"
+import { renderWalkReportHtml, objectivePoints } from "./trails-report"
 import type { WalkReportData } from "./trails-report"
 
 function makeData(overrides: Partial<WalkReportData> = {}): WalkReportData {
@@ -448,3 +448,100 @@ test.if(!!process.env.KLAV_E2E)("(pdf-e2e) setContent -> pdf bytes start with %P
     await browser.close()
   }
 }, 60000)
+
+// KD-3294: the meta header (Project / Walk ID / Started / Duration / LLM Calls / Healed) is a bordered card of equal-width
+// boxes, 3 per row, each box holding its label directly above its value, top-aligned. The old one-cell-per-field row
+// vertically centred every cell and sized columns by content, so labels drifted out of line with their values.
+const metaTable = (html: string) => { const s = html.indexOf('<table class="kr-meta"'); return html.slice(s, html.indexOf("</table>", s)) }
+const metaBoxes = (t: string) => [...t.matchAll(/kr-meta-label[^>]*>([^<]*)<\/div><div class="kr-meta-value"[^>]*>([^<]*)<\/div>/g)].map((m) => [m[1], m[2]])
+
+test("(meta-kd3294) the meta header is a 3-column grid; each box is a label directly above its own value", () => {
+  const t = metaTable(renderWalkReportHtml(makeData(), { baseUrl: "https://test.example", generatedAt: Date.now() }))
+  expect(t).toContain("table-layout:fixed")
+  const rows = t.split("<tr>").slice(1)
+  expect(rows.length).toBe(2)
+  for (const r of rows) expect((r.match(/<td /g) ?? []).length).toBe(3)
+  for (const td of t.match(/<td [^>]*>/g)!) { expect(td).toContain("width:33.33%"); expect(td).toContain("vertical-align:top") }
+  expect(metaBoxes(t)).toEqual([["Project", "Acme Web"], ["Walk ID", "walk_abc"], ["Started", expect.any(String)], ["Duration", "15.0s"], ["LLM Calls", "2"], ["Healed", "0"]])
+  for (const l of t.match(/<div class="kr-meta-label" [^>]*>/g)!) expect(l).toContain("white-space:nowrap")   // labels never wrap
+})
+
+test("(meta-kd3294b) without a project name the grid still has 3 equal columns per row (last box left empty)", () => {
+  const t = metaTable(renderWalkReportHtml(makeData({ projectName: undefined as any }), { baseUrl: "https://test.example", generatedAt: Date.now() }))
+  expect(t).not.toContain(">Project<")
+  expect(metaBoxes(t).map((b) => b[0])).toEqual(["Walk ID", "Started", "Duration", "LLM Calls", "Healed"])
+  const rows = t.split("<tr>").slice(1)
+  for (const r of rows) expect((r.match(/<td /g) ?? []).length).toBe(3)
+})
+
+// KD-3295: in the PDF a step's text and its screenshot must stay on the same page. Each test-case step is its own
+// <tbody class="kr-step"> (kept whole when it fits), its heading row can't end a page alone (kr-step-head), and print
+// caps screenshot height (kr-shot) so a step + screenshot always fits on one A4 page. Verified against real Chromium
+// PDF output during the fix: 0 heading/screenshot splits (was 11 on a 10-step, 13-screenshot report).
+test("(render-kd3295) each test-case step keeps its heading, actions and screenshots in one print group", () => {
+  const data = makeData()
+  data.steps = [0, 1, 2].map((i) => ({ ...data.steps[0], id: "rs" + i, idx: i, screenshotUrl: "data:image/png;base64,AAAA" }))
+  data.userSteps = [
+    { n: 1, text: "Open the login page", verdict: "green", actions: [{ label: "navigate", step: 0 }] },
+    { n: 2, text: "Sign in", verdict: "green", actions: [{ label: "type email", step: 1 }, { label: "click Sign in", step: 2 }] },
+    { n: 3, text: "Read the banner", verdict: null, actions: [] },
+  ]
+  const html = renderWalkReportHtml(data, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  const groups = html.split('<tbody class="kr-step">').slice(1).map((g) => g.slice(0, g.indexOf("</tbody>")))
+  expect(groups.length).toBe(3)
+  expect(groups[0]).toContain("Open the login page")
+  expect((groups[0].match(/class="kr-shot"/g) ?? []).length).toBe(1)
+  expect(groups[1]).toContain("Sign in")
+  expect((groups[1].match(/class="kr-shot"/g) ?? []).length).toBe(2)   // both of step 2's screenshots sit inside step 2's group
+  expect(groups[2]).toContain("no browser action needed")
+  for (const g of groups) expect(g).toContain('class="kr-step-head"')
+  expect(html).toContain(".kr-step{page-break-inside:avoid;break-inside:avoid}")
+  expect(html).toContain(".kr-step-head{page-break-after:avoid;break-after:avoid}")
+  expect(html).toMatch(/@media print\{\.kr-shot\{max-height:175mm/)
+})
+
+test("(render-kd3295b) a walk without test-case steps still lists its steps in a single body, and an empty one says so", () => {
+  const data = makeData()
+  const html = renderWalkReportHtml(data, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect((html.match(/<tbody/g) ?? []).length).toBe(1)
+  expect(html).not.toContain("No steps recorded")
+  const empty = renderWalkReportHtml({ ...data, steps: [], userSteps: [] }, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect(empty).toContain("No steps recorded")
+})
+
+// KD-3295: the Objective is shown point-wise (it was one run-together paragraph — HTML collapsed its line breaks).
+test("(objective-kd3295) objectivePoints keeps the written numbering, bullets unmarked lines, splits one-line numbering", () => {
+  expect(objectivePoints("1. Log in\n2. Security code: 1234\n\n3. Choose company")).toEqual([
+    { marker: "1.", text: "Log in" }, { marker: "2.", text: "Security code: 1234" }, { marker: "3.", text: "Choose company" },
+  ])
+  expect(objectivePoints("Open the site\n- search for dress\n* add to cart")).toEqual([
+    { marker: "\u2022", text: "Open the site" }, { marker: "\u2022", text: "search for dress" }, { marker: "\u2022", text: "add to cart" },
+  ])
+  expect(objectivePoints("1. visit site 2. search for dress 3) checkout")).toEqual([
+    { marker: "1.", text: "visit site" }, { marker: "2.", text: "search for dress" }, { marker: "3)", text: "checkout" },
+  ])
+  expect(objectivePoints("log in and reach dashboard")).toEqual([])        // a single sentence stays prose
+  expect(objectivePoints("Version 2. is out")).toEqual([])                  // not mistaken for a list
+  expect(objectivePoints(null)).toEqual([])
+})
+
+test("(objective-kd3295b) the report renders a multi-line objective as escaped points and a one-liner as prose", () => {
+  const multi = makeData(); multi.trail = { ...multi.trail, intent: "1. Log in <admin>\n2. Open Reports" }
+  const html = renderWalkReportHtml(multi, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect(html).toContain('class="kr-objective"')
+  expect(html).toContain("Log in &lt;admin&gt;")
+  expect(html).toContain(">2.</td>")
+  const one = renderWalkReportHtml(makeData(), { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect(one).not.toContain('class="kr-objective"')
+  expect(one).toContain("<strong>Objective:</strong> log in and reach dashboard")
+})
+
+test("KD-3262: a failed step in the report says why (failed check + AI explanation), not just a code", () => {
+  const data = makeData()
+  data.steps = [{ ...data.steps[0], verdict: "red", diagnosis: "regression",
+    evidence: { action: "assert", reason: "vision_regression", checkpoint: "Contact name is displayed under Contact Details", rationale: "The page shows the Contact Console list, not the Contact Details panel." } } as any]
+  const html = renderWalkReportHtml(data, { baseUrl: "https://test.example", generatedAt: Date.now() })
+  expect(html).toContain("Check failed: Contact name is displayed under Contact Details")
+  expect(html).toContain("The page shows the Contact Console list")
+  expect(html).not.toMatch(/>vision_regression</)
+})

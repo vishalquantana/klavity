@@ -10,7 +10,7 @@
     })(window, document, "clarity", "script", "xyncb9awww");
 </script>
 
-<script>(function(){try{var t=localStorage.getItem('klav-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<script>(function(){try{var t=localStorage.getItem('klav-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('embed');}catch(e){}window.addEventListener('storage',function(e){if(e.key!=='klav-theme')return;if(e.newValue==='dark')document.documentElement.setAttribute('data-theme','dark');else document.documentElement.removeAttribute('data-theme')});})();</script>
 <script>!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.people.toString()+" (stub)"},o="capture identify alias people.set people.set_once set_config register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags getFeatureFlag getFeatureFlagPayload reloadFeatureFlags group updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures getActiveMatchingSurveys getSurveys onSessionId".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);posthog.init("__POSTHOG_KEY__",{api_host:"https://us.i.posthog.com",person_profiles:"identified_only",respect_dnt:true,session_recording:{maskAllInputs:true,maskTextSelector:"*"},disable_session_recording:"__POSTHOG_REPLAY__"!=="1"})</script>
 <script>document.addEventListener("DOMContentLoaded",function(){fetch("/api/me",{credentials:"include"}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.email&&window.posthog){posthog.identify(d.email);if(d.internal&&posthog.people)posthog.people.set({is_internal:true})}}).catch(function(){})});</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -408,6 +408,13 @@ h1 {
   background: rgba(99,102,241,.24);
   transform: translateY(-1px);
 }
+/* Says that this observation matched a defect already reported, so "Open existing report" lands on the
+   EARLIER report rather than one worded like this card. Sits beside the link, deliberately quiet. */
+.obs-note {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--paper-faint, #8b8378);
+}
 
 .run-actions {
   display: flex;
@@ -558,6 +565,29 @@ h1 {
   font-size: 14.5px;
   line-height: 1.5;
 }
+/* KD-3274: shown inside the dashboard shell (sidebar + top bar), which already has the nav, back link and project switcher */
+html.embed .bar, html.embed .back-link, html.embed .switcher, html.embed .head { display: none; } /* the shell header already shows "Sim Runs" + the lead */
+html.embed .wrap { max-width: none; padding-top: 8px; }
+html.embed, html.embed body { background: transparent; }
+html.embed .wrap { padding-left: 4px; padding-right: 4px; }
+/* One container (the shell card), like the other pages: flat divided rows on the left, a plain column behind a divider on the right. */
+html.embed .wrap { padding-left: 0; padding-right: 0; }
+html.embed .left-pane { gap: 0; }
+html.embed .run-card { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 14px 12px; transform: none; }
+html.embed .run-card:hover { background: var(--ink-3); transform: none; box-shadow: none; }
+html.embed .run-card.selected { background: var(--ink-3); box-shadow: inset 3px 0 0 var(--indigo); }
+html.embed .right-pane { border-left: 1px solid var(--line); padding-left: 24px; }
+html.embed .details-card { background: transparent; border: 0; box-shadow: none; border-radius: 0; padding: 0; }
+html.embed .runs-pager { border-top: 0; }
+/* Inside the shell the frame itself never scrolls: the runs list and the run details are two fixed-height columns that each scroll on their own,
+   so both panes behave the same (the details pane used to be sticky while the list scrolled with the page). */
+@media (min-width: 821px) {
+  html.embed, html.embed body { height: 100%; overflow: hidden; }
+  html.embed .wrap { height: 100%; padding-bottom: 8px; box-sizing: border-box; }
+  html.embed .split-layout { height: 100%; align-items: stretch; }
+  html.embed .left-pane { overflow-y: auto; padding-right: 6px; }
+  html.embed .right-pane { position: static; max-height: none; overflow-y: auto; }
+}
 </style>
 <script src="/icons.generated.js"></script>
 </head>
@@ -608,6 +638,26 @@ h1 {
 </div>
 
 <script>
+// This page is shown inside the dashboard shell's #simDetailFrame. A plain link therefore navigates THE
+// FRAME: "Open report" loaded a whole second dashboard nested inside the Sims view, which the shell then
+// promoted via `window.location.href` — so the destination was fetched and booted TWICE, and how far the
+// nested copy got before the promotion is what made desktop and small screens behave differently. Send
+// the click to the top window instead. Same guard sim-profile.html (the other page in this frame) carries.
+if (window.top !== window.self) document.addEventListener('click', function (e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null
+  if (!a || a.target === '_blank') return
+  var h = a.getAttribute('href')
+  if (!h || h.charAt(0) === '#' || /^javascript/i.test(h)) return   // in-page anchors stay in the frame
+  if (h.charAt(0) === '/' || /^https?:\/\//i.test(h)) {
+    e.preventDefault()
+    // KD-3308: a link back into the dashboard ("Open report" → /dashboard?…#triage/<id>) is routed in place by the shell, so
+    // the shell is not reloaded and its report widget keeps any running video / issue recording going.
+    try { if (window.parent && typeof window.parent.klavOpenFromFrame === 'function' && window.parent.klavOpenFromFrame(h)) return } catch (err) { }
+    try { if (window.parent && typeof window.parent.klavOpenSimDetail === 'function' && window.parent.klavOpenSimDetail(h)) return } catch (err) { }
+    window.top.location.href = h
+  }
+})
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function projParam(){try{return new URLSearchParams(location.search).get("project")}catch(e){return null}}
@@ -668,9 +718,13 @@ function feedbackLink(fid, runId){
   const pid = (state.active && state.active.id) || projParam();
   const q = [];
   if (pid) q.push("project=" + encodeURIComponent(pid));
-  q.push("ticket=" + encodeURIComponent(fid));   // ?ticket= opens the full ticket page, whatever the report's status
   if (runId) q.push("fromRun=" + encodeURIComponent(runId));
-  return "/dashboard?" + q.join("&");
+  // What a run produces is a Sim REPORT: it lives in Sim Reports and is kept OFF the Tickets board until
+  // someone accepts it. "#triage/<id>" is the dashboard's own Sim Reports deep link — it selects that
+  // report and opens its preview. "?ticket=" (used before) is the TICKETS deep link, which opens the
+  // ticket page and calls setView("tickets") on the way, landing the reader on a board that by definition
+  // cannot contain the report they clicked.
+  return "/dashboard?" + q.join("&") + "#triage/" + encodeURIComponent(fid);
 }
 
 $("logout").onclick = async function(){ await fetch("/api/auth/logout", { method:"POST" }); location.href = "/" };
@@ -728,10 +782,72 @@ function renderSwitcher() {
   };
 }
 
+// Pagination: numbered pages of RUNS_PAGE_SIZE runs each; runsPage is 0-based, runsTotal comes from the API.
+const RUNS_PAGE_SIZE = 20;
+let runsPage = 0, runsTotal = 0;
+
+// Mount the Klavity report widget (same loader the dashboard uses) once the active project is known.
+function mountReportWidget(pid) {
+  // Inside the dashboard shell (?embed=1) the shell already mounts the widget; a second one in the frame would double it.
+  if (!pid || window.__klavReportWidgetMounted || document.documentElement.classList.contains("embed")) return;
+  window.__klavReportWidgetMounted = true;
+  const s = document.createElement("script");
+  s.src = "/widget.js"; s.defer = true; s.dataset.project = pid;
+  document.body.appendChild(s);
+}
+
+function goToRunsPage(n) {
+  const pages = Math.max(1, Math.ceil(runsTotal / RUNS_PAGE_SIZE));
+  n = Math.max(0, Math.min(n, pages - 1));
+  if (n === runsPage) return;
+  runsPage = n;
+  state.selectedRunId = null; // the selected run lives on another page; select the first of the new one
+  fetchRuns(state.active && state.active.id);
+  const l = $("runsList"); if (l) l.scrollTop = 0;
+}
+
+// 1 … 4 5 [6] 7 8 … 20 — always first, last and a window around the current page.
+function pageItems(cur, pages) {
+  const out = [], add = v => { if (out[out.length - 1] !== v) out.push(v); };
+  for (let i = 0; i < pages; i++) {
+    if (i === 0 || i === pages - 1 || Math.abs(i - cur) <= 1) add(i);
+    else add("…");
+  }
+  return out;
+}
+
+function renderPager() {
+  const pages = Math.ceil(runsTotal / RUNS_PAGE_SIZE);
+  if (pages <= 1) return null;
+  const nav = document.createElement("div");
+  nav.className = "runs-pager";
+  nav.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:10px 0 4px";
+  const btn = (label, page, opts) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "run-rerun-btn"; b.textContent = label;
+    b.style.minWidth = "32px";
+    if (opts && opts.current) { b.disabled = true; b.setAttribute("aria-current", "page"); b.style.fontWeight = "700"; }
+    else if (opts && opts.disabled) b.disabled = true;
+    else b.onclick = () => goToRunsPage(page);
+    return b;
+  };
+  nav.appendChild(btn("‹ Prev", runsPage - 1, { disabled: runsPage === 0 }));
+  pageItems(runsPage, pages).forEach(it => {
+    if (it === "…") { const sp = document.createElement("span"); sp.textContent = "…"; sp.style.color = "var(--paper-faint)"; nav.appendChild(sp); }
+    else nav.appendChild(btn(String(it + 1), it, { current: it === runsPage }));
+  });
+  nav.appendChild(btn("Next ›", runsPage + 1, { disabled: runsPage >= pages - 1 }));
+  const info = document.createElement("div");
+  info.style.cssText = "width:100%;text-align:center;font-size:11px;color:var(--paper-faint);font-family:var(--mono)";
+  info.textContent = (runsPage * RUNS_PAGE_SIZE + 1) + "–" + Math.min((runsPage + 1) * RUNS_PAGE_SIZE, runsTotal) + " of " + runsTotal + " runs";
+  nav.appendChild(info);
+  return nav;
+}
+
 async function fetchRuns(projectId) {
   try {
     // slim=1: the list only needs an issue count + Sim avatars per run; a run's full reactions load when it is selected.
-    const r = await timedFetch("/api/sims/runs?" + (projectId ? "project=" + encodeURIComponent(projectId) + "&" : "") + "limit=20&slim=1");
+    const r = await timedFetch("/api/sims/runs?" + (projectId ? "project=" + encodeURIComponent(projectId) + "&" : "") + "limit=" + RUNS_PAGE_SIZE + "&offset=" + (runsPage * RUNS_PAGE_SIZE) + "&slim=1");
     if (r.status === 401) { location.href = "/login"; return; }
     if (r.status === 404) {
       $("runsList").innerHTML = '<div class="empty-state"><p>No active project found.</p></div>';
@@ -744,7 +860,10 @@ async function fetchRuns(projectId) {
     }
     const d = await r.json();
     state.runs = d.runs || [];
-    if (d.projectId) { state.active = { id: d.projectId }; setSimsBack(d.projectId); renderSwitcher(); }
+    runsTotal = Number(d.total) || state.runs.length;
+    // a page past the end (runs deleted meanwhile) falls back to the last real page
+    if (!state.runs.length && runsPage > 0) { runsPage = Math.max(0, Math.ceil(runsTotal / RUNS_PAGE_SIZE) - 1); return fetchRuns(projectId); }
+    if (d.projectId) { state.active = { id: d.projectId }; setSimsBack(d.projectId); renderSwitcher(); mountReportWidget(d.projectId); }
     renderRuns();
   } catch (e) {
     renderLoadError(e && e.name === "AbortError" ? "This is taking longer than expected." : "Network error loading page.");
@@ -761,10 +880,31 @@ async function fetchFullRun(id) {
     return d.run || null;
   } catch (e) { return null; }
 }
+// KD-3104/2877: the screenshot and the same-URL diff only need ids the SLIM list row already has (screenshotId, run id), so they are
+// requested the moment a run is selected - in parallel with the full-run fetch - instead of after it. Each request is made once and shared.
+const shotFetches = {}, diffFetches = {};
+function shotUrlFor(sid) {
+  if (state.shotCache[sid]) return Promise.resolve(state.shotCache[sid]);
+  return shotFetches[sid] || (shotFetches[sid] = fetch("/api/screenshots/" + encodeURIComponent(sid))
+    .then(function (r) { return r.ok ? r.json() : null })
+    .then(function (d) { delete shotFetches[sid]; var u = d && d.url; if (u) state.shotCache[sid] = u; return u || null })
+    .catch(function () { delete shotFetches[sid]; return null }));
+}
+function diffFor(id) {
+  return diffFetches[id] || (diffFetches[id] = fetch("/api/sims/runs/" + encodeURIComponent(id) + "/diff")
+    .then(function (r) { return r.ok ? r.json() : null })
+    .then(function (d) { if (!d) delete diffFetches[id]; return d })
+    .catch(function () { delete diffFetches[id]; return null }));
+}
+function prefetchRunExtras(run) {
+  if (run.screenshotId && !/^no-s3-/.test(run.screenshotId)) shotUrlFor(run.screenshotId);
+  diffFor(run.id);
+}
 function showRun(run) {
   if (!run || !run.slim || run.status === "error") { renderDetails(run); return; }   // an error run has everything it shows in the slim row
   if (fullRuns[run.id]) { renderDetails(fullRuns[run.id]); return; }
   $("detailsPane").innerHTML = '<div class="details-card"><div class="empty-state"><p>Loading run…</p></div></div>';
+  prefetchRunExtras(run);
   fetchFullRun(run.id).then(function (full) {
     if (state.selectedRunId !== run.id) return;   // the user moved on
     if (full) { fullRuns[run.id] = full; renderDetails(full); return; }
@@ -785,6 +925,7 @@ function renderRuns() {
     return;
   }
 
+  const prevScroll = listEl.scrollTop;
   listEl.innerHTML = "";
   state.runs.forEach(run => {
     const card = document.createElement("div");
@@ -837,6 +978,10 @@ function renderRuns() {
 
     listEl.appendChild(card);
   });
+
+  const pager = renderPager();
+  if (pager) listEl.appendChild(pager);
+  listEl.scrollTop = prevScroll;
 
   if (!state.selectedRunId && state.runs.length > 0) {
     // Coming back from a report ("Back to Sim run") lands on the run you were looking at.
@@ -908,9 +1053,14 @@ function renderDetails(run) {
           if (pri) {
             chipsHtml += `<span class="chip sev-${esc(String(pri).toLowerCase())}">${esc(pri)} priority</span>`;
           }
-          // Deep-link the observation to the feedback row it created / bumped in New reports.
+          // Deep-link the observation to the feedback row it created — or, when this run matched a defect
+          // already reported, to THAT existing report (sim-review sets feedbackId = dedupedInto and flags
+          // obs.deduped). The link has always behaved that way, but the page never said so: the card shows
+          // THIS run's wording while the link opens the earlier report's, which reads as "I clicked one
+          // report and a different one opened". Say which it is, so the destination is never a surprise.
           const linkHtml = obs.feedbackId
-            ? `<a class="obs-link" href="${esc(feedbackLink(obs.feedbackId, run.id))}">${window.kicon('link', {size: 11})} Open report</a>`
+            ? `<a class="obs-link" href="${esc(feedbackLink(obs.feedbackId, run.id))}">${window.kicon('link', {size: 11})} ${obs.deduped ? "Open existing report" : "Open report"}</a>`
+              + (obs.deduped ? `<span class="obs-note">seen before — this run added a recurrence to an earlier report</span>` : "")
             : "";
 
           obsHtml += `
@@ -985,14 +1135,7 @@ async function renderScreenshot(run) {
   if (!sid || /^no-s3-/.test(sid)) { host.innerHTML = ""; return; }
   host.innerHTML = `<div class="shot-label">${window.kicon('image', {size: 13})} What the Sims saw</div><div class="shot-frame"><div class="shot-loading">Loading screenshot…</div></div>`;
   try {
-    let url = state.shotCache[sid];
-    if (!url) {
-      const r = await fetch("/api/screenshots/" + encodeURIComponent(sid));
-      if (!r.ok) { host.innerHTML = ""; return; }
-      const d = await r.json();
-      url = d.url;
-      if (url) state.shotCache[sid] = url;
-    }
+    const url = await shotUrlFor(sid);
     if (!url) { host.innerHTML = ""; return; }
     // Only render if this run is still the selected one (avoid races on fast switching).
     if (state.selectedRunId !== run.id) return;
@@ -1010,9 +1153,9 @@ async function renderDiff(run) {
   host.innerHTML = "";
   if (run.status === "error") return;
   try {
-    const r = await fetch("/api/sims/runs/" + encodeURIComponent(run.id) + "/diff");
-    if (!r.ok) return;
-    const d = await r.json();
+    const d = await diffFor(run.id);
+    delete diffFetches[run.id];   // shared only between the early prefetch and this render; a later re-select asks again
+    if (!d) return;
     if (state.selectedRunId !== run.id) return;
     const diff = d.diff || {};
     if (!diff.hasPrevious) {
@@ -1028,7 +1171,7 @@ async function renderDiff(run) {
     let body = "";
     if (nf.length) {
       body += `<div class="diff-group new"><div class="diff-group-hd">${window.kicon('plus', {size: 12})} New findings (${nf.length})</div>` +
-        nf.map(f => `<div class="diff-item">${esc(f.text || "")}${f.simName ? `<span class="diff-sim">— ${esc(f.simName)}</span>` : ""}${f.feedbackId ? ` <a class="obs-link" href="${esc(feedbackLink(f.feedbackId))}">${window.kicon('link', {size: 10})} report</a>` : ""}</div>`).join("") + `</div>`;
+        nf.map(f => `<div class="diff-item">${esc(f.text || "")}${f.simName ? `<span class="diff-sim">— ${esc(f.simName)}</span>` : ""}${f.feedbackId ? ` <a class="obs-link" href="${esc(feedbackLink(f.feedbackId, run.id))}">${window.kicon('link', {size: 10})} report</a>` : ""}</div>`).join("") + `</div>`;
     }
     if (rf.length) {
       body += `<div class="diff-group resolved"><div class="diff-group-hd">${window.kicon('check-circle', {size: 12})} Resolved since last run (${rf.length})</div>` +
@@ -1064,7 +1207,7 @@ async function reRun(run) {
     }
     if (msg) { msg.style.color = "var(--green)"; msg.textContent = "Done — new run recorded."; }
     // Refresh the list and select the newest run (the one we just created).
-    state.selectedRunId = null;
+    state.selectedRunId = null; runsPage = 0;
     await fetchRuns(run.projectId);
   } catch (e) {
     if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "Network error during re-run."; }

@@ -198,7 +198,9 @@
     '#aspModWiz .mw-body input:focus,#aspModWiz .mw-body textarea:focus,#aspModWiz .mw-body select:focus{outline:none;border-color:var(--indigo);box-shadow:0 0 0 2px rgba(99,102,241,.25)}',
     '#aspModWiz .mw-body textarea{min-height:120px;resize:vertical}',
     '#aspModWiz .mw-field{margin-bottom:18px}',
-    '#aspModWiz .mw-err{color:var(--rose);font-size:13px;min-height:18px;padding:0 24px}',
+    // KD-3315: flex-shrink:0 - in the scrolling form column a long error (e.g. a parameter the server couldn't understand) was squeezed to
+    // its 18px min-height and its text ran under the Cancel / Run test case buttons. It now takes the height it needs.
+    '#aspModWiz .mw-err{color:var(--rose);font-size:13px;min-height:18px;padding:0 24px;flex-shrink:0}',
     '#aspModWiz .mw-foot{display:flex;justify-content:flex-end;gap:12px;padding:16px 24px 20px;border-top:1px solid var(--line)}',
     '#aspModWiz .mw-foot .btn{padding:10px 20px;border-radius:12px;font-weight:700}',
     '#aspModWiz .mw-head2{display:flex;align-items:flex-start;gap:14px;padding:22px 24px 14px}',
@@ -304,6 +306,15 @@
     '#aspModWiz .mw-shot{position:relative;align-self:start;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--ink-3)}#aspModWiz .mw-sgrid .mw-shot img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;max-width:none;border:0;border-radius:0}#aspModWiz .mw-shot .mw-noshot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px}',
     '#aspModWiz .mw-expand{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:9px;background:rgba(0,0,0,.55);color:#fff;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}',
     '#aspModWiz .mw-noshot{padding:40px 12px;text-align:center;color:var(--paper-dim);font-size:13px}@media (max-width:760px){#aspModWiz .mw-sgrid{grid-template-columns:1fr}}',
+    // KD-3209: minimize the run (execution) view to a card, and maximize it back to the popup.
+    '#aspModWiz .mw-winbtns{display:inline-flex;gap:6px;flex-shrink:0}#aspModWiz .mw-winbtn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:none;color:var(--paper-dim);border-radius:10px;cursor:pointer;line-height:0;padding:0}#aspModWiz .mw-winbtn:hover{color:var(--paper);border-color:var(--indigo)}#aspModWiz .mw-winbtn:focus-visible{outline:2px solid var(--indigo);outline-offset:2px}',
+    // Minimized: the backdrop goes away and stops catching clicks, so the page behind stays usable; the run shrinks to a live card bottom-right, above the floating help button.
+    '#aspModWiz.mw-min{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none;padding:0;align-items:flex-end;justify-content:flex-end}#aspModWiz.mw-min .mw.mw-wide{pointer-events:auto;width:min(440px,calc(100vw - 32px));height:auto;max-height:none;margin:0 16px 84px 0;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden}',
+    '#aspModWiz.mw-min .mw-split{display:block;height:auto;min-height:0}#aspModWiz.mw-min .mw-right{padding:0;overflow:visible}#aspModWiz.mw-min .mw-runpane{border:0;box-shadow:none;border-radius:0;max-height:none}#aspModWiz.mw-min .mw-rhead{padding:12px 14px;gap:10px;border-bottom:0}#aspModWiz.mw-min .mw-rtitle h3{font-size:15px}#aspModWiz.mw-min .mw-rtitle div{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    // KD-3209: the New test case form (step 3) minimizes too. Its right side gets the run view's header bar (title + Minimize) in the same
+    // bordered pane, so both screens look alike. Minimized it becomes the same card as the run view; the typed input stays in the (hidden) form.
+    '#aspModWiz .mw-prevpane .mw-prev{flex:1;min-height:0;height:auto;border:0;border-radius:0;background:rgba(99,102,241,.04)}#aspModWiz.mw-min .mw:not(.mw-running) .mw-left,#aspModWiz.mw-min .mw-prevpane .mw-prev{display:none}#aspModWiz.mw-min .mw-right{display:block}',
+    '#aspModWiz.mw-min .mw-rstate,#aspModWiz.mw-min #mwRunCancel,#aspModWiz.mw-min .mw-rfoot,#aspModWiz.mw-min .mw-rbody>:not(.mw-barrow){display:none}#aspModWiz.mw-min .mw-rbody{padding:0 14px 12px;overflow:visible}#aspModWiz.mw-min .mw-barrow .mw-bar{height:8px}',
     '#aspModWiz .mw-report{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:12px;background:var(--ink)}#aspModWiz .mw-rsum{display:flex;gap:28px;flex-wrap:wrap}#aspModWiz .mw-rsum>div{display:grid;gap:4px}#aspModWiz .mw-rsum span{font-size:12px;color:var(--paper-dim)}#aspModWiz .mw-rsum b{font:700 14.5px var(--body)}',
     '#aspModWiz .mw-ract{display:flex;gap:10px;flex-wrap:wrap}#aspModWiz .mw-pdf{display:inline-flex;align-items:center;gap:7px}',
     '#aspModWiz .mw-verdict{font-size:13.5px}#aspModWiz .mw-verdict b{font-weight:800}#aspModWiz .v-green{color:var(--green)}#aspModWiz .v-red{color:var(--rose)}#aspModWiz .v-amber{color:var(--amber)}#aspModWiz .mw-sharemsg{font-size:12.5px;align-self:center}#aspModWiz .mw-activated{color:var(--green);font-weight:700;align-self:center}',
@@ -334,7 +345,20 @@
     '#aspUxBg .ux-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-shrink:0}',
     // KD-3249: the body itself no longer scrolls — only the row list inside it does (.ux-list/.ux-form
     // below, both flex-grow to fill whatever's left here). One scrollbar per screen, not a nested pair.
-    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}',
+    // Still true for the steps that hold exactly one list, which absorbs the overflow so this never needs
+    // its own scrollbar. But it must not CLIP either: "Review Extracted Requirements" stacks a card, an
+    // issues block and a list PER document, and with overflow:hidden none of that could be reached. Worse,
+    // centering overflowing flex content pushes it out of both ends at once and the top end cannot be
+    // scrolled back to — which is why that screen's first file card was sliced off along its top edge.
+    // `safe center` keeps short steps centered but falls back to flush-top the moment content overflows.
+    // The bar itself is hidden (asked for): the content is visibly cut mid-row, which is the cue that
+    // there is more, and wheel / trackpad / keyboard / touch all still scroll it normally.
+    '#aspUxBg .ux-body{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;scrollbar-width:none}',
+    '#aspUxBg .ux-body::-webkit-scrollbar{width:0;height:0}',
+    // Review stacks several sections, so the BODY is the one scroll region and each list sits at its
+    // natural height inside it — otherwise every document's list would grow a scrollbar of its own.
+    '#aspUxBg .ux-body-flow{justify-content:flex-start}',
+    '#aspUxBg .ux-body-flow>.ux-list{flex:0 0 auto;overflow:visible}',
     '#aspUxBg .ux-eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:4px}',
     '#aspUxBg h2{font:600 21px var(--display);margin:0}',
     '#aspUxBg .ux-x{background:none;border:0;color:var(--paper-faint);cursor:pointer;padding:4px;border-radius:6px;line-height:0}#aspUxBg .ux-x:hover{color:var(--paper);background:var(--ink-3)}',
@@ -473,7 +497,7 @@
     '@media (prefers-reduced-motion:reduce){#aspModalBg .asp-spin{animation-duration:2s}}',
     '@media (max-width:640px){#aspRoot .kv{grid-template-columns:1fr}.asp-switch{padding:14px 16px 0}}',
   ]
-  css.textContent = CSS_RULES.join('\n') + '\n' + CSS_RULES.filter(function (l) { return l.indexOf('#aspModWiz') > -1 }).map(function (l) { return l.split('#aspModWiz ').join('#ntBg ') }).join('\n') +
+  css.textContent = CSS_RULES.join('\n') + '\n' + CSS_RULES.filter(function (l) { return l.indexOf('#aspModWiz') > -1 }).map(function (l) { return l.replace(/#aspModWiz(?=[ .])/g, '#ntBg') }).join('\n') +   // KD-3209: also copies the #aspModWiz.mw-min (minimized card) rules
     '\n#ntBg #ntProgress.mw-runpane:empty{display:none}#ntBg #ntProgress.mw-runpane{margin:0;height:auto;max-height:86vh;min-height:0}#ntBg .mw-runpane .mw-rbody{flex:1 1 auto;min-height:0;overflow-y:auto}#ntBg .mw-right{min-height:0}'
   document.head.appendChild(css)
 
@@ -718,29 +742,46 @@
   var WIZ_ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-left:6px"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
   function wizClose() {
     var bg = $('aspModWiz'); if (bg) bg.classList.remove('show')
+    wizSetView(null)   // KD-3209: the next wizard opens at normal size
+    wizForget()        // closed on purpose: a refresh must not bring it back
     clearInterval(wiz.tick); wiz.gen = (wiz.gen || 0) + 1   // stop the live poll/timer; a run in progress keeps going server-side
   }
   // Step 2 "Use an existing path": pick a project (e.g. PX4 MVP), then one of ITS test cases. The chosen test
   // case's execution steps are copied into step 3.
+  // KD-3201: the wizard prefetches the module list (and the first module's test cases) the moment it opens,
+  // while the user is still typing the name, so step 1 -> 2 no longer waits on two serial server round trips.
+  // Returns the in-flight promise so step 1's duplicate-name check reuses it instead of fetching again.
+  // `w` pins the wizard that started a load: a late response from a closed wizard must not leak into a new one.
+  function wizStep2Live(w) { return wiz === w && w.step === 2 && w.mode === 'existing' }
   function wizLoadProjects() {
-    if (wiz.projects || wiz.loadingProjects) return
-    wiz.loadingProjects = true
-    api('GET', '/api/autosim-projects').then(function (d) {
-      wiz.projects = d.projects || []
-      if (!wiz.srcId && wiz.projects.length) wiz.srcId = wiz.projects[0].id
-    }).catch(function (e) { wiz.projects = []; wiz.projErr = e.message }).then(function () {
-      wiz.loadingProjects = false
-      if (wiz.step === 2) { wizRender(); wizLoadCases() }
+    var w = wiz
+    if (w.projects) return Promise.resolve()
+    if (w.projPromise) return w.projPromise
+    w.loadingProjects = true
+    w.projPromise = api('GET', '/api/autosim-projects').then(function (d) {
+      w.projects = d.projects || []; w.projectId = d.projectId || ''
+      if (!w.srcId && w.projects.length) w.srcId = w.projects[0].id
+    }).catch(function (e) { w.projects = []; w.projErr = e.message }).then(function () {
+      w.loadingProjects = false
+      if (wiz !== w) return
+      wizLoadCases()
+      if (wizStep2Live(w)) wizRender()
     })
+    return w.projPromise
   }
   function wizLoadCases() {
-    if (!wiz.srcId || (wiz.cases && wiz.cases.id === wiz.srcId) || wiz.loadingCases === wiz.srcId) return
-    var id = wiz.loadingCases = wiz.srcId
+    var w = wiz
+    if (!w.srcId) return
+    w.caseCache = w.caseCache || {}
+    if (w.caseCache[w.srcId]) { w.cases = w.caseCache[w.srcId]; return }   // switching back to a module already seen is instant
+    if (w.loadingCases === w.srcId) return
+    var id = w.loadingCases = w.srcId
     api('GET', '/api/autosim-projects/' + encodeURIComponent(id)).then(function (d) {
-      if (wiz.srcId === id) wiz.cases = { id: id, list: d.testCases || [] }
-    }).catch(function (e) { if (wiz.srcId === id) wiz.cases = { id: id, list: [], err: e.message } }).then(function () {
-      if (wiz.loadingCases === id) wiz.loadingCases = null
-      if (wiz.step === 2 && wiz.srcId === id) wizRender()
+      w.caseCache[id] = { id: id, list: d.testCases || [] }
+    }).catch(function (e) { w.caseCache[id] = { id: id, list: [], err: e.message } }).then(function () {
+      if (w.srcId === id) w.cases = w.caseCache[id]   // a failure is cached too, so a render never re-fires a failing request in a loop
+      if (w.loadingCases === id) w.loadingCases = null
+      if (wizStep2Live(w) && w.srcId === id) wizRender()
     })
   }
   function wizExistingHtml() {
@@ -788,7 +829,9 @@
     box.innerHTML = h
     box.classList.toggle('mw-wide', wiz.step >= 3)
     box.classList.toggle('mw-running', wiz.step === 4)   // run view: form panel hidden, run screen takes the whole popup
+    wizSetView(wiz.step >= 3 ? wiz.view : null)   // KD-3209: minimize applies to the New test case form and the run view
     if (wiz.step === 4) { wizRender4(); return }
+    if (wiz.step === 3) wizBindWin(box)
     $('mwCancel').onclick = wizClose; if ($('mwX')) $('mwX').onclick = wizClose
     if (wiz.step === 3) { $('mwRun').onclick = wizRunStub; box.querySelectorAll('input[name=mwExec]').forEach(function (r) { r.onchange = function () { wizReadTc(); wiz.tc.exec = r.value; if ($('mwCredWrap')) $('mwCredWrap').style.display = r.value === 'creds' ? '' : 'none'; box.querySelectorAll('.mw-opt').forEach(function (l) { l.classList.toggle('sel', l.contains(r) && r.checked) }) } })
       if ($('mwTcGroup')) $('mwTcGroup').onchange = function () {
@@ -815,14 +858,15 @@
       wiz.name = $('mwName').value.trim(); wiz.description = $('mwDesc').value.trim()
       if (!wiz.name) { $('mwErr').textContent = 'Module name is required.'; $('mwName').focus(); return }
       // Duplicate-name check happens here (step 1), not at the final save in step 3.
-      var nxt = $('mwNext'); if (nxt) nxt.disabled = true
-      try {
-        var ex = await api('GET', '/api/autosim-projects'); wiz.projects = ex.projects || []; wiz.projectId = ex.projectId || ''
-        var low = wiz.name.toLowerCase()
-        if (wiz.projects.some(function (p) { return String(p.name || '').trim().toLowerCase() === low })) { $('mwErr').textContent = 'A module named "' + wiz.name + '" already exists.'; if (nxt) nxt.disabled = false; $('mwName').focus(); return }
-      } catch (e) { /* lookup failed: fall through, the server still enforces uniqueness on save */ }
-      if (nxt) nxt.disabled = false
-      wiz.step = 2; wizRender(); return
+      // KD-3201: checked against the list prefetched when the wizard opened (usually already here, so this is
+      // instant); if it is still in flight we wait for that same request rather than starting a new one.
+      var nxt = $('mwNext'), w = wiz
+      if (!w.projects) { if (nxt) nxt.disabled = true; await wizLoadProjects(); if (nxt) nxt.disabled = false }
+      if (wiz !== w || w.step !== 1) return   // closed or moved on while waiting
+      var low = w.name.toLowerCase()
+      // A failed lookup leaves projects empty: fall through, the server still enforces uniqueness on save.
+      if ((w.projects || []).some(function (p) { return String(p.name || '').trim().toLowerCase() === low })) { $('mwErr').textContent = 'A module named "' + w.name + '" already exists.'; $('mwName').focus(); return }
+      w.step = 2; wizRender(); return
     }
     if (wiz.step === 2) {
       var steps = '', pickUrl = ''
@@ -971,7 +1015,7 @@
         // KD-3155: "Execute without credentials" is the user's answer to "which test account?" - the server must not ask it.
         without_credentials: tc.exec !== 'creds'
       })
-      wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRender4()
+      wiz.run.sid = d.sessionId; wiz.run.status = 'running'; wizRemember(); wizRender4()
       wizPoll(gen)
     } catch (err) {
       wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4()
@@ -1011,12 +1055,56 @@
       try {
         var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
         if (wiz.gen !== gen) return
-        wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
-        if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+        wizApply(s, gen)
         wizRender4()
       } catch (err) { if (++fails >= (err.network ? 10 : 5)) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
   }
+  // Copies a polled /api/trails/author/:id session into wiz.run.
+  function wizApply(s, gen) {
+    wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
+    if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+  }
+  // KD-3209 (refresh): a browser refresh used to drop the run view, and the dashboard's old New AutoSim dialog then
+  // reattached to the run instead (unlocked form, not linked to the test case). The run view now remembers its run in
+  // this tab's sessionStorage (no passwords) and reopens itself after a refresh, still live, or with the result if
+  // the run ended meanwhile. Forgotten when the popup closes.
+  var WIZ_RUN_KEY = 'klav.wizRun'
+  function wizRemember() {
+    try {
+      var r = wiz.run; if (wiz.step !== 4 || !r || !r.sid || !wiz.created) return
+      var tc = Object.assign({}, wiz.tc)
+      if (tc.newCred) tc.newCred = { name: tc.newCred.name || '' }   // never the password
+      if (wiz.standalone) { tc._groupLabel = groupName(tc.group); var a = wizAccs().find(function (x) { return x.id === tc.cred }); tc._credLabel = a ? a.displayName || '' : '' }
+      sessionStorage.setItem(WIZ_RUN_KEY, JSON.stringify({ sid: r.sid, at: Date.now(), project: pid(), standalone: !!wiz.standalone, autosim: !!wiz.autosim, created: wiz.created, tc: tc, startedAt: r.startedAt }))
+    } catch (e) { }
+  }
+  function wizForget() { try { sessionStorage.removeItem(WIZ_RUN_KEY) } catch (e) { } }
+  var wizRestoring = null
+  // Resolves true when it reopened the run view (the dashboard then must not reattach the run into its own dialog).
+  function wizRestore() {
+    if (wizRestoring) return wizRestoring
+    wizRestoring = (async function () {
+      var saved = null; try { saved = JSON.parse(sessionStorage.getItem(WIZ_RUN_KEY) || 'null') } catch (e) { }
+      if (!saved || !saved.sid || !saved.created) return false
+      if (saved.project !== pid() || Date.now() - (saved.at || 0) > 6 * 3600 * 1000) { wizForget(); return false }
+      var s
+      try { s = await api('GET', '/api/trails/author/' + encodeURIComponent(saved.sid)) }
+      catch (e) { if (e.status === 404) wizForget(); return false }
+      var bg = ensureWiz()
+      var gen = ((wiz && wiz.gen) || 0) + 1
+      // Comes back minimized (the card bottom-right): the page the user refreshed stays usable; Maximize opens the full view.
+      wiz = { step: 4, view: 'min', standalone: saved.standalone, autosim: saved.autosim, tc: saved.tc, created: saved.created, gen: gen,
+        run: { sid: saved.sid, status: 'running', steps: [], startedAt: saved.startedAt || s.createdAt || Date.now(), open: {}, error: '' } }
+      wizApply(s, gen)
+      if (s.status !== 'running' && s.updatedAt) wiz.run.endedAt = s.updatedAt   // ended during the refresh: its real end time
+      wizRender(); bg.classList.add('show')
+      if (wiz.run.status === 'running') wizPoll(gen)
+      return true
+    })()
+    return wizRestoring
+  }
+  window.klavAspReattach = wizRestore
   // The finished recording's verification run is a real run of the test case: fetch its row (result, steps,
   // duration) so the report summary here matches the test case's Execution results table.
   async function wizLoadResult(gen) {
@@ -1046,7 +1134,7 @@
       r.steps = []   // they are in r.prior now; the resumed session's own log arrives with the next poll
       r.sid = d.sessionId; r.status = 'running'; r.canResume = false; r.error = ''; r.stall = ''; r.endedAt = null
       var T = r.stepT || {}, ks = Object.keys(T).map(Number).sort(function (x, y) { return y - x }); if (ks.length && T[ks[0]].e != null) delete T[ks[0]].e   // re-open the step that stopped
-      wizRender4(); wizPoll(gen)
+      wizRemember(); wizRender4(); wizPoll(gen)
     } catch (e) {
       // The server's plain-language refusal is shown as is (not paused / too old / no checkpoint / already resumed / another AutoSim running).
       r.resumeErr = e.status ? (/^Request failed \(\d+\)$/.test(e.message) ? "Couldn't resume (" + e.status + '). Please start a new run.' : e.message) : 'Network error - try again.'
@@ -1058,14 +1146,15 @@
   function wizEditSteps() {
     var pane = $('mwRunPane'), log = pane ? pane.innerHTML : ''
     clearInterval(wiz.tick); wiz.gen = (wiz.gen || 0) + 1
-    wiz.step = 3; wiz.run = null; wiz.dirty = true
+    wiz.step = 3; wiz.run = null; wiz.dirty = true; wizForget()
     wizRender()
     var right = document.querySelector('#aspModWizBox .mw-right')
     if (right && log) {
       right.innerHTML = '<div class="mw-runpane">' + log + '</div>'
       right.querySelectorAll('.mw-rfoot,.mw-pause').forEach(function (e) { e.remove() })
       right.querySelectorAll('[id]').forEach(function (e) { e.removeAttribute('id') })
-      right.querySelectorAll('button').forEach(function (b) { b.disabled = true })
+      right.querySelectorAll('button:not([data-mwwin])').forEach(function (b) { b.disabled = true })
+      wizBindWin(right)   // KD-3209: the old log is read-only, but Minimize must still work on this screen
     }
     var close = function () { var c = wiz.created; wizClose(); if (ux) uxClose(); go(wiz.autosim ? { asp: c.apId, tc: c.tcId } : { asp: c.apId, tab: 'test-cases' }) }   // the test case already exists: show it
     if ($('mwCancel')) $('mwCancel').onclick = close
@@ -1122,9 +1211,37 @@
     var nu = box.querySelector('.mw-rbody'); if (nu && top) nu.scrollTop = top
     if (pane) box.scrollTop = pane
   }
+  // KD-3209: window control for the run (execution) view. wiz.view: null (the popup) | 'min' (a small live card
+  // bottom-right, no backdrop, so the page behind stays usable while the test runs). The popup shows only Minimize;
+  // the card shows only Maximize, which brings the popup back. The run keeps polling in both states.
+  var WIZ_MIN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>'
+  var WIZ_MAX = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>'
+  function wizWinBtns() {
+    var b = function (act, label, icon) { return '<button type="button" class="mw-winbtn" data-mwwin="' + act + '" aria-label="' + label + '" title="' + label + '">' + icon + '</button>' }
+    return '<span class="mw-winbtns">' + (wiz.view === 'min' ? b('max', 'Maximize', WIZ_MAX) : b('min', 'Minimize', WIZ_MIN)) + '</span>'
+  }
+  function wizSetView(v) {
+    wiz.view = v === 'min' ? 'min' : null
+    var bg = $('aspModWiz'), box = $('aspModWizBox'); if (!bg || !box) return
+    bg.classList.toggle('mw-min', wiz.view === 'min')
+    box.setAttribute('aria-modal', wiz.view === 'min' ? 'false' : 'true')   // minimized it no longer blocks the page
+  }
+  // Wires the Minimize / Maximize button. The run view redraws itself; the form only swaps the button, so nothing typed is lost.
+  function wizBindWin(root) {
+    root.querySelectorAll('[data-mwwin]').forEach(function (b) {
+      b.onclick = function () {
+        var act = b.dataset.mwwin, box = $('aspModWizBox')
+        wizSetView(act === 'min' ? 'min' : null)   // Maximize = back to the popup
+        if (wiz.step === 4) wizRender4()
+        else { var span = b.closest('.mw-winbtns'); if (span) { span.outerHTML = wizWinBtns(); wizBindWin(box) } }
+        var again = box && box.querySelector('.mw-winbtn'); if (again) again.focus()   // keep keyboard focus in the controls
+      }
+    })
+  }
   function wizRender4() {
     var pane = $('mwRunPane'); if (!pane) return
     setRunHtml(pane, wizRunHtml())
+    wizBindWin(pane)
     pane.querySelectorAll('[data-mwstep]').forEach(function (b) { b.onclick = function () { var k = b.dataset.mwstep; wiz.run.open[k] = b.getAttribute('aria-expanded') !== 'true'; wizRender4() } })
     if ($('mwRunCancel')) $('mwRunCancel').onclick = wizCancelRun
     if ($('mwRunResume')) $('mwRunResume').onclick = wizResume
@@ -1225,7 +1342,7 @@
     var head = '<div class="mw-rhead"><span class="' + (running ? 'mw-spin' : good ? 'mw-ricon ok' : 'mw-ricon bad') + '">' + (running ? '' : good ? WIZ_CHECK : '!') + '</span>' +
       '<div class="mw-rtitle"><h3>' + (running ? 'Running test case' : good ? 'Test case recorded' : r.status === 'error' ? 'Could not run' : 'Run stopped') + '</h3><div>' + esc(wiz.tc.name) + '</div></div>' +
       '<div class="mw-rstate">' + (running ? 'Running ...<br>Step ' + (curG ? curG.i + 1 : 1) + ' of ' + n : '') + '</div>' +
-      (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Cancel run</button>' : '') + '</div>'
+      (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Cancel run</button>' : '') + wizWinBtns() + '</div>'
     var bar = '<div class="mw-barrow"><div class="mw-bar' + (good ? ' ok' : nFail ? ' bad' : '') + '"><i style="width:' + pct + '%"></i></div><b>' + pct + '%</b></div>' +
       '<div class="mw-counts"><span class="c-ok"><i class="ci ok">' + WIZ_CHECK + '</i>' + nDone + ' Completed</span>' + (nRun ? '<span class="c-run"><i class="ci run"></i>' + nRun + ' In Progress</span>' : '') + (nFail ? '<span class="c-bad"><i class="ci bad">' + WIZ_X_ICON + '</i>' + nFail + ' Failed</span>' : '') +
       '<span class="c-pend"><i class="ci pend"></i>' + nPend + ' Pending</span><span class="mw-vdiv"></span><span class="mw-el">Elapsed time: <b id="mwElapsed">00:00:00</b></span></div>'
@@ -1301,9 +1418,22 @@
       r.status = s.status || 'running'; r.steps = s.steps || []; r.limitMs = s.limitMs; r.stall = ctx.stall || s.stallReason || ''
       r.verdict = s.verificationVerdict; r.redCause = s.redCause || null; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
       r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = Date.now()
+      // KD-3209: Minimize / Maximize here too. The dialog's backdrop carries the state (mw-min), so a resumed run
+      // (a new session) keeps it; the dialog clears it when it closes or opens again.
+      var bg = box.closest('.modal-bg'), modal = box.closest('.modal')
+      st.view = bg && bg.classList.contains('mw-min') ? 'min' : null
       wiz = st
       box.classList.add('mw-runpane')
       setRunHtml(box, wizRunHtml())
+      box.querySelectorAll('[data-mwwin]').forEach(function (b) {
+        b.onclick = function () {
+          var min = b.dataset.mwwin === 'min'
+          if (bg) bg.classList.toggle('mw-min', min)
+          if (modal) modal.setAttribute('aria-modal', min ? 'false' : 'true')   // minimized it no longer blocks the page
+          window.klavRunPane(box, s, ctx)
+          var again = box.querySelector('.mw-winbtn'); if (again) again.focus()   // keep keyboard focus in the controls
+        }
+      })
       clearInterval(st.tick); st.tick = null   // wizRunHtml arms a global tick for the wizard; this dialog runs its own below
       var tickNt = function () {
         var el = box.querySelector('#mwElapsed'); if (el) el.textContent = fmtClock((r.endedAt || Date.now()) - r.startedAt)
@@ -1324,8 +1454,8 @@
       '<div class="mw-lock"><span class="mw-lockic">' + WIZ_LOCK + '</span><span><b>Running in progress</b><span>Test case details are locked and cannot be edited.</span></span></div>' +
       ro('Test case name', tc.name) + ro('Start URL', tc.url) + '<div class="mw-hint" style="margin-top:-8px">Where the AutoSim opens the browser.</div>' + ro('Execution steps', tc.steps, true) +
       '<div class="mw-hint" style="margin-top:-8px">What the AutoSim should do and check, in plain words. Used as the AutoSim objective.</div>' +
-      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? ((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
-      ro('Group', (wiz.standalone ? groupName(tc.group) : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
+      '<div class="mw-f"><label>How should this test case run?</label><div class="mw-opts">' + opt('Execute without credentials', 'Public pages only. No login step.', tc.exec !== 'creds') + opt('Execute with credentials', wiz.standalone ? (((wizAccs().find(function (a) { return a.id === tc.cred }) || {}).displayName || '') || tc._credLabel || '') : ((tc.newCred || {}).name || ''), tc.exec === 'creds') + '</div></div>' +
+      ro('Group', (wiz.standalone ? groupName(tc.group) || tc._groupLabel : tc.group) || 'No group') + ro('Status', tc.status === 'draft' ? 'Draft' : 'Active') +
       (wiz.standalone && !wiz.autosim ? ro('Category', categoryLabel(tc.category)) : '') +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel" disabled>Cancel</button><button type="button" class="btn btn-indigo" disabled>&#9655; ' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
       '<div class="mw-right"><div class="mw-runpane" id="mwRunPane"></div></div></div>'
@@ -1384,8 +1514,9 @@
       (wiz.standalone && !wiz.autosim ? sel('mwTcCategory', 'Category', Object.keys(CATEGORY).map(function (k) { return [k, CATEGORY[k]] }), tc.category || 'functional') : '') +
       '<div class="mw-err" id="mwErr" role="alert"></div>' +
       '<div class="mw-lfoot"><button type="button" class="mw-saveclose" id="mwCancel">Cancel</button><button type="submit" class="mw-saveclose" id="mwNext"' + (wiz.autosim ? ' style="display:none"' : '') + '>Save &amp; Close</button><button type="button" class="btn btn-indigo" id="mwRun"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4v16l13-8z"/></svg>' + (wiz.autosim ? 'Create AutoSim' : 'Run test case') + '</button></div></div>' +
-      '<div class="mw-right"><div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>' +
-      '<h3>Run test case to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you run the test case.</p><div class="mw-hintpill">&#9655; Click &ldquo;Run test case&rdquo; to start</div></div></div></form>'
+      '<div class="mw-right"><div class="mw-runpane mw-prevpane"><div class="mw-rhead"><div class="mw-rtitle"><h3>' + (wiz.autosim ? 'New AutoSim' : 'New test case') + '</h3><div>Not run yet</div></div>' + wizWinBtns() + '</div>' +
+      '<div class="mw-prev"><svg width="150" height="110" viewBox="0 0 150 110" fill="none" aria-hidden="true"><rect x="18" y="14" width="114" height="78" rx="10" fill="var(--ink-2)" stroke="var(--indigo)" stroke-width="2"/><path d="M18 34h114" stroke="var(--indigo)" stroke-width="2"/><circle cx="29" cy="24" r="2.5" fill="var(--indigo)"/><circle cx="38" cy="24" r="2.5" fill="var(--indigo)"/><rect x="28" y="44" width="46" height="36" rx="4" fill="rgba(99,102,241,.18)"/><path d="M45 54v16l13-8z" fill="var(--indigo)"/><path d="M84 48h38M84 58h38M84 68h24" stroke="var(--indigo)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>' +
+      '<h3>Run test case to see preview here</h3><p>The execution log, step-by-step progress, and results will appear here once you run the test case.</p><div class="mw-hintpill">&#9655; Click &ldquo;Run test case&rdquo; to start</div></div></div></div></form>'
   }
   function ensureWiz() {
     var bg = $('aspModWiz')
@@ -1394,7 +1525,11 @@
       bg.innerHTML = '<div class="modal mw" id="aspModWizBox" role="dialog" aria-modal="true" aria-labelledby="aspModWizTitle"></div>'
       document.body.appendChild(bg)
       // KD-3155: no close on a backdrop click (it lost the wizard's input or hid a running test case) - only the close button / Close / Esc.
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('show')) wizClose() })
+      // KD-3209: minimized, Esc belongs to the page the user went back to: it must not close the run.
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || !bg.classList.contains('show') || wiz.view === 'min') return
+        wizClose()
+      })
     }
     return bg
   }
@@ -1419,6 +1554,7 @@
     var bg = ensureWiz()
     wiz = { step: 1, name: '', description: '', mode: 'existing', pathId: 'checkout' }
     wizRender(); bg.classList.add('show'); $('mwName').focus()
+    wizLoadProjects()   // KD-3201: prefetch step 2's data while the user fills in step 1
   }
   function editProject(p) {
     openForm({
@@ -1459,7 +1595,7 @@
   }
   // A document is a resumable draft while it still has extracted test cases nobody has added yet.
   function draftDocs() { return (cur.reqDocs || []).filter(function (d) { return d.scenarioCount > 0 && d.testCaseCount < d.scenarioCount }) }
-  function groupName(gid) { var g = cur.groups.find(function (x) { return x.id === gid }); return g ? g.name : '' }
+  function groupName(gid) { var g = ((cur && cur.groups) || []).find(function (x) { return x.id === gid }); return g ? g.name : '' }
 
   async function renderProject(apId, tab) {
     await loadProject(apId)
@@ -1701,7 +1837,15 @@
   // no re-upload, no re-extraction, nothing re-typed. Only scenarios not yet turned into test cases are
   // offered again.
   async function uxResumeDraft(docId) {
-    var detail = await api('GET', reqBase() + '/requirement-docs/' + encodeURIComponent(docId))
+    // Reopening a draft starts with this fetch. It used to be unguarded, and the click handler below
+    // calls this without a .catch — so losing the connection here rejected into nothing: the dialog
+    // simply never opened and the user was left clicking Resume with no explanation at all.
+    var detail
+    try {
+      detail = await api('GET', reqBase() + '/requirement-docs/' + encodeURIComponent(docId))
+    } catch (e) {
+      return uxShowNetLost(e, function () { uxResumeDraft(docId) }, 'Your draft is safe — nothing has been lost. Try opening it again.')
+    }
     var doc = detail.doc, pending = (detail.scenarios || []).filter(function (s) { return !s.testCaseId })
     if (!pending.length) { toast('All test cases from this document have already been added.'); return renderProject(cur.project.id, 'drafts') }
     // requirementIds (DB ids) → their human-readable refs (REQ-001…), for the "Verifies …" line.
@@ -1891,7 +2035,9 @@
     function actionLi(i) {
       var st = d.steps[i], current = i === curIdx
       return '<li' + liClass(st.verdict, current) + '>' + pillFor(st.verdict, st.healed, current) + ' <span>' + esc(stepText(st)) + '</span>' +
-        (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') + '</li>'
+        (st.verdict === 'red' && st.diagnosis ? ' <span class="muted">(' + esc(String(st.diagnosis).replace(/_/g, ' ')) + ')</span>' : '') +
+        // KD-3262: the recorded reason for the failure, so a failed step says why.
+        (st.verdict === 'red' ? (st.message ? '<div class="asp-fail-msg" style="font-size:12px;color:var(--rose);margin-top:2px" title="' + esc(st.message) + '">' + esc(st.message) + '</div>' : '<div class="muted" style="font-size:12px;margin-top:2px">No reason was recorded for this failure.</div>') : '') + '</li>'
     }
     if (!d.steps.length) return putSteps(run, '<span class="muted">This AutoSim has no recorded steps.</span>')
     // KD-3155: recordings that know the test case's own steps list each of THOSE steps (as the user wrote them, judged by
@@ -1906,6 +2052,8 @@
         : (!idx.length && g.verdict ? ' <span class="muted" title="Nothing to replay for this step: it was done together with another step, or needs no browser action (the browser is closed automatically when the run ends).">(no browser action needed)</span>' : '')
       return '<li' + liClass(g.verdict, current) + '><div class="asp-ustep-head">' + pillFor(g.verdict, g.healed, current) +
         ' <span>' + esc(g.text || ('Step ' + g.n)) + '</span>' + note + '</div>' +
+        // KD-3262: a failed step shows why it failed, from its first failed action.
+        (g.verdict === 'red' ? (function () { var f = idx.map(function (i) { return d.steps[i] }).filter(function (a) { return a && a.verdict === 'red' && a.message })[0]; return f ? '<div class="asp-fail-msg" style="font-size:12px;color:var(--rose);margin:2px 0 0 26px">' + esc(f.message) + '</div>' : '' })() : '') +
         (idx.length ? '<ol class="asp-substeps">' + idx.map(actionLi).join('') + '</ol>' : '') + '</li>'
     }).join('') + '</ol>')
   }
@@ -2010,7 +2158,11 @@
     if (auto) {
       $('aspRun').onclick = async function () {
         var b = this; b.disabled = true; b.textContent = 'Starting…'
-        try { await api('POST', '/api/trails/' + encodeURIComponent(auto.id) + '/walk'); toast('Run started'); await drawRuns(tc, tcBase) }
+        try {
+          await api('POST', '/api/trails/' + encodeURIComponent(auto.id) + '/walk'); toast('Run started')
+          // KD-3104: the run has started; don't hold the button on "Starting…" for the runs-list refetch (a 2nd round trip).
+          drawRuns(tc, tcBase).catch(function () { /* drawRuns shows its own error in the list */ })
+        }
         catch (e) { toast(e.status === 409 ? (e.message.indexOf('paused') >= 0 ? e.message : 'Another AutoSim run is in progress. Try again when it finishes.') : e.message, true) }
         finally { b.disabled = false; b.textContent = 'Run' }
       }
@@ -2127,13 +2279,20 @@
       }, 3000)
     }
   }
+  // KD-3277: a readable download name, e.g. "PX4 TEST-14122026 1420.webm". Characters Windows forbids are replaced; falls back to the run id.
+  function recordingFileName(name, whenMs, runId) {
+    var base = String(name || '').replace(/[\\\/:*?"<>|\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || ('walk-' + runId)
+    if (!whenMs) return base + '.webm'
+    var d = new Date(whenMs), p = function (n) { return (n < 10 ? '0' : '') + n }
+    return base + '-' + p(d.getDate()) + p(d.getMonth() + 1) + d.getFullYear() + p(d.getHours()) + p(d.getMinutes()) + '.webm'
+  }
   // The inline recording player shown under a run row (the same endpoint the report page plays).
   function recordingRow(r, P) {
     var src = '/api/trails/walks/' + encodeURIComponent(r.runId) + '/recording/video?project=' + P
     return '<tr class="asp-video-row"><td colspan="7"><div class="asp-video" style="padding:6px 0">' +
       '<video data-run-video="' + esc(r.runId) + '" controls preload="metadata" playsinline src="' + esc(src) + '" style="width:100%;max-width:880px;border-radius:12px;background:#111;display:block"></video>' +
       '<div class="muted" data-video-error style="display:none;color:var(--rose);margin-top:6px">This recording couldn’t play here. Download it to view.</div>' +
-      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download="walk-' + esc(r.runId) + '.webm">Download recording</a></div>' +
+      '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="' + esc(src) + '" download>Download recording</a></div>' +
       '</div></td></tr>'
   }
 
@@ -2376,6 +2535,68 @@
       setup: cur.project.setupSteps || PX4_SETUP,   // PX4 steps (not shown to the user)
     }
   }
+  // The progress bar deliberately eases to 90% and waits there for the server's answer, so a request
+  // that never comes back looks exactly like a frozen UI. The server now gives up on a stalled analysis
+  // on its own; this is the belt-and-braces bound for the case where the answer never reaches us at all
+  // (dropped connection, sleeping laptop, a proxy quietly closing the socket). Kept above the server's
+  // own limit so its clearer, more specific message wins whenever it is the one that fires.
+  var UX_EXTRACT_TIMEOUT_MS = 330000
+  // Share of a file's band given to its upload — the one stretch whose progress is really measurable.
+  // PROPORTIONAL to how much there is to send: a 1 KB text file goes out in a single packet, so handing it
+  // a flat quarter of the bar made the bar jump 0 → 25% the instant the request left and then sit there.
+  // A document big enough for the upload to actually take time still earns the full share.
+  var UX_UPLOAD_PCT = 25, UX_UPLOAD_FULL_BYTES = 4 * 1024 * 1024
+  function uxUploadShare(bytes) { return Math.min(UX_UPLOAD_PCT, UX_UPLOAD_PCT * (Number(bytes) || 0) / UX_UPLOAD_FULL_BYTES) }
+  // The analysis stretch. It used to ease to 90 in ~32s and STOP there, which with a single document is
+  // the whole bar frozen on 90 for the rest of the wait — reported over and over as "stuck at 90%".
+  // Now: ease to 90 over ~59s, then keep creeping a point every 3s up to 99. The bar is never still
+  // while work is outstanding, and 99 is never passed — reaching 100 means the answer actually arrived.
+  var UX_EASE_TO = 90, UX_CREEP_CAP = 99, UX_CREEP_MS = 3000
+  // Which phase the bar is in, for the line above it. Read by both the initial render and uxPaint().
+  function uxPhaseLabel() {
+    if (!ux) return 'Analyzing document…'
+    var total = (ux.files && ux.files.length) || 1
+    var which = total > 1 ? ' ' + Math.min((ux.fileIdx || 0) + 1, total) + ' of ' + total : ''
+    return (ux.uploaded ? 'Analyzing' : 'Uploading') + ' document' + which + '…'
+  }
+  var UX_SLOW_MSG = 'This document is taking longer than expected to analyse. Try again, or split it into smaller documents.'
+  function uxExtractSignal(cancelSignal) {
+    try {
+      if (AbortSignal.any && AbortSignal.timeout) return AbortSignal.any([cancelSignal, AbortSignal.timeout(UX_EXTRACT_TIMEOUT_MS)])
+    } catch (e) { /* older browser: fall back to cancel-only, exactly as before */ }
+    return cancelSignal
+  }
+  // POSTs the file over XHR rather than fetch(), for one reason: fetch cannot report how many bytes have
+  // actually gone out, and the upload is the one part of this wait whose progress is genuinely knowable.
+  // onProgress receives a real 0..1 fraction of bytes sent. Rejects with the abort signal's own reason, so
+  // the caller still tells a user cancel (AbortError) from the timeout backstop (TimeoutError) exactly as
+  // it did with fetch. Resolves with the response either way — HTTP errors are the caller's to read.
+  function uxUpload(url, fd, signal, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest(), done = false
+      function fail(e) { if (!done) { done = true; reject(e) } }
+      if (signal && signal.aborted) return fail(signal.reason || new Error('aborted'))
+      xhr.open('POST', url)
+      xhr.withCredentials = true   // same as fetch's credentials: 'include'
+      if (xhr.upload) {
+        xhr.upload.onprogress = function (e) { if (e && e.lengthComputable && e.total) onProgress(e.loaded / e.total) }
+        // Every byte is out; from here the wait is the server's analysis, which reports nothing.
+        xhr.upload.onload = function () { onProgress(1) }
+      } else { onProgress(1) }   // no upload events to be had: treat the send as done so the bar moves on
+      xhr.onload = function () {
+        if (done) return
+        done = true
+        var d = {}
+        try { d = JSON.parse(xhr.responseText || '{}') } catch (e) { /* non-JSON body: leave it empty */ }
+        resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, data: d })
+      }
+      xhr.onerror = function () { fail(new Error('Network error')) }
+      xhr.onabort = function () { fail((signal && signal.reason) || new Error('aborted')) }
+      if (signal) signal.addEventListener('abort', function () { try { xhr.abort() } catch (e) { } })
+      // No Content-Type header: the browser must set it, so the multipart boundary is correct.
+      xhr.send(fd)
+    })
+  }
   // Extracts every queued file in turn (one /extract call per file — the server's extraction and the
   // test-case-creation endpoint are both scoped to a single document). A file that fails doesn't stop
   // the rest; its error is collected and shown once review is reached (or, if every file failed, the
@@ -2383,25 +2604,67 @@
   // file whenever more than one document is involved, so two documents' "TS-001" never collide once
   // their scenarios are merged into one selection/edit list below.
   async function uxExtract() {
-    ux.step = 'extracting'; ux.err = ''; ux.progress = 4; ux.docs = []; uxDraw()
-    // The server answers each file in one go; ease the bar toward 90% meanwhile so the wait is visible.
-    ux.timer = setInterval(function () {
-      if (!ux || ux.step !== 'extracting') return
-      ux.progress = Math.min(90, ux.progress + (90 - ux.progress) * 0.05 + 0.3)
-      var bar = $('uxBar'), pct = $('uxPct'); if (bar) bar.style.width = ux.progress + '%'; if (pct) pct.textContent = Math.round(ux.progress) + '%'
-    }, 400)
+    ux.step = 'extracting'; ux.err = ''; ux.progress = 0; ux.docs = []
     var mine = ux, p = pid(), total = ux.files.length, failed = []
+    // Two of the three things this bar could show are genuinely knowable, and both are now used:
+    // every file owns an equal band of the bar (finishing one is REAL progress — bytes of the job done),
+    // and inside a band the upload share is the REAL fraction of bytes sent. Only the middle part — the
+    // server's analysis, which reports nothing at all until it answers — is still eased, and it is the
+    // only part that is. ux.filePct is position within the current file, 0..100.
+    ux.fileIdx = 0; ux.filePct = 0; ux.creepAt = 0; ux.upShare = 0; ux.uploaded = false; ux.ana = 0
+    function uxPaint() {
+      if (!ux || ux !== mine) return
+      var band = 100 / total
+      ux.progress = Math.min(100, ux.fileIdx * band + (ux.filePct / 100) * band)
+      var bar = $('uxBar'), pct = $('uxPct'), ph = $('uxPhase')
+      if (bar) bar.style.width = ux.progress + '%'
+      if (pct) pct.textContent = Math.round(ux.progress) + '%'
+      if (ph) ph.textContent = uxPhaseLabel()
+    }
+    uxDraw()
+    // Only the analysis stretch is animated, over the CURRENT file's band — normalized per file, so the
+    // pace is the same whether one document was queued or five. Two phases, and the second is the point:
+    //   ease   25 → 90 over ~59s (same 6:1 curve as before, retuned from 0.031/0.186, which got there in 32s)
+    //   creep  90 → 99, one point every 3s, so the bar KEEPS MOVING while the server is still thinking
+    // It is still a timer, not a measurement — the analysis is one model call that reports nothing until it
+    // answers. 99 is the hard stop: only the answer arriving takes it to 100.
+    ux.timer = setInterval(function () {
+      if (!ux || ux !== mine || ux.step !== 'extracting') return
+      if (!ux.uploaded) return   // still uploading — that stretch is a real measurement
+      if (ux.ana < 1) {
+        // Eased on a NORMALIZED 0..1 track and then mapped onto whatever is left between the upload share
+        // and 90, so the analysis stretch always takes ~59s whether the upload claimed 0% or the full 25%.
+        ux.ana = Math.min(1, ux.ana + (1 - ux.ana) * 0.0241 + 0.001446)
+        ux.filePct = Math.max(ux.filePct, ux.upShare + ux.ana * (UX_EASE_TO - ux.upShare))
+      } else if (ux.filePct < UX_CREEP_CAP) {
+        var now = Date.now()
+        if (!ux.creepAt) ux.creepAt = now
+        if (now - ux.creepAt < UX_CREEP_MS) return          // not due yet; nothing to repaint
+        ux.filePct = Math.min(UX_CREEP_CAP, ux.filePct + 1)
+        // Advance by exactly one interval rather than to `now`, so the steps cannot drift later and later.
+        ux.creepAt += UX_CREEP_MS
+      } else return                                          // parked at 99 until the answer lands
+      uxPaint()
+      // 500ms, so UX_CREEP_MS (3000) divides the tick exactly and a creep step lands on the 3s mark.
+    }, 500)
     ux.ctrl = new AbortController()
     for (var i = 0; i < total; i++) {
       var f = ux.files[i]
+      ux.upShare = uxUploadShare(f.size); ux.uploaded = false; ux.ana = 0; ux.creepAt = 0
       try {
         var fd = new FormData()
         fd.append('file', f, f.name)
-        var r = await fetch('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
-          { method: 'POST', body: fd, credentials: 'include', signal: ux.ctrl.signal })
+        var r = await uxUpload('/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/extract' + (p ? '?project=' + encodeURIComponent(p) : ''),
+          fd, uxExtractSignal(ux.ctrl.signal), function (frac) {
+            // Real bytes-sent fraction, mapped into this file's upload share. Monotonic: never walks back.
+            if (ux !== mine) return
+            ux.filePct = Math.max(ux.filePct, frac * ux.upShare)
+            if (frac >= 1) ux.uploaded = true   // every byte is out; the analysis ease takes over
+            uxPaint()
+          })
         if (ux !== mine) return
         if (r.status === 401) { location.href = '/login'; return }
-        var d = await r.json().catch(function () { return {} })
+        var d = r.data
         if (!r.ok) { failed.push(f.name + ': ' + (d.error || ('Extraction failed (' + r.status + ')'))); continue }
         if (total > 1) {
           var tag = (i + 1) + '.'
@@ -2411,8 +2674,22 @@
         d.scenarios.forEach(function (s) { ux.selected[s.id] = true })   // all extracted test cases are created by default
         ux.docs.push({ docId: d.docId, fileName: f.name, fileSize: f.size, srcFile: f, srcUrl: null, result: d })
       } catch (e) {
+        // AbortError is the user's own Cancel/X — the dialog is already closing, nothing to report.
+        // TimeoutError is uxExtractSignal's backstop: the answer never came, so say that plainly
+        // instead of leaving the bar parked at its 90% ceiling.
         if (ux !== mine || e.name === 'AbortError') return
-        failed.push(f.name + ': ' + e.message)
+        // Two different failures land here, and they want different words. The backstop firing means the
+        // analysis was still running and we gave up waiting; anything else that reaches this raw fetch()
+        // is the connection itself (it arrives as the browser's own "Failed to fetch"). Most specific
+        // first, so a timeout is never mislabelled as a lost connection.
+        failed.push(f.name + ': ' + (
+          e.name === 'TimeoutError' ? UX_SLOW_MSG
+            : (e.network || uxIsNetworkFail(e.message)) ? UX_NET_TEXT
+              : e.message))
+      } finally {
+        // Worked or failed, this file is finished with — snap to the end of its band. Unlike the easing
+        // above, this step is real: that much of the queue is genuinely done.
+        if (ux === mine) { ux.fileIdx = i + 1; ux.filePct = 0; ux.creepAt = 0; ux.uploaded = false; ux.ana = 0; uxPaint() }
       }
     }
     if (ux !== mine) return
@@ -2452,7 +2729,7 @@
       if (!byDoc[sc._docId]) { byDoc[sc._docId] = []; docOrder.push(sc._docId) }
       byDoc[sc._docId].push(sc)
     })
-    var created = [], failed = []
+    var created = [], failed = [], netLost = false
     for (var di = 0; di < docOrder.length; di++) {
       var docId = docOrder[di], items = byDoc[docId]
       try {
@@ -2468,14 +2745,24 @@
         })
         if (ux !== mine) return
         created = created.concat(out.created.map(function (c) { return Object.assign({ testCaseId: c.testCaseId }, byDb[c.scenarioId]) }))
-        failed = failed.concat(out.failed.map(function (f) { return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error } }))
+        failed = failed.concat(out.failed.map(function (f) {
+          // The SERVER lost its connection mid-create, so this is its side, not the user's.
+          if (uxIsNetworkFail(f.error)) netLost = true
+          return { s: byDb[f.scenarioId] || { id: '?', title: '' }, msg: f.error }
+        }))
       } catch (e) {
         if (ux !== mine) return
+        // Covers both ends: the request never leaving (e.network), and the server answering 502/503/504
+        // because it could not complete — a database blip mid-create arrives as the latter.
+        if (uxIsRetryable(e)) netLost = true
         failed = failed.concat(items.map(function (sc) { return { s: sc, msg: e.message } }))
       }
     }
     if (ux !== mine) return
     ux.created = created; ux.failed = failed
+    // A connection problem is ONE problem with one answer — try again — not N separate per-test-case
+    // failures. Answer it once, instead of repeating the driver's wording against every row.
+    if (netLost) { ux.step = 'netlost'; return uxDraw() }
     if (ux.failed.length) { ux.step = 'done'; return uxDraw() }
     var n = ux.created.length
     uxClose()   // → Test Cases tab, refreshed with the new test cases
@@ -2487,6 +2774,25 @@
     if (a === 'removefile') { ux.files.splice(Number(el.getAttribute('data-idx')), 1); return uxDraw() }
     if (a === 'upload') { ux.step = 'uploaded'; ux.err = ''; return uxDraw() }
     if (a === 'extract') return uxExtract()
+    if (a === 'retryadd') {
+      // Opened by uxShowNetLost (e.g. a draft that would not reopen): retry means re-run THAT, not the
+      // add step — there are no test cases in flight to re-add.
+      if (typeof ux.netRetry === 'function') { var again = ux.netRetry; ux.netRetry = null; uxClose(); return again() }
+      // Drop whatever DID get created before the connection went, so a retry adds only what is missing
+      // (the server would refuse a second one with "already created from this scenario" anyway — this
+      // just keeps that out of the user's face). If the drop happened after everything was created,
+      // there is nothing left to retry: close out as a normal success.
+      var done = ux.created || []
+      done.forEach(function (s) { if (s && s.id) delete ux.selected[s.id] })
+      ux.failed = []
+      if (!uxSel().length) {
+        var added = done.length
+        uxClose()
+        return toast(plural(added, 'test case') + ' added to Test Cases')
+      }
+      ux.created = []
+      return uxCreate()
+    }
     if (a === 'source') {
       var doc = ux.docs[Number(el.getAttribute('data-idx'))]
       if (!doc) return
@@ -2552,6 +2858,46 @@
     }
     return h + '</div>' + (active <= 3 ? '<div class="ux-steplbl">Step ' + active + ' of 3</div>' : '')
   }
+  // A dropped/flaky connection reaches this wizard as whatever raw string the failing layer produced —
+  // the browser's own "Failed to fetch" / "Load failed" when OUR request never left, or the server
+  // handing back its database driver's wording ("fetch failed", ECONNRESET…) once per test case when
+  // ITS connection went instead. Both are the same thing to the person waiting, and both used to be
+  // listed verbatim against every row. Recognised here so they can be answered once, with a retry.
+  // "Temporary connection problem…" is the SERVER's own catch-all wording (lib/error-response.ts) when a
+  // request dies mid-flight — typically its database connection dropping. It reads fine once, but it was
+  // being repeated against all 16 test cases, which is the thing being complained about.
+  var UX_NET_RE = /failed to fetch|fetch failed|networkerror|load failed|unable to connect|econnreset|econnrefused|enotfound|etimedout|socket connection was closed|network ?error|connection (?:problem|lost)/i
+  function uxIsNetworkFail(msg) { return UX_NET_RE.test(String(msg == null ? '' : msg)) }
+  // Whether a whole-request failure is the "nothing is wrong with your data, try again" kind. Status beats
+  // wording: api() stamps e.status from the response, and 502/503/504 all mean the server could not answer
+  // (its own catch-all answers 503), so they get the retry screen without depending on any message text.
+  // Shows the connection warning on its own, for the places that fail BEFORE the wizard has any state —
+  // reopening a draft fetches the document before anything is on screen. `retry` re-runs whatever failed,
+  // so Try Again means "open my draft again" there, not "re-add test cases". A failure that is NOT a
+  // connection problem keeps its own message as a toast: a popup offering a pointless retry would be worse.
+  function uxShowNetLost(e, retry, note) {
+    if (!uxIsRetryable(e)) { toast((e && e.message) || 'Something went wrong. Please try again.', true); return }
+    ensureUx()
+    ux = {
+      step: 'netlost', files: [], docs: [], err: '', selected: {}, open: {}, edits: {}, shared: null,
+      created: [], failed: [], progress: 0,
+      netNote: note || '', netRetry: retry,
+    }
+    $('aspUxBg').classList.add('show')
+    document.body.style.overflow = 'hidden'   // #539: lock background scroll behind the backdrop
+    uxDraw()
+  }
+  function uxIsRetryable(e) {
+    if (!e) return false
+    if (e.network) return true
+    if (e.status === 502 || e.status === 503 || e.status === 504) return true
+    return uxIsNetworkFail(e.message)
+  }
+  // One wording for every connection failure in this wizard, whichever side dropped — this is the exact
+  // sentence the bug report specifies, so what the user is told matches what was asked for. (NET_MSG
+  // above belongs to AutoSim run polling, "…this run could not be followed", and reads as a non-sequitur
+  // here.)
+  var UX_NET_TEXT = 'Network connection lost. Please check your internet connection and try again.'
   function uxBtn(act, label, primary, opts) {
     opts = opts || {}
     return '<button type="button" class="btn ' + (primary ? 'btn-indigo' : 'btn-ghost') + '" data-ux="' + act + '"' + (opts.disabled ? ' disabled' : '') + '>' +
@@ -2583,7 +2929,7 @@
     // primary button) stay outside it so they're never pushed out of view by a long requirements/test-case list.
     return '<div class="ux-head"><div><div class="ux-eyebrow">Upload &amp; Extract</div><h2 id="aspUxTitle">' + esc(title) + '</h2></div>' +
       '<button type="button" class="ux-x" data-ux="close" aria-label="Close"' + (ux.step === 'creating' ? ' disabled' : '') + '>' + ui('x', 18) + '</button></div>' +
-      '<div class="ux-body">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
+      '<div class="ux-body' + (ux.step === 'review' ? ' ux-body-flow' : '') + '">' + inner + '</div>' + uxErr() + '<div class="ux-acts"><div>' + (left || '') + '</div><div>' + (right || '') + '</div></div>'
   }
 
   // One extracted test case: header (name + Needs Info/Ready pill) and, when opened, its edit form.
@@ -2659,8 +3005,12 @@
       case 'extracting':
         h = uxFrame('Extracting Requirements', uxStepper(3) +
           '<div class="ux-center"><div class="ux-hero">' + ui('doc', 34) + '<span class="ux-spark">' + ui('spark', 14) + '</span></div>' +
-          '<p>Analyzing document' + (ux.files.length > 1 ? 's' : '') + ' and extracting details…</p>' +
-          '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div></div>',
+          // Named so uxPaint() can keep it in step with the bar: "Uploading" while bytes are still going
+          // out (a real measurement), then "Analyzing", and which document when several were queued.
+          '<p id="uxPhase">' + esc(uxPhaseLabel()) + '</p>' +
+          '<div class="ux-progress"><div class="ux-bar"><span id="uxBar" style="width:' + ux.progress + '%"></span></div><span id="uxPct">' + Math.round(ux.progress) + '%</span></div>' +
+          // The bar holds at 90% until the server answers; without this the wait reads as a freeze.
+          '<p class="ux-hint">A long document can take a few minutes. You can cancel and try a smaller one.</p></div>',
           '', uxBtn('cancel', 'Cancel'))
         break
       case 'review':
@@ -2753,6 +3103,19 @@
           '<div class="ux-progress"><div class="ux-bar ux-indet"><span></span></div></div></div>',
           '', '')
         break
+      case 'netlost':
+        // The connection dropped while adding. One plain message and a retry, rather than the driver's
+        // "Failed to fetch" repeated against every test case. Nothing is lost: the extraction is already
+        // saved server-side, and anything that DID get created is skipped on retry (see 'retryadd').
+        h = uxFrame('Connection Problem',
+          '<div class="ux-center"><div class="ux-hero">' + ui('alert', 32) + '</div>' +
+          '<p>' + esc(UX_NET_TEXT) + '</p>' +
+          uxNote(ux.netNote || (ux.created.length
+            ? plural(ux.created.length, 'test case') + ' ' + (ux.created.length === 1 ? 'was' : 'were') + ' added before the connection dropped. Trying again adds only the rest.'
+            : 'No test cases were added. Nothing is lost — your extracted test cases are saved as a draft.')) +
+          '</div>',
+          uxBtn('finish', 'Close'), uxBtn('retryadd', 'Try Again', true))
+        break
       case 'done':   // only shown when some test cases could not be added
         h = uxFrame('Some Test Cases Were Not Added',
           '<div class="ux-tiles two">' + uxTile('check', ux.created.length, 'Added', 'green') + uxTile('alert', ux.failed.length, 'Not added', 'warn') + '</div>' +
@@ -2762,14 +3125,20 @@
         break
     }
     // Keep scroll positions across redraws on the same step (expanding a scenario redraws the dialog).
-    var modal = box.parentNode, oldList = box.querySelector('.ux-list')
+    // .ux-body is kept too: on "Review Extracted Requirements" IT is the scroller, so without this,
+    // opening a requirement half way down the list threw the view back to the top of the dialog.
+    var modal = box.parentNode, oldList = box.querySelector('.ux-list'), oldBody = box.querySelector('.ux-body')
     // "Complete Test Case Details" is a plain form (no big list to use the extra width) — keep it at its
     // original, narrower width while every other step uses the wider shared card.
     modal.classList.toggle('ux-narrow', ux.step === 'details')
-    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0 } : null
+    var keep = ux.lastStep === ux.step ? { m: modal.scrollTop, l: oldList ? oldList.scrollTop : 0, b: oldBody ? oldBody.scrollTop : 0 } : null
     ux.lastStep = ux.step
     box.innerHTML = h
-    if (keep) { modal.scrollTop = keep.m; var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l }
+    if (keep) {
+      modal.scrollTop = keep.m
+      var nl = box.querySelector('.ux-list'); if (nl) nl.scrollTop = keep.l
+      var nb = box.querySelector('.ux-body'); if (nb) nb.scrollTop = keep.b
+    }
     if (ux.step === 'upload') {
       var drop = $('uxDrop')
       if (drop) {
@@ -2793,5 +3162,6 @@
   // Returns true when it navigated; false when the list is already showing (nothing to do).
   function home() { var s = state(); if (!s.asp || s.asp === 'list') return false; go({ asp: 'list' }); return true }
   window.klavAsp = { sync: sync, refresh: refresh, home: home, params: PARAMS }
+  wizRestore()   // a run that was open in this tab before a refresh
   if (document.body && document.body.getAttribute('data-view') === 'autosims') sync()
 })()

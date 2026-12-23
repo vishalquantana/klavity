@@ -107,7 +107,8 @@ function render() {
       `<p class="for">For <b>${esc(host)}</b></p>` +
       `<label><input type="checkbox" checked disabled> Share my <b>screen</b></label>` +
       `<label><input type="checkbox" id="cam"> Camera <span class="opt">optional</span></label>` +
-      `<label><input type="checkbox" id="mic" checked> Microphone (narration)</label>` +
+      `<label><input type="checkbox" id="mic"> Microphone (narration) <span class="opt">optional</span></label>` +
+      `<p class="small">Reporting several issues? Tick Microphone and describe each one. AI writes the tickets from what you say.</p>` +
       `<div class="row"><button class="primary" id="start">Start recording</button><button id="cancel">Cancel</button></div>` +
       `<p class="tip">In the next dialog choose <b>Chrome Tab</b> and pick <b>the tab you are reporting on</b>. ` +
       `This window then moves behind your app; the recording carries on while you move between pages, and you stop it from the page.</p>` +

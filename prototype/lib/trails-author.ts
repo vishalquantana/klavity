@@ -23,7 +23,7 @@ import { uploadScreenshotMeta } from "./s3"
 import type { AuthorModel, AuthorAction, ObjectiveVerifier, ObjectiveVerificationResult } from "./trails-author-model"
 import { ModelCallError, openRouterObjectiveVerifier } from "./trails-author-model"
 import { isKrefSelector } from "./trails-snapshot"
-import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick } from "./trails-author-guards"
+import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, assertRepeatKey, findPassedAssert, verifiedCheckpointNote, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick, type PassedAssert } from "./trails-author-guards"
 import type { StepAction, TrailViewport } from "./trails-types"
 import { makeFileResolver, type FileResolver, type AttachmentManifest } from "./trails-attachments"
 import { normalizeTrailViewport } from "./trails-viewport"
@@ -565,6 +565,9 @@ export async function authorTrail(
   const clickedCheckShapes = new Map<string, string>() // checkbox position (type|domPath|page) -> the selector first clicked there
   // Repeated-click protection: the last click that really ran (control + page + page state when it was issued).
   let lastExecutedClick: ExecutedClick | null = null
+  // Repeated-check protection + the model's verified-checkpoint awareness: every check that PASSED this run. Run-scoped (never persisted,
+  // never shared between runs) and emptied on navigation / the forced read-back reload, so a fresh page is always verified again.
+  let passedAsserts: PassedAssert[] = []
   // Secret redaction: literal secrets the model typed this run. They are replaced in everything PERSISTED (steps, trail, checkpoint).
   const typedSecrets = new Set<string>()
   const trustedOrigins = [...trustedOriginsFromEnv(), ...(opts.trustedOrigins ?? [])]
@@ -862,6 +865,27 @@ export async function authorTrail(
         await setTrailStatus(projectId, r.trailId, "draft")
         partialTrailId = r.trailId
       } catch { /* best-effort; a crystallize failure must never re-throw from stall */ }
+    }
+    // KD-3222: a partial draft is activated by users, so the steps that DID run (and the one the run stopped at) are recorded as a
+    // run from the authoring pass itself, with the screencast as its replay video - same as a crystallized run (KD-3219/KD-3264),
+    // except the verdict is red and the last executed step is the failed one. Best-effort: never changes the stall outcome.
+    if (partialTrailId) {
+      try {
+        const { runId, ownerId } = await startWalkOwned(projectId, partialTrailId, "manual", null, authorStartedAt)
+        const pSteps = await listTrailSteps(projectId, partialTrailId)
+        const failedIdx = pSteps.length - 1
+        const reason = scrubLiterals(why, typedSecrets)
+        for (let i = 0; i < pSteps.length; i++) {
+          const st = pSteps[i]; const shot = trajShots[st.idx]; const note = trajNotes[st.idx]; const failed = i === failedIdx
+          await addRunStep(projectId, {
+            runId, trailId: partialTrailId, stepId: st.id, idx: st.idx, tier: "none", verdict: failed ? "red" : "green", confidence: 1, healed: false,
+            evidence: { action: st.action, selector: (st.target as any)?.resolvedSelector ?? null, checkpoint: st.checkpoint?.description ?? null, recordedDuringAuthoring: true, ...(failed ? { error: reason } : {}), ...(note ? { rationale: scrubLiterals(note, typedSecrets) } : {}), ...(shot ? { screenshotKey: shot } : {}) },
+          })
+        }
+        await finishWalk(projectId, runId, { status: "red", llmCalls, summary: { recordedDuringAuthoring: true, partial: true, failedStepIdx: pSteps[failedIdx]?.idx ?? null, reasons: [reason] } }, ownerId)
+        await Promise.race([recording.stop(), new Promise<void>((res) => setTimeout(res, 5000))])   // a hung browser must not block the stall
+        await recording.save({ projectId, runId, stepCount: pSteps.length, failedStep: pSteps[failedIdx]?.idx ?? null })
+      } catch (e) { console.warn("[trails-author] partial-run recording skipped:", String((e as any)?.message ?? e)) }
     }
     // A resumable stop leaves the remote browser (and its login) open for a while so Resume continues inside it instead of
     // logging in again from step 1. Cancelled / failed runs are released at once.
@@ -1282,6 +1306,7 @@ export async function authorTrail(
           autoAdvanceClicks = 0 // the reload is a fresh region — restore the per-region auto-advance budget
           commitNudgeCount = 0 // the region is resolved (confirmed or will be re-armed by a fresh commit)
           prevIterDomKey = null // the reload is real progress; don't let the next guard treat it as a no-op
+          passedAsserts = [] // the read-back is server truth on a freshly loaded page: re-verify against it, never against the pre-reload pass
           history.push(`(confirmation: reloaded the page to independently verify the change persisted before finishing)`)
         }
         let verifyResult: ObjectiveVerificationResult
@@ -1400,6 +1425,8 @@ export async function authorTrail(
           const navCheck = checkNavigationOrigin(a.url ?? "", req.baseUrl, trustedOrigins)
           if (!navCheck.allowed) throw new Error(navCheck.reason)
           await page.goto(a.url!, 20_000)
+          // A navigation produces a fresh page: nothing verified before it still counts, so every check may (and must) run again there.
+          passedAsserts = []
           traj.push({ action: "navigate", actionValue: a.url!, url: page.url(), domHash: sha256hex(dom) })
         } else if (a.op === "waitForSelector") {
           // Wait for dynamic content to appear (e.g. a chatbot reply rendering). Unlike the strict
@@ -1588,8 +1615,29 @@ export async function authorTrail(
             // A checkpoint that carries the expected TEXT is verified on the real page now AND recorded as textContains, so replay
             // checks the actual business outcome (e.g. the record's status reads "Completed"), not merely that some element is visible.
             const expectText = (a.value ?? "").trim()
-            if (expectText) await bounded(page.assertTextContains(a.selector!, expectText, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "assert text")
-            else await bounded(page.assertVisible(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "assert")
+            // Repeated-check protection, the read-only twin of the repeated-click guard above. A check that already PASSED against this
+            // same element, expecting this same text, on a page that has not changed since, cannot return anything new - and the first one
+            // already recorded the checkpoint. Skipped (never failed), with a note that tells the model the milestone is verified so it
+            // moves on instead of asking a third and fourth time. Any page change, navigation or reload re-opens the check (passedAsserts
+            // is matched on the current DOM state and emptied on navigate / forced read-back).
+            const assertUrl = page.url()
+            const assertKey = assertRepeatKey(persistSelector ?? a.selector, assertUrl, expectText)
+            const assertDomKey = domStateKey(dom)
+            const already = findPassedAssert(passedAsserts, assertKey, assertDomKey)
+            if (already) {
+              skipRepeatNote = `skipped: this check already passed on this page and nothing has changed since - the checkpoint "${already.description}" is recorded. Do NOT check it again. Continue with the objective's next step, or finish with done if every step is complete.`
+            } else {
+              if (expectText) await bounded(page.assertTextContains(a.selector!, expectText, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "assert text")
+              else await bounded(page.assertVisible(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "assert")
+              // Reached only when the assertion genuinely PASSED: a failure throws above and is handled by the existing retry/error path,
+              // so a failed, skipped or unverified check is never recorded as completed.
+              const cpDesc = scrubLiterals(String(a.checkpoint || a.rationale || "checkpoint").trim(), typedSecrets)
+              passedAsserts.push({ key: assertKey, domKey: assertDomKey, description: cpDesc })
+              // Layer 2: one concise line into the SAME history the loop already sends each turn, so later turns know this checkpoint is
+              // verified and the model stops proposing an equivalent check. No new prompt field and no change to the reply format.
+              const vNote = verifiedCheckpointNote(cpDesc, assertUrl)
+              if (vNote) history.push(vNote)
+            }
           }
           else if (a.op === "hover") await bounded(page.hover(a.selector!, ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "hover")
           else if (a.op === "keyPress") await bounded(page.keyPress(a.selector!, a.value ?? "Enter", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "key press")
