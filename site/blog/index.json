@@ -1335,5 +1335,12 @@
     "excerpt": "AI QA for React apps means driving a production build with AI agents, so routing, async state and silent render failures surface before clients do.",
     "category": "Guides",
     "date": "2026-12-22"
+  },
+  {
+    "slug": "vibe-coded-app-works-locally-not-in-production",
+    "title": "Vibe-Coded App Works Locally but Not in Production: Fix It",
+    "excerpt": "A vibe-coded app that works locally but not in production almost always has an environment gap, not a code bug. Here are the six causes and fixes.",
+    "category": "Guides",
+    "date": "2026-12-23"
   }
 ]

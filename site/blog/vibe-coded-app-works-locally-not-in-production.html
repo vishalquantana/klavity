@@ -1,0 +1,212 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe-Coded App Works Locally but Not in Production: Fix It · Klavity</title>
+<meta name="description" content="A vibe-coded app that works locally but not in production almost always has an environment gap, not a code bug. Here are the six causes and fixes.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-works-locally-not-in-production">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Vibe-Coded App Works Locally but Not in Production: Fix It"><meta property="og:description" content="A vibe-coded app that works locally but not in production almost always has an environment gap, not a code bug. Here are the six causes and fixes.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-works-locally-not-in-production"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-works-locally-not-in-production.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Vibe-Coded App Works Locally but Not in Production: Fix It"><meta name="twitter:description" content="A vibe-coded app that works locally but not in production almost always has an environment gap, not a code bug. Here are the six causes and fixes."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-works-locally-not-in-production.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Vibe-Coded App Works Locally but Not in Production: Fix It","description":"A vibe-coded app that works locally but not in production almost always has an environment gap, not a code bug. Here are the six causes and fixes.","datePublished":"2026-12-23","dateModified":"2026-12-23","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-works-locally-not-in-production.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-works-locally-not-in-production","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Vibe-Coded App Works Locally but Not in Production: Fix It","item":"https://klavity.in/blog/vibe-coded-app-works-locally-not-in-production"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-works-locally-not-in-production"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does my vibe-coded app work locally but not in production?","acceptedAnswer":{"@type":"Answer","text":"Because a dev server supplies things production does not: local environment variables, a proxy that hides CORS, readable errors, and a case-insensitive filesystem. Production enforces all of them explicitly, and AI-generated code rarely makes those assumptions explicit."}},{"@type":"Question","name":"I added my environment variable on my host but it is still undefined. Why?","acceptedAnswer":{"@type":"Answer","text":"Two likely reasons. Frontend variables need a framework prefix (NEXT_PUBLIC_, VITE_, REACT_APP_) to be exposed to browser code, and they are inlined at build time, so you must trigger a fresh build after changing them rather than redeploying from cache."}},{"@type":"Question","name":"Why do my database queries return empty results only in production?","acceptedAnswer":{"@type":"Answer","text":"Usually row-level security. Locally you may have RLS disabled or be using a privileged service key; in production the browser uses the public anon key and policies are enforced. Returning no permitted rows is not an error, so the query appears to succeed with an empty array."}},{"@type":"Question","name":"How can I reproduce production problems before deploying?","acceptedAnswer":{"@type":"Answer","text":"Run a real production build locally with npm run build and npm run preview (or next build and next start). That reproduces minification, build-time variable inlining and strict path resolution, catching case-sensitivity and bundling failures ahead of deploy."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-23</div>
+    <h1>Vibe-Coded App Works Locally but Not in Production: Fix It</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">8 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="A localhost browser window passing and a production browser window failing, separated by an environment gap">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="400" cy="210" r="190" fill="#6366f1" opacity="0.06"/>
+
+  <!-- LEFT: localhost window, passing -->
+  <rect x="48" y="96" width="290" height="208" rx="12" fill="#f5f0e8" opacity="0.05" stroke="#6366f1" stroke-width="1.5"/>
+  <line x1="48" y1="130" x2="338" y2="130" stroke="#6366f1" stroke-width="1.5" opacity="0.6"/>
+  <circle cx="68" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="82" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="96" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="120" y="108" width="100" height="10" rx="5" fill="#4ade80" opacity="0.4"/>
+  <rect x="74" y="156" width="150" height="9" rx="4.5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="74" y="178" width="200" height="9" rx="4.5" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="74" y="200" width="120" height="9" rx="4.5" fill="#f5f0e8" opacity="0.2"/>
+  <circle cx="193" cy="257" r="26" fill="#4ade80" opacity="0.14"/>
+  <path d="M181 257l9 9 17-19" fill="none" stroke="#4ade80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- RIGHT: production window, failing -->
+  <rect x="462" y="96" width="290" height="208" rx="12" fill="#f5f0e8" opacity="0.05" stroke="#f87171" stroke-width="1.5"/>
+  <line x1="462" y1="130" x2="752" y2="130" stroke="#f87171" stroke-width="1.5" opacity="0.6"/>
+  <circle cx="482" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="496" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="510" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="534" y="108" width="100" height="10" rx="5" fill="#f87171" opacity="0.4"/>
+  <rect x="488" y="156" width="150" height="9" rx="4.5" fill="#f5f0e8" opacity="0.12"/>
+  <rect x="488" y="178" width="90" height="9" rx="4.5" fill="#f87171" opacity="0.45"/>
+  <rect x="488" y="200" width="140" height="9" rx="4.5" fill="#f5f0e8" opacity="0.1"/>
+  <circle cx="607" cy="257" r="26" fill="#f87171" opacity="0.14"/>
+  <circle cx="607" cy="257" r="11" fill="none" stroke="#f87171" stroke-width="3"/>
+  <path d="M607 240v-7M607 281v-7M589 257h-8M633 257h-8M594 244l-6-6M620 270l6 6M594 270l-6 6M620 244l6-6" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- THE ENVIRONMENT GAP -->
+  <line x1="400" y1="70" x2="400" y2="330" stroke="#f5f0e8" stroke-width="1.5" stroke-dasharray="6 8" opacity="0.25"/>
+  <path d="M352 200h96" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M438 191l10 9-10 9" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- missing config tokens at the gap -->
+  <rect x="366" y="140" width="68" height="18" rx="5" fill="#1e1b2e" stroke="#6366f1" stroke-width="1.5"/>
+  <rect x="373" y="147" width="36" height="4" rx="2" fill="#6366f1" opacity="0.8"/>
+  <rect x="366" y="248" width="68" height="18" rx="5" fill="#1e1b2e" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="373" y="255" width="22" height="4" rx="2" fill="#f87171" opacity="0.8"/>
+
+  <!-- baseline labels as bars -->
+  <rect x="48" y="340" width="110" height="8" rx="4" fill="#4ade80" opacity="0.5"/>
+  <rect x="462" y="340" width="110" height="8" rx="4" fill="#f87171" opacity="0.5"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>When a vibe-coded app works locally but not in production, the problem is the environment, not the logic. Six environment-level causes account for the bulk of these reports: missing env vars, build-time vs runtime variable inlining, database row-level security, CORS and redirect allowlists, hardcoded localhost, and Linux case-sensitive filesystems. Debug by diffing environments and reading the deployed console, not by asking the AI to rewrite code.</div>
+    <div class="prose"><p>When a <strong>vibe-coded app works locally but not in production</strong>, the cause is almost never your application logic — it is the gap between two different environments running the same code. Your local machine has the real environment variables, a permissive database, a dev server that proxies away CORS, and a case-insensitive filesystem; your production host has none of those. The fix is to stop debugging the code and start diffing the environment: config, build-time versus runtime values, database permissions, allowed origins, and file paths.</p>
+
+<p>AI coding tools like Cursor, Lovable, Bolt and v0 optimise for "it runs on my screen." They scaffold a working dev server quickly, and the things that break in production are precisely the things a dev server papers over.</p>
+
+<h2>Why does a vibe-coded app work locally but not in production?</h2>
+
+<p>Because <code>npm run dev</code> and a deployed build are not the same program. A dev server is a forgiving wrapper: it injects variables from a local <code>.env</code> file, it can proxy API calls so the browser never sees a cross-origin request, it serves unminified code with readable errors, and it reads files from your own disk with your own operating system's rules.</p>
+
+<p>Production strips all of that away. The build is minified, the <code>.env</code> file is not deployed (and should not be), requests go straight from a real browser to a real API host, and the code usually runs on a Linux container. Every assumption the dev server quietly satisfied now has to be satisfied explicitly — and AI-generated code rarely makes those assumptions explicit, because nothing in the prompt asked it to.</p>
+
+<h2>What are the most common causes of local-only success?</h2>
+
+<p>These are the causes that come up again and again in AI-generated apps. Work through them in this order — it is roughly cheapest-to-check first.</p>
+
+<table>
+  <tr><th>Cause</th><th>Symptom in production</th><th>Where to check</th></tr>
+  <tr><td>Missing env vars</td><td>Blank screen, <em>undefined</em> API key, 401s</td><td>Host dashboard → Environment variables</td></tr>
+  <tr><td>Build-time vs runtime vars</td><td>Variable set correctly but still undefined in the browser</td><td>Build logs; variable prefix</td></tr>
+  <tr><td>Database permissions</td><td>Queries return empty arrays, no error</td><td>RLS / row policies, API keys</td></tr>
+  <tr><td>CORS and allowed origins</td><td>Network tab shows blocked requests; login redirect fails</td><td>API origin allowlist, OAuth redirect URLs</td></tr>
+  <tr><td>Hardcoded localhost</td><td>Requests to <code>localhost:3000</code> from a live site</td><td>Search the codebase for <code>localhost</code></td></tr>
+  <tr><td>Filesystem case sensitivity</td><td>Module not found; images 404</td><td>Build logs; import paths</td></tr>
+</table>
+
+<h3>Environment variables are set, but only on your laptop</h3>
+
+<p>Your <code>.env</code> or <code>.env.local</code> file is almost certainly in <code>.gitignore</code> — correctly, since it holds secrets. That means it never reaches your host. Every key in it has to be re-entered in your hosting provider's environment settings, and the names must match exactly, character for character.</p>
+
+<h3>The variable is set but still arrives undefined</h3>
+
+<p>This is the one that costs people hours. Frontend frameworks only expose variables to browser code when they carry a specific prefix — <code>NEXT_PUBLIC_</code> in Next.js, <code>VITE_</code> in Vite, <code>REACT_APP_</code> in Create React App. Anything without the prefix is treated as server-only and is simply absent in the browser bundle.</p>
+
+<p>Worse, these values are <strong>inlined at build time</strong>, not read at runtime. If you add a variable in your host's dashboard after the last deploy, the already-built bundle still contains the old value — or no value at all. You must trigger a fresh build for the change to take effect. Redeploying from cache is not enough.</p>
+
+<h3>Your database let you in locally and locks you out in production</h3>
+
+<p>Apps built on Supabase, Firebase or similar managed backends hit this constantly. During development you may have Row Level Security disabled, or you may be connecting with a privileged service key. In production the browser uses the public anon key, and every row policy is enforced. The tell-tale symptom: queries succeed but return an empty array with no error, because "no rows you are allowed to see" is not an error condition.</p>
+
+<p>If your AI tool generated tables for you, check whether it also generated policies. Frequently it created the tables and left RLS on with no policies at all, which denies everything by default.</p>
+
+<h3>CORS was hidden by your dev server</h3>
+
+<p>Many starter configs include a dev-server proxy, so a call to <code>/api/users</code> is forwarded to your backend from the same origin and the browser never performs a cross-origin check. Deployed, that proxy is gone and the browser enforces CORS properly. Your API has to list the production domain as an allowed origin, and any OAuth provider has to list the production callback URL — a redirect URL registered only for <code>http://localhost:3000</code> will fail the moment a real user signs in.</p>
+
+<h3>Linux cares about capital letters and macOS does not</h3>
+
+<p>macOS and Windows use case-insensitive filesystems by default; the Linux containers that most hosts build on do not. So <code>import Button from './components/button'</code> resolves happily on your laptop and fails the production build when the file is actually <code>Button.tsx</code>. The same applies to image and asset paths, which fail silently as 404s rather than breaking the build.</p>
+
+<h2>How do you debug a vibe-coded app that only breaks in production?</h2>
+
+<p>Resist the urge to ask the AI to "fix the bug." It cannot see your production environment, so it will rewrite working code. Do this instead:</p>
+
+<ol>
+  <li><strong>Open the deployed site and read the browser console and network tab.</strong> Production errors are minified but status codes are not. A 401 points at keys, a 404 at paths, a CORS message at origins, and a 200 with an empty body at database permissions.</li>
+  <li><strong>Read the build log, not just the deploy status.</strong> Many hosts mark a deploy "successful" while the log contains warnings about missing variables or skipped steps.</li>
+  <li><strong>Run a production build locally.</strong> <code>npm run build &amp;&amp; npm run preview</code> (or <code>next build &amp;&amp; next start</code>) reproduces minification and build-time inlining on your own machine, which catches case-sensitivity and bundling failures before you deploy.</li>
+  <li><strong>Diff the two environments explicitly.</strong> List every variable name locally and every variable name on the host, side by side. Mismatched names and missing prefixes are visible in seconds this way and invisible any other way.</li>
+  <li><strong>Only then change code.</strong> When you do involve the AI, give it the exact error text and the environment difference you found — not "it doesn't work in production."</li>
+</ol>
+
+<h2>What should you check before every deploy?</h2>
+
+<ul>
+  <li>Every variable in <code>.env</code> exists on the host, with matching names and correct public prefixes.</li>
+  <li>A fresh build has run since the last variable change.</li>
+  <li>Row-level security policies exist for every table the app reads or writes.</li>
+  <li>The production domain is in the API's allowed origins and the auth provider's redirect URLs.</li>
+  <li>No <code>localhost</code> or <code>127.0.0.1</code> strings remain in application code.</li>
+  <li>Import paths match file names exactly, including capitalisation.</li>
+  <li>The critical path — sign up, sign in, the one action your app exists for, payment if you have it — has been clicked through on the live URL, not on localhost.</li>
+</ul>
+
+<p>That last point is where most solo builders stop short. Checking configuration tells you the app loads; only walking the real flows on the real domain tells you the app works. For a wider pass, our <a href="/blog/vibe-coding-qa-checklist">vibe coding QA checklist</a> covers the functional side, and <a href="/blog/vibe-coded-app-api-integration-bugs">API integration bugs in vibe-coded apps</a> goes deeper on the request layer.</p>
+
+<h2>How does Klavity catch production-only bugs?</h2>
+
+<p>The structural problem is that your deployed app is the only place these bugs exist, and nobody is systematically exercising it. Klavity closes that gap in two ways. <a href="/sims">Sims</a> runs AI personas through your live site the way real users would — signing up, filling forms, completing checkout — so the broken redirect URL or the empty database response surfaces on the deployed build rather than in a support message. <a href="/snap">Snap</a> turns anything a human does find into a right-click bug report that already carries the console errors, failed network requests and browser context, which removes the "cannot reproduce" round trip entirely.</p>
+
+<p>Once a flow is verified, <a href="/autosim">AutoSim</a> keeps it verified on every deploy, and repairs its own selectors when your AI tool rewrites the markup underneath it. If you want the broader picture of how automated QA fits around AI-generated code, start with our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<p>Local success is a weak signal. Production is the only environment your users will ever see — test there. <a href="/onboarding">Try Klavity free</a> and run your deployed app through real user flows before your users do.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Diff environments before touching code</li><li>Rebuild after changing any public env var</li><li>Add RLS policies for every table you read</li><li>Click the critical path on the live URL</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Why does my vibe-coded app work locally but not in production?</summary><p>Because a dev server supplies things production does not: local environment variables, a proxy that hides CORS, readable errors, and a case-insensitive filesystem. Production enforces all of them explicitly, and AI-generated code rarely makes those assumptions explicit.</p></details><details><summary>I added my environment variable on my host but it is still undefined. Why?</summary><p>Two likely reasons. Frontend variables need a framework prefix (NEXT_PUBLIC_, VITE_, REACT_APP_) to be exposed to browser code, and they are inlined at build time, so you must trigger a fresh build after changing them rather than redeploying from cache.</p></details><details><summary>Why do my database queries return empty results only in production?</summary><p>Usually row-level security. Locally you may have RLS disabled or be using a privileged service key; in production the browser uses the public anon key and policies are enforced. Returning no permitted rows is not an error, so the query appears to succeed with an empty array.</p></details><details><summary>How can I reproduce production problems before deploying?</summary><p>Run a real production build locally with npm run build and npm run preview (or next build and next start). That reproduces minification, build-time variable inlining and strict path resolution, catching case-sensitivity and bundling failures ahead of deploy.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

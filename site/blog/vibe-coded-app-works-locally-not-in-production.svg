@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="A localhost browser window passing and a production browser window failing, separated by an environment gap">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="400" cy="210" r="190" fill="#6366f1" opacity="0.06"/>
+
+  <!-- LEFT: localhost window, passing -->
+  <rect x="48" y="96" width="290" height="208" rx="12" fill="#f5f0e8" opacity="0.05" stroke="#6366f1" stroke-width="1.5"/>
+  <line x1="48" y1="130" x2="338" y2="130" stroke="#6366f1" stroke-width="1.5" opacity="0.6"/>
+  <circle cx="68" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="82" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="96" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="120" y="108" width="100" height="10" rx="5" fill="#4ade80" opacity="0.4"/>
+  <rect x="74" y="156" width="150" height="9" rx="4.5" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="74" y="178" width="200" height="9" rx="4.5" fill="#f5f0e8" opacity="0.2"/>
+  <rect x="74" y="200" width="120" height="9" rx="4.5" fill="#f5f0e8" opacity="0.2"/>
+  <circle cx="193" cy="257" r="26" fill="#4ade80" opacity="0.14"/>
+  <path d="M181 257l9 9 17-19" fill="none" stroke="#4ade80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- RIGHT: production window, failing -->
+  <rect x="462" y="96" width="290" height="208" rx="12" fill="#f5f0e8" opacity="0.05" stroke="#f87171" stroke-width="1.5"/>
+  <line x1="462" y1="130" x2="752" y2="130" stroke="#f87171" stroke-width="1.5" opacity="0.6"/>
+  <circle cx="482" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="496" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="510" cy="113" r="4" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="534" y="108" width="100" height="10" rx="5" fill="#f87171" opacity="0.4"/>
+  <rect x="488" y="156" width="150" height="9" rx="4.5" fill="#f5f0e8" opacity="0.12"/>
+  <rect x="488" y="178" width="90" height="9" rx="4.5" fill="#f87171" opacity="0.45"/>
+  <rect x="488" y="200" width="140" height="9" rx="4.5" fill="#f5f0e8" opacity="0.1"/>
+  <circle cx="607" cy="257" r="26" fill="#f87171" opacity="0.14"/>
+  <circle cx="607" cy="257" r="11" fill="none" stroke="#f87171" stroke-width="3"/>
+  <path d="M607 240v-7M607 281v-7M589 257h-8M633 257h-8M594 244l-6-6M620 270l6 6M594 270l-6 6M620 244l6-6" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- THE ENVIRONMENT GAP -->
+  <line x1="400" y1="70" x2="400" y2="330" stroke="#f5f0e8" stroke-width="1.5" stroke-dasharray="6 8" opacity="0.25"/>
+  <path d="M352 200h96" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M438 191l10 9-10 9" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- missing config tokens at the gap -->
+  <rect x="366" y="140" width="68" height="18" rx="5" fill="#1e1b2e" stroke="#6366f1" stroke-width="1.5"/>
+  <rect x="373" y="147" width="36" height="4" rx="2" fill="#6366f1" opacity="0.8"/>
+  <rect x="366" y="248" width="68" height="18" rx="5" fill="#1e1b2e" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="373" y="255" width="22" height="4" rx="2" fill="#f87171" opacity="0.8"/>
+
+  <!-- baseline labels as bars -->
+  <rect x="48" y="340" width="110" height="8" rx="4" fill="#4ade80" opacity="0.5"/>
+  <rect x="462" y="340" width="110" height="8" rx="4" fill="#f87171" opacity="0.5"/>
+</svg>

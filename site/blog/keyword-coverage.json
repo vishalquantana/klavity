@@ -88,7 +88,8 @@
     "vibe coded app date and timezone bugs": "vibe-coded-app-date-timezone-bugs",
     "vibe coded app mobile responsive bugs": "vibe-coded-app-mobile-responsive-bugs",
     "what is prompt injection": "what-is-prompt-injection",
-    "vibe coded app accessibility bugs": "vibe-coded-app-accessibility-bugs"
+    "vibe coded app accessibility bugs": "vibe-coded-app-accessibility-bugs",
+    "vibe coded app works locally but not in production": "vibe-coded-app-works-locally-not-in-production"
   },
   "tier-c": {
     "marker.io alternative": "marker-io-alternative",
