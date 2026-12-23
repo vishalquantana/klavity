@@ -14,7 +14,11 @@ test("each Projects & Test Cases level renders a back button to its parent", () 
   // The Projects list is top level (the AUTOSIMS tab goes back), so it has no back link.
   expect(asp).not.toContain("label: 'Back to AutoSims'")
   expect(asp).toContain("{ to: { asp: 'list' }, label: 'Back to Modules' }")
-  expect(asp).toContain("{ to: { asp: p.id, tab: 'test-cases' }, label: 'Back to Test Cases' }")
+  // The test case detail page has no back BUTTON any more: it is the one level whose breadcrumb
+  // is drawn in full, so the button repeated a link sitting right under it. The way back to the
+  // parent is still there, and still one click — it is the breadcrumb's "Test Cases".
+  expect(asp).not.toContain("label: 'Back to Test Cases'")
+  expect(asp).toContain("navLink({ asp: p.id, tab: 'test-cases' }, 'Test Cases')")
 })
 
 test("a run's Report link carries the test case URL so the report can go back to it", () => {

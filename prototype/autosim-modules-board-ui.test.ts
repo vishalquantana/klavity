@@ -27,7 +27,7 @@ const NAMES = ["mbSvg", "ago", "num", "pct", "modCode", "modWho", "modEnvLabel",
   "moduleKpis", "kpiStripHtml", "modActionsHtml", "moduleCardHtml", "moduleRowHtml",
   "moduleTableHtml", "envOptions", "modCaseTitle", "mdNames", "mdCaseBreakdown",
   "mdRunCaption", "mdKpis", "mdKpisHtml", "mdGroupBars", "mdBarTitle", "mdRingPoint", "mdRingArc", "mdDonut", "tcRowMenuHtml", "mdGroupChartHtml", "mdDetailsHtml",
-  "credTypeLabel", "credTypeOptions", "credVisible", "credRowHtml",
+  "credTypeLabel", "credVisible", "credRowHtml",
     "ddLabel", "ddOptionsHtml", "mbDropdownHtml", "envDdOptions"]
 
 const esc = (x: any) => String(x == null ? "" : x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as any)[c])
@@ -280,9 +280,14 @@ test("a host containing HTML cannot break out of the option markup", () => {
 // These are CSS, not markup, so the renderer tests above cannot see them. They are the fixes that
 // keep a grid of cards from staggering and the two filter triggers from drifting apart.
 const CSS: string[] = new Function(decl("var CSS_RULES = [", "[", "]") + "; return CSS_RULES")()
-/** The declarations of the first rule whose selector list matches `sel` exactly. */
+/** The declarations of the first rule one of whose selectors is exactly `#aspRoot <sel>`.
+ *  A list is searched part by part: the dropdown's rules carry a second, modal-scoped selector. */
 const rule = (sel: string) => {
-  const hit = CSS.find((r) => r.startsWith("#aspRoot " + sel + "{"))
+  const want = "#aspRoot " + sel
+  const hit = CSS.find((r) => {
+    const list = r.slice(0, r.indexOf("{"))
+    return list === want || list.split(",").some((p) => p.trim() === want)
+  })
   return hit ? hit.slice(hit.indexOf("{") + 1, hit.lastIndexOf("}")) : ""
 }
 
@@ -718,19 +723,23 @@ const creds = [
   cred({ id: "c4", displayName: "OTP", authShape: "otp", autosimProjectId: AP }),
 ]
 
-test("the type filter offers only the types actually present, never an empty choice", () => {
-  expect(M.credTypeOptions(creds).map((t: any) => t.label)).toEqual(["All Types", "One-time code", "Password", "API token"])
-  expect(M.credTypeOptions([cred()]).map((t: any) => t.value)).toEqual(["all", "password"])
-  expect(M.credTypeOptions([]).map((t: any) => t.value)).toEqual(["all"])
+test("the panel filters by scope alone: the All Types dropdown is gone", () => {
+  // Removed on request. Nothing may be left behind that still reads a type off credState, or the
+  // list would silently filter on a value no control can change.
+  expect(js).not.toContain("All Types")
+  expect(js).not.toContain("crtype")
+  expect(js).not.toContain("credTypeOptions")
+  expect(js).not.toContain("credState.type")
+  expect(js).not.toContain("st.type")
+  expect(js).toContain("var credState = { scope: 'all' }")
+  // The Type column itself stays — only the filter went.
+  expect(M.credRowHtml(cred({ authShape: "token" }), AP, true)).toContain("API token")
 })
-test("the two filters narrow the list, together and apart", () => {
+test("the scope filter narrows the list", () => {
   const names = (st: any) => M.credVisible(creds, AP, st).map((a: any) => a.displayName)
-  expect(names({ type: "all", scope: "all" })).toEqual(["Staging QA Account", "Admin QA", "Token", "OTP"])
-  expect(names({ type: "token", scope: "all" })).toEqual(["Token"])
-  expect(names({ type: "all", scope: "shared" })).toEqual(["Staging QA Account"])
-  expect(names({ type: "all", scope: "mine" })).toEqual(["Admin QA", "Token", "OTP"])
-  expect(names({ type: "password", scope: "mine" })).toEqual(["Admin QA"])
-  expect(names({ type: "token", scope: "shared" })).toEqual([])
+  expect(names({ scope: "all" })).toEqual(["Staging QA Account", "Admin QA", "Token", "OTP"])
+  expect(names({ scope: "shared" })).toEqual(["Staging QA Account"])
+  expect(names({ scope: "mine" })).toEqual(["Admin QA", "Token", "OTP"])
 })
 test("scope is derived from the credential itself, not stored as a field", () => {
   // Belongs to this module when it carries its id; shared otherwise.
@@ -888,10 +897,11 @@ test("hiding the heading does not touch the browser tab title", () => {
 // rather than the shared extractor above.
 const tcSandbox = (cur: any, tcState: any, sel: Record<string, boolean> = {}) => {
   const names = ["tcGroupMatches", "tcFiltered", "tcGroupsOf", "tcGroupSummary", "tcGroupedHtml", "tcFlatHtml", "tcTableHtml",
-    "tcCode", "tcCatKey", "tcHostOf", "tcEnvLabel", "tcEnvLine", "tcPassRate", "tcRateCellHtml", "tcCredCellHtml"]
+    "tcCode", "tcCatKey", "tcHostOf", "tcEnvLabel", "tcEnvLine", "tcPassRate", "tcRateCellHtml", "tcCredCellHtml", "tcGroupChipHtml"]
   const src = ["var TC_PAGE = 20;", decl("var TC_CATS = ", "[", "]"), decl("var IC = {"), decl("function mbSvg("), decl("function tcRowMenuHtml("),
     `var tcSel = ${JSON.stringify(sel)}`, "function groupName(id){return (cur.groups.find(g=>g.id===id)||{}).name||''}",
     decl("function tcSelBarHtml("), decl("function tcSelected("), decl("function tcCsv("), decl("function ago("),
+    decl("var TC_STATUS_OPTS = ", "[", "]"), decl("var TC_WHEN_OPTS = ", "[", "]"),
     decl("function credOf("),
     ...names.map((n) => decl("function " + n + "("))].join("\n")
   return new Function("esc", "fmtDate", "navLink", "ui", "cur", "tcState", "CATEGORY", "tcDateCutoff", "tcCustomDateRange", "categoryLabel", "pager",
@@ -904,7 +914,7 @@ const tc = (id: string, groupId: string | null, trails = 1) => ({ id, name: "Cas
   seq: 0, runsFinished: 0, runsPassed: 0, lastRunAt: null })
 const tcCur = (testCases: any[], groups: any[] = [{ id: "g1", name: "Checkout" }, { id: "g2", name: "Auth" }]) =>
   ({ project: { id: "asp_x" }, projectId: "p", groups, testCases, accounts: [] })
-const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", date: "all", customDate: "", page: 1, view: "grouped", collapsed: {}, ...o })
+const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", date: "all", customDate: "", page: 1, view: "grouped", collapsed: {}, navOpen: false, ...o })
 
 // ── the search box searches groups too, as it says it does ──────────────────────────────────
 test("searching a group's name returns that group's test cases", () => {
@@ -977,8 +987,8 @@ test("the Group column appears in the flat table and not inside a group section"
   expect(T.tcTableHtml(T.tcFiltered(), true)).toContain("<th>Group</th>")
   expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain("<th>Group</th>")
   // and the move-to-group control goes with it, so a row never offers it twice
-  expect(T.tcTableHtml(T.tcFiltered(), true)).toContain("data-move=")
-  expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain("data-move=")
+  expect(T.tcTableHtml(T.tcFiltered(), true)).toContain("tc-gchip")
+  expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain("tc-gchip")
 })
 test("a section is foldable, and a shut one renders no rows at all", () => {
   const rows = [tc("a", "g1"), tc("b", "g1")]
@@ -1043,7 +1053,9 @@ test("creating a group survives, as a header action on the Groups & Test Cases t
   // the whole binding, not just the call: `if (false) … groupForm(null)` would satisfy the call alone
   const bind = js.slice(js.indexOf("function bindHeadActs("), js.indexOf("function switchTab("))
   expect(bind).toContain("if ($('aspGAdd')) $('aspGAdd').onclick = function () { groupForm(null) }")
-  expect(bind).toContain("if ($('aspTcAddHead')) $('aspTcAddHead').onclick = function () { openTestCaseWizard() }")
+  // aspTcAddHead now opens a menu (bindTcMenus does that); the wizard moved to its first item.
+  expect(bind).toContain("if ($('aspTcAddOne')) $('aspTcAddOne').onclick = function () { openTestCaseWizard() }")
+  expect(bind).toContain("bindTcMenus()")
 })
 test("editing and deleting a group survive, on that group's own section head", () => {
   const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
@@ -1096,10 +1108,11 @@ test("the header tooltip escapes the description: it is user text in an attribut
 // ── the row overflow menu ────────────────────────────────────────────────────────────────────
 test("the row's actions move into one menu, and none of them is lost", () => {
   const html = M.tcRowMenuHtml({ id: "t1", name: "Case" })
-  for (const a of ["data-topen", "data-tedit", "data-tdel"]) expect(html).toContain(a)
+  for (const a of ["data-topen", "data-tedit", "data-tmove", "data-tdel"]) expect(html).toContain(a)
   expect(html).toContain('aria-haspopup="menu"')
   expect(html).toContain('role="menu"')
-  expect((html.match(/role="menuitem"/g) || []).length).toBe(3)
+  expect(html).toContain("data-tmove")   // moving one test case, now the Group column only shows it
+  expect((html.match(/role="menuitem"/g) || []).length).toBe(4)
   expect(html).toContain("hidden")   // shut until asked for
 })
 test("the row no longer carries a bar of icon buttons", () => {
@@ -1132,25 +1145,112 @@ const tcBar = () => js.slice(js.indexOf("function drawTestCases("), js.indexOf("
 
 test("the bar carries search, groups, the view toggle, status, a date filter and Collapse all", () => {
   const bar = tcBar()
-  for (const bit of ["aspTq", "'tcgroup'", "data-tc-view", "'tcstatus'", "tcDateFieldHtml()", "aspTcCollapse"]) {
+  for (const bit of ["aspTq", "'tcgroup'", "data-tc-view", "'tcstatus'", "'tccat'", "tcDateFieldHtml()", "aspTcCollapse"]) {
     expect(bar).toContain(bit)
   }
   expect(bar).not.toContain(">Authenticated")   // not rendered as a control (it is only named in a comment)
 })
-test("what is left over is behind the menu, not dropped", () => {
-  const bar = tcBar()
-  const menu = bar.slice(bar.indexOf('class="tc-menu-pop tc-filters"'))
-  for (const bit of ["'tccat'", "'tcwhen'", "aspTcExtract"]) expect(menu).toContain(bit)
-  // and they are still wired to the same state they always were
-  expect(js).toContain("bindDropdown('tccat', function (v) { tcState.category = v;")
-  expect(js).toContain("$('aspTcExtract').onclick = function () { uxOpen() }")
+test("there is ONE bar, and the ⋮ opens the same one a tick does", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  expect(T.tcSelBarHtml(0, null)).toBe("")            // nothing open, nothing ticked → no bar
+  const only = (h: string) => (h.match(/class="tc-selbar"/g) || []).length
+  const picked = T.tcSelBarHtml(2, { name: "Case a" })
+  const dots = tcSandbox(tcCur([tc("a", "g1")]), tcSt({ navOpen: true })).tcSelBarHtml(0, null)
+  expect(only(picked)).toBe(1)
+  expect(only(dots)).toBe(1)
+  // Same actions, same order, whichever opened it — not a second bar with different contents.
+  const acts = (h: string) => (h.match(/data-sel-[a-z]+/g) || []).filter((x) => x !== "data-sel-none")
+  expect(acts(dots)).toEqual(acts(picked))
+  expect(acts(dots).length).toBe(6)
+  // The filter-pill bar is gone for good, markup and styles.
+  expect(dots).not.toContain("data-nav=")
+  expect(js).not.toContain("tcNavGroup")
+  expect(js).not.toContain("tcNavSync")
+  expect(js).not.toContain("tcNavBarHtml")
+  expect(rule(".tc-selbar-br")).toBe("")
 })
-test("the menu badge counts only the filters you cannot see", () => {
-  const src = js.slice(js.indexOf("function tcExtraFilterCount("), js.indexOf("function drawTestCases("))
-  expect(src).toContain("tcState.category !== 'all'")
-  expect(src).toContain("tcState.date !== 'all'")
-  expect(src).not.toContain("tcState.status")      // status is on the bar, in plain sight
-  expect(src).not.toContain("tcState.customDate")  // so is the exact date
+test("with nothing ticked the bar says so, and cannot act", () => {
+  const dots = tcSandbox(tcCur([tc("a", "g1")]), tcSt({ navOpen: true })).tcSelBarHtml(0, null)
+  expect(dots).toContain("tick a row to act on it")
+  expect(dots).not.toContain("data-sel-none")         // nothing to deselect
+  // Every action disabled: they all operate on a selection, and there is none.
+  for (const a of ["data-sel-run", "data-sel-move", "data-sel-status", "data-sel-cat", "data-sel-csv", "data-sel-del"]) {
+    expect(dots).toContain(a + " disabled")
+  }
+  const picked = tcSandbox(tcCur([tc("a", "g1")]), tcSt()).tcSelBarHtml(2, { name: "Case a" })
+  expect(picked).not.toContain(" disabled")
+  expect(picked).toContain("data-sel-none")
+})
+test("the ⋮ only flips a flag; the bar is drawn with the list", () => {
+  // From the start index: bindTcMenus is DEFINED earlier in the file, so a plain indexOf would
+  // end the slice before it begins and this would assert on an empty string.
+  const at = js.indexOf("$('aspTcMore').onclick")
+  const src = js.slice(at, js.indexOf("bindTcMenus()", at))
+  expect(src.length).toBeGreaterThan(80)
+  expect(src).toContain("tcState.navOpen = !tcState.navOpen")
+  expect(src).toContain("aria-expanded")
+  expect(src).toContain("drawTcRows()")
+  expect(js).toContain("navOpen: false }")
+})
+test("Category is on the bar as well, right after Status", () => {
+  const bar = tcBar()
+  expect(bar.indexOf("'tcstatus'")).toBeLessThan(bar.indexOf("'tccat'"))
+  expect(bar.indexOf("'tccat'")).toBeLessThan(bar.indexOf("tcDateFieldHtml()"))
+  expect(js).toContain("bindDropdown('tccat', function (v) { tcState.category = v;")
+  // Upload & Extract left this menu for the New Test case button, and is there exactly once.
+  expect((js.match(/id="aspTcExtract"/g) || []).length).toBe(1)
+})
+test("picking a day in the calendar clears the range the nav set", () => {
+  const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
+  expect(pick).toContain("tcState.date = 'all'")
+  expect(js).toContain("tcState.customDate = ''; tcState.date = 'all'; tcMenuCloseAll(null)")   // Clear clears both
+})
+test("the \u22ee sits on the same line as the rest of the bar", () => {
+  // Measured before: the \u22ee alone on line two from 1536px down; now on line one from 1366px.
+  // Flex decides wrapping on the BASIS, not the shrunk width, so a basis of 120 reserved room
+  // the row never actually needed.
+  const r = rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")
+  expect(r).toContain("flex:1 1 98px")
+  expect(r).toContain("min-width:92px")
+  // The two biggest fixed items paid for it: 272\u2192248 search, and labels their icons already say.
+  expect(rule(".tc-bar input[type=search]")).toContain("flex:0 0 248px")
+  expect(js).toContain("[['grouped', 'Grouped', IC.grouped], ['flat', 'Flat Table', IC.flat]]")
+  // The \u22ee is last on the bar.
+  const bar = tcBar()
+  expect(bar.indexOf("aspTcCollapse")).toBeLessThan(bar.indexOf("tcNavHtml()"))
+})
+test("a wrapped toolbar control stays the size of the others", () => {
+  // Below 1440 the bar still wraps. Without a cap the control that wraps is the only flex item
+  // on its row and grows to the full width: measured 1142px next to its 141px siblings.
+  expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("max-width:160px")
+})
+test("the date button names whichever half is in effect", () => {
+  const W = decl("var TC_WHEN_OPTS = [", "[", "]")
+  const L = new Function("tcState", decl("var TC_MONTHS = [", "[", "]") + "\n" + W + "\n" +
+    decl("function tcDateLabel(") + "\n" + decl("function tcDateBtnLabel(") + "; return tcDateBtnLabel")
+  expect(L({ customDate: "2026-12-22", date: "all" })()).toBe("22 Dec 2026")
+  expect(L({ customDate: "", date: "7d" })()).toBe("Last 7 days")
+  expect(L({ customDate: "", date: "all" })()).toBe("Any date")
+  expect(L({ customDate: "2026-12-22", date: "7d" })()).toBe("22 Dec 2026")   // exact day wins
+})
+test("New Test case offers both ways to make one", () => {
+  const src = js.slice(js.indexOf("function headActsHtml("), js.indexOf("function bindHeadActs("))
+  const menu = src.slice(src.indexOf('class="tc-menu md-newtc"'))
+  expect(menu).toContain('id="aspTcAddHead"')
+  expect(menu).toContain('aria-haspopup="menu"')
+  expect(menu).toContain('id="aspTcAddOne"')      // the wizard this button used to open directly
+  expect(menu).toContain('id="aspTcExtract"')     // and the document flow, out of the filter menu
+  expect(menu.indexOf("aspTcAddOne")).toBeLessThan(menu.indexOf("aspTcExtract"))
+  expect(src).toContain("New Test case' + mbSvg(IC.chev, 15)")   // a menu says so
+  // The CTA keeps its own fill when open. The pale open-fill is for bare-glyph triggers; on a
+  // button whose text is white it washes the label out to white-on-near-white, i.e. invisible.
+  // Excluded by shape so no later rule can out-specify its way back in.
+  expect(rule(".tc-menu.open .tc-menu-btn:not(.btn)")).toContain("background:var(--ink-3)")
+  expect(rule(".tc-menu.open .tc-menu-btn")).toBe("")
+  const cta = rule(".md-newtc.open .tc-menu-btn.asp-cta")
+  expect(cta).toContain("background:var(--paper)")
+  expect(cta).toContain("color:var(--ink-2)")
+  // Measured in the browser, open and closed, light and dark: 14.9:1 and 16.0:1.
 })
 test("the toolbar menu is wired too, not just the row menus", () => {
   // bindTcMenus used to scan only #aspTcList, which left the toolbar's button dead.
@@ -1162,14 +1262,14 @@ test("the toolbar menu is wired too, not just the row menus", () => {
 test("the search is the same width in both views, which a flexible one could never be", () => {
   // Grouped View carries an extra "Collapse all"; a flex search absorbs the leftover space, so it
   // came out ~115px narrower there. Pinned, because it is the control people compare across views.
-  expect(rule(".tc-bar input[type=search]")).toContain("flex:0 0 272px")
+  expect(rule(".tc-bar input[type=search]")).toContain("flex:0 0 248px")
   expect(rule(".tc-bar input[type=search]")).not.toContain("flex:1 1 1")
 })
 test("the controls take the leftover space, so the bar never ends in a gap", () => {
   // With the search pinned, the slack has to land somewhere. Spread across the controls it
   // reads as layout; collected at the end of the bar it reads as a hole — which is how it looked.
   // It is now one rule over all of them, because they also have to come out equal to each other.
-  expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("flex:1 1 120px")
+  expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("flex:1 1 98px")
   expect(rule(".tc-bar .mb-dd .mb-dd-btn")).toContain("width:100%")
   // nothing pushes the overflow button away from the controls any more
   expect(CSS.filter((r: string) => r.includes(".tc-bar") && r.includes("margin-left:auto"))).toEqual([])
@@ -1191,17 +1291,16 @@ test("no native select or date input is left on the test case bar", () => {
   expect(bar).toContain("mbDropdownHtml('tcgroup'")
   expect(bar).toContain("mbDropdownHtml('tcstatus'")
   expect(bar).toContain("mbDropdownHtml('tccat'")
-  expect(bar).toContain("mbDropdownHtml('tcwhen'")
 })
 test("the group list is searchable; the short fixed lists are not", () => {
   const bar = tcBar()
   expect(bar).toContain("searchPlaceholder: 'Search groups'")
-  for (const k of ["'tcstatus'", "'tccat'", "'tcwhen'"]) {
+  for (const k of ["'tcstatus'", "'tccat'"]) {
     const call = bar.slice(bar.indexOf("mbDropdownHtml(" + k))
     expect(call.slice(0, call.indexOf("\n"))).toContain("search: false")
   }
 })
-test("the status, category and created lists carry the same options as before", () => {
+test("the status list, and the date ranges, carry the same options as before", () => {
   const S = new Function(decl("var TC_STATUS_OPTS = [", "[", "]") + "; return TC_STATUS_OPTS")()
   expect(S.map((o: any) => o.value)).toEqual(["all", "active", "draft", "archived"])
   const W = new Function(decl("var TC_WHEN_OPTS = [", "[", "]") + "; return TC_WHEN_OPTS")()
@@ -1215,27 +1314,32 @@ test("the calendar is ours: a month grid, not the operating system's picker", ()
   expect(js).toContain("data-cal-today")
   expect(rule(".tc-cal-d.is-on")).toContain("background:var(--indigo)")
 })
+test("the calendar's range pills are pills, not menu rows", () => {
+  // Measured: 51 / 78 / 84px on one row inside a 240px popup. Scoped through .tc-cal because
+  // "#aspRoot .tc-menu-pop button" is (1,1,1) and a bare ".tc-cal-r" is (1,1,0) \u2014 it lost, and
+  // each pill came out a full-width 13px row.
+  expect(rule(".tc-cal-r")).toBe("")
+  const pill = rule(".tc-cal .tc-cal-r")
+  expect(pill).toContain("flex:0 0 auto")      // or a wrapped pill stretches its whole row
+  expect(pill).toContain("width:auto")         // beats the menu rule's width:100%
+  expect(pill).toContain("font:500 11.5px var(--body)")
+  expect(rule(".tc-cal .tc-cal-r.is-on")).toContain("background:var(--indigo)")
+})
 test("a future date cannot be chosen, and today is marked", () => {
   const src = js.slice(js.indexOf("function tcCalHtml("), js.indexOf("function tcDateRefresh("))
   expect(src).toContain("var future = c.iso > todayIso")
   expect(src).toContain("(future ? ' disabled' : '')")
   expect(src).toContain("is-today")
 })
-test("picking a date clears the relative-date filter, and vice versa — only one can be in effect", () => {
+test("picking a day clears the range, and vice versa — only one can be in effect", () => {
   const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
   expect(pick).toContain("tcState.date = 'all'")
-  expect(js).toContain("tcState.date = v; tcState.customDate = ''")
 })
 test("the date button says which date is in effect", () => {
   const L = new Function(decl("var TC_MONTHS = [", "[", "]") + "\n" + decl("function tcDateLabel(") + "; return tcDateLabel")()
   expect(L("2026-12-22")).toBe("22 Dec 2026")
   expect(L("")).toBe("Any date")
   expect(L(null)).toBe("Any date")
-})
-test("the badge is refreshed in place when a hidden filter changes", () => {
-  // drawTcRows redraws only the list, so the toolbar's badge has to be updated by hand.
-  expect(js).toContain("function tcSyncMoreBadge(")
-  expect(js).toContain("ddSetValue('tccat', tcCategoryOpts(), v); tcSyncMoreBadge()")
 })
 
 // ── selection ────────────────────────────────────────────────────────────────────────────────
@@ -1258,10 +1362,38 @@ test("select-all is only pre-checked when every shown row is already selected", 
   const all = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g1")]), tcSt(), { a: true, b: true })
   expect(all.tcTableHtml(all.tcFiltered(), false)).toContain('aria-label="Select all shown" checked')
 })
+test("the Group column shows the group, it is not a control in every row", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("c", null)]), tcSt())
+  const html = T.tcTableHtml(T.tcFiltered(), true)
+  expect(html).not.toContain("<select")            // the OS drew that list, in every single row
+  expect(html).toContain('class="tc-gchip"')
+  expect(html).toContain("Checkout")               // the group's name, read-only
+  expect(html).toContain("tc-gchip-none")          // and Ungrouped, told apart by its tint
+  expect(html).toContain('title="Checkout"')       // the full name survives the ellipsis
+  expect(rule(".tc-gchip>span")).toContain("text-overflow:ellipsis")
+  // Moving one test case did not disappear with the select: it is in that row's \u22ee now.
+  const menu = T.tcTableHtml(T.tcFiltered(), true)
+  expect(menu).toContain("data-tmove=")
+  expect(menu).toContain("Move to group")
+  const src = js.slice(js.indexOf("querySelectorAll('[data-tmove]')"), js.indexOf("querySelectorAll('[data-topen]')"))
+  expect(src).toContain("key: 'group_id', label: 'Group', type: 'dd'")
+  expect(src).toContain("value: t.groupId || ''")   // opens on the group it is in
+  expect(src).toContain("{ value: '', label: 'Ungrouped' }")   // and can be moved back out of one
+  expect(src).toContain("moveTestCase(t, v.group_id)")
+})
 test("the selection only ever covers test cases the filters still show", () => {
   // Select two, then filter one away: the action must not reach the one off screen.
   const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g2")]), tcSt({ group: "g1" }), { a: true, b: true })
   expect(T.tcSelected(T.tcFiltered()).map((t: any) => t.id)).toEqual(["a"])
+})
+test("the pass rate puts its run count on the top line, beside the percentage", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const html = T.tcRateCellHtml({ runsFinished: 20, runsPassed: 15, trailCount: 1 })
+  const top = html.slice(html.indexOf("tc-rate-top"), html.indexOf("tc-rate-bar"))
+  expect(top).toContain("75% pass")
+  expect(top).toContain("15/20 runs")                 // same line, not below the bar
+  expect(html.indexOf("tc-rate-runs")).toBeLessThan(html.indexOf("tc-rate-bar"))
+  expect(rule(".tc-rate-top")).toContain("justify-content:space-between")
 })
 test("the bar appears only when something is selected, and counts it", () => {
   const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
@@ -1269,15 +1401,103 @@ test("the bar appears only when something is selected, and counts it", () => {
   expect(text(T.tcSelBarHtml(1))).toContain("1 test case selected")
   expect(text(T.tcSelBarHtml(4))).toContain("4 test cases selected")
 })
-test("the bar offers only actions with an API behind them — no bulk Run", () => {
-  // Runs are serialised per workspace (the single-run path already 409s on a second), so a bulk
-  // Run would mostly fail. It needs a queue, not a button.
-  const html = M.tcSelBarHtml ? M.tcSelBarHtml(2) : tcSandbox(tcCur([]), tcSt()).tcSelBarHtml(2)
-  for (const a of ["data-sel-move", "data-sel-status", "data-sel-csv", "data-sel-del", "data-sel-none"]) {
+test("the bar carries every action the design shows, Run Selected included", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const html = T.tcSelBarHtml(2, { name: "Case a" })
+  for (const a of ["data-sel-run", "data-sel-move", "data-sel-status", "data-sel-cat", "data-sel-csv", "data-sel-del", "data-sel-none"]) {
     expect(html).toContain(a)
   }
-  expect(html).not.toContain("data-sel-run")
-  expect(text(html)).not.toContain("Run")
+  expect(text(html)).toContain("Run Selected (2)")
+  // It starts ONE run, not two: the box reserves a single walk slot, so the honest thing is to
+  // say which one rather than fire two requests and let the second 409.
+  expect(html).toContain("Runs happen one at a time")
+  expect(html).toContain("Case a")
+  expect(T.tcSelBarHtml(1, { name: "Case a" })).not.toContain("one at a time")
+})
+test("Run Selected is the one filled action, Delete the one red one", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const html = T.tcSelBarHtml(1, { name: "Case a" })
+  expect((html.match(/tc-selbar-go/g) || []).length).toBe(1)
+  expect(rule(".tc-selbar button.tc-selbar-go")).toContain("background:var(--indigo)")
+  // Red at rest, not only under the pointer \u2014 the design colours the label itself.
+  expect(rule(".tc-selbar button.is-bad")).toContain("color:var(--rose)")
+  expect(CSS.some((r: string) => r.startsWith('[data-theme="dark"] #aspRoot .tc-selbar button.is-bad{'))).toBe(true)
+})
+test("the bar's glyphs are the design's, not the ones that happened to be lying around", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const html = T.tcSelBarHtml(1, { name: "Case a" })
+  const IC: any = new Function(decl("var IC = {") + "; return IC")()
+  const btn = (attr: string) => { const at = html.indexOf(attr); return html.slice(at, html.indexOf("</button>", at)) }
+  expect(btn("data-sel-run")).toContain(IC.play)
+  expect(btn("data-sel-move")).toContain(IC.grid)        // was a folder
+  expect(btn("data-sel-status")).toContain(IC.sliders)   // was a tick
+  expect(btn("data-sel-cat")).toContain(IC.tag)
+  expect(btn("data-sel-csv")).toContain(IC.download)     // was a document
+  expect(btn("data-sel-del")).toContain(IC.trash)
+})
+test("Run Selected runs one test case and opens it", () => {
+  const src = js.slice(js.indexOf("host.querySelector('[data-sel-run]')"), js.indexOf("host.querySelector('[data-sel-move]')"))
+  expect(src).toContain("t = picked[0]")
+  expect(src).toContain("'/api/trails/' + encodeURIComponent(auto.id) + '/walk'")
+  expect((src.match(/go\(\{ asp: cur\.project\.id, tc: t\.id \}\)/g) || []).length).toBe(2)
+  // Nothing recorded yet: still open the test case, because that is where recording starts.
+  expect(src).toContain("No AutoSim recorded for")
+  expect(src).toContain("if (!auto) {")
+  expect(src.indexOf("if (!auto) {")).toBeLessThan(src.indexOf("b.disabled = true"))
+  // A failure keeps you where you are, with the reason and the selection intact.
+  const fail = src.slice(src.indexOf("catch (e)"))
+  expect(fail).not.toContain("go({")
+  expect(fail).toContain("b.innerHTML = was")
+  expect(fail).toContain("409")
+})
+test("Move to Group and Change Status use the product's dropdown, not a native select", () => {
+  // A native <select>'s open list is drawn by the OS: no CSS reaches it, which is why those two
+  // modals looked nothing like the rest of the product.
+  const src = js.slice(js.indexOf("function bindTcSelection("), js.indexOf("function tcCsv("))
+  expect(src).toContain("key: 'group_id', label: 'Group', type: 'dd'")
+  expect(src).toContain("key: 'status', label: 'Status', type: 'dd'")
+  expect(src).not.toContain("type: 'select'")
+  // openForm has to build it, hold the pick, and hand it back at submit.
+  const form = js.slice(js.indexOf("function openForm(opts)"), js.indexOf("async function confirmDanger("))
+  expect(form).toContain("f.type === 'dd') ctl = mbDropdownHtml(id, f.label, f.options, v, {})")
+  expect(form).toContain("bindDropdown(id, function (v) { ddVals[f.key] = v; ddSetValue(id, f.options, v) })")
+  expect(form).toContain("if (f.type === 'dd') { vals[f.key] = ddVals[f.key]; continue }")
+  // The caption is a span: a <label for> aimed at a button would eat the click that opens it.
+  expect(form).toContain('f.type === \'dd\' ? \'<span class="field-l">\'')
+})
+test("the dropdown reaches the modal, which is mounted outside #aspRoot", () => {
+  // ensureModal appends to <body>. Anything scoped to #aspRoot alone would miss it entirely:
+  // unstyled markup for the CSS, and a dropdown that never opens for the handlers.
+  expect(js).toContain("document.body.appendChild(bg)")
+  for (const sel of [".mb-dd", ".mb-dd-btn", ".mb-dd-pop", ".mb-dd-opt", ".mb-dd-list"]) {
+    const r = CSS.find((x: string) => x.slice(0, x.indexOf("{")).split(",").some((p: string) => p.trim() === "#aspRoot " + sel))
+    expect(r).toBeDefined()
+    expect(r!.slice(0, r!.indexOf("{"))).toContain("#aspModalBg " + sel)
+  }
+  expect(js).not.toContain("'#aspRoot .mb-dd[data-dd=")
+  expect(js).not.toContain("querySelectorAll('#aspRoot .mb-dd')")
+  expect(js).not.toContain("closest('#aspRoot .mb-dd')")
+  // .modal is overflow:auto and these forms are short, so an absolutely-positioned list hangs
+  // past the modal and is clipped (measured: 148px lost). In the flow, the modal grows instead.
+  expect(rule(".mb-dd-pop")).toContain("position:absolute")
+  const inModal = CSS.find((r: string) => r.startsWith("#aspModalBg .field .mb-dd-pop{")) || ""
+  expect(inModal).toContain("position:static")
+  // A dropdown is a button, so the saving state has to disable it like any other control.
+  expect(js).toContain("querySelectorAll('input,textarea,select,.mb-dd-btn')")
+  expect(js).toContain("querySelector('input:not([type=radio]),textarea,select,.mb-dd-btn')")
+})
+test("Change Category sets a category, and offers only real ones", () => {
+  const src = js.slice(js.indexOf("host.querySelector('[data-sel-cat]')"), js.indexOf("host.querySelector('[data-sel-csv]')"))
+  expect(src).toContain("key: 'category', label: 'Category', type: 'dd'")
+  expect(src).toContain("{ category: v.category }")
+  expect(src).toContain("api('PATCH', '/api/autosim-projects/'")
+  expect(src).toContain("bulk('updated'")
+  // From CATEGORY, the one source the chips and the filter also read \u2014 three lists cannot drift.
+  expect(src).toContain("Object.keys(CATEGORY).map")
+  // "All categories" is a filter value; setting it would write a category that does not exist.
+  expect(src).not.toContain("tcCategoryOpts()")
+  expect(src).not.toContain("'all'")
+  expect(src).toContain("picked[0].category || 'functional'")   // opens on what is already set
 })
 test("each bulk action is wired to the API the single-row action already uses", () => {
   const src = js.slice(js.indexOf("function bindTcSelection("), js.indexOf("function tcCsv("))
@@ -1306,8 +1526,10 @@ test("CSV quotes every value, so a comma or quote in a name cannot shift the col
 
 test("the view toggle carries an icon per layout, as the design has it", () => {
   const bar = tcBar()
-  expect(bar).toContain("['grouped', 'Grouped View', IC.grouped]")
-  expect(bar).toContain("['flat', 'Flat Table View', IC.flat]")
+  // Short labels: the icons say "grouped" and "table", and the 258px the long ones took was the
+  // difference between the \u22ee fitting on the row and not.
+  expect(bar).toContain("['grouped', 'Grouped', IC.grouped]")
+  expect(bar).toContain("['flat', 'Flat Table', IC.flat]")
   expect(bar).toContain("mbSvg(v[2], 14)")
   expect(M.IC.grouped).toBeTruthy()
   expect(M.IC.flat).toBeTruthy()
@@ -1446,7 +1668,7 @@ test("the row's play button is a placeholder too, and does not call the API", ()
 test("the flat view's Group picker is capped, so the row menu is never pushed off the edge", () => {
   // Measured at 1400px: uncapped, the select sized to its longest group name and the table
   // overflowed by 47px, clipping the overflow menu. Capped, the overflow is 0.
-  expect(rule(".tc-table select[data-move]")).toContain("max-width:150px")
+  expect(rule(".tc-gchip")).toContain("max-width:170px")
 })
 test("created and updated are still reachable now that their columns are gone", () => {
   const T = tcSandbox(tcCur([{ ...tc("a", "g1"), seq: 3, createdAt: Date.parse("2026-11-26"), updatedAt: Date.parse("2026-12-20") }]), tcSt())
@@ -1469,7 +1691,7 @@ test("every data-tc-* hook the markup renders has a handler bound to that same n
   expect(bound.has("tc-all")).toBe(true)
 })
 test("View all in this group switches to the flat view, filtered to that group", () => {
-  const src = js.slice(js.indexOf("querySelectorAll('[data-tc-all]')"), js.indexOf("querySelectorAll('[data-move]')"))
+  const src = js.slice(js.indexOf("querySelectorAll('[data-tc-all]')"), js.indexOf("querySelectorAll('[data-tmove]')"))
   expect(src).toContain("getAttribute('data-tc-all')")
   expect(src).toContain("tcState.view = 'flat'")
   expect(src).toContain("tcState.page = 1")
@@ -1484,11 +1706,11 @@ test("the Ungrouped section's 'view all' filters to ungrouped, not to a group th
 
 // ── the toolbar: one equal set of controls ──────────────────────────────────────────────────
 test("the controls after the search and the layout toggle are all one width", () => {
-  // Measured in the browser at 1400px: grouped 136/136/136/136, flat 171/171/171.
+  // Measured in the browser at 1440px: 119px each across groups/statuses/categories/date/collapse.
   // Identical flex AND identical min-width is what makes them equal rather than just flexible.
   const r = rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")
-  expect(r).toContain("flex:1 1 120px")
-  expect(r).toContain("min-width:100px")
+  expect(r).toContain("flex:1 1 98px")
+  expect(r).toContain("min-width:92px")
   expect(r).toContain("height:40px")
   // It has to be declared after .tc-bar .btn, which pins flex-shrink:0 at equal specificity —
   // declared before it, the button alone refused to shrink and broke the set.
@@ -1498,7 +1720,7 @@ test("the controls after the search and the layout toggle are all one width", ()
   expect(mine).toBeGreaterThan(pin)
   // The room comes from the layout toggle's padding, NOT from the search box: the search has
   // to stay the same width in both views, which a flexible one could never be.
-  expect(rule(".tc-bar input[type=search]")).toContain("flex:0 0 272px")
+  expect(rule(".tc-bar input[type=search]")).toContain("flex:0 0 248px")
   expect(rule(".tc-bar .mb-seg")).toContain("flex:0 1 auto")
 })
 
@@ -1525,6 +1747,179 @@ test("the ink is on the values, not the headings: a heading never outranks the r
     expect(rule(sel)).toContain("var(--paper-faint)")
 })
 
+// ── the test case detail page, as the Figma lays it out ─────────────────────────────────────
+const tdSandbox = (cur: any) => {
+  const names = ["tcSteps", "tcStepsHtml", "tcRow", "tcConfigHtml", "tdKpi"]
+  const src = [decl("function mbSvg("), decl("var IC = {"), ...names.map((n) => decl("function " + n + "("))].join("\n")
+  return new Function("esc", "fmtDate", "plural", "cur", src + "; return {" + names.join(",") + "}")(
+    esc, fmtDate, (n: number, w: string) => n + " " + w + (n === 1 ? "" : "s"), cur) as any
+}
+const tdCur = () => ({ project: { id: "asp_x", name: "Mod" }, projectId: "p",
+  groups: [{ id: "g1", name: "Regression" }], accounts: [] })
+const tdTc = (o: any = {}) => ({ id: "t1", name: "Sample", status: "active", groupId: "g1",
+  description: "1. First step\n2. Second step\n3. Third step", startUrl: "https://qa.example.test/",
+  testAccountId: null, preconditions: "", expectedResult: "", requirementId: null, params: [],
+  createdAt: 1, updatedAt: Date.parse("2026-12-17"), ...o })
+
+test("the execution steps are a numbered list, and the list supplies the number", () => {
+  const T = tdSandbox(tdCur())
+  // The description is free text people write numbered. If the marker were kept, each row
+  // would read "1. 1. First step".
+  expect(T.tcSteps(tdTc())).toEqual(["First step", "Second step", "Third step"])
+  expect(T.tcSteps(tdTc({ description: "- a\n* b\n\u2022 c" }))).toEqual(["a", "b", "c"])
+  expect(T.tcSteps(tdTc({ description: "a\n\n\n  \nb" }))).toEqual(["a", "b"])   // blank lines are not steps
+  expect(T.tcSteps(tdTc({ description: "" }))).toEqual([])
+  expect(T.tcSteps({})).toEqual([])
+  const html = T.tcStepsHtml(tdTc())
+  expect((html.match(/<li>/g) || []).length).toBe(3)
+  expect(html).toContain('<span class="td-step-n">1</span>')
+  expect(html).toContain('<span class="td-step-n">3</span>')
+  expect(html).not.toContain("1. First step")
+})
+test("a test case with no steps says so instead of rendering an empty list", () => {
+  const T = tdSandbox(tdCur())
+  expect(T.tcStepsHtml(tdTc({ description: "" }))).toContain("No steps yet")
+  expect(T.tcStepsHtml(tdTc({ description: "" }))).not.toContain("<ol")
+})
+test("the configuration card carries one row per field, label and value", () => {
+  const T = tdSandbox(tdCur())
+  const html = T.tcConfigHtml(tdTc(), null)
+  const labels = [...html.matchAll(/class="td-k">([^<]*)</g)].map((m) => m[1])
+  expect(labels).toEqual(["Start URL", "Credentials", "Group", "Parameters", "Expected result", "Last updated"])
+  expect(html).toContain("https://qa.example.test/")
+  expect(html).toContain("None (runs without login)")
+  expect(html).toContain('id="aspTcGroup"')
+  expect(html).toContain("+ Add expected result")      // the Figma's call to action when it is unset
+})
+test("preconditions and the requirement keep a row when they hold something", () => {
+  // The Figma's card does not list them, but both carry real content on this page today.
+  // Losing their columns must not lose the data with them.
+  const T = tdSandbox(tdCur())
+  const bare = T.tcConfigHtml(tdTc(), null)
+  expect(bare).not.toContain("Preconditions")          // nothing to show, so no empty row
+  expect(bare).not.toContain("Requirement")
+  const full = T.tcConfigHtml(tdTc({ preconditions: "App installed", requirementId: "r1" }), null)
+  expect(full).toContain("Preconditions")
+  expect(full).toContain("App installed")
+  expect(full).toContain('id="aspTcReq"')              // filled in by the validation fetch
+})
+test("a credential shows its reference name over the address; a lost one says so", () => {
+  const T = tdSandbox(tdCur())
+  const withCred = T.tcConfigHtml(tdTc({ testAccountId: "ac1" }), { name: "admin", loginEmail: "a@x.test" })
+  expect(withCred).toContain("<b>admin</b>")
+  expect(withCred).toContain("a@x.test")
+  // pointed at a credential that no longer exists: not the same as having none
+  const lost = T.tcConfigHtml(tdTc({ testAccountId: "gone" }), null)
+  expect(lost).toContain("No longer available")
+  expect(lost).not.toContain("None (runs without login)")
+})
+test("each measure is its own card, five across", () => {
+  const T = tdSandbox(tdCur())
+  expect(T.tdKpi(7, "Runs")).toContain('class="md-panel td-kpi"')
+  expect(T.tdKpi(7, "Runs")).toContain(">7<")
+  expect(T.tdKpi(7, "Runs")).toContain(">Runs<")
+  expect(rule(".td-kpis")).toContain("grid-template-columns:repeat(5,minmax(0,1fr))")
+  // Search the end anchor FROM the start index: "td-hist" also appears in the CSS, far
+  // earlier in the file, which made this slice empty and the loop below assert nothing.
+  const at = js.indexOf("'<div class=\"td-kpis\">'")
+  const src = js.slice(at, js.indexOf("td-hist", at))
+  expect(src.length).toBeGreaterThan(100)
+  for (const k of ["Runs", "Passed", "Failed", "Pass rate", "Last result"]) expect(src).toContain("'" + k + "'")
+})
+test("the header carries the design's four buttons, with Run the only filled one", () => {
+  const src = js.slice(js.indexOf("'<div class=\"head td-head\">"), js.indexOf("'<div id=\"aspRuns\">"))
+  expect(src).toContain("id=\"aspRun\"")
+  expect(src).toContain("Re-record")
+  expect(src).toContain("Export Script")
+  expect(src).toContain("id=\"aspTcEdit\"")
+  expect(src.match(/td-btn-go/g)!.length).toBe(1)        // exactly one filled button
+  expect(rule(".td-btn-go")).toContain("background:var(--indigo)")
+  // Delete is not one of the four, so it has to live somewhere: the overflow, not nowhere.
+  expect(src).toContain("id=\"aspTcDel\"")
+  expect(src).toContain("Delete test case")
+  expect(src).toContain("data-tc-menu")
+})
+test("steps sit beside configuration, and stack before they get too narrow", () => {
+  expect(rule(".td-split")).toContain("display:grid")
+  expect(rule(".td-split")).toContain("minmax(0,1.45fr)")   // the steps column takes the slack
+  expect(CSS.some((r: string) => r.includes("max-width:1000px") && r.includes(".td-split"))).toBe(true)
+})
+test("Copy steps copies what the list shows, numbers included", () => {
+  const src = js.slice(js.indexOf("$('aspCopySteps').onclick"), js.indexOf("if ($('aspAddExpected'))"))
+  expect(src).toContain("tcSteps(tc)")
+  expect(src).toContain("(i + 1) + '. '")        // the numbers are on screen, so they are in the copy
+  expect(src).toContain("navigator.clipboard.writeText")
+  expect(src).toContain("Could not copy")        // a refused clipboard says so rather than lying
+})
+test("the Run and Re-record buttons keep their glyph after being clicked", () => {
+  // Both set textContent to "Starting…" while they work. Restoring with textContent would
+  // leave the label without its glyph, permanently, after the very first click.
+  const run = js.slice(js.indexOf("$('aspRun').onclick"), js.indexOf("$('aspRerecord').onclick"))
+  expect(run).toContain("var b = this, was = b.innerHTML")
+  expect(run).toContain("b.innerHTML = was")
+  const rec = js.slice(js.indexOf("async function record(btn, replace)"), js.indexOf("if ($('aspTcCreate'))"))
+  expect(rec).toContain("var label = btn.innerHTML")
+  expect(rec).toContain("btn.innerHTML = label")
+})
+
+test("everything below the header is one white card", () => {
+  // The design puts breadcrumb, title and buttons on the page background and starts the card at
+  // the measures. Wrapping the header too (or putting the class on #aspRoot, which also holds the
+  // breadcrumb) is the mistake this pins.
+  expect(CSS.some((r: string) => r.includes(".asp-sheet"))).toBe(false)
+  const well = rule(".td-well")
+  expect(well).toContain("background:var(--ink-2)")
+  expect(well).toContain("border:1px solid var(--line)")
+  expect(well).toContain("border-radius:14px")
+  // Search the end anchor FROM the start: bindTcMenus is DEFINED earlier in the file, so a
+  // plain indexOf would end the slice before it begins and assert nothing at all.
+  const at = js.indexOf("'<div class=\"head td-head\">")
+  const src = js.slice(at, js.indexOf("bindTcMenus()", at))
+  expect(src.length).toBeGreaterThan(100)
+  const wellAt = src.indexOf("'<div class=\"td-well\">'")
+  expect(wellAt).toBeGreaterThan(src.indexOf("td-acts"))      // the header is above the card
+  expect(wellAt).toBeLessThan(src.indexOf("aspRuns"))         // the measures are inside it
+  expect(src).toContain("'<div id=\"aspVal\"></div></div>'")  // closed exactly once, at the end
+  expect((src.match(/td-well/g) || []).length).toBe(1)
+})
+test("the cards inside the white card still read as cards", () => {
+  // A white card on a white card is invisible. The measures have no header strip to give them an
+  // edge, so they carry a fill; the panels get theirs from their tinted header instead.
+  expect(rule(".td-kpi")).toContain("background:var(--ink-3)")
+  expect(rule(".md-panel")).toContain("background:var(--ink-2)")
+  expect(rule(".td-card-h")).toContain("background:var(--td-head-bg)")
+  expect(rule(".td-hist thead tr")).toContain("background:var(--td-head-bg)")
+})
+test("every card header sits on its own tinted band", () => {
+  // The design tints the band a shade cooler than the warm page background; it is what tells a
+  // header apart from the white rows under it.
+  const raw = (sel: string) => { const r = CSS.find((x: string) => x.startsWith(sel + "{")) || ""; return r.slice(r.indexOf("{") + 1, r.lastIndexOf("}")) }
+  expect(raw(":root")).toBe("--td-head-bg:#f1f5f9")
+  expect(rule(".td-card-h")).toContain("background:var(--td-head-bg)")
+  expect(rule(".td-hist thead tr")).toContain("background:var(--td-head-bg)")
+  // Through a token, not hard-coded: a light grey band would be a white stripe in dark mode.
+  const dark = raw('[data-theme="dark"]')
+  expect(dark).toContain("--td-head-bg:")
+  expect(dark).not.toContain("#f1f5f9")
+  for (const sel of [".td-card-h", ".td-hist thead tr"]) expect(rule(sel)).not.toContain("#f1f5f9")
+})
+test("the detail page drops the back link its breadcrumb already carries", () => {
+  const at = js.indexOf("async function renderTestCase(")
+  const call = js.slice(js.indexOf("crumbs([", at), js.indexOf("\n", js.indexOf("crumbs([", at)))
+  expect(call).toContain("'Test Cases'")      // the breadcrumb is how you get back
+  expect(call).not.toContain("Back to Test Cases")
+  // The module detail page keeps its own: crumbs([]) leaves it nothing else to go back with.
+  const md = js.slice(js.indexOf("async function renderProject("), at)
+  expect(md).toContain("crumbs([], { to: { asp: 'list' }, label: 'Back to Modules' })")
+})
+test("the history table labels its last column, as the design does", () => {
+  const at = js.indexOf('<div class="md-panel td-card td-hist">')
+  const head = js.slice(at, js.indexOf("</thead>", at))
+  expect(head).toContain('<th class="tc-actions-h">Actions</th>')
+  expect(head).not.toContain("<th></th>")   // it used to be blank
+  expect(rule(".tc-actions-h")).toContain("text-align:right")
+})
+
 // ── the group header bar ─────────────────────────────────────────────────────────────────────
 test("every section offers Run Group, Ungrouped included, after Add Test case", () => {
   const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g2"), tc("c", null)]), tcSt())
@@ -1534,14 +1929,14 @@ test("every section offers Run Group, Ungrouped included, after Add Test case", 
   // Figma order: Add Test case leads, Run Group follows.
   const bar = html.slice(html.indexOf("tc-group-acts"), html.indexOf("table-wrap"))
   expect(bar.indexOf("data-tc-add")).toBeLessThan(bar.indexOf("data-tc-run"))
-  expect(bar).toContain(">Add Test case</button>")
+  expect(bar).toContain("Add Test case")    // the trigger ends in a chevron, so no closing tag here
   expect(bar).toContain(">Run Group</button>")
 })
 test("the two section buttons are one button twice, told apart by their glyph alone", () => {
   const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
   const html = T.tcGroupedHtml(T.tcFiltered())
-  const btn = (cls: string) => { const at = html.indexOf('class="' + cls + '"'); return html.slice(at, html.indexOf("</button>", at)) }
-  expect(btn("tc-gbtn")).toContain("<svg")                 // Add Test case has a plus glyph
+  const btn = (cls: string) => { const at = html.indexOf('class="' + cls + '"'); expect(at).toBeGreaterThan(-1); return html.slice(at, html.indexOf("</button>", at)) }
+  expect(btn("tc-gbtn tc-menu-btn")).toContain("<svg")     // Add Test case has a plus glyph
   expect(btn("tc-gbtn tc-run")).toContain("<svg")
   expect(btn("tc-gbtn tc-run")).toContain('title="Run every test case in Checkout"')
   // Both carry .tc-gbtn, so they cannot drift apart in height, radius, border or weight —
@@ -1593,14 +1988,49 @@ test("Rename and Delete leave the bar but not the product: they move into the gr
   expect(html).toContain("Rename group")
   expect(html).toContain("Delete group")
 })
-test("Ungrouped gets Add test case but no menu: it is not a real group", () => {
+test("Ungrouped gets Add test case but no rename/delete: it is not a real group", () => {
   const T = tcSandbox(tcCur([tc("a", null)], []), tcSt())
   const html = T.tcGroupedHtml(T.tcFiltered())
   // scope to the header bar: the test case rows below it carry their own overflow menus
   const bar = html.slice(html.indexOf("tc-group-bar"), html.indexOf("table-wrap"))
   expect(bar).toContain('data-tc-add=""')
-  expect(bar).not.toContain("data-tc-menu")
+  // One menu only, and it is the Add one \u2014 there is no group here to rename or delete.
+  expect((bar.match(/data-tc-menu/g) || []).length).toBe(1)
+  expect(bar).toContain("tc-addmenu")
   expect(bar).not.toContain("data-gedit")
+  expect(bar).not.toContain("data-gdel")
+})
+test("an open menu is not clipped by the section it sits in", () => {
+  // .tc-group is overflow:hidden to round the table's corners into the section. That also cuts
+  // off any popup reaching past the section: the WHOLE menu on a collapsed group, the lower half
+  // on the last row. Measured before the fix: the section bar's menu was invisible.
+  expect(rule(".tc-group")).toContain("overflow:hidden")
+  expect(rule(".tc-group.menu-open")).toContain("overflow:visible")
+  const bind = js.slice(js.indexOf("function bindTcMenus("), js.indexOf("function bindTcRows("))
+  expect(bind).toContain("m.closest('.tc-group'); if (sec) sec.classList.toggle('menu-open', open)")
+  // and it has to come back off, or the section stops rounding its table for good
+  const close = js.slice(js.indexOf("function tcMenuCloseAll("), js.indexOf("function bindTcMenus("))
+  expect(close).toContain("sec.classList.remove('menu-open')")
+  expect(close).toContain("!sec.querySelector('[data-tc-menu].open')")
+})
+test("a section's Add Test case offers both ways in, into that section", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("c", null)]), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  for (const g of ['"g1"', '""']) {
+    expect(html).toContain("data-tc-add=" + g)        // the wizard
+    expect(html).toContain("data-tc-extract=" + g)    // and the document flow
+  }
+  expect((html.match(/data-tc-extract=/g) || []).length).toBe(2)
+  // The trigger carries a chevron as well as the plus: it opens a menu now, and must say so.
+  const at = html.indexOf('class="tc-gbtn tc-menu-btn"')
+  const trigger = html.slice(at, html.indexOf("</button>", at))
+  expect((trigger.match(/<svg/g) || []).length).toBe(2)
+  // Both read their default group off tcState, so both land in the section you opened them from.
+  const src = js.slice(js.indexOf("host.querySelectorAll('[data-tc-add]')"), js.indexOf("if (!picked.length) return"))
+  expect(src).toContain("tcState.group = b.getAttribute('data-tc-add') || 'none'; openTestCaseWizard()")
+  expect(src).toContain("tcState.group = b.getAttribute('data-tc-extract') || 'none'; uxOpen()")
+  // Upload & Extract's shared step defaults its group from the same place.
+  expect(js).toContain("group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : '')")
 })
 test("one Execution History tab, and it is the drafts one renamed", () => {
   const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function headActsHtml("))

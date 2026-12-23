@@ -12,13 +12,12 @@ const helper = (name: string) => {
   return js.slice(s, i + 1)
 }
 
-// ── Filter bar: new "Created" date filter alongside the existing group/status dropdowns ──────────
-test("filter bar: a date filter sits next to Any status, with Any time/Today/Last 7/30 days options", () => {
-  const i = js.indexOf("id=\"aspTgroup\"")
-  const j = js.indexOf("Upload &amp; Extract", i)
-  const toolbar = js.slice(i, j)
-  // The native <select> became the app's own listbox, with the same four choices.
-  expect(js).toContain("mbDropdownHtml('tcwhen'")
+// ── The "Created" date filter: range pills inside the one date control ─────────────────────────
+test("filter bar: the date filter still offers Any time/Today/Last 7/30 days", () => {
+  // It was a dropdown nested inside the toolbar's \u22ee. The \u22ee now opens the actions bar, so the
+  // ranges live in the calendar popup \u2014 same tcState.date, one control for "when".
+  expect(js).not.toContain("mbDropdownHtml('tcwhen'")
+  expect(js).toContain("data-cal-range=")
   const W = js.slice(js.indexOf("var TC_WHEN_OPTS = ["), js.indexOf("]", js.indexOf("var TC_WHEN_OPTS = [")))
   for (const bit of ["'all', label: 'Any time'", "'today', label: 'Today'", "'7d', label: 'Last 7 days'", "'30d', label: 'Last 30 days'"]) {
     expect(W).toContain(bit)
@@ -26,8 +25,8 @@ test("filter bar: a date filter sits next to Any status, with Any time/Today/Las
 })
 
 test("filter bar: the date filter is initialized from, and wired to, tcState like group/status", () => {
-  expect(js).toContain("TC_WHEN_OPTS, tcState.date")   // opens on whatever is in state
-  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {} }")
+  expect(js).toContain("tcState.date === o.value")            // the active range opens filled
+  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', date: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }")
 })
 
 // ── Calendar date picker: a search-styled, typeable+pickable exact-date field ─────────────────────
@@ -39,15 +38,17 @@ test("filter bar: an exact-date field on the bar, opening a month grid of our ow
   expect(bar).not.toContain('type="date"')
   expect(js).toContain("function tcCalHtml(")
   expect(js).toContain("data-cal-pick=")
-  expect(js).toContain("mbDropdownHtml('tcwhen'")   // the relative-date dropdown, in the menu
+  expect(js).toContain("data-cal-range=")   // and the relative ranges, in the same popup
 })
 
 test("the picker can't be set to a future date (max = today)", () => {
   expect(js).toContain("function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }")
 })
 
-test("the preset dropdown and the exact date are mutually exclusive: picking one clears the other", () => {
-  expect(js).toContain("tcState.date = v; tcState.customDate = ''")                       // preset clears the exact date
+test("the preset range and the exact date are mutually exclusive: picking one clears the other", () => {
+  const rng = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-range]')"), js.indexOf("pop.querySelectorAll('[data-cal-pick]')"))
+  expect(rng).toContain("tcState.customDate = ''")                                        // a range clears the exact date
+  expect(rng).toContain("tcState.date === v ? 'all' : v")                                 // and clears itself when tapped again
   const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
   expect(pick).toContain("tcState.customDate = b.getAttribute('data-cal-pick')")
   expect(pick).toContain("tcState.date = 'all'")                                           // and a day clears the preset
