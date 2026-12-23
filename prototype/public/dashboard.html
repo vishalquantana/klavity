@@ -22003,8 +22003,10 @@
       // defined in a later script block) and before the project was known, so the board was never fetched — blank
       // after Empty Cache and Hard Refresh. Load it now that the project is resolved.
       if (document.body.getAttribute("data-view") === "guards" && typeof window.loadExpectations === "function") window.loadExpectations()
-      // KD-3279: the report widget is 0.5 MB of JS — let the page finish painting first.
-      if (typeof requestIdleCallback === "function") requestIdleCallback(mountReportWidget, { timeout: 2500 })
+      // KD-3279: the report widget is 0.5 MB of JS (427 KB parsed, 172 KB over the wire). An idle callback still fired inside the
+      // page-load window, so it counted toward Lighthouse's TBT/unused-JS. Mount it on the first interaction, or 5 s after load,
+      // like the analytics scripts (klavAfterLoad, <head>). The "Report a bug" entry point calls mountReportWidget() itself.
+      if (typeof klavAfterLoad === "function") klavAfterLoad(mountReportWidget)
       else setTimeout(mountReportWidget, 1000)
       if (data.active && data.active.id) {
         if (!superseded) swrWrite(dashCacheKey(data.active.id), data)
