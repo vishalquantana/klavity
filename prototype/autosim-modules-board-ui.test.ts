@@ -789,6 +789,58 @@ test("the credentials table is banded with a tinted head, and carries no outer f
   expect(rule(".cr-table tbody tr:nth-child(even) td")).toContain("background:rgba(99,102,241")
 })
 
+// ── the credentials header: three kinds of thing, not one paragraph ──────────────────────────
+const credHead = () => js.slice(js.indexOf("function drawCreds()"), js.indexOf("(!rows.length ?"))
+test("the panel heading leads with a glyph and its count, like every other panel", () => {
+  const src = credHead()
+  expect(src).toContain("mbSvg(IC.key, 16)")
+  expect(src).toContain("Configured Keys &amp; Logins")
+  expect(src).toContain("<span class=\"cr-n\">' + rows.length")
+  expect(rule(".cr-n")).toContain("border-radius:999px")
+})
+test("'Verify a login' is a button beside the filters, not a link inside the sentence", () => {
+  const src = credHead()
+  // The anchor must sit in .cr-filters. Inside .cr-note it wrapped mid-sentence and read as
+  // an accident; the whole point of the rearrangement is that an action looks like one.
+  const note = src.slice(src.indexOf('class="cr-note"'), src.indexOf('class="cr-filters"'))
+  expect(note).not.toContain("<a ")
+  expect(src.indexOf('class="cr-verify"')).toBeGreaterThan(src.indexOf('class="cr-filters"'))
+  expect(src).toContain("Verify a login")
+  expect(src).toContain("/autosims/auth?project=")
+  const v = rule(".cr-verify")
+  expect(v).toContain("height:40px")                       // same height as the dropdowns beside it
+  expect(rule(".mb-dd-btn")).toContain("height:40px")
+  expect(v).toContain("color:var(--indigo)")
+})
+test("the policy note is one sentence of running text, so its words keep normal spacing", () => {
+  // It was a flex row once. Flex makes every text run its own item, so the 8px gap landed
+  // between "Shared" and the word after it and the line read as broken.
+  const n = rule(".cr-note")
+  expect(n).not.toContain("display:flex")
+  expect(n).not.toContain("gap:")
+  expect(rule(".cr-sep")).toContain("display:inline-block")   // the dot separates, inline
+  expect(rule(".cr-sep")).toContain("margin:0 8px")
+  const src = credHead()
+  expect(src).toContain("Encrypted on save, never shown again")
+  expect(src).toContain("<b>Shared</b> credentials work in every module")
+})
+test("a member's read-only notice is its own strip, not a clause on the policy sentence", () => {
+  const src = credHead()
+  expect(src).toContain("cr-locked")
+  expect(src).toContain("mbSvg(IC.lock, 14)")
+  expect(src).toContain("Only project admins can add or change credentials.")
+  const note = src.slice(src.indexOf('class="cr-note"'), src.indexOf('class="cr-filters"'))
+  expect(note).not.toContain("Only project admins")        // never appended to the sentence
+  expect(rule(".cr-locked")).toContain("border-radius:8px")
+})
+test("the title block and the controls share one row and align on both edges", () => {
+  expect(rule(".cr-head")).toContain("align-items:flex-end")
+  expect(rule(".cr-head")).toContain("justify-content:space-between")
+  expect(rule(".cr-head")).toContain("flex-wrap:wrap")      // the controls drop below on a narrow page
+  expect(rule(".cr-head-l")).toContain("min-width:0")
+  expect(rule(".cr-filters")).toContain("align-items:center")
+})
+
 test("the legend shows four groups and scrolls, so a many-group module cannot stretch the card", () => {
   const l = rule(".md-legend")
   expect(l).toContain("max-height:calc(var(--md-legend-row) * 4)")
@@ -835,21 +887,65 @@ test("hiding the heading does not touch the browser tab title", () => {
 // These helpers read module-scope state (cur, tcState), so they are driven through a sandbox
 // rather than the shared extractor above.
 const tcSandbox = (cur: any, tcState: any, sel: Record<string, boolean> = {}) => {
-  const names = ["tcFiltered", "tcGroupsOf", "tcGroupSummary", "tcGroupedHtml", "tcFlatHtml", "tcTableHtml"]
-  const src = ["var TC_PAGE = 20;", decl("var IC = {"), decl("function mbSvg("), decl("function tcRowMenuHtml("),
+  const names = ["tcGroupMatches", "tcFiltered", "tcGroupsOf", "tcGroupSummary", "tcGroupedHtml", "tcFlatHtml", "tcTableHtml",
+    "tcCode", "tcCatKey", "tcHostOf", "tcEnvLabel", "tcEnvLine", "tcPassRate", "tcRateCellHtml", "tcCredCellHtml"]
+  const src = ["var TC_PAGE = 20;", decl("var TC_CATS = ", "[", "]"), decl("var IC = {"), decl("function mbSvg("), decl("function tcRowMenuHtml("),
     `var tcSel = ${JSON.stringify(sel)}`, "function groupName(id){return (cur.groups.find(g=>g.id===id)||{}).name||''}",
-    decl("function tcSelBarHtml("), decl("function tcSelected("), decl("function tcCsv("),
+    decl("function tcSelBarHtml("), decl("function tcSelected("), decl("function tcCsv("), decl("function ago("),
+    decl("function credOf("),
     ...names.map((n) => decl("function " + n + "("))].join("\n")
-  return new Function("esc", "fmtDate", "navLink", "ui", "cur", "tcState", "CATEGORY", "tcDateCutoff", "tcCustomDateRange", "categoryLabel", "credOf", "pager",
+  return new Function("esc", "fmtDate", "navLink", "ui", "cur", "tcState", "CATEGORY", "tcDateCutoff", "tcCustomDateRange", "categoryLabel", "pager",
     src + "; return Object.assign({tcSelBarHtml,tcSelected,tcCsv},{" + names.join(",") + "})")(esc, fmtDate, navLink, () => "", cur, tcState,
-    { functional: "Functional" }, () => null, () => null, () => "Functional", () => null, () => "<nav></nav>") as any
+    { functional: "Functional" }, () => null, () => null, () => "Functional", () => "<nav></nav>") as any
 }
 const tc = (id: string, groupId: string | null, trails = 1) => ({ id, name: "Case " + id, description: "", groupId,
   status: "active", category: "functional", startUrl: "https://x.test/" + id, trailCount: trails,
-  requirementId: null, testAccountId: null, createdAt: 1, updatedAt: 1 })
+  requirementId: null, testAccountId: null, createdAt: 1, updatedAt: 1,
+  seq: 0, runsFinished: 0, runsPassed: 0, lastRunAt: null })
 const tcCur = (testCases: any[], groups: any[] = [{ id: "g1", name: "Checkout" }, { id: "g2", name: "Auth" }]) =>
   ({ project: { id: "asp_x" }, projectId: "p", groups, testCases, accounts: [] })
 const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", date: "all", customDate: "", page: 1, view: "grouped", collapsed: {}, ...o })
+
+// ── the search box searches groups too, as it says it does ──────────────────────────────────
+test("searching a group's name returns that group's test cases", () => {
+  // The box says "Search test cases or groups…". It used to match only a test case's own name
+  // and description, so typing a group's name returned nothing at all.
+  const rows = [tc("a", "g1"), tc("b", "g1"), tc("c", "g2"), tc("d", null)]
+  const T = tcSandbox(tcCur(rows), tcSt({ q: "Checkout" }))
+  expect(T.tcFiltered().map((t: any) => t.id)).toEqual(["a", "b"])
+  expect(T.tcGroupsOf(T.tcFiltered()).map((g: any) => [g.name, g.rows.length])).toEqual([["Checkout", 2]])
+})
+test("the group search is case-insensitive and matches part of the name", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g2")]), tcSt({ q: "CHECK" }))
+  expect(T.tcFiltered().map((t: any) => t.id)).toEqual(["a"])
+})
+test("'Ungrouped' is a label on screen, so it is searchable like any other section", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", null)]), tcSt({ q: "ungrouped" }))
+  expect(T.tcFiltered().map((t: any) => t.id)).toEqual(["b"])
+})
+test("a test case still matches on its own name, and a miss is still a miss", () => {
+  const rows = [tc("a", "g1"), tc("b", "g2")]
+  expect(tcSandbox(tcCur(rows), tcSt({ q: "Case b" })).tcFiltered().map((t: any) => t.id)).toEqual(["b"])
+  expect(tcSandbox(tcCur(rows), tcSt({ q: "nothing here" })).tcFiltered()).toEqual([])
+})
+test("the group filter still narrows a group-name search, rather than being overridden by it", () => {
+  // Searching "Checkout" matches g1; the dropdown pinned to g2 must still win and show nothing.
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("c", "g2")]), tcSt({ q: "Checkout", group: "g2" }))
+  expect(T.tcFiltered()).toEqual([])
+})
+test("a missing description no longer makes 'undefined' match every test case", () => {
+  // `t.name + ' ' + t.description` stringified a null description to "undefined".
+  const rows = [{ ...tc("a", "g1"), description: null }, { ...tc("b", "g2"), description: undefined }]
+  expect(tcSandbox(tcCur(rows), tcSt({ q: "undefined" })).tcFiltered()).toEqual([])
+  expect(tcSandbox(tcCur([{ ...tc("a", "g1"), description: "pays by card" }]), tcSt({ q: "by card" }))
+    .tcFiltered().map((t: any) => t.id)).toEqual(["a"])   // a real description still matches
+})
+test("a group whose id collides with an Object property does not match every query", () => {
+  // The match set is keyed by group ID. On a plain {} the lookup walks the prototype, so a
+  // group id of "constructor" would come back truthy for every query and show its rows always.
+  const T = tcSandbox(tcCur([tc("a", "constructor")], [{ id: "constructor", name: "Checkout" }]), tcSt({ q: "zzz" }))
+  expect(T.tcFiltered()).toEqual([])
+})
 
 test("grouped view splits the test cases into their groups, ungrouped last", () => {
   const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", null), tc("c", "g2"), tc("d", "g1")]), tcSt())
@@ -1069,10 +1165,11 @@ test("the search is the same width in both views, which a flexible one could nev
   expect(rule(".tc-bar input[type=search]")).toContain("flex:0 0 272px")
   expect(rule(".tc-bar input[type=search]")).not.toContain("flex:1 1 1")
 })
-test("the dropdowns take the leftover space, so the bar never ends in a gap", () => {
-  // With the search pinned, the slack has to land somewhere. On the dropdowns it reads as layout;
-  // collected at the end of the bar it reads as a hole — which is what it looked like.
-  expect(rule(".tc-bar .mb-dd")).toContain("flex:1 1 130px")
+test("the controls take the leftover space, so the bar never ends in a gap", () => {
+  // With the search pinned, the slack has to land somewhere. Spread across the controls it
+  // reads as layout; collected at the end of the bar it reads as a hole — which is how it looked.
+  // It is now one rule over all of them, because they also have to come out equal to each other.
+  expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("flex:1 1 120px")
   expect(rule(".tc-bar .mb-dd .mb-dd-btn")).toContain("width:100%")
   // nothing pushes the overflow button away from the controls any more
   expect(CSS.filter((r: string) => r.includes(".tc-bar") && r.includes("margin-left:auto"))).toEqual([])
@@ -1236,7 +1333,244 @@ test("each tab carries the design's own glyph, and the label matches its casing"
 })
 
 
+// ── the list's columns, as the Figma lays them out ──────────────────────────────────────────
+test("the list heads the six design columns, in order", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const head = T.tcTableHtml(T.tcFiltered(), false)
+  const ths = [...head.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]).filter(Boolean)
+  expect(ths).toEqual(["Test case &amp; ID", "Start URL &amp; environment", "Login credentials",
+    "Status", "AutoSims pass rate", "Actions / Run"])
+})
+test("the name owns the first line; the id and its chips are one meta line beneath", () => {
+  const T = tcSandbox(tcCur([{ ...tc("a", "g1"), seq: 7, requirementId: "req_1" }]), tcSt())
+  const html = T.tcTableHtml(T.tcFiltered(), false)
+  const cell = html.slice(html.indexOf('class="tc-c-name"'), html.indexOf('class="tc-c-url"'))
+  // Name alone on line one: a chip sharing it pushed a wrapping name around and read as clutter.
+  const nameRow = cell.slice(cell.indexOf("tc-name-row"), cell.indexOf("tc-meta"))
+  expect(nameRow).toContain("Case a")
+  expect(nameRow).not.toContain("tc-cat")
+  expect(nameRow).not.toContain("asp-ai")
+  // Line two, in order: id, then category, then the AI badge.
+  const meta = cell.slice(cell.indexOf("tc-meta"))
+  expect(meta).toContain("#TC-007")
+  expect(meta).toContain("Functional")
+  expect(meta).toContain("asp-ai")
+  expect(meta.indexOf("#TC-007")).toBeLessThan(meta.indexOf("tc-cat"))
+  expect(meta.indexOf("tc-cat")).toBeLessThan(meta.indexOf("asp-ai"))
+  expect(rule(".tc-meta")).toContain("display:flex")
+})
+test("each category has its own tint, and an unknown one cannot emit a dead class", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  for (const c of ["functional", "smoke", "regression", "api"]) {
+    expect(T.tcCatKey(c)).toBe(c)
+    expect(rule(".tc-cat-" + c)).toContain("background:")      // every category is actually styled
+  }
+  expect(T.tcCatKey("made-up")).toBe("functional")
+  expect(T.tcCatKey(undefined)).toBe("functional")
+  // The four tints must differ, or the colour is not telling anyone anything.
+  const tints = ["functional", "smoke", "regression", "api"].map((c) => rule(".tc-cat-" + c))
+  expect(new Set(tints).size).toBe(4)
+})
+test("in the meta line the AI badge is as quiet as the chip beside it, not the headline badge", () => {
+  // .asp-ai is a solid gradient pill, which is right on the detail page's H1 and far too loud
+  // in a row of small grey meta. Scoped override, so the headline badge is untouched.
+  expect(rule(".tc-meta .asp-ai")).toContain("border-radius:4px")
+  expect(rule(".tc-meta .asp-ai")).not.toContain("linear-gradient")
+  expect(rule(".asp-ai")).toContain("linear-gradient")        // the headline badge keeps it
+})
+test("the URL cell carries the environment the host names, and nothing when it names none", () => {
+  const T = tcSandbox(tcCur([{ ...tc("a", "g1"), startUrl: "https://qa2.px4app.com/x" }]), tcSt())
+  expect(T.tcEnvLine({ startUrl: "https://qa2.px4app.com/x" })).toBe("QA \u00b7 qa2.px4app.com")
+  expect(T.tcEnvLine({ startUrl: "https://staging.quantana.com.au/y" })).toBe("Staging \u00b7 staging.quantana.com.au")
+  expect(T.tcEnvLine({ startUrl: "http://localhost:3000/z" })).toBe("Local \u00b7 localhost")
+  // An unrecognised host gets the host alone. Calling it "Production" would be a guess, and a
+  // wrong one would tell someone they are pointed at prod when they are not.
+  expect(T.tcEnvLine({ startUrl: "https://app.acme.io/z" })).toBe("app.acme.io")
+  expect(T.tcEnvLabel("app.acme.io")).toBe("")
+  expect(T.tcEnvLine({ startUrl: "not a url" })).toBe("")
+  expect(T.tcTableHtml(T.tcFiltered(), false)).toContain("QA \u00b7 qa2.px4app.com")
+})
+test("a missing start URL still says so, rather than showing an empty environment", () => {
+  const T = tcSandbox(tcCur([{ ...tc("a", "g1"), startUrl: null }]), tcSt())
+  const html = T.tcTableHtml(T.tcFiltered(), false)
+  expect(html).toContain("Not set")
+  expect(html).not.toContain('class="tc-env"')
+})
+test("pass rate is passed over finished, and never-run is words rather than nought per cent", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  expect(T.tcPassRate({ runsFinished: 25, runsPassed: 24 })).toMatchObject({ pct: 96, tone: "good" })
+  expect(T.tcPassRate({ runsFinished: 20, runsPassed: 15 })).toMatchObject({ pct: 75, tone: "warn" })
+  expect(T.tcPassRate({ runsFinished: 16, runsPassed: 8 })).toMatchObject({ pct: 50, tone: "bad" })
+  // The whole point: nobody running a test case is not the same as it failing.
+  expect(T.tcPassRate({ runsFinished: 0, runsPassed: 0 })).toBe(null)
+  expect(T.tcRateCellHtml({ runsFinished: 0, runsPassed: 0, trailCount: 2 })).toContain("Not run yet")
+  expect(T.tcRateCellHtml({ runsFinished: 0, runsPassed: 0, trailCount: 0 })).toContain("No AutoSims")
+  expect(T.tcRateCellHtml({ runsFinished: 0, runsPassed: 0, trailCount: 0 })).not.toContain("0%")
+})
+test("the pass-rate bar is as wide as the rate it reports", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const cell = T.tcRateCellHtml({ runsFinished: 25, runsPassed: 24, trailCount: 1 })
+  expect(cell).toContain("96% pass")
+  expect(cell).toContain('style="width:96%"')      // the bar cannot drift from the number
+  expect(cell).toContain("24/25 runs")
+  expect(cell).toContain("tcr-good")
+})
+test("the credentials cell says which kind of login, or that there is none", () => {
+  const withCred = (acc: any, shape: string) => {
+    const cur = { ...tcCur([{ ...tc("a", "g1"), testAccountId: acc }]), accounts: [
+      { id: "ac1", name: "staging_qa", displayName: "Staging QA", authShape: shape }] }
+    return tcSandbox(cur, tcSt()).tcCredCellHtml({ testAccountId: acc })
+  }
+  expect(withCred("ac1", "password")).toContain("Staging QA")
+  expect(withCred("ac1", "password")).toContain("(Encrypted)")   // a stored secret says so
+  expect(withCred("ac1", "otp")).toContain("Staging QA")
+  expect(withCred("ac1", "otp")).not.toContain("(Encrypted)")    // a one-time code is not stored
+  expect(withCred(null, "password")).toContain("None (Public)")
+})
+test("the last column is the run: when it last ran, a play button, then the menu", () => {
+  const T = tcSandbox(tcCur([{ ...tc("a", "g1"), lastRunAt: Date.now() - 16 * 60000 }]), tcSt())
+  const html = T.tcTableHtml(T.tcFiltered(), false)
+  const cell = html.slice(html.indexOf("tc-run-acts"))
+  expect(cell).toContain("16 min ago")
+  expect(cell.indexOf("tc-lastrun")).toBeLessThan(cell.indexOf("data-tc-play"))
+  expect(cell.indexOf("data-tc-play")).toBeLessThan(cell.indexOf("data-tc-menu"))
+  // never run: an em dash, not a date and not "just now"
+  const never = tcSandbox(tcCur([tc("b", "g1")]), tcSt())
+  expect(never.tcTableHtml(never.tcFiltered(), false)).toContain(">\u2014<")
+})
+test("the row's play button is a placeholder too, and does not call the API", () => {
+  const src = js.slice(js.indexOf("host.querySelectorAll('[data-tc-play]')"), js.indexOf("host.querySelectorAll('[data-tc-run]')"))
+  expect(src).toContain("toast(")
+  expect(src).not.toContain("api(")
+})
+test("the flat view's Group picker is capped, so the row menu is never pushed off the edge", () => {
+  // Measured at 1400px: uncapped, the select sized to its longest group name and the table
+  // overflowed by 47px, clipping the overflow menu. Capped, the overflow is 0.
+  expect(rule(".tc-table select[data-move]")).toContain("max-width:150px")
+})
+test("created and updated are still reachable now that their columns are gone", () => {
+  const T = tcSandbox(tcCur([{ ...tc("a", "g1"), seq: 3, createdAt: Date.parse("2026-11-26"), updatedAt: Date.parse("2026-12-20") }]), tcSt())
+  const html = T.tcTableHtml(T.tcFiltered(), false)
+  expect(html).toContain('title="Created ')
+  expect(html).toContain("Updated ")
+  expect(html).not.toContain("<th>Created</th>")
+})
+
+// ── wiring: every data-tc-* the markup emits must actually be bound ─────────────────────────
+test("every data-tc-* hook the markup renders has a handler bound to that same name", () => {
+  // "View all in this group" was dead because the markup emitted data-tc-all while the handler
+  // bound [data-tc-more]. Nothing failed — the button simply did nothing. This compares the two
+  // sets so the next rename that only lands on one side is caught here instead of in the UI.
+  const emitted = new Set([...js.matchAll(/data-(tc-[a-z]+)="/g)].map((m) => m[1]))
+  const bound = new Set([...js.matchAll(/\[data-(tc-[a-z]+)\]/g)].map((m) => m[1]))
+  const unbound = [...emitted].filter((a) => !bound.has(a)).sort()
+  expect(unbound).toEqual([])
+  expect(emitted.has("tc-all")).toBe(true)     // the one that was broken
+  expect(bound.has("tc-all")).toBe(true)
+})
+test("View all in this group switches to the flat view, filtered to that group", () => {
+  const src = js.slice(js.indexOf("querySelectorAll('[data-tc-all]')"), js.indexOf("querySelectorAll('[data-move]')"))
+  expect(src).toContain("getAttribute('data-tc-all')")
+  expect(src).toContain("tcState.view = 'flat'")
+  expect(src).toContain("tcState.page = 1")
+  expect(src).toContain("drawTestCases(")
+  expect(src).not.toContain("data-tc-more")
+})
+test("the Ungrouped section's 'view all' filters to ungrouped, not to a group that does not exist", () => {
+  const T = tcSandbox(tcCur(Array.from({ length: 25 }, (_, i) => tc("u" + i, null))), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  expect(html).toContain('data-tc-all="none"')    // 'none' is what tcFiltered reads for ungrouped
+})
+
+// ── the toolbar: one equal set of controls ──────────────────────────────────────────────────
+test("the controls after the search and the layout toggle are all one width", () => {
+  // Measured in the browser at 1400px: grouped 136/136/136/136, flat 171/171/171.
+  // Identical flex AND identical min-width is what makes them equal rather than just flexible.
+  const r = rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")
+  expect(r).toContain("flex:1 1 120px")
+  expect(r).toContain("min-width:100px")
+  expect(r).toContain("height:40px")
+  // It has to be declared after .tc-bar .btn, which pins flex-shrink:0 at equal specificity —
+  // declared before it, the button alone refused to shrink and broke the set.
+  const mine = CSS.findIndex((x) => x.startsWith("#aspRoot .tc-bar>.mb-dd,"))
+  const pin = CSS.findIndex((x) => x.startsWith("#aspRoot .tc-bar .btn{"))
+  expect(pin).toBeGreaterThan(-1)
+  expect(mine).toBeGreaterThan(pin)
+  // The room comes from the layout toggle's padding, NOT from the search box: the search has
+  // to stay the same width in both views, which a flexible one could never be.
+  expect(rule(".tc-bar input[type=search]")).toContain("flex:0 0 272px")
+  expect(rule(".tc-bar .mb-seg")).toContain("flex:0 1 auto")
+})
+
+// ── the list's column headings ──────────────────────────────────────────────────────────────
+test("the list's headings follow the Figma spec exactly, #64748B included", () => {
+  const r = rule(".tc-table th")
+  expect(r).toContain("font:700 12px var(--body)")
+  expect(r).toContain("letter-spacing:0")
+  expect(r).toContain("color:#64748B")
+  // the base rule it overrides is still there for every other table in the view
+  expect(rule("th")).toContain("color:var(--paper-faint)")
+  expect(rule("th")).toContain("text-transform:uppercase")
+})
+test("the ink is on the values, not the headings: a heading never outranks the row under it", () => {
+  // A column heading labels the column; the value is the thing you came to read. Heading in
+  // the Figma's grey, every primary value in full ink — the one rule this list's colour follows.
+  const heading = rule(".tc-table th")
+  for (const sel of [".tc-c-url .asp-url", ".tc-cred", ".tc-cred-none", ".tc-rate-none"])
+    expect(rule(sel)).toContain("color:var(--paper)")
+  expect(heading).not.toContain("color:var(--paper)")
+  // The second line of a cell stays the quieter layer, exactly as the Figma has it: the
+  // environment under the URL, "(Encrypted)" after the name, the run count under the rate.
+  for (const sel of [".tc-env", ".tc-cred i", ".tc-rate-runs", ".tc-code", ".tc-lastrun"])
+    expect(rule(sel)).toContain("var(--paper-faint)")
+})
+
 // ── the group header bar ─────────────────────────────────────────────────────────────────────
+test("every section offers Run Group, Ungrouped included, after Add Test case", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1"), tc("b", "g2"), tc("c", null)]), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  expect((html.match(/data-tc-run=/g) || []).length).toBe(3)
+  for (const key of ["g1", "g2", "_none"]) expect(html).toContain('data-tc-run="' + key + '"')
+  // Figma order: Add Test case leads, Run Group follows.
+  const bar = html.slice(html.indexOf("tc-group-acts"), html.indexOf("table-wrap"))
+  expect(bar.indexOf("data-tc-add")).toBeLessThan(bar.indexOf("data-tc-run"))
+  expect(bar).toContain(">Add Test case</button>")
+  expect(bar).toContain(">Run Group</button>")
+})
+test("the two section buttons are one button twice, told apart by their glyph alone", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  const btn = (cls: string) => { const at = html.indexOf('class="' + cls + '"'); return html.slice(at, html.indexOf("</button>", at)) }
+  expect(btn("tc-gbtn")).toContain("<svg")                 // Add Test case has a plus glyph
+  expect(btn("tc-gbtn tc-run")).toContain("<svg")
+  expect(btn("tc-gbtn tc-run")).toContain('title="Run every test case in Checkout"')
+  // Both carry .tc-gbtn, so they cannot drift apart in height, radius, border or weight —
+  // the design makes no distinction between them except the colour of the glyph.
+  const base = rule(".tc-gbtn")
+  expect(base).toContain("height:34px")
+  expect(base).toContain("border-radius:10px")
+  expect(base).toContain("background:var(--ink-2)")
+  expect(base).toContain("color:var(--paper)")
+  expect(rule(".tc-run")).toBe("")                          // no competing box of its own
+  expect(rule(".tc-run svg")).toContain("color:var(--indigo)")
+  expect(rule(".tc-run svg")).toContain("fill:currentColor")  // the design's triangle is solid
+})
+test("a group name with markup in it cannot escape the Run group title", () => {
+  const T = tcSandbox(tcCur([tc("a", "gX")], [{ id: "gX", name: '"><img src=x onerror=alert(1)>' }]), tcSt())
+  const html = T.tcGroupedHtml(T.tcFiltered())
+  expect(html).not.toContain("<img src=x")
+  expect(html).toContain("&lt;img src=x")
+})
+test("Run group is a placeholder for now, and says so rather than failing silently", () => {
+  // STATIC: there is no run-a-whole-group endpoint yet. The handler must exist (a dead button
+  // reads as broken) but must not call the API, which would 404 or run the wrong thing.
+  const src = js.slice(js.indexOf("host.querySelectorAll('[data-tc-run]')"), js.indexOf("host.querySelectorAll('[data-tc-add]')"))
+  expect(src).toContain("b.onclick = function ()")
+  expect(src).toContain("toast(")
+  expect(src).not.toContain("api(")
+  expect(src).not.toContain("refreshTab")
+})
+
 test("the count sits beside the group name, not adrift at the far edge", () => {
   const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
   const html = T.tcGroupedHtml(T.tcFiltered())

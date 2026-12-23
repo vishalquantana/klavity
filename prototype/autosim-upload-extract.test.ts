@@ -338,8 +338,10 @@ test("test case list: AI badge for document-created test cases; Edit/Delete in t
   // The row markup moved into tcTableHtml (shared by the grouped and flat views) and its two icon
   // buttons became one overflow menu. Both actions are still on every row.
   const rows = helper("tcTableHtml")
-  expect(rows).toContain("var ai = t.requirementId ? ' <span class=\"asp-ai\"")
-  expect(rows).toContain('class="asp-tc-acts"')
+  // The badge lost its leading space when the name cell became a flex row with a gap; it is
+  // still conditional on requirementId and still an .asp-ai chip.
+  expect(rows).toContain('var ai = t.requirementId ? \'<span class="asp-ai"')
+  expect(rows).toContain("asp-tc-acts")
   const menu = helper("tcRowMenuHtml")
   expect(menu).toContain("data-tedit=")
   expect(menu).toContain("data-tdel=")

@@ -1578,8 +1578,9 @@ export async function applySchema(c: Client) {
   if (needCol("test_accounts", "autosim_project_id")) await c.execute("ALTER TABLE test_accounts ADD COLUMN autosim_project_id TEXT").catch((e: any) =>
     console.warn("test_accounts.autosim_project_id ALTER skipped:", e?.message || e))
   // Per-workspace module number, shown on the Modules board as MOD-001. Assigned in creation order
-  // and never reused, so deleting a module leaves the others' numbers where they were — a number in
-  // a ticket keeps pointing at the same module. Backfilled once, by created_at.
+  // as MAX+1, so deleting a module leaves the others' numbers where they were — a number in a
+  // ticket keeps pointing at the same module. (Deleting the highest-numbered module does free its
+  // number for the next create; every other number stays retired.) Backfilled once, by created_at.
   if (needCol("autosim_projects", "seq")) {
     await c.execute("ALTER TABLE autosim_projects ADD COLUMN seq INTEGER").catch((e: any) =>
       console.warn("autosim_projects.seq ALTER skipped:", e?.message || e))
@@ -1595,6 +1596,24 @@ export async function applySchema(c: Client) {
            AND (b.created_at < autosim_projects.created_at
                 OR (b.created_at = autosim_projects.created_at AND b.id <= autosim_projects.id)))
       WHERE seq IS NULL`).catch((e: any) => console.warn("autosim_projects.seq backfill skipped:", e?.message || e))
+  }
+  // Per-module test case number, shown in the list as #TC-001. Same contract as the module number
+  // above: creation order, assigned at INSERT as MAX+1. Scoped to the autosim project, so each
+  // module counts from 1 and a number is only ambiguous across modules.
+  if (needCol("autosim_test_cases", "seq")) {
+    await c.execute("ALTER TABLE autosim_test_cases ADD COLUMN seq INTEGER").catch((e: any) =>
+      console.warn("autosim_test_cases.seq ALTER skipped:", e?.message || e))
+  }
+  const tcUnnumbered = await c.execute("SELECT 1 FROM autosim_test_cases WHERE seq IS NULL LIMIT 1")
+    .catch((e: any) => { console.warn("autosim_test_cases.seq probe skipped:", e?.message || e); return null })
+  if (tcUnnumbered?.rows.length) {
+    await c.execute(`UPDATE autosim_test_cases SET seq = (
+        SELECT COUNT(*) FROM autosim_test_cases b
+         WHERE b.project_id = autosim_test_cases.project_id
+           AND b.autosim_project_id IS autosim_test_cases.autosim_project_id
+           AND (b.created_at < autosim_test_cases.created_at
+                OR (b.created_at = autosim_test_cases.created_at AND b.id <= autosim_test_cases.id)))
+      WHERE seq IS NULL`).catch((e: any) => console.warn("autosim_test_cases.seq backfill skipped:", e?.message || e))
   }
   // The user's own free-text "Reference name" (any charset). `name` stays the sanitized a-z0-9_- lookup
   // key {{cred:<name>:field}} placeholders are resolved by — existing rows' name already satisfies that

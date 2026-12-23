@@ -33,10 +33,16 @@ test("CATEGORY carries the ticket's exact labels: Functional, Smoke, Regression,
 })
 
 // ── Table: a Category column + pill, and the filter actually applied ─────────────────────────────
-test("test case table: a Category column heads the table and every row shows a category pill", () => {
+test("test case table: every row shows a category pill, now inline beside the name", () => {
   const rows = helper("tcFiltered") + helper("tcTableHtml")
-  expect(rows).toContain("<th>Category</th>")
-  expect(rows).toContain("'<td><span class=\"asp-pill\">' + esc(categoryLabel(t.category)) + '</span></td>' +")
+  // The Figma list has no Category COLUMN: the pill moved into the name cell. Every row still
+  // shows its category, which is the guarantee this test exists for — only its place changed.
+  expect(rows).not.toContain("<th>Category</th>")
+  expect(rows).toContain("esc(categoryLabel(t.category))")
+  // It is now its own chip in the meta line under the name, tinted per category.
+  expect(rows).toContain('class="tc-cat tc-cat-')
+  expect(rows).toContain("tcCatKey(t.category)")
+  expect(rows.indexOf("tc-name-row")).toBeLessThan(rows.indexOf("tc-cat"))
 })
 
 test("the category filter is actually applied to the row list, defaulting an uncategorized row to functional", () => {

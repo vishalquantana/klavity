@@ -384,14 +384,27 @@
     // A FIXED width, not flex: Grouped View carries an extra "Collapse all" button, so a flexible
     // search would be ~115px narrower there than in Flat Table View. It is the one control people
     // compare between the two views, so it is the one that is pinned.
+    // Fixed, not flexible: the search box must be the SAME width in both views, and a flexible
+    // one could never be — the two views hold a different number of controls beside it.
     '#aspRoot .tc-bar input[type=search]{flex:0 0 272px;min-width:0}',
     // The dropdowns take up whatever is left, so the difference between the two views lands on
     // them rather than as a gap at the end of the bar.
-    '#aspRoot .tc-bar .mb-dd{flex:1 1 130px;min-width:120px}',
     '#aspRoot .tc-bar .mb-dd .mb-dd-btn{width:100%}',
     '#aspRoot .tc-bar>select{flex:0 1 auto;min-width:0;max-width:150px}',
-    '#aspRoot .tc-bar .mb-seg{flex-shrink:0}',
+    // The toggle yields its padding so the four controls after it can be equal on one row.
+    // Its labels stay whole; only the slack around them goes.
+    '#aspRoot .tc-bar .mb-seg{flex:0 1 auto;min-width:0}',
+    '#aspRoot .tc-bar .mb-seg button{padding-left:10px;padding-right:10px}',
     '#aspRoot .tc-bar .btn{flex-shrink:0;white-space:nowrap}',
+    // Every control after the search box and the layout toggle is one equal division of the
+    // space left over: both dropdowns, the date field and Collapse all. Identical flex and
+    // identical min-width is what makes them equal rather than merely flexible — and this
+    // block must sit AFTER .tc-bar .btn above, which pins flex-shrink:0 at equal specificity.
+    '#aspRoot .tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn{flex:1 1 120px;min-width:100px;height:40px}',
+    '#aspRoot .tc-bar>.btn{justify-content:center;text-align:center;overflow:hidden;padding:0 10px}',
+    // The date field is a shell around its button; the button has to fill it or the field
+    // would be the right width with the wrong-sized control inside it.
+    '#aspRoot .tc-bar>.tc-date .tc-date-btn{width:100%;justify-content:center}',
     // Our own date field and month grid: an <input type=date> opens the OS picker, which no
     // stylesheet can reach, so it always looks like a different product than the page around it.
     '#aspRoot .tc-date{position:relative;display:inline-flex;flex-shrink:0}',
@@ -461,17 +474,85 @@
     '[data-theme="dark"] #aspRoot .tc-selbar button:not(.tc-selbar-x){color:var(--ink)}',
     // "+ Add test case" sits with the group's own actions.
     '#aspRoot .tc-group-acts .btn-sm{padding:5px 11px;font-size:12px}',
+    // The two section buttons are one button, twice: same white card, same border, same weight.
+    // The design distinguishes them by glyph alone, so the styling must not reintroduce a
+    // difference the design does not make.
+    '#aspRoot .tc-gbtn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--ink-2);color:var(--paper);font:600 13px var(--body);cursor:pointer;white-space:nowrap}',
+    '#aspRoot .tc-gbtn:hover{border-color:var(--paper-faint)}',
+    '#aspRoot .tc-gbtn svg{flex-shrink:0}',
+    // mbSvg draws stroke-only; the design's play triangle is solid, so fill it here.
+    '#aspRoot .tc-run svg{color:var(--indigo);fill:currentColor}',
+    // ── the test case list's cells ────────────────────────────────────────────────────────
+    '#aspRoot .tc-table td{vertical-align:top;padding-top:12px;padding-bottom:12px}',
+    // Name, category and the AI badge share a line and wrap together; the ID sits under them.
+    '#aspRoot .tc-name-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px}',
+    '#aspRoot .tc-c-name{min-width:230px;max-width:360px}',
+    '#aspRoot .tc-name-row a{font-weight:600}',
+    // One quiet meta line under the name: id, category, AI. Small and low-contrast, so it
+    // labels the name rather than competing with it.
+    '#aspRoot .tc-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px}',
+    '#aspRoot .tc-code{font:600 10.5px var(--mono);color:var(--paper-faint);letter-spacing:.04em}',
+    '#aspRoot .tc-cat{font:600 9.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;border-radius:4px;padding:2px 6px;white-space:nowrap}',
+    // PLACEHOLDER PALETTE — one tint per category so they are told apart at a glance. Swap these
+    // four for the Figma's own values when they arrive; nothing else needs to change.
+    '#aspRoot .tc-cat-functional{background:rgba(25,20,15,.07);color:var(--paper-dim)}',
+    '#aspRoot .tc-cat-smoke{background:rgba(217,119,6,.12);color:#b45309}',
+    '#aspRoot .tc-cat-regression{background:rgba(99,102,241,.12);color:var(--indigo)}',
+    '#aspRoot .tc-cat-api{background:rgba(13,148,136,.12);color:#0f766e}',
+    // The solid gradient badge is right on the detail page's headline, but in a row of quiet
+    // meta it shouted over the category chip beside it. Same geometry as that chip here.
+    '#aspRoot .tc-meta .asp-ai{font:600 9.5px var(--mono);letter-spacing:.06em;padding:2px 6px;border-radius:4px;background:rgba(139,92,246,.13);color:#7c3aed;gap:2px}',
+    '#aspRoot .tc-c-url{max-width:300px}',
+    '#aspRoot .tc-c-url .asp-url{font:12px var(--mono);color:var(--paper);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .tc-env{font-size:11px;color:var(--paper-faint);margin-top:4px}',
+    '#aspRoot .tc-cred{display:flex;align-items:flex-start;gap:6px;font-size:12.5px;color:var(--paper);max-width:190px}',
+    '#aspRoot .tc-cred svg{color:var(--paper-faint);flex-shrink:0;margin-top:2px}',
+    '#aspRoot .tc-cred i{font-style:normal;color:var(--paper-faint);font-size:11.5px}',
+    '#aspRoot .tc-cred-none{color:var(--paper)}',
+    // Pass rate: the number, then the bar it describes, then the runs it is out of.
+    '#aspRoot .tc-rate{min-width:112px}',
+    '#aspRoot .tc-rate-n{font:600 12.5px var(--body)}',
+    '#aspRoot .tc-rate-bar{height:3px;border-radius:999px;background:var(--line);margin:5px 0 4px;overflow:hidden}',
+    '#aspRoot .tc-rate-bar i{display:block;height:100%;border-radius:999px;background:currentColor}',
+    '#aspRoot .tc-rate-runs{font:10.5px var(--mono);color:var(--paper-faint)}',
+    '#aspRoot .tcr-good{color:var(--green)}',
+    '#aspRoot .tcr-warn{color:var(--amber)}',
+    '#aspRoot .tcr-bad{color:var(--rose)}',
+    // "Never run" is not 0%: it gets words, not a bar sitting empty at zero.
+    '#aspRoot .tc-rate-none{font-size:12px;color:var(--paper)}',
+    // The flat view's Group picker sized itself to its longest group name and pushed the row
+    // menu off the right edge. Capped, with the full name still on hover via the option list.
+    '#aspRoot .tc-table select[data-move]{max-width:150px}',
+    '#aspRoot .tc-actions-h{text-align:right}',
+    '#aspRoot .tc-run-acts{display:flex;align-items:center;justify-content:flex-end;gap:4px}',
+    '#aspRoot .tc-lastrun{font-size:11.5px;color:var(--paper-faint);white-space:nowrap;margin-right:2px}',
+    '#aspRoot .tc-play{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--paper-dim);cursor:pointer;flex-shrink:0}',
+    '#aspRoot .tc-play:hover{background:rgba(99,102,241,.12);color:var(--indigo)}',
     '#aspRoot .asp-pill.hist-ok{background:rgba(15,157,107,.14);color:var(--green)}',
     '#aspRoot .asp-pill.hist-warn{background:rgba(217,131,36,.14);color:var(--amber)}',
     '#aspRoot .asp-pill.hist-bad{background:rgba(219,39,119,.12);color:var(--rose)}',
     '#aspRoot .asp-pill.hist-idle{background:var(--ink-3);color:var(--paper-dim)}',
     // ── Credentials panel ─────────────────────────────────────────────────────
     '#aspRoot .cr-panel{padding:18px 18px 8px}',
-    '#aspRoot .cr-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}',
-    '#aspRoot .cr-head h3{margin-bottom:6px}',
-    '#aspRoot .cr-note{font-size:12.5px;color:var(--paper-dim);max-width:62ch;margin:0}',
-    '#aspRoot .cr-note a{color:var(--indigo)}',
-    '#aspRoot .cr-filters{display:flex;gap:10px;flex-wrap:wrap;flex-shrink:0}',
+    // Title block and controls sit on one line and stay bottom-aligned, so the 40px filters
+    // line up with the note rather than floating above it.
+    '#aspRoot .cr-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}',
+    '#aspRoot .cr-head-l{min-width:0}',
+    '#aspRoot .cr-head h3{margin-bottom:5px}',
+    '#aspRoot .cr-n{font:600 11px var(--mono);color:var(--indigo);background:rgba(99,102,241,.11);border-radius:999px;padding:2px 8px}',
+    // One line of policy, two clauses, a dot between them. It no longer wraps mid-sentence
+    // around a link, because the link is no longer in it.
+    // Deliberately NOT a flex row: flex makes every text run its own item, so the gap lands
+    // between "Shared" and the word after it and the sentence reads broken.
+    '#aspRoot .cr-note{font-size:12.5px;color:var(--paper-dim);margin:0}',
+    '#aspRoot .cr-note b{font-weight:600;color:var(--paper)}',
+    '#aspRoot .cr-sep{display:inline-block;width:3px;height:3px;border-radius:50%;background:var(--paper-faint);margin:0 8px;vertical-align:middle}',
+    '#aspRoot .cr-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0}',
+    // The action reads as an action: same height as the filters beside it, indigo, not prose.
+    '#aspRoot .cr-verify{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 14px;border-radius:8px;border:1px solid rgba(99,102,241,.28);background:rgba(99,102,241,.08);color:var(--indigo);font:600 13px var(--body);text-decoration:none;white-space:nowrap}',
+    '#aspRoot .cr-verify:hover{border-color:var(--indigo);background:rgba(99,102,241,.14)}',
+    '#aspRoot .cr-locked{display:flex;align-items:center;gap:8px;margin-bottom:14px;padding:9px 12px;border-radius:8px;background:var(--ink-3);border:1px solid var(--line);font-size:12.5px;color:var(--paper-dim)}',
+    '#aspRoot .cr-locked svg{color:var(--paper-faint);flex-shrink:0}',
     // The table reads as a block inside the panel: tinted head, banded rows, no outer frame.
     '#aspRoot .cr-table{border:0;border-radius:10px;background:var(--ink-3)}',
     '#aspRoot .cr-table thead tr{background:rgba(99,102,241,.06)}',
@@ -493,6 +574,10 @@
     '#aspRoot .table-wrap{overflow-x:auto;background:var(--ink-2);border:1px solid var(--line);border-radius:18px}',
     '#aspRoot table{width:100%;border-collapse:collapse;font-size:13.5px}',
     '#aspRoot th{text-align:left;font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint);padding:10px;border-bottom:1px solid var(--line)}',
+    // The test case list's headings, to the Figma's own spec: 700, 12px, uppercase, no
+    // letter-spacing, #64748B. A heading is a label for the column, not content — it stays
+    // lighter than the values under it, which carry the ink.
+    '#aspRoot .tc-table th{font:700 12px var(--body);letter-spacing:0;color:#64748B}',
     '#aspRoot td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}',
     '#aspRoot tr:last-child td{border-bottom:none}',
     '#aspRoot td a{color:var(--indigo);text-decoration:none;font-weight:600}',
@@ -546,7 +631,6 @@
     '#aspRoot .asp-ai{display:inline-flex;align-items:center;gap:3px;font:700 10px var(--body);letter-spacing:.04em;padding:2px 7px;border-radius:99px;color:#fff;background:linear-gradient(135deg,#8b5cf6,var(--indigo));white-space:nowrap;cursor:default}',
     '#aspRoot .asp-url{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '#aspRoot .asp-nowrap{white-space:nowrap}',
-    '#aspRoot .asp-tc-num{width:1%;white-space:nowrap;text-align:right}',
     '#aspRoot .asp-tc-acts{display:flex;gap:6px;justify-content:flex-end}',
     '#aspRoot .asp-ibtn{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--line);background:var(--ink-2);color:var(--paper-dim);cursor:pointer;transition:background .15s,color .15s,border-color .15s}',
     '#aspRoot .asp-ibtn:hover{color:var(--indigo);border-color:var(--indigo);background:rgba(99,102,241,.07)}',
@@ -1083,7 +1167,10 @@
     grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
     key: '<circle cx="7.5" cy="12" r="3.5"/><path d="M11 12h9M17.5 12v3M20 12v2.5"/>',
     history: '<path d="M3 12a9 9 0 1 0 2.6-6.36L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     play: '<path d="m6 3 14 9-14 9z"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     rerun: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
     pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
@@ -2454,14 +2541,22 @@
     if (!types.some(function (t) { return t.value === credState.type })) credState.type = 'all'
     var shown = credVisible(rows, apId, credState)
     $('aspTab').innerHTML =
-      '<div class="md-panel cr-panel"><div class="cr-head"><div><h3>Configured Keys &amp; Logins</h3>' +
-      '<p class="cr-note">Passwords are encrypted and never shown again after saving. <b>Shared</b> credentials are available to every module. ' +
-      '<a href="/autosims/auth?project=' + esc(encodeURIComponent(cur.projectId)) + '">Verify a login</a>' +
-      (isAdmin ? '' : ' \u00b7 Only project admins can add or change credentials.') + '</p></div>' +
+      // Three unrelated facts and a call to action used to run together in one wrapping
+      // paragraph, which read as an accident. They are now three things of three kinds: a
+      // titled count, one short line of policy, and the action as a button beside the filters.
+      '<div class="md-panel cr-panel"><div class="cr-head"><div class="cr-head-l">' +
+      '<h3>' + mbSvg(IC.key, 16) + 'Configured Keys &amp; Logins' +
+      (rows.length ? '<span class="cr-n">' + rows.length + '</span>' : '') + '</h3>' +
+      '<p class="cr-note">Encrypted on save, never shown again' +
+      '<span class="cr-sep" aria-hidden="true"></span><b>Shared</b> credentials work in every module</p></div>' +
       '<div class="cr-filters">' +
+      '<a class="cr-verify" href="/autosims/auth?project=' + esc(encodeURIComponent(cur.projectId)) + '">' +
+      mbSvg(IC.check, 15) + 'Verify a login</a>' +
       mbDropdownHtml('crtype', 'Filter by type', types, credState.type, { search: false }) +
       mbDropdownHtml('crscope', 'Filter by scope', CRED_SCOPES, credState.scope, { prefix: 'Status: ', search: false }) +
       '</div></div>' +
+      // A permission state is not part of the policy sentence; it gets its own strip.
+      (isAdmin ? '' : '<div class="cr-locked">' + mbSvg(IC.lock, 14) + 'Only project admins can add or change credentials.</div>') +
       (!rows.length ? '<div class="empty">No credentials yet. Add the login an AutoSim should use for this module.</div>'
         : !shown.length ? '<div class="empty">No credentials match these filters.</div>'
           : '<div class="table-wrap cr-table"><table><thead><tr><th>Reference name</th><th>Email / username</th><th>Type</th><th>Scope</th><th>Updated</th><th></th></tr></thead><tbody>' +
@@ -2855,12 +2950,27 @@
   var TC_PAGE = 20
   /** The test cases the toolbar's filters leave visible. Both views read from this one list, so
    *  switching view never changes which test cases you are looking at. */
+  /** The keys of the groups whose NAME matches the query — real group ids, plus '_none' for the
+   *  Ungrouped section, which is labelled in the UI and so has to be searchable too.
+   *  Null-prototype: a group called "constructor" must not match every query. */
+  function tcGroupMatches(q) {
+    var hit = Object.create(null)
+    cur.groups.forEach(function (g) { if (String(g.name || '').toLowerCase().indexOf(q) >= 0) hit[g.id] = true })
+    if ('ungrouped'.indexOf(q) >= 0) hit._none = true
+    return hit
+  }
   function tcFiltered() {
     var q = tcState.q.trim().toLowerCase()
     var dateCutoff = tcDateCutoff(tcState.date)
     var customRange = tcCustomDateRange(tcState.customDate)
+    // "Search test cases or groups" is what the box promises, so a group name has to match its
+    // whole section. Without this, typing a group's name returned nothing at all.
+    var groupHit = q ? tcGroupMatches(q) : null
     return cur.testCases.filter(function (t) {
-      if (q && (t.name + ' ' + t.description).toLowerCase().indexOf(q) < 0) return false
+      // `|| ''`: a null description used to stringify to "undefined", so searching that word
+      // matched every test case that had no description.
+      if (q && !groupHit[t.groupId || '_none'] &&
+        (t.name + ' ' + (t.description || '')).toLowerCase().indexOf(q) < 0) return false
       if (tcState.group === 'none' && t.groupId) return false
       if (tcState.group !== 'all' && tcState.group !== 'none' && t.groupId !== tcState.group) return false
       if (tcState.status !== 'all' && t.status !== tcState.status) return false
@@ -2921,6 +3031,15 @@
         ids.forEach(function (id) { tcSel[id] = b.checked || undefined })
         drawTcRows()
       }
+    })
+    host.querySelectorAll('[data-tc-play]').forEach(function (b) {
+      // STATIC, same as Run group: no run-one-test-case endpoint exists yet.
+      b.onclick = function () { toast('Running a test case from the list is not available yet.') }
+    })
+    host.querySelectorAll('[data-tc-run]').forEach(function (b) {
+      // STATIC placeholder. A button that silently does nothing reads as broken, so it is
+      // honest about not being wired up yet.
+      b.onclick = function () { toast('Running a whole group is not available yet.') }
     })
     host.querySelectorAll('[data-tc-add]').forEach(function (b) {
       // The wizard prefills its group from tcState.group, so point that at this section first.
@@ -2996,7 +3115,14 @@
         // The count belongs beside the name it counts, not adrift at the far edge.
         '<span class="tc-group-s">' + esc(tcGroupSummary(g)) + '</span></button>' +
         '<div class="tc-group-acts">' +
-        '<button type="button" class="btn btn-ghost btn-sm" data-tc-add="' + esc(g.id || '') + '">+ Add test case</button>' +
+        // Figma order: Add Test case, then Run Group. Both are plain bordered buttons of the
+        // same weight; only the play glyph carries the accent colour.
+        '<button type="button" class="tc-gbtn" data-tc-add="' + esc(g.id || '') + '">' +
+        mbSvg(IC.plus, 14) + 'Add Test case</button>' +
+        // STATIC for now: there is no run-a-whole-group endpoint yet, so the handler says so
+        // rather than pretending. Wire it to that endpoint when it lands; the markup need not change.
+        '<button type="button" class="tc-gbtn tc-run" data-tc-run="' + esc(g.key) + '"' +
+        ' title="Run every test case in ' + esc(g.name) + '">' + mbSvg(IC.play, 12) + 'Run Group</button>' +
         // Rename and delete move into the overflow menu rather than disappearing: Ungrouped is not
         // a real group, so it gets no menu at all.
         (g.id
@@ -3018,34 +3144,103 @@
   function tcFlatHtml(rows) {
     var pages = Math.max(1, Math.ceil(rows.length / TC_PAGE)); tcState.page = Math.min(tcState.page, pages)
     var start = (tcState.page - 1) * TC_PAGE
-    return tcTableHtml(rows.slice(start, start + TC_PAGE), true, start) + pager(tcState.page, pages, rows.length, 't')
+    return tcTableHtml(rows.slice(start, start + TC_PAGE), true) + pager(tcState.page, pages, rows.length, 't')
   }
   /** The shared table. `showGroup` adds the Group column — redundant inside a group section. */
-  function tcTableHtml(rows, showGroup, startIdx) {
-    var pageStart = startIdx || 0
+  // ── the list's cells, one helper each ──────────────────────────────────────────────────────
+  /** "#TC-001" — the test case's stored per-module number. '' until applySchema has numbered it. */
+  function tcCode(t) {
+    var n = Number(t && t.seq) || 0
+    return n > 0 ? '#TC-' + (n < 1000 ? ('00' + n).slice(-3) : String(n)) : ''
+  }
+  /** The category's class suffix. Whitelisted, so the value can only ever name a rule we ship —
+   *  an unknown category falls back to functional rather than emitting a dead class. */
+  var TC_CATS = ['functional', 'smoke', 'regression', 'api']
+  function tcCatKey(c) { return TC_CATS.indexOf(c) >= 0 ? c : 'functional' }
+  function tcHostOf(t) {
+    try { return t.startUrl ? new URL(t.startUrl).hostname.toLowerCase() : '' } catch (e) { return '' }
+  }
+  /** The environment a host names, when it names one. Unknown hosts get NO label rather than a
+   *  guess — calling someone's unrecognised host "Production" would be a claim we cannot make. */
+  function tcEnvLabel(host) {
+    if (!host) return ''
+    if (/(^|\.)localhost$|^127\.0\.0\.1$|^0\.0\.0\.0$/.test(host)) return 'Local'
+    if (/(^|[.\-])(qa\d*)([.\-]|$)/.test(host)) return 'QA'
+    if (/(^|[.\-])(staging|stage|stg)([.\-]|$)/.test(host)) return 'Staging'
+    if (/(^|[.\-])(uat)([.\-]|$)/.test(host)) return 'UAT'
+    if (/(^|[.\-])(dev|develop)([.\-]|$)/.test(host)) return 'Dev'
+    if (/(^|[.\-])(test|tst)([.\-]|$)/.test(host)) return 'Test'
+    return ''
+  }
+  function tcEnvLine(t) {
+    var host = tcHostOf(t); if (!host) return ''
+    var label = tcEnvLabel(host)
+    return label ? label + ' \u00b7 ' + host : host
+  }
+  /** { pct, runs, tone } for the pass-rate cell. finished === 0 is "never run", which is NOT 0%:
+   *  a test case nobody has run has not failed. */
+  function tcPassRate(t) {
+    var fin = Number(t.runsFinished) || 0, ok = Number(t.runsPassed) || 0
+    if (!fin) return null
+    var p = Math.round((ok / fin) * 100)
+    return { pct: p, passed: ok, finished: fin, tone: p >= 90 ? 'good' : p >= 70 ? 'warn' : 'bad' }
+  }
+  function tcRateCellHtml(t) {
+    var r = tcPassRate(t)
+    if (!r) return '<div class="tc-rate tc-rate-none">' + (t.trailCount ? 'Not run yet' : 'No AutoSims') + '</div>'
+    return '<div class="tc-rate tcr-' + r.tone + '">' +
+      '<div class="tc-rate-n">' + r.pct + '% pass</div>' +
+      '<div class="tc-rate-bar"><i style="width:' + r.pct + '%"></i></div>' +
+      '<div class="tc-rate-runs">' + r.passed + '/' + r.finished + ' runs</div></div>'
+  }
+  /** Credentials, with the glyph saying what kind: a lock for a stored secret, a person for a
+   *  one-time-code login, a globe for none at all. */
+  function tcCredCellHtml(t) {
+    var c = credOf(t)
+    if (!c) return '<div class="tc-cred tc-cred-none">' + mbSvg(IC.globe, 13) + 'None (Public)</div>'
+    var otp = c.authShape === 'otp'
+    return '<div class="tc-cred">' + mbSvg(otp ? IC.user : IC.lock, 13) +
+      '<span>' + esc(c.displayName || c.name || '') + (otp ? '' : ' <i>(Encrypted)</i>') + '</span></div>'
+  }
+  function tcTableHtml(rows, showGroup) {
     var opts = function (sel) { return '<option value="">Ungrouped</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === sel ? ' selected' : '') + '>' + esc(g.name) + '</option>' }).join('') }
     var allOn = rows.length > 0 && rows.every(function (t) { return tcSel[t.id] })
-    return '<div class="table-wrap"><table><thead><tr>' +
+    return '<div class="table-wrap"><table class="tc-table"><thead><tr>' +
       '<th class="tc-ck"><input type="checkbox" aria-label="Select all shown"' + (allOn ? ' checked' : '') +
       ' data-tc-pickall="' + esc(rows.map(function (t) { return t.id }).join(',')) + '"></th>' +
-      '<th class="asp-tc-num">#</th><th>Test case</th><th>Start URL</th>' +
+      '<th>Test case &amp; ID</th><th>Start URL &amp; environment</th>' +
       (showGroup ? '<th>Group</th>' : '') +
-      '<th>Category</th><th>Login</th><th>Status</th><th>AutoSims</th><th>Created</th><th>Updated</th><th></th></tr></thead><tbody>' +
-      rows.map(function (t, i) {
-        var c = credOf(t)
+      '<th>Login credentials</th><th>Status</th><th>AutoSims pass rate</th>' +
+      '<th class="tc-actions-h">Actions / Run</th></tr></thead><tbody>' +
+      rows.map(function (t) {
         // Created from an uploaded requirements document (Upload & Extract) → AI badge.
-        var ai = t.requirementId ? ' <span class="asp-ai" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : ''
-        var on = !!tcSel[t.id]
+        var ai = t.requirementId ? '<span class="asp-ai" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : ''
+        var on = !!tcSel[t.id], code = tcCode(t), env = tcEnvLine(t)
         return '<tr' + (on ? ' class="is-sel"' : '') + '>' +
           '<td class="tc-ck"><input type="checkbox" aria-label="Select ' + esc(t.name) + '"' + (on ? ' checked' : '') + ' data-tc-pick="' + esc(t.id) + '"></td>' +
-          '<td class="muted asp-tc-num">' + (pageStart + i + 1) + '</td><td><div class="asp-tcname">' + navLink({ asp: cur.project.id, tc: t.id }, t.name) + ai + '</div></td>' +
-          '<td class="muted"><div class="asp-url"' + (t.startUrl ? ' title="' + esc(t.startUrl) + '"' : '') + '>' + (t.startUrl ? esc(t.startUrl.replace(/^https?:\/\//, '')) : '<span style="color:var(--amber)">Not set</span>') + '</div></td>' +
+          // The name owns the first line and nothing else, so a long one wraps without pushing
+          // chips around. Everything that labels it — id, category, AI — is one quiet meta line
+          // underneath. Three stacked lines of mixed weight read as clutter; two do not.
+          '<td class="tc-c-name"><div class="tc-name-row">' + navLink({ asp: cur.project.id, tc: t.id }, t.name) + '</div>' +
+          // The design has no Created/Updated columns. Both dates stay reachable here rather than
+          // being dropped outright — the list filters on created date, so it must remain findable.
+          '<div class="tc-meta" title="Created ' + esc(fmtDate(t.createdAt)) + ' \u00b7 Updated ' + esc(fmtDate(t.updatedAt)) + '">' +
+          (code ? '<span class="tc-code">' + esc(code) + '</span>' : '') +
+          '<span class="tc-cat tc-cat-' + esc(tcCatKey(t.category)) + '">' + esc(categoryLabel(t.category)) + '</span>' +
+          ai + '</div></td>' +
+          '<td class="tc-c-url">' + (t.startUrl
+            ? '<div class="asp-url" title="' + esc(t.startUrl) + '">' + esc(t.startUrl) + '</div>' +
+              (env ? '<div class="tc-env">' + esc(env) + '</div>' : '')
+            : '<span style="color:var(--amber)">Not set</span>') + '</td>' +
           (showGroup ? '<td><select data-move="' + esc(t.id) + '" aria-label="Move ' + esc(t.name) + ' to group">' + opts(t.groupId) + '</select></td>' : '') +
-          '<td><span class="asp-pill">' + esc(categoryLabel(t.category)) + '</span></td>' +
-          '<td>' + (c ? '<span class="asp-pill green">' + esc(c.name) + '</span>' : '<span class="muted">None</span>') + '</td>' +
-          '<td><span class="asp-pill ' + esc(t.status) + '">' + esc(t.status) + '</span></td><td>' + t.trailCount + '</td>' +
-          '<td class="muted asp-nowrap">' + esc(fmtDate(t.createdAt)) + '</td><td class="muted asp-nowrap">' + esc(fmtDate(t.updatedAt)) + '</td>' +
-          '<td><div class="asp-tc-acts">' + tcRowMenuHtml(t) + '</div></td></tr>'
+          '<td>' + tcCredCellHtml(t) + '</td>' +
+          '<td><span class="asp-pill ' + esc(t.status) + '">' + esc(t.status) + '</span></td>' +
+          '<td>' + tcRateCellHtml(t) + '</td>' +
+          '<td><div class="asp-tc-acts tc-run-acts">' +
+          '<span class="tc-lastrun" title="Last run">' + esc(t.lastRunAt ? ago(t.lastRunAt) : '\u2014') + '</span>' +
+          // STATIC, like Run group: there is no run-one-test-case endpoint yet.
+          '<button type="button" class="tc-play" data-tc-play="' + esc(t.id) + '" title="Run ' + esc(t.name) + '" aria-label="Run ' + esc(t.name) + '">' + mbSvg(IC.play, 12) + '</button>' +
+          tcRowMenuHtml(t) + '</div></td></tr>'
       }).join('') + '</tbody></table></div>'
   }
   /** The row's overflow menu. Every action the row used to show as its own icon is in here, so
@@ -3095,9 +3290,11 @@
     $('aspTcList').querySelectorAll('[data-tc-fold]').forEach(function (b) {
       b.onclick = function () { var k = b.getAttribute('data-tc-fold'); tcState.collapsed[k] = !tcState.collapsed[k]; drawTcRows() }
     })
-    $('aspTcList').querySelectorAll('[data-tc-more]').forEach(function (b) {
+    // The markup emits data-tc-all; this bound [data-tc-more], which nothing renders, so
+    // "View all in this group" was a dead button from the day the two were renamed apart.
+    $('aspTcList').querySelectorAll('[data-tc-all]').forEach(function (b) {
       b.onclick = function () {
-        tcState.group = b.getAttribute('data-tc-more'); tcState.view = 'flat'; tcState.page = 1
+        tcState.group = b.getAttribute('data-tc-all'); tcState.view = 'flat'; tcState.page = 1
         try { localStorage.setItem(TC_VIEW_KEY, 'flat') } catch (e) { }
         drawTestCases(tcHostId())
       }

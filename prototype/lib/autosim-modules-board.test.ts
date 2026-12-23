@@ -30,6 +30,10 @@ const run = (trailId: string, status: string, agoMs = 0) => db.execute({
 const attach = (trailId: string, apId: string) => db.execute({
   sql: `UPDATE trails SET autosim_project_id=? WHERE project_id=? AND id=?`, args: [apId, P, trailId],
 })
+/** Put a Trail in a module AND point it at a test case — createTrail takes neither. */
+const link = async (trailId: string, apId: string, tcId: string) => db.execute({
+  sql: `UPDATE trails SET autosim_project_id=?, test_case_id=? WHERE project_id=? AND id=?`, args: [apId, tcId, P, trailId],
+})
 const find = async (id: string) => (await asp.listAutosimProjects(P)).find((x) => x.id === id)!
 
 test("credentialCount counts only the Test Accounts attached to THIS module", async () => {
@@ -177,4 +181,80 @@ test("rows that predate the column are backfilled in creation order, newest numb
   // and the next new module continues from the highest, it does not collide
   await asp.createAutosimProject(W, { name: "brand new" })
   expect((await asp.listAutosimProjects(W)).find((p) => p.name === "brand new")!.seq).toBe(4)
+})
+
+// ── per-test-case columns the list shows: number, pass rate, last run ───────────────────────────
+test("each test case gets its own number, in creation order, counting from 1 per module", async () => {
+  const a = await asp.createAutosimProject(P, { name: "Numbered A" })
+  const b = await asp.createAutosimProject(P, { name: "Numbered B" })
+  const t1 = await asp.createTestCase(P, a, { name: "one" })
+  const t2 = await asp.createTestCase(P, a, { name: "two" })
+  const t3 = await asp.createTestCase(P, b, { name: "elsewhere" })
+  const seqOf = async (apId: string) => Object.fromEntries(
+    (await asp.autosimProjectDetail(P, apId))!.testCases.map((t: any) => [t.name, t.seq]))
+  expect(await seqOf(a)).toEqual({ one: 1, two: 2 })
+  expect(await seqOf(b)).toEqual({ elsewhere: 1 })     // each module counts from 1
+  expect([t1, t2, t3].every(Boolean)).toBe(true)
+})
+// MAX+1 is the whole contract: delete one in the middle and its number is gone for good, because
+// a higher number still exists; delete the NEWEST and its number is handed out again. Both below,
+// so the second is a known property rather than a surprise.
+test("a test case number in the middle is retired for good", async () => {
+  const m = await asp.createAutosimProject(P, { name: "Retire middle" })
+  await asp.createTestCase(P, m, { name: "one" })
+  const two = await asp.createTestCase(P, m, { name: "two" })
+  await asp.createTestCase(P, m, { name: "three" })
+  await asp.deleteTestCase(P, m, two)
+  await asp.createTestCase(P, m, { name: "four" })
+  const got = Object.fromEntries((await asp.autosimProjectDetail(P, m))!.testCases.map((t: any) => [t.name, t.seq]))
+  expect(got).toEqual({ one: 1, three: 3, four: 4 })     // 2 never comes back; 3 does not shift
+})
+test("deleting the newest hands its number to the next test case created", async () => {
+  const m = await asp.createAutosimProject(P, { name: "Retire newest" })
+  await asp.createTestCase(P, m, { name: "one" })
+  const two = await asp.createTestCase(P, m, { name: "two" })
+  await asp.deleteTestCase(P, m, two)
+  await asp.createTestCase(P, m, { name: "replacement" })
+  const got = Object.fromEntries((await asp.autosimProjectDetail(P, m))!.testCases.map((t: any) => [t.name, t.seq]))
+  expect(got).toEqual({ one: 1, replacement: 2 })         // MAX+1: 2 was the top, so 2 is free again
+})
+test("pass rate counts finished runs only, and never-run is not zero per cent", async () => {
+  const ap = await asp.createAutosimProject(P, { name: "Rate" })
+  const ran = await asp.createTestCase(P, ap, { name: "ran" })
+  await asp.createTestCase(P, ap, { name: "never" })
+  const trail = await createTrail(P, { name: "t", baseUrl: "https://x.test" })
+  await link(trail, ap, ran)
+  await run(trail, "green"); await run(trail, "green"); await run(trail, "green")
+  await run(trail, "red"); await run(trail, "amber")
+  await run(trail, "running")                       // in flight: not finished, not failed
+  const by = Object.fromEntries((await asp.autosimProjectDetail(P, ap))!.testCases.map((t: any) => [t.name, t]))
+  expect(by.ran.runsFinished).toBe(5)
+  expect(by.ran.runsPassed).toBe(3)
+  expect(by.never.runsFinished).toBe(0)
+  expect(by.never.runsPassed).toBe(0)
+  expect(by.never.lastRunAt).toBe(null)             // never run, so the list says so instead of 0%
+})
+test("lastRunAt is the most recent run to START, finished or not", async () => {
+  const ap = await asp.createAutosimProject(P, { name: "Last" })
+  const tc = await asp.createTestCase(P, ap, { name: "tc" })
+  const trail = await createTrail(P, { name: "t", baseUrl: "https://x.test" })
+  await link(trail, ap, tc)
+  await run(trail, "green", 3 * 3600_000)
+  await run(trail, "running", 60_000)               // newest, and not finished
+  const got = (await asp.autosimProjectDetail(P, ap))!.testCases.find((t: any) => t.name === "tc")!
+  expect(Math.abs(got.lastRunAt! - (Date.now() - 60_000))).toBeLessThan(5000)
+  expect(got.runsFinished).toBe(1)                  // the running one still does not count as finished
+})
+test("a test case's runs are its own: another test case's Walks never leak in", async () => {
+  const ap = await asp.createAutosimProject(P, { name: "Isolated" })
+  const mine = await asp.createTestCase(P, ap, { name: "mine" })
+  const theirs = await asp.createTestCase(P, ap, { name: "theirs" })
+  const t1 = await createTrail(P, { name: "a", baseUrl: "https://x.test" })
+  const t2 = await createTrail(P, { name: "b", baseUrl: "https://x.test" })
+  await link(t1, ap, mine); await link(t2, ap, theirs)
+  await run(t1, "green")
+  await run(t2, "red"); await run(t2, "red")
+  const by = Object.fromEntries((await asp.autosimProjectDetail(P, ap))!.testCases.map((t: any) => [t.name, t]))
+  expect([by.mine.runsFinished, by.mine.runsPassed]).toEqual([1, 1])
+  expect([by.theirs.runsFinished, by.theirs.runsPassed]).toEqual([2, 0])
 })

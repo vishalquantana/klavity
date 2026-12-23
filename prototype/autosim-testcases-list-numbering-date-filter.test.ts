@@ -70,30 +70,42 @@ test("search icon is defined and the date-search field has polished, theme-aware
 })
 
 // ── Table: a numbering column ──────────────────────────────────────────────────────────────────────
-test("test case table: a '#' numbering column heads the table and every row gets a sequential number", () => {
-  const rows = helper("tcFiltered") + helper("tcTableHtml")
-  expect(rows).toContain('<th class="asp-tc-num">#</th>')
-  expect(rows).toContain('<td class="muted asp-tc-num">')
-  // numbers must account for the current page, not restart at 1 on page 2+. The flat view now
-  // slices and hands the offset to the shared table; a group section starts its own count at 1.
-  expect(helper("tcFlatHtml")).toContain("var start = (tcState.page - 1) * TC_PAGE")
-  expect(helper("tcFlatHtml")).toContain("tcTableHtml(rows.slice(start, start + TC_PAGE), true, start)")
-  expect(rows).toContain("var pageStart = startIdx || 0")
-  expect(rows).toContain("(pageStart + i + 1)")
-  expect(rows).toContain("(pageStart + i + 1)")
+test("every row carries a STABLE id, which supersedes the old positional '#' column", () => {
+  // Was: a "#" column counting 1..n down the page, so a row's number changed when you filtered,
+  // sorted or paged. The Figma list replaced it with the test case's stored per-module number,
+  // which does not move. The guarantee is strictly stronger, so it is pinned here in its place.
+  const rows = helper("tcFiltered") + helper("tcTableHtml") + helper("tcCode")
+  expect(rows).toContain("'#TC-' +")
+  expect(rows).toContain("Number(t && t.seq)")
+  expect(rows).toContain('<span class="tc-code">')
+  // and the positional number really is gone, not merely hidden
+  expect(js).not.toContain('<th class="asp-tc-num">#</th>')
+  expect(js).not.toContain("(pageStart + i + 1)")
+  expect(js).not.toContain(".asp-tc-num{")
 })
 
-test("numbering column has its own narrow, right-aligned style", () => {
-  expect(js).toContain("'#aspRoot .asp-tc-num{width:1%;white-space:nowrap;text-align:right}'")
+test("the test case id is zero-padded to three digits and absent until the row is numbered", () => {
+  const src = js.slice(js.indexOf("function tcCode("), js.indexOf("function tcHostOf("))
+  const tcCode = new Function(src + "; return tcCode")() as (t: any) => string
+  expect(tcCode({ seq: 1 })).toBe("#TC-001")
+  expect(tcCode({ seq: 42 })).toBe("#TC-042")
+  expect(tcCode({ seq: 7351 })).toBe("#TC-7351")   // past 999 it just grows
+  expect(tcCode({ seq: 0 })).toBe("")              // not numbered yet: show nothing, not "#TC-000"
+  expect(tcCode({})).toBe("")
+  expect(tcCode(null)).toBe("")
 })
 
-// ── Table: a "Created" column alongside "Updated" (createdAt and updatedAt are different timestamps) ──
-test("test case table: a 'Created' column shows createdAt next to the existing 'Updated' (updatedAt) column", () => {
-  expect(js).toContain('<th>Created</th><th>Updated</th>')
+// ── "Created" and "Updated" after the Figma column change ──────────────────────────────────────
+test("created and updated survive the loss of their columns, on the row's id line", () => {
+  // The Figma list has no Created/Updated columns — its last column is the last RUN. Dropping
+  // the two timestamps outright would strand the date filter, which filters on created date,
+  // so both still render: as the title of the id line rather than as columns of their own.
   const rows = helper("tcFiltered") + helper("tcTableHtml")
   expect(rows).toContain("esc(fmtDate(t.createdAt))")
   expect(rows).toContain("esc(fmtDate(t.updatedAt))")
   expect(rows.indexOf("esc(fmtDate(t.createdAt))")).toBeLessThan(rows.indexOf("esc(fmtDate(t.updatedAt))"))
+  expect(rows).toContain('title="Created ')
+  expect(js).not.toContain("<th>Created</th><th>Updated</th>")
 })
 
 // ── Date-cutoff math (pure helper) ──────────────────────────────────────────────────────────────
