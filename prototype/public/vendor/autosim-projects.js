@@ -913,18 +913,18 @@
     }
     var d = await api('POST', '/api/autosim-projects', { name: wiz.name, description: wiz.description })
     var base = '/api/autosim-projects/' + encodeURIComponent(d.project.id)
-    var gid = null, accId = null
+    var gid = null, accId = null, accName = null
     var mkGroup = tc.group ? api('POST', base + '/groups', { name: tc.group }).then(function (g) { gid = g.group.id }) : Promise.resolve()
     var mkAcc = Promise.resolve()
     if (tc.exec === 'creds' && tc.newCred) {
       var c = tc.newCred, cb = { name: c.name, login_email: c.email, auth_shape: c.shape, autosim_project_id: d.project.id }
       if (c.shape !== 'otp') cb.password = c.password
       mkAcc = api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', cb)
-        .then(function (a) { accId = a.account.id }, function (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) })
+        .then(function (a) { accId = a.account.id; accName = a.account.name }, function (e) { throw new Error('Module created, but credentials were not saved: ' + e.message) })
     }
     await Promise.all([mkGroup, mkAcc])
     var t = await api('POST', base + '/test-cases', { name: tc.name, start_url: tc.url, description: tc.steps, params: tc.params || [], group_id: gid, test_account_id: accId, status: tc.status })
-    wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId }
+    wiz.created = { apId: d.project.id, tcId: t.testCase.id, accId: accId, accName: accName }
     return wiz.created
   }
   function wizAccs() { return (cur && cur.accounts) || [] }
@@ -949,7 +949,8 @@
     if (!wiz.standalone && wiz.created && !wiz.created.accId && tc.exec === 'creds' && tc.newCred) {
       var nc = tc.newCred, nb = { name: nc.name, login_email: nc.email, auth_shape: nc.shape, autosim_project_id: wiz.created.apId }
       if (nc.shape !== 'otp') nb.password = nc.password
-      wiz.created.accId = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', nb)).account.id
+      var na = (await api('POST', '/api/projects/' + encodeURIComponent(wiz.projectId || pid()) + '/test-accounts', nb)).account
+      wiz.created.accId = na.id; wiz.created.accName = na.name
       wiz.dirty = true   // wizSaveEdits links it (test_account_id = created.accId); tc.newCred stays: the run uses its name
       return
     }
@@ -999,6 +1000,9 @@
   // Starts the real AI recording for wiz.tc / `made` and shows the live run view (step 4). Shared by the
   // New module wizard and "Run test case" on the requirements Review Test Cases step.
   // "made" may be a promise (the save is still in flight): the run view opens first, and onSaveFail(err) runs if it rejects.
+  // KD-3297: a login typed in the New module wizard is looked up by the KEY the server saved it under ("Admin User" ->
+  // "admin-user", "-2" on a clash), not the typed Reference name - sending the typed name failed the first run with
+  // "unknown test account". made.accName is that key (set when wizCreate / wizSaveNewCred save the login).
   async function wizStartRun(made, onSaveFail) {
     var tc = wiz.tc
     try {
@@ -1011,7 +1015,7 @@
         if (wiz.gen !== gen) return
       }
       var d = await api('POST', '/api/trails/author', {
-        name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) + (wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (tc.newCred || {}).name) : undefined) || undefined,
+        name: tc.name.slice(0, 80), objective: wizNumbered(tc.steps) + (wiz.extra ? '\n\n' + wiz.extra : '') + wizTagHint(wizUserSteps(tc.steps).length), base_url: tc.url, viewport: { preset: 'desktop', width: 1920, height: 1080 }, test_case_id: made.tcId, replace: true, test_account: (tc.exec === 'creds' ? (wiz.standalone ? (wizAccs().find(function (a) { return a.id === tc.cred }) || {}).name : (made.accName || (tc.newCred || {}).name)) : undefined) || undefined,
         // KD-3155: "Execute without credentials" is the user's answer to "which test account?" - the server must not ask it.
         without_credentials: tc.exec !== 'creds'
       })
