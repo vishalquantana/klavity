@@ -314,58 +314,26 @@
     '#aspRoot .md-panel h3 svg{color:var(--indigo);flex-shrink:0}',
     '#aspRoot .md-tag{margin-left:auto;font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint);font-weight:400}',
     '#aspRoot .md-who{font:11px var(--mono);background:var(--ink-3);border-radius:6px;padding:2px 7px;color:var(--paper-dim)}',
-    // One bar per category, scaled to the biggest so a small one stays legible.
-    // ── Donut: ring on the left, legend beside it, stacking when the panel narrows ──
-    '#aspRoot .md-donut{display:flex;align-items:center;gap:22px;flex-wrap:wrap;flex:1}',
-    '#aspRoot .md-ring-wrap{position:relative;width:168px;height:168px;flex-shrink:0}',
-    '#aspRoot .md-ring{width:100%;height:100%;display:block;overflow:visible}',
-    '#aspRoot .md-ring-bg{fill:none;stroke:var(--ink-3)}',
-    '#aspRoot .md-slice{fill:none;stroke-linecap:butt;transition:opacity .15s}',
-    '#aspRoot .md-ring:hover .md-slice{opacity:.45}',
-    '#aspRoot .md-ring .md-slice:hover{opacity:1}',
-    '#aspRoot .md-slice.a0{stroke:var(--indigo)}',
-    '#aspRoot .md-slice.a1{stroke:var(--amber)}',
-    '#aspRoot .md-slice.a2{stroke:var(--green)}',
-    '#aspRoot .md-slice.a3{stroke:#7c3aed}',
-    '[data-theme="dark"] #aspRoot .md-slice.a3{stroke:#a78bfa}',
-    // The total sits in the hole, which is what the ring is for.
-    '#aspRoot .md-tip{position:absolute;z-index:20;transform:translate(14px,-50%);pointer-events:none;white-space:nowrap;background:var(--ink-2);color:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(25,20,15,.16);padding:7px 11px;font:500 12px var(--body)}',
-    '#aspRoot .md-tip[hidden]{display:none}',
-    '#aspRoot .md-ring-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}',
-    '#aspRoot .md-ring-mid b{font:600 28px var(--body);color:var(--paper);letter-spacing:-.02em;line-height:1}',
-    '#aspRoot .md-ring-mid span{font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint);margin-top:5px;max-width:90px}',
-    // Four rows and then it scrolls. Without a cap a module with a dozen groups stretches the card
-    // taller and taller, and the panel beside it with it.
-    '#aspRoot .md-legend{--md-legend-row:33px;list-style:none;margin:0;padding:0;flex:1;min-width:190px;display:flex;flex-direction:column;gap:2px;max-height:calc(var(--md-legend-row) * 4);overflow-y:auto;overscroll-behavior:contain}',
-    '#aspRoot .md-legend::-webkit-scrollbar{width:6px}',
-    '#aspRoot .md-legend::-webkit-scrollbar-thumb{background:var(--line);border-radius:999px}',
-    '#aspRoot .md-legend::-webkit-scrollbar-thumb:hover{background:var(--paper-faint)}',
-    '#aspRoot .md-legend li{flex:0 0 auto}',
-    '#aspRoot .md-legend-row{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;padding:7px 8px;border-radius:7px;font:inherit;text-align:left;color:var(--paper)}',
-    '#aspRoot .md-legend-row.is-go{cursor:pointer}',
-    '#aspRoot .md-legend-row.is-go:hover{background:var(--ink-3)}',
-    '#aspRoot .md-legend-row.is-go:hover .md-legend-l{color:var(--indigo)}',
-    '#aspRoot .md-key{width:10px;height:10px;border-radius:3px;flex-shrink:0}',
-    '#aspRoot .md-key.a0{background:var(--indigo)}',
-    '#aspRoot .md-key.a1{background:var(--amber)}',
-    '#aspRoot .md-key.a2{background:var(--green)}',
-    '#aspRoot .md-key.a3{background:#7c3aed}',
-    '[data-theme="dark"] #aspRoot .md-key.a3{background:#a78bfa}',
-    '#aspRoot .md-legend-l{font:500 12.5px var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}',
-    '#aspRoot .md-legend-n{font:600 12.5px var(--body);color:var(--paper);flex-shrink:0}',
-    '#aspRoot .md-legend-n i{font:11px var(--mono);font-style:normal;color:var(--paper-faint);margin-left:7px}',
-    '#aspRoot .md-bar-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:5px}',
-    '#aspRoot .md-bar-l{font:500 12.5px var(--body);color:var(--paper);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-    '#aspRoot .md-bar-n{font:600 12.5px var(--body);color:var(--paper);flex-shrink:0}',
-    '#aspRoot .md-bar-n i{font:11px var(--mono);font-style:normal;color:var(--paper-faint);margin-left:7px}',
-    '#aspRoot .md-bar-track{height:8px;border-radius:999px;background:var(--ink-3);overflow:hidden}',
-    '#aspRoot .md-bar-track span{display:block;height:100%;border-radius:999px;min-width:2px;transition:width .3s}',
-    // Design's category colours: test cases blue, credentials orange, AutoSims green, groups violet.
-    '#aspRoot .md-bar-track .a0{background:var(--indigo)}',
-    '#aspRoot .md-bar-track .a1{background:var(--amber)}',
-    '#aspRoot .md-bar-track .a2{background:var(--green)}',
-    '#aspRoot .md-bar-track .a3{background:#7c3aed}',
-    '[data-theme="dark"] #aspRoot .md-bar-track .a3{background:#a78bfa}',
+    // ── Test Cases Pass Percentage: one row per group, its own pass rate as a bar ─────────
+    '#aspRoot .md-prows-mid{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}',
+    '#aspRoot .md-prows{list-style:none;margin:0;padding:0;flex:0 0 auto;display:flex;flex-direction:column;--md-prow-gap:14px;gap:var(--md-prow-gap);--md-prow-h:45px;max-height:calc(var(--md-prow-h) * 4 - var(--md-prow-gap));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}',
+    '#aspRoot .md-prows::-webkit-scrollbar{width:0;height:0}',
+    '#aspRoot .md-prow{flex:0 0 auto}',
+    '#aspRoot .md-prow-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px}',
+    '#aspRoot .md-prow-l{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:0;font:600 13px var(--body);color:var(--paper);cursor:default;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#aspRoot .md-prow-l.is-go{cursor:pointer}',
+    '#aspRoot .md-prow-l.is-go:hover{color:var(--indigo)}',
+    '#aspRoot .md-prow-l svg{color:var(--paper-faint);flex-shrink:0}',
+    '#aspRoot .md-prow-l.is-go:hover svg{color:var(--indigo)}',
+    '#aspRoot .md-prow-meta{display:flex;align-items:baseline;gap:8px;flex-shrink:0;font:500 12.5px var(--body);color:var(--paper-faint)}',
+    '#aspRoot .md-prow-n{font:600 13px var(--body);color:var(--paper)}',
+    '#aspRoot .md-prow-pct b{font:600 13px var(--body);color:var(--paper)}',
+    '#aspRoot .md-prow-bar{height:8px;border-radius:999px;background:var(--ink-3);overflow:hidden}',
+    '#aspRoot .md-prow-bar i{display:block;height:100%;border-radius:999px;min-width:2px;transition:width .3s}',
+    '#aspRoot .md-prow-bar i.p0{background:var(--indigo)}',
+    '#aspRoot .md-prow-bar i.p1{background:var(--amber)}',
+    '#aspRoot .md-prow-bar i.p2{background:var(--green)}',
+    '#aspRoot .md-prow-bar i.p3{background:#475569}',
     // A category that has its own tab is a link to it; AutoSims has none, so it stays plain text.
     '#aspRoot .md-asset-l{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;cursor:pointer;font:500 12.5px var(--body);color:var(--paper)}',
     '#aspRoot .md-asset-l svg{color:var(--paper-faint);transition:transform .15s,color .15s}',
@@ -377,6 +345,11 @@
     '#aspRoot .md-kv{gap:14px 18px;align-items:start}',
     '#aspRoot .md-kv dt{display:flex;align-items:center;gap:7px;align-self:start}',
     '#aspRoot .md-kv dd{color:var(--paper);line-height:1.55}',
+    '#aspRoot .md-kv dd .md-desc-p{margin:0 0 8px}',
+    '#aspRoot .md-kv dd .md-desc-p:last-child{margin-bottom:0}',
+    '#aspRoot .md-kv dd .md-desc-list{margin:0 0 8px;padding-left:18px}',
+    '#aspRoot .md-kv dd .md-desc-list:last-child{margin-bottom:0}',
+    '#aspRoot .md-kv dd .md-desc-list li{margin-bottom:2px}',
     '#aspRoot .md-kv dt svg{color:var(--paper-faint);flex-shrink:0}',
     // ── Groups & Test Cases: grouped sections vs one flat table ───────────────
     // Everything for this tab lives in one card: the controls and the list they act on.
@@ -2688,84 +2661,79 @@
 
   /** Test cases per group: one bar per group, plus the ungrouped ones gathered at the end.
    *  Counts come from the loaded module, so the chart follows the data with nothing hardcoded. */
-  function mdGroupBars(c) {
-    var total = c.testCases.length
-    var bars = c.groups.map(function (g) {
-      return { id: g.id, label: g.name, n: c.testCases.filter(function (t) { return t.groupId === g.id }).length, grouped: true }
+  // ── Test Cases Pass Percentage: one bar per group, the pass rate across every run in it ─────
+  /** Every real group, Ungrouped last, each carrying the pass rate across every run any of its
+   *  test cases has finished — the same sum/sum arithmetic the module's own Total Health figure
+   *  uses (moduleKpis), just scoped to one group. Sorted by test case count, most first; a group
+   *  with none is still listed, at zero, so making a new group does not make it vanish here. */
+  function mdPassRows(c) {
+    var sum = function (own) {
+      var finished = 0, passed = 0
+      own.forEach(function (t) { finished += t.runsFinished || 0; passed += t.runsPassed || 0 })
+      return { n: own.length, finished: finished, passed: passed }
+    }
+    var rows = c.groups.map(function (g) {
+      var s = sum(c.testCases.filter(function (t) { return t.groupId === g.id }))
+      return { id: g.id, label: g.name, n: s.n, finished: s.finished, passed: s.passed }
     })
-    var loose = c.testCases.filter(function (t) { return !t.groupId }).length
-    if (loose) bars.push({ id: null, label: 'Ungrouped', n: loose, grouped: false })
-    bars.sort(function (a, b) { return b.n - a.n || (a.grouped === b.grouped ? a.label.localeCompare(b.label) : a.grouped ? -1 : 1) })
-    var top = bars.reduce(function (m, b) { return Math.max(m, b.n) }, 0)
-    return bars.map(function (b, i) {
-      // Bars are scaled to the BIGGEST group so a small one is still a visible bar; the percentage
-      // beside it is its share of every test case in the module, which is what the number means.
-      return {
-        id: b.id, label: b.label, n: b.n, grouped: b.grouped, c: 'a' + (i % 4),
-        width: top ? Math.round((b.n / top) * 100) : 0,
-        share: total ? Math.round((b.n / total) * 100) : 0,
+    var loose = c.testCases.filter(function (t) { return !t.groupId })
+    if (loose.length) {
+      var s = sum(loose)
+      rows.push({ id: null, label: 'Ungrouped', n: s.n, finished: s.finished, passed: s.passed })
+    }
+    // On a tie a real group sorts ahead of the ungrouped pile, same as the old chart did.
+    rows.sort(function (a, b) { return b.n - a.n || (!!a.id === !!b.id ? a.label.localeCompare(b.label) : a.id ? -1 : 1) })
+    return rows.map(function (r, i) {
+      return { id: r.id, label: r.label, n: r.n, rate: r.finished ? Math.round((r.passed / r.finished) * 100) : null, c: 'p' + (i % 4) }
+    })
+  }
+  function mdPassRowHtml(r) {
+    var label = r.id
+      ? '<button type="button" class="md-prow-l is-go" data-md-group="' + esc(r.id) + '">' + esc(r.label) + mbSvg(IC.arrow, 13) + '</button>'
+      : '<span class="md-prow-l">' + esc(r.label) + '</span>'
+    var pct = r.rate == null
+      ? '<span class="md-prow-pct muted">Not run yet</span>'
+      : '<span class="md-prow-pct"><b>' + r.rate + '%</b> passed</span>'
+    return '<li class="md-prow"><div class="md-prow-top">' + label +
+      '<span class="md-prow-meta"><span class="md-prow-n">' + esc(r.n) + '</span>' + pct + '</span></div>' +
+      '<div class="md-prow-bar"><i class="' + r.c + '" style="width:' + (r.rate || 0) + '%"></i></div></li>'
+  }
+  function mdPassHtml(c) {
+    var total = c.testCases.length
+    if (!total) {
+      return '<div class="md-panel"><h3>' + mbSvg(IC.chart, 16) + 'Test Cases Pass Percentage' +
+        '<span class="md-tag">0 test cases</span></h3>' +
+        '<div class="empty">No test cases yet. Add some to see their pass percentage by group.</div></div>'
+    }
+    return '<div class="md-panel"><h3>' + mbSvg(IC.chart, 16) + 'Test Cases Pass Percentage' +
+      '<span class="md-tag">' + esc(total) + (total === 1 ? ' test case' : ' test cases') + '</span></h3>' +
+      '<div class="md-prows-mid"><ul class="md-prows">' + mdPassRows(c).map(mdPassRowHtml).join('') + '</ul></div></div>'
+  }
+  /** The description as the author wrote it. A run of lines that start with -, *, • or a
+   *  number becomes a real list; everything else stays a plain paragraph with its own line
+   *  breaks kept — prose someone pasted in should not be forced into bullets it never had,
+   *  and bullets someone did write should not be flattened into one run-on line. */
+  function mdDescHtml(desc) {
+    var raw = String(desc == null ? '' : desc)
+    if (!raw.trim()) return '<span class="muted">None</span>'
+    var blocks = [], cur = null
+    raw.split(/\r?\n/).forEach(function (line) {
+      var bullet = /^\s*(?:[-*\u2022]|\d+[.)])\s+(.*)$/.exec(line)
+      if (bullet) {
+        if (!cur || cur.type !== 'ul') { cur = { type: 'ul', items: [] }; blocks.push(cur) }
+        cur.items.push(bullet[1])
+      } else if (!line.trim()) {
+        cur = null   // a blank line ends the block in progress; the next line starts a fresh one
+      } else {
+        if (!cur || cur.type !== 'p') { cur = { type: 'p', lines: [] }; blocks.push(cur) }
+        cur.lines.push(line)
       }
     })
-  }
-  /** What the bar says on hover — the count in full, which the bar itself only approximates. */
-  function mdBarTitle(b, total) {
-    return b.label + ' \u00b7 ' + b.n + ' of ' + total + (total === 1 ? ' test case' : ' test cases') + ' (' + b.share + '%)'
-  }
-  // ── The donut ────────────────────────────────────────────────────────────────
-  // Drawn as real arc paths rather than a dashed circle: an arc's geometry is exactly the slice,
-  // so hovering one hits that slice and nothing else. No charting library is pulled in for this.
-  var RING = { cx: 50, cy: 50, r: 36, w: 15, gap: 0.03 }   // gap in radians, so slices read apart
-  function mdRingPoint(a) {
-    return { x: +(RING.cx + RING.r * Math.cos(a)).toFixed(2), y: +(RING.cy + RING.r * Math.sin(a)).toFixed(2) }
-  }
-  function mdRingArc(a0, a1) {
-    var p0 = mdRingPoint(a0), p1 = mdRingPoint(a1)
-    return 'M' + p0.x + ' ' + p0.y + ' A' + RING.r + ' ' + RING.r + ' 0 ' + ((a1 - a0) > Math.PI ? 1 : 0) + ' 1 ' + p1.x + ' ' + p1.y
-  }
-  /** One slice per group that HAS test cases, sized by its count; groups with none cannot be drawn
-   *  but still appear in the legend. Starts at twelve o'clock and runs clockwise. */
-  function mdDonut(c) {
-    var bars = mdGroupBars(c), total = c.testCases.length
-    var drawn = bars.filter(function (b) { return b.n > 0 })
-    var acc = -Math.PI / 2   // twelve o'clock
-    var segs = drawn.map(function (b) {
-      var sweep = (b.n / total) * Math.PI * 2
-      // One slice filling the ring has no two ends to separate, so it keeps the whole circle.
-      var gap = drawn.length > 1 ? Math.min(RING.gap, sweep / 3) : 0
-      var seg = { id: b.id, label: b.label, n: b.n, share: b.share, c: b.c, full: drawn.length === 1, d: mdRingArc(acc + gap / 2, acc + sweep - gap / 2) }
-      acc += sweep
-      return seg
-    })
-    return { total: total, segs: segs, legend: bars }
-  }
-  function mdGroupChartHtml(c) {
-    var d = mdDonut(c), total = d.total
-    if (!d.legend.length || !total) {
-      return '<div class="md-panel"><h3>' + mbSvg(IC.chart, 16) + 'Test Cases by Group' +
-        '<span class="md-tag">' + esc(total) + (total === 1 ? ' test case' : ' test cases') + '</span></h3>' +
-        '<div class="empty">' + (total ? 'No test case groups yet. Group this module\u2019s test cases to see how they are spread.'
-          : 'No test cases yet. Add some to see how this module is spread across its groups.') + '</div></div>'
-    }
-    var ring = '<svg class="md-ring" viewBox="0 0 100 100" role="img" aria-label="Test cases by group">' +
-      '<circle class="md-ring-bg" cx="' + RING.cx + '" cy="' + RING.cy + '" r="' + RING.r + '" stroke-width="' + RING.w + '"/>' +
-      d.segs.map(function (g) {
-        var label = esc(mdBarTitle(g, total))
-        var shape = g.full
-          ? '<circle class="md-slice ' + g.c + '" cx="' + RING.cx + '" cy="' + RING.cy + '" r="' + RING.r + '" stroke-width="' + RING.w + '"'
-          : '<path class="md-slice ' + g.c + '" d="' + g.d + '" stroke-width="' + RING.w + '"'
-        return shape + ' data-tip="' + label + '" role="listitem" aria-label="' + label + '"></' + (g.full ? 'circle' : 'path') + '>'
-      }).join('') + '</svg><div class="md-tip" role="tooltip" hidden></div>'
-    var legend = '<ul class="md-legend">' + d.legend.map(function (b) {
-      var inner = '<span class="md-key ' + b.c + '"></span><span class="md-legend-l">' + esc(b.label) + '</span>' +
-        '<span class="md-legend-n">' + esc(b.n) + '<i>(' + esc(b.share) + '%)</i></span>'
-      return '<li title="' + esc(mdBarTitle(b, total)) + '">' + (b.id
-        ? '<button type="button" class="md-legend-row is-go" data-md-group="' + esc(b.id) + '">' + inner + '</button>'
-        : '<span class="md-legend-row">' + inner + '</span>') + '</li>'
-    }).join('') + '</ul>'
-    return '<div class="md-panel"><h3>' + mbSvg(IC.chart, 16) + 'Test Cases by Group' +
-      '<span class="md-tag">' + esc(total) + (total === 1 ? ' test case' : ' test cases') + '</span></h3>' +
-      '<div class="md-donut"><div class="md-ring-wrap">' + ring +
-      '<div class="md-ring-mid"><b>' + esc(total) + '</b><span>Total Test Cases</span></div></div>' + legend + '</div></div>'
+    return blocks.map(function (b) {
+      return b.type === 'ul'
+        ? '<ul class="md-desc-list">' + b.items.map(function (i) { return '<li>' + esc(i) + '</li>' }).join('') + '</ul>'
+        : '<p class="md-desc-p">' + b.lines.map(esc).join('<br>') + '</p>'
+    }).join('')
   }
   function mdDetailsHtml(p) {
     var row = function (ic, label, value) {
@@ -2774,37 +2742,19 @@
     return '<div class="md-panel"><h3>' + mbSvg(IC.info, 16) + 'Module Details</h3>' +
       '<dl class="kv md-kv">' +
       row(IC.tag, 'Name', esc(p.name)) +
-      row(IC.doc, 'Description', p.description ? esc(p.description) : '<span class="muted">None</span>') +
+      row(IC.doc, 'Description', mdDescHtml(p.description)) +
       row(IC.calendar, 'Created', esc(fmtDate(p.createdAt)) + (p.createdBy ? ' <span class="md-who">' + esc(p.createdBy) + '</span>' : '')) +
       row(IC.clock, 'Last Updated', esc(fmtDate(p.updatedAt))) +
       '</dl></div>'
   }
   function drawOverview() {
     $('aspTab').innerHTML = mdKpisHtml(cur) +
-      '<div class="md-split">' + mdDetailsHtml(cur.project) + mdGroupChartHtml(cur) + '</div>'
+      '<div class="md-split">' + mdDetailsHtml(cur.project) + mdPassHtml(cur) + '</div>'
     // A bar opens the merged tab filtered to that group — the same jump its row in the group list makes.
     $('aspTab').querySelectorAll('[data-md-group]').forEach(function (b) {
       b.onclick = function () { tcState.group = b.dataset.mdGroup; tcState.page = 1; switchTab(WORK_TAB) }
     })
-    bindDonutTip()
   }
-  /** Our own tooltip for the ring. The browser's native one is black, slow to appear and cannot be
-   *  styled, so the slices carry data-tip and this follows the pointer inside the ring. */
-  function bindDonutTip() {
-    var wrap = $('aspTab').querySelector('.md-ring-wrap'); if (!wrap) return
-    var tip = wrap.querySelector('.md-tip'); if (!tip) return
-    var place = function (e) {
-      var box = wrap.getBoundingClientRect()
-      tip.style.left = (e.clientX - box.left) + 'px'
-      tip.style.top = (e.clientY - box.top) + 'px'
-    }
-    wrap.querySelectorAll('.md-slice').forEach(function (el) {
-      el.addEventListener('mouseenter', function (e) { tip.textContent = el.getAttribute('data-tip'); tip.hidden = false; place(e) })
-      el.addEventListener('mousemove', place)
-      el.addEventListener('mouseleave', function () { tip.hidden = true })
-    })
-  }
-
   // ── Credentials (existing Test Accounts API; secrets are write-only) ─────────
   // ── Credentials: one panel of configured logins, filterable by scope ──
   var credState = { scope: 'all' }
