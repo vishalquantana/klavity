@@ -40066,7 +40066,7 @@
               var r
               try { r = await fetch("/api/trails/" + encodeURIComponent(trailId) + "/walk" + qs, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }) }
               catch (e) { btn.disabled = false; btn.innerHTML = kicon("play", { size: 12 }) + " Run"; if (msg) msg.textContent = "network error"; return }
-              if (r.status === 409) { btn.disabled = false; btn.innerHTML = kicon("play", { size: 12 }) + " Run"; if (msg) { msg.style.color = "var(--amber)"; msg.textContent = "a walk is already running" } return }
+              if (r.status === 409) { var j409 = await r.json().catch(function () { return {} }); btn.disabled = false; btn.innerHTML = kicon("play", { size: 12 }) + " Run"; if (msg) { msg.style.color = "var(--amber)"; msg.textContent = (j409 && j409.error) || "a walk is already running" } return }
               if (!r.ok) { btn.disabled = false; btn.innerHTML = kicon("play", { size: 12 }) + " Run"; if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "couldn't start" } return }
               var b = await r.json().catch(function () { return {} })
               var runId = b.runId; openLiveWatch(runId)
@@ -41841,7 +41841,7 @@
                 var runId = null
                 try {
                   var r = await fetch("/api/trails/" + encodeURIComponent(trailId) + "/walk" + qs, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
-                  if (r.status === 409) { msg.style.color = "var(--amber)"; msg.textContent = "A walk is already running — try again shortly."; drVerifyDone(); return }
+                  if (r.status === 409) { var j409 = await r.json().catch(function () { return {} }); msg.style.color = "var(--amber)"; msg.textContent = (j409 && j409.error) || "A walk is already running — try again shortly."; drVerifyDone(); return }
                   if (!r.ok) { msg.style.color = "var(--rose)"; msg.textContent = "Couldn't start the walk."; drVerifyDone(); return }
                   var b = await r.json().catch(function () { return {} })
                   runId = b.runId

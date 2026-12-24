@@ -66,5 +66,6 @@ test("GET /api/health/busy reports idle on a quiet server", async () => {
   expect(body.activeWalks).toBe(0)
   expect(body.queuedWalks).toBe(0)
   expect(typeof body.authorActive).toBe("boolean")
+  expect(body.activeAuthors).toBe(0)
   expect(typeof body.pdfActive).toBe("boolean")
 })

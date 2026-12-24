@@ -102,10 +102,12 @@ test("runWalkNow queues a 2nd walk when pool=1 queue=1, resolves runId after slo
   const first = await runWalkNow("proj_t", trail, { walk: slowWalk })
   expect(first.runId).toMatch(/^walk_/)
 
-  // Start second walk — queues (doesn't throw because queue has room)
-  const secondProm = runWalkNow("proj_t", trail, { walk: fastWalk })
+  // Start second walk (another trail: the same trail twice is refused, parallel AutoSims T2) — queues
+  // (doesn't throw because queue has room)
+  const trail2 = await seedTrail(), trail3 = await seedTrail()
+  const secondProm = runWalkNow("proj_t", trail2, { walk: fastWalk })
   // 3rd call should throw — pool+queue both full
-  await expect(runWalkNow("proj_t", trail, { walk: fastWalk })).rejects.toBeInstanceOf(WalkBusyError)
+  await expect(runWalkNow("proj_t", trail3, { walk: fastWalk })).rejects.toBeInstanceOf(WalkBusyError)
 
   // Release the first walk → second dequeues and runs
   releaseFirst()

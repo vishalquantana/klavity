@@ -63,6 +63,9 @@ export function instrumentClient(c: Client): Client {
   return c
 }
 export let db: Client | null = url ? instrumentClient(createClient({ url, authToken })) : null
+// Tune at import, not only in initDb: the Node walk worker imports this module but never calls initDb, so with
+// parallel walks its writes hit SQLITE_BUSY at once instead of waiting (seen locally at KLAV_WALK_CONCURRENCY=3).
+if (db) void tuneFileDb(db, url)
 
 const accountAttributionColumns: Array<[string, string]> = [
   ["first_source", "TEXT"],

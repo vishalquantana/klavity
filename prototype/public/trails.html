@@ -1074,7 +1074,7 @@ async function runTrail(trailId, btn, row){
   var r
   try { r = await fetch("/api/trails/" + encodeURIComponent(trailId) + "/walk" + qs, { method:"POST", headers:{ "content-type":"application/json" }, body:"{}" }) }
   catch(e){ btn.disabled=false; btn.innerHTML=kicon('play',{size:12})+' Run'; if(msg) msg.textContent="network error"; return }
-  if (r.status === 409){ btn.disabled=false; btn.innerHTML=kicon('play',{size:12})+' Run'; if(msg){ msg.style.color="var(--amber)"; msg.textContent="a walk is already running" } return }
+  if (r.status === 409){ var j409 = await r.json().catch(function(){ return {} }); btn.disabled=false; btn.innerHTML=kicon('play',{size:12})+' Run'; if(msg){ msg.style.color="var(--amber)"; msg.textContent=(j409 && j409.error) || "a walk is already running" } return }
   if (!r.ok){ btn.disabled=false; btn.innerHTML=kicon('play',{size:12})+' Run'; if(msg){ msg.style.color="var(--rose)"; msg.textContent="couldn't start" } return }
   var b = await r.json().catch(function(){return{}})
   var runId = b.runId
@@ -1507,7 +1507,7 @@ $("drReverify").onclick = async function(){
   try {
     var r = await fetch("/api/trails/" + encodeURIComponent(trailId) + "/walk" + qs, { method:"POST", headers:{ "content-type":"application/json" }, body:"{}" })
     if (drGen !== myGen) return
-    if (r.status === 409){ msg.style.color = "var(--amber)"; msg.textContent = "A walk is already running — try again shortly."; drVerifyDone(myGen); return }
+    if (r.status === 409){ var j409 = await r.json().catch(function(){ return {} }); if (drGen !== myGen) return; msg.style.color = "var(--amber)"; msg.textContent = (j409 && j409.error) || "A walk is already running — try again shortly."; drVerifyDone(myGen); return }
     if (!r.ok){ msg.style.color = "var(--rose)"; msg.textContent = "Couldn't start the walk."; drVerifyDone(myGen); return }
     var b = await r.json().catch(function(){ return {} })
     runId = b.runId
@@ -2790,7 +2790,7 @@ async function authorReverify(s, reverify, reauthor, msg){
   var runId = null
   try {
     var r = await fetch("/api/trails/" + encodeURIComponent(trailId) + "/walk" + projQ(), { method:"POST", headers:{ "content-type":"application/json" }, body:"{}" })
-    if(r.status === 409){ if(msg){ msg.style.color = "var(--amber)"; msg.textContent = "A walk is already running — try again shortly." } authorReverifyDone(reverify, reauthor); return }
+    if(r.status === 409){ var j409 = await r.json().catch(function(){ return {} }); if(msg){ msg.style.color = "var(--amber)"; msg.textContent = (j409 && j409.error) || "A walk is already running — try again shortly." } authorReverifyDone(reverify, reauthor); return }
     if(!r.ok){ if(msg){ msg.style.color = "var(--rose)"; msg.textContent = "Couldn't start the walk." } authorReverifyDone(reverify, reauthor); return }
     var b = await r.json().catch(function(){ return {} })
     runId = b.runId
