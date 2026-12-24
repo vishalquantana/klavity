@@ -286,6 +286,12 @@ const CLARITY_MODEL = process.env.KLAV_CLARITY_MODEL || "google/gemini-3.1-flash
 // only consumed by requests that ACTUALLY spend an LLM call. Overridable for ops.
 const CLARITY_PER_PROJECT_DAY = Number(process.env.KLAV_CLARITY_PROJECT_DAILY || 500)
 const CLARITY_PROJECT_WINDOW = 24 * 60 * 60 * 1000
+// Hosts the /api/font relay may fetch from (public font CDNs only).
+const FONT_RELAY_HOSTS = new Set([
+  "fonts.googleapis.com", "fonts.gstatic.com", "use.fontawesome.com", "maxcdn.bootstrapcdn.com",
+  "stackpath.bootstrapcdn.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "use.typekit.net", "fonts.bunny.net",
+])
+
 // KLA-586 — AI-enhanced bug description ("smart-compose for bug reports"). POST /api/report/enhance turns
 // the reporter's one-liner + the auto-captured SCREENSHOT + URL + picked element into a structured rich
 // draft via a VISION call. The screenshot is a first-class input, so this MUST use a vision-capable model —
@@ -4483,6 +4489,25 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         "access-control-allow-origin": "*",
       },
     })
+  }
+
+  // ── font relay for widget screenshots: a site's CSP may block font downloads (PX4 blocks fonts.gstatic.com)
+  // but allow this backend. Only known font hosts and font/CSS responses, so it can't be used as an open proxy. ──
+  if (req.method === "GET" && path === "/api/font") {
+    const cors = { "access-control-allow-origin": "*" }
+    let target: URL
+    try { target = new URL(url.searchParams.get("u") || "") } catch { return new Response("bad url", { status: 400, headers: cors }) }
+    if (target.protocol !== "https:" || !FONT_RELAY_HOSTS.has(target.hostname)) return new Response("host not allowed", { status: 403, headers: cors })
+    try {
+      const upstream = await fetch(target, { redirect: "error", signal: AbortSignal.timeout(8000) })
+      const type = upstream.headers.get("content-type") || ""
+      if (!upstream.ok || !/^(font\/|application\/(font|x-font|vnd\.ms-fontobject|octet-stream)|text\/css)/.test(type)) {
+        return new Response("not a font", { status: 502, headers: cors })
+      }
+      const body = await upstream.arrayBuffer()
+      if (body.byteLength > 5_000_000) return new Response("too large", { status: 413, headers: cors })
+      return new Response(body, { headers: { ...cors, "content-type": type, "cache-control": "public, max-age=604800" } })
+    } catch { return new Response("fetch failed", { status: 502, headers: cors }) }
   }
 
   // ── embeddable widget bundle ──

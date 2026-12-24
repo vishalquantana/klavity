@@ -8,7 +8,11 @@ vi.mock("modern-screenshot", () => ({
 import { domToPng } from "modern-screenshot"
 import {
   isCrossOriginImageSrc,
+  capturedStyleProperties,
+  isSingleLine,
   isUncapturable,
+  makeXmlSafe,
+  pickFontFaces,
   TRANSPARENT_PIXEL,
   fullPageCaptureSize,
   safeToPngFullPage,
@@ -66,6 +70,20 @@ describe("isUncapturable (DOM prune, KLAVITYKLA-393)", () => {
     for (const tag of ["script", "style", "noscript", "template"]) {
       expect(isUncapturable(document.createElement(tag))).toBe(true)
     }
+  })
+
+  it("keeps a row scrolled above the page top (it holds the layout), drops an out-of-flow box parked there", () => {
+    const el = document.createElement("div")
+    document.body.appendChild(el)
+    el.getBoundingClientRect = () => ({ left: 0, top: -80, right: 100, bottom: -40, width: 100, height: 40, x: 0, y: -80, toJSON: () => ({}) }) as DOMRect
+    expect(isUncapturable(el)).toBe(false)
+    el.style.position = "absolute"
+    expect(isUncapturable(el)).toBe(true)
+    el.remove()
+  })
+
+  it("keeps a closed <select>'s options (their zero rect must not read as off-page)", () => {
+    expect(isUncapturable(document.createElement("option"))).toBe(false)
   })
 
   it("prunes display:none and opacity:0 subtrees", () => {
@@ -158,5 +176,53 @@ describe("viewport-first capture — app-shell blank fix (founder P1, PX4)", () 
     ;(domToPng as unknown as ReturnType<typeof vi.fn>).mockClear()
     const { blank } = await safeToPngViewport()
     expect(blank).toBe(true)
+  })
+})
+
+describe("pickFontFaces", () => {
+  it("keeps only loaded families, icon fonts first, so the cap can't squeeze icons out", () => {
+    const face = (family: string) => ({ cssText: "", family, src: "url(x)" })
+    const faces = [...Array.from({ length: 30 }, () => face("Ubuntu")), face("ArcGIS"), face("Material Icons")]
+    const doc = { fonts: [{ family: "Ubuntu", status: "loaded" }, { family: '"Material Icons"', status: "loaded" }] } as unknown as Document
+    const out = pickFontFaces(faces, doc)
+    expect(out[0].family).toBe("Material Icons")
+    expect(out.some((f) => f.family === "ArcGIS")).toBe(false)
+    expect(out.length).toBe(24)
+  })
+
+  it("puts the exact loaded file first even when the family has more subsets than the cap (PX4 Ubuntu bold)", () => {
+    const sub = (weight: string, range: string) => ({ cssText: "", family: "Ubuntu", src: "url(x)", weight, style: "normal", range })
+    const faces = [...Array.from({ length: 30 }, (_, i) => sub("400", "U+" + i)), sub("700", "U+0-FF")]
+    const doc = { fonts: [{ family: "Ubuntu", weight: "700", style: "normal", unicodeRange: "U+0-FF", status: "loaded" }] } as unknown as Document
+    const out = pickFontFaces(faces, doc)
+    expect(out[0]).toMatchObject({ weight: "700", range: "U+0-FF" })
+  })
+})
+
+describe("isSingleLine (labels must not wrap in the capture)", () => {
+  const box = (top: number, height: number) => ({ top, bottom: top + height, width: 50, height })
+  it("treats an icon beside its label as one line, and stacked text as two", () => {
+    expect(isSingleLine([box(0, 24), box(5, 14)])).toBe(true)
+    expect(isSingleLine([box(0, 15), box(14, 15)])).toBe(false) // tight line-height: lines overlap by 1px
+    expect(isSingleLine([])).toBe(false)
+  })
+})
+
+describe("SVG stays valid and small (PX4 dashboard blank capture)", () => {
+  it("cleans markup that HTML tolerates but XML rejects", () => {
+    const holder = document.createElement("div")
+    holder.innerHTML = '<span xmlns="http://www.w3.org/2000/xmlns/" v-on:click="a" title="keep">x</span><o:p class="c">y<b>z</b></o:p>'
+    makeXmlSafe(holder)
+    expect(holder.innerHTML).toBe('<span title="keep">x</span><span class="c">y<b>z</b></span>')
+  })
+
+  it("copies visible properties but not CSS variables or motion", () => {
+    const el = document.createElement("div")
+    el.style.setProperty("--token", "1px")
+    el.style.color = "red"
+    const names = capturedStyleProperties(document.body.appendChild(el))
+    expect(names).toContain("color")
+    expect(names?.some((n) => /^(--|transition|animation)/.test(n))).toBe(false)
+    el.remove()
   })
 })

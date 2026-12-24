@@ -49,7 +49,8 @@ export interface RecordBridge {
   // in-page recorder. Otherwise resolves with the recording (stopped on THIS page) or null (cancelled /
   // window closed / finished after a navigation — then onRecordingArrived receives it instead).
   // `purpose` rides with the session across page loads and comes back on onRecordingArrived.
-  start(onPhase?: (phase: RecordPhase) => void, purpose?: string): Promise<ReportRecording | null> | null
+  // choice: camera/mic already picked on the page → the window goes straight to the share dialog.
+  start(onPhase?: (phase: RecordPhase) => void, purpose?: string, choice?: { wantCamera: boolean; wantMic: boolean }): Promise<ReportRecording | null> | null
   // True while a recording session is known to be running in this tab.
   active(): boolean
   dispose(): void
@@ -87,8 +88,11 @@ const fmtTime = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); 
 // brings the shared tab to the front (recorder-window.ts → Conditional Focus), and because the recorder window
 // sits entirely within the app window's bounds, the app covers it — no manual minimise needed.
 export const RECORDER_WINDOW_SIZE = { w: 400, h: 560 }
-export function recorderWindowFeatures(win: { screenX?: number; screenY?: number; outerWidth?: number; outerHeight?: number } = window): string {
-  const { w, h } = RECORDER_WINDOW_SIZE
+// When it opens straight into Chrome's share dialog: that dialog is ~760x670 and is squeezed (tab names cut to two
+// letters) or clipped in a smaller window. Same value as recorder-window.ts, which also grows a reused window.
+export const SHARE_DIALOG_WINDOW_SIZE = { w: 1000, h: 820 }
+export function recorderWindowFeatures(win: { screenX?: number; screenY?: number; outerWidth?: number; outerHeight?: number } = window, size = RECORDER_WINDOW_SIZE): string {
+  const { w, h } = size
   const sx = Number(win.screenX) || 0
   const sy = Number(win.screenY) || 0
   const ow = Number(win.outerWidth) || w
@@ -388,14 +392,15 @@ export function createRecordBridge(opts: RecordBridgeOptions): RecordBridge {
   })()
 
   return {
-    start(onPhase, purpose) {
+    start(onPhase, purpose, choice) {
       if (!backendOrigin) return null
       if (pending) return null
       const session = newSessionId()
       const url = opts.backendUrl.replace(/\/+$/, '') + '/recorder-window?session=' + encodeURIComponent(session)
         + '&origin=' + encodeURIComponent(location.origin) + '&project=' + encodeURIComponent(opts.projectId)
+        + (choice ? `&go=1&cam=${choice.wantCamera ? 1 : 0}&mic=${choice.wantMic ? 1 : 0}` : '')
       let win: Window | null = null
-      try { win = window.open(url, WINDOW_NAME, recorderWindowFeatures()) } catch { win = null }
+      try { win = window.open(url, WINDOW_NAME, recorderWindowFeatures(window, choice ? SHARE_DIALOG_WINDOW_SIZE : RECORDER_WINDOW_SIZE)) } catch { win = null }
       if (!win) return null // popup blocked → caller falls back to the in-page recorder
       stored = { session, projectId: opts.projectId, startedAt: Date.now(), ...(purpose ? { purpose } : {}) }
       writeStored(stored)

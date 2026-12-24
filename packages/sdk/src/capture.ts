@@ -19,9 +19,11 @@ import { domToPng } from "modern-screenshot"
 // transparent gap rather than breaking the capture.
 export const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
 
-const CAPTURE_TIMEOUT_MS = 8_000
+// The renderer clones without yielding, so by the time a timeout can fire most of the work is done: a short
+// limit only swaps a nearly finished picture for the rough wireframe on heavy pages (PX4 dashboard).
+const CAPTURE_TIMEOUT_MS = 20_000
 /**
- * Budget for a Sims live-review capture. The shared 8s default is sized for an interactive Snap, where a
+ * Budget for a Sims live-review capture. The shared default (8s at the time) was sized for an interactive Snap, where a
  * person is waiting; a Sims review runs in the background, and on a heavy page (PX4's Authority Console)
  * the full-page DOM render needs longer. At 8s it was timing out and silently falling back to the
  * fetch-free WIREFRAME painter — which draws boxes and some text but cannot reproduce card contents, so
@@ -104,10 +106,15 @@ export function isUncapturable(node: Node): boolean {
   if (!el || el.nodeType !== 1) return false
   const tag = el.tagName
   if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "TEMPLATE") return true
+  // A closed <select>'s options have a zero rect; dropping them blanks every dropdown's text.
+  if (tag === "OPTION" || tag === "OPTGROUP") return false
   if (tag === "IFRAME" && isCrossOriginImageSrc((el as HTMLIFrameElement).src || "", location.origin)) return true
   let style: CSSStyleDeclaration
   try { style = getComputedStyle(el) } catch { return false }
   if (style.display === "none" || Number(style.opacity) === 0) return true
+  // Only out-of-flow boxes: dropping a row scrolled above the page top would pull up the rows after it, on top of
+  // the shift applyScrollOffset() makes, leaving a scrolled card near the page top blank.
+  if (style.position !== "absolute" && style.position !== "fixed") return false
   let rect: DOMRect
   try { rect = el.getBoundingClientRect() } catch { return false }
   const sx = window.scrollX || window.pageXOffset || 0
@@ -133,11 +140,12 @@ function renderFetchFreeFallback(
   node: HTMLElement,
   filter?: (n: HTMLElement) => boolean,
   requestedPixelRatio = 1,
+  size?: { width: number; height: number }, // page-top box to paint; defaults to the whole node
 ): { dataUrl: string; scale: number } {
   try {
     const rootRect = node.getBoundingClientRect()
-    const cssWidth = Math.max(1, Math.ceil(Math.max(node.scrollWidth, node.clientWidth, rootRect.width)))
-    const cssHeight = Math.max(1, Math.ceil(Math.max(node.scrollHeight, node.clientHeight, rootRect.height)))
+    const cssWidth = Math.max(1, Math.ceil(size?.width ?? Math.max(node.scrollWidth, node.clientWidth, rootRect.width)))
+    const cssHeight = Math.max(1, Math.ceil(size?.height ?? Math.max(node.scrollHeight, node.clientHeight, rootRect.height)))
     const wantedRatio = Math.max(0.1, requestedPixelRatio)
     const edgeRatio = Math.min(MAX_FALLBACK_EDGE / cssWidth, MAX_FALLBACK_EDGE / cssHeight)
     const pixelRatio = Math.min(wantedRatio, edgeRatio, Math.sqrt(MAX_FALLBACK_PIXELS / (cssWidth * cssHeight)))
@@ -537,8 +545,39 @@ function blankUnrenderableIconGlyphs(cloned: Node, embeddedFamilies: Set<string>
     if (!text.trim()) return
     const fam = el.style?.fontFamily || ""
     if (!fam) return
-    if (shouldBlankIconGlyph({ fontFamily: fam, text, embeddedFamilies, fontsAttempted })) el.textContent = ""
+    if (shouldBlankIconGlyph({ fontFamily: fam, text, embeddedFamilies, fontsAttempted }) && !paintGlyphAsImage(el, text.trim())) el.textContent = ""
   } catch { /* a single element must never abort the capture */ }
+}
+
+/**
+ * The page's CSP can block fetching an icon font's bytes (PX4 blocks fonts.gstatic.com in connect-src), yet
+ * the browser already has the font loaded. Draw the glyph on a canvas with that loaded font and show it as
+ * the element's background, so the icon still appears. False when the font isn't loaded or the ligature
+ * didn't form (text drew wider than one icon) — the caller then blanks it as before.
+ */
+function paintGlyphAsImage(el: HTMLElement, text: string): boolean {
+  const size = parseFloat(el.style.fontSize) || 0
+  if (!size || typeof document === "undefined") return false
+  const font = `${el.style.fontStyle || "normal"} ${el.style.fontWeight || "normal"} ${size}px ${el.style.fontFamily}`
+  if (!document.fonts?.check(font, text)) return false
+  const ratio = 2
+  const canvas = document.createElement("canvas")
+  canvas.width = canvas.height = Math.ceil(size * ratio)
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return false
+  ctx.scale(ratio, ratio)
+  ctx.font = font
+  if (ctx.measureText(text).width > size * 1.5) return false
+  ctx.fillStyle = el.style.color || "#000"
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  ctx.fillText(text, size / 2, size / 2)
+  el.textContent = ""
+  el.style.backgroundImage = `url("${canvas.toDataURL()}")`
+  el.style.backgroundRepeat = "no-repeat"
+  el.style.backgroundPosition = "center"
+  el.style.backgroundSize = `${size}px ${size}px`
+  return true
 }
 
 /**
@@ -640,7 +679,19 @@ const MAX_FONT_FACES = 24          // bound the work on a page with a huge @font
 const FONT_URL_RE = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g
 
 /** Fetch a font file (same-origin or CORS-permitted) → a `data:` URL, or null on ANY failure. Never throws. */
+// Klavity backend base. A site's CSP can block font downloads (PX4 blocks fonts.gstatic.com in connect-src)
+// while still allowing the Klavity backend, so a blocked font or font stylesheet retries via its /api/font relay.
+let fontProxyBase = ""
+export function setFontProxy(base: string): void { fontProxyBase = base || "" }
+const viaFontProxy = (url: string): string | null =>
+  fontProxyBase ? `${fontProxyBase}/api/font?u=${encodeURIComponent(url)}` : null
+
 async function fetchFontDataUrl(url: string, timeoutMs = FONT_FETCH_TIMEOUT_MS): Promise<string | null> {
+  const proxied = viaFontProxy(url)
+  return (await fetchFontDataUrlOnce(url, timeoutMs)) ?? (proxied ? await fetchFontDataUrlOnce(proxied, timeoutMs) : null)
+}
+
+async function fetchFontDataUrlOnce(url: string, timeoutMs: number): Promise<string | null> {
   if (typeof fetch !== "function") return null
   const controller = typeof AbortController === "function" ? new AbortController() : null
   const timer = controller ? setTimeout(() => { try { controller.abort() } catch { /* noop */ } }, timeoutMs) : null
@@ -660,29 +711,269 @@ async function fetchFontDataUrl(url: string, timeoutMs = FONT_FETCH_TIMEOUT_MS):
   finally { if (timer) clearTimeout(timer) }
 }
 
+type FontFace_ = { cssText: string; family: string; src: string; base?: string; weight?: string; style?: string; range?: string }
+
 /** Collect readable @font-face rules from the document's stylesheets. Cross-origin (unreadable) sheets are skipped. */
-export function collectFontFaceRules(doc: Document): { cssText: string; family: string; src: string }[] {
-  const out: { cssText: string; family: string; src: string }[] = []
+export function collectFontFaceRules(doc: Document): FontFace_[] {
+  const out: FontFace_[] = []
   let sheets: StyleSheetList
   try { sheets = doc.styleSheets } catch { return out }
-  for (let i = 0; i < sheets.length && out.length < MAX_FONT_FACES; i++) {
+  for (let i = 0; i < sheets.length; i++) {
     let rules: CSSRuleList | null = null
     try { rules = (sheets[i] as CSSStyleSheet).cssRules } catch { continue } // cross-origin sheet → unreadable
-    if (!rules) continue
-    for (let j = 0; j < rules.length && out.length < MAX_FONT_FACES; j++) {
-      const rule = rules[j] as CSSFontFaceRule & { type?: number }
-      const isFace = rule && (rule.constructor?.name === "CSSFontFaceRule" || rule.type === 5)
-      if (!isFace) continue
-      let family = ""; let src = ""
-      try {
-        family = (rule.style?.getPropertyValue("font-family") || "").trim().replace(/^['"]+|['"]+$/g, "")
-        src = rule.style?.getPropertyValue("src") || ""
-      } catch { continue }
-      if (!family || !src) continue
-      out.push({ cssText: rule.cssText, family, src })
-    }
+    if (rules) pushFontFaces(rules, out, sheets[i].href ?? undefined)
   }
   return out
+}
+
+/**
+ * Icon fonts usually come from a CDN stylesheet (Font Awesome, Google Material Icons), which the page can't
+ * read. Re-fetch those sheets with CORS (CDNs allow it) and parse their @font-face rules; urls resolve
+ * against the sheet. A sheet that won't fetch is skipped.
+ */
+async function collectCrossOriginFontFaces(doc: Document): Promise<FontFace_[]> {
+  const hrefs: string[] = []
+  try {
+    for (const sheet of Array.from(doc.styleSheets)) {
+      try { void sheet.cssRules } catch { if (sheet.href) hrefs.push(sheet.href) }
+    }
+  } catch { return [] }
+  const out: FontFace_[] = []
+  await Promise.all(hrefs.map(async (href) => {
+    try {
+      const get = (u: string) => fetch(u, { mode: "cors", credentials: "omit", cache: "force-cache" })
+      const proxied = viaFontProxy(href)
+      let res = await get(href).catch(() => null)
+      if (!res?.ok && proxied) res = await get(proxied)
+      if (!res?.ok) return
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(await res.text())
+      pushFontFaces(sheet.cssRules, out, href)
+    } catch { /* CORS/CSP/parse → skip */ }
+  }))
+  return out
+}
+
+/**
+ * Pages often declare far more faces than they use (PX4: 24 Ubuntu subsets + 42 ArcGIS faces). Keep the
+ * families the page actually loaded, icon fonts first, so the cap never squeezes out the icons.
+ */
+export function pickFontFaces(faces: FontFace_[], doc: Document): FontFace_[] {
+  let loaded: Set<string> | null = null
+  const exact = new Set<string>()
+  try {
+    const done = Array.from((doc as unknown as { fonts: Iterable<FontFace> }).fonts).filter((f) => f.status === "loaded")
+    if (done.length) loaded = new Set(done.map((f) => f.family.replace(/^['"]+|['"]+$/g, "").toLowerCase()))
+    for (const f of done) exact.add(faceKey(f.family, f.weight, f.style, f.unicodeRange))
+  } catch { /* no FontFaceSet → keep all */ }
+  const used = loaded ? faces.filter((f) => loaded!.has(f.family.toLowerCase())) : faces
+  // The exact files the page loaded (e.g. Ubuntu bold, Latin subset) go first; other subsets only if room is left.
+  const rank = (f: FontFace_) => (exact.has(faceKey(f.family, f.weight, f.style, f.range)) ? 0 : 2) + (isIconFontFamily(f.family) ? 0 : 1)
+  return used.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_FONT_FACES)
+}
+
+function faceKey(family = "", weight = "", style = "", range = ""): string {
+  const w = ({ normal: "400", bold: "700", "": "400" } as Record<string, string>)[weight] ?? weight
+  return [family.replace(/^['"]+|['"]+$/g, ""), w, style || "normal", range || "U+0-10FFFF"].join("|").toLowerCase()
+}
+
+function pushFontFaces(rules: CSSRuleList, out: FontFace_[], base?: string): void {
+  for (let j = 0; j < rules.length; j++) {
+    const rule = rules[j] as CSSFontFaceRule & { type?: number }
+    const isFace = rule && (rule.constructor?.name === "CSSFontFaceRule" || rule.type === 5)
+    if (!isFace) continue
+    let family = ""; let src = ""
+    try {
+      family = (rule.style?.getPropertyValue("font-family") || "").trim().replace(/^['"]+|['"]+$/g, "")
+      src = rule.style?.getPropertyValue("src") || ""
+    } catch { continue }
+    if (!family || !src) continue
+    const st = rule.style
+    out.push({ cssText: rule.cssText, family, src, base, weight: st.getPropertyValue("font-weight"), style: st.getPropertyValue("font-style"), range: st.getPropertyValue("unicode-range") })
+  }
+}
+
+// The renderer copies a <select>'s value to a `value` attribute, which browsers ignore; mark the option instead.
+function keepSelectedOption(cloned: Node): void {
+  const sel = cloned as HTMLSelectElement
+  if (sel.tagName !== "SELECT") return
+  const v = sel.getAttribute("value")
+  for (const o of Array.from(sel.options || [])) o.toggleAttribute("selected", o.value === v)
+}
+
+/** True when these text/inline boxes all sit on one visual line (icons and labels of different heights included). */
+export function isSingleLine(rects: ArrayLike<{ top: number; bottom: number; width: number; height: number }>): boolean {
+  let maxTop = -Infinity, minBottom = Infinity, minHeight = Infinity
+  for (const r of Array.from(rects)) {
+    if (r.width <= 0 || r.height <= 0) continue
+    maxTop = Math.max(maxTop, r.top); minBottom = Math.min(minBottom, r.bottom); minHeight = Math.min(minHeight, r.height)
+  }
+  // Tight line-heights let neighbouring lines overlap a little, so a small overlap still counts as two lines.
+  return minHeight !== Infinity && minBottom - maxTop > minHeight * 0.3
+}
+
+/** Does this live element hold text/inline content that the page shows on one line? */
+function isOneLineOnPage(el: Element): boolean {
+  try {
+    const inline = Array.from(el.childNodes).some((c) =>
+      c.nodeType === 3 ? !!c.textContent?.trim() : c.nodeType === 1 && getComputedStyle(c as Element).display.startsWith("inline"))
+    if (!inline) return false
+    const range = el.ownerDocument.createRange()
+    range.selectNodeContents(el)
+    return isSingleLine(range.getClientRects())
+  } catch { return false }
+}
+
+function isCanvasBlank(canvas: HTMLCanvasElement): boolean {
+  const probe = document.createElement("canvas")
+  probe.width = probe.height = 16
+  const ctx = probe.getContext("2d")
+  if (!ctx) return false
+  ctx.drawImage(canvas, 0, 0, 16, 16)
+  return !ctx.getImageData(0, 0, 16, 16).data.some((v, i) => i % 4 === 3 && v > 0)
+}
+
+const GL_REDRAW_BUDGET_MS = 800 // how long a map gets to redraw before the capture goes on without it
+const MAX_GL_CANVASES = 4
+
+/**
+ * Pictures of the WebGL canvases (maps, 3D views) inside the capture. The browser clears a WebGL canvas once
+ * its frame is on screen, so an idle map reads back empty; it can only be read right after it draws. Map
+ * libraries redraw when their container resizes, so make the container 1px shorter for one frame and read the
+ * canvas as soon as that draw finishes. A canvas that doesn't redraw in time is left as it was (empty).
+ */
+export async function snapshotWebglCanvases(root: Element, height = Infinity): Promise<Map<Element, string>> {
+  const shots = new Map<Element, string>()
+  const targets = Array.from(root.querySelectorAll("canvas")).filter((c) => {
+    const r = c.getBoundingClientRect()
+    if (r.width < 50 || r.height < 50 || r.top + window.scrollY >= height) return false
+    // 300×150 = a canvas nobody has set up yet; asking it for a context would create one and break the page's own.
+    return !(c.width === 300 && c.height === 150)
+  })
+  await Promise.all(targets.slice(0, MAX_GL_CANVASES).map(async (canvas) => {
+    try {
+      // Readable now can mean "a map that is drawing this very frame" and empty by the time it is cloned: keep it now.
+      if (!isCanvasBlank(canvas)) { shots.set(canvas, canvas.toDataURL()); return }
+      const gl = (canvas.getContext("webgl2") ?? canvas.getContext("webgl")) as unknown as Record<string, unknown> | null
+      if (!gl) return
+      const hooked = ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"].filter((n) => typeof gl[n] === "function")
+      const nudged: [HTMLElement, string | null][] = []
+      try {
+        await new Promise<void>((resolve) => {
+          // A busy page can use up the budget before the browser draws at all, so allow two real frames after it
+          // (with a hard stop, as a hidden tab gets no frames).
+          setTimeout(() => { void nextFrame().then(nextFrame).then(resolve); setTimeout(resolve, GL_REDRAW_BUDGET_MS) }, GL_REDRAW_BUDGET_MS)
+          let queued = false
+          for (const name of hooked) {
+            const draw = gl[name] as (...a: unknown[]) => unknown
+            gl[name] = (...args: unknown[]) => {
+              const out = draw.apply(gl, args)
+              // The microtask runs once the page's whole draw callback is done, before the browser clears the canvas.
+              if (!queued && !shots.has(canvas)) {
+                queued = true
+                queueMicrotask(() => {
+                  queued = false
+                  try { if (!isCanvasBlank(canvas)) { shots.set(canvas, canvas.toDataURL()); resolve() } } catch { resolve() }
+                })
+              }
+              return out
+            }
+          }
+          // The library watches its own container, a few levels above the canvas.
+          for (let el = canvas.parentElement; el && el !== document.body && nudged.length < 4; el = el.parentElement) {
+            const h = parseFloat(getComputedStyle(el).height)
+            if (!(h > 1)) continue
+            nudged.push([el, el.getAttribute("style")])
+            el.style.setProperty("height", `${h - 1}px`, "important")
+          }
+        })
+      } finally {
+        for (const name of hooked) delete gl[name] // back to the prototype's method
+        for (const [el, style] of nudged) style === null ? el.removeAttribute("style") : el.setAttribute("style", style)
+      }
+    } catch { /* a canvas we can't read must not abort the capture */ }
+  }))
+  return shots
+}
+
+/**
+ * The renderer freezes every box at its on-page width, but text (and fractional borders) measure a hair
+ * differently inside the SVG, so a label that exactly fits its box dropped its last word to a second line
+ * and pushed the layout below it down. Text that is on one line on the page must stay on one line.
+ *
+ * The renderer only hands us the clone, so `enter` (its filter, parent-first) stacks each live element and
+ * `leave` (its per-clone hook, children-first) pops the matching one.
+ */
+function lineKeeper(root: Element): { enter: (n: Node) => void; leave: (cloned: Node) => Element | undefined } {
+  const stack: Element[] = [root]
+  let frameDoc: Node | null = null
+  return {
+    enter: (n) => { if (n.nodeType === 1) stack.push(n as Element) },
+    leave: (cloned) => {
+      // A same-origin iframe is cloned as its inner <html>, which is reported twice: once for the inner
+      // document (never entered) and once for the iframe itself. Skip the first.
+      if (stack[stack.length - 1]?.tagName === "IFRAME" && cloned.nodeName.toUpperCase() === "HTML" && cloned !== frameDoc) { frameDoc = cloned; return undefined }
+      const el = stack.pop()
+      const style = (cloned as HTMLElement).style
+      if (!el || !style || !isOneLineOnPage(el)) return el
+      style.setProperty("white-space", /^(pre|break-spaces)(?!-line)/.test(getComputedStyle(el).whiteSpace) ? "pre" : "nowrap")
+      return el
+    },
+  }
+}
+
+/**
+ * The capture is serialised as XML, which is stricter than HTML: a stray `xmlns` (PX4 stores
+ * `<span xmlns="http://www.w3.org/2000/xmlns/">` in its data), a prefixed attribute (`v-on:click`) or a prefixed
+ * tag (`<o:p>` pasted from Word) makes the browser reject the whole SVG → blank shot. Clean the finished clone:
+ * drop those attributes and turn those tags into spans; neither changes how HTML looks (styles are inline).
+ * SVG elements keep theirs (xlink:href matters there).
+ */
+export function makeXmlSafe(root: Node): void {
+  if (!(root instanceof Element)) return
+  for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+    if (!(el instanceof HTMLElement)) continue
+    for (const name of el.getAttributeNames()) if (name === "xmlns" || name.includes(":")) el.removeAttribute(name)
+    if (!el.localName.includes(":") || el === root) continue
+    const span = el.ownerDocument.createElement("span")
+    for (const a of Array.from(el.attributes)) span.setAttribute(a.name, a.value)
+    span.append(...Array.from(el.childNodes))
+    el.replaceWith(span)
+  }
+}
+
+// Properties that can't change a still picture: CSS variables (computed values are already resolved), logical
+// duplicates of physical ones (inline-size = width), and motion / interaction.
+const UNUSED_STYLE = /^(--|animation|transition|scroll-|overscroll|view-|cursor|caret|pointer-events|touch-action|user-select|will-change)|(^|-)(block|inline)(-|$)/
+
+/**
+ * The style properties worth copying onto each clone. Every one is read for every element, so this list sets
+ * the capture's speed: PX4's ~100 variables per element alone made a 29 MB SVG and ran past the timeout.
+ */
+export function capturedStyleProperties(root: Element): string[] | null {
+  try {
+    const names = Array.from(getComputedStyle(root)).filter((n) => !UNUSED_STYLE.test(n))
+    return names.length ? names : null
+  } catch { return null }
+}
+
+/**
+ * For a capture that stops at `height` (Snap), true for elements that can be skipped because they and their
+ * parent are both entirely below it. The parent itself stays, at its frozen size, so nothing above moves.
+ * Kept: empty-height wrappers (they often hold an open dialog) and anything containing what is on screen now.
+ */
+function belowCapture(height: number | undefined): (n: Node) => boolean {
+  const doc = document.documentElement
+  if (!height || height >= doc.scrollHeight) return () => false
+  const onScreen: Element[] = []
+  try {
+    for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.1, 0.5, 0.9]) onScreen.push(...document.elementsFromPoint(innerWidth * fx, innerHeight * fy))
+  } catch { return () => false } // no hit-testing → skip nothing
+  const below = (el: Element) => { const r = el.getBoundingClientRect(); return r.height > 0 && r.top + window.scrollY >= height }
+  return (n) => {
+    const el = n as Element
+    return n.nodeType === 1 && !!el.parentElement && below(el) && below(el.parentElement) && !onScreen.some((s) => el.contains(s))
+  }
 }
 
 function escapeRegExp(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") }
@@ -706,11 +997,11 @@ export async function buildFontEmbedCss(opts: {
   doc?: Document | null
   baseUrl?: string
   fetchAsDataUrl?: (url: string) => Promise<string | null>
-  faces?: { cssText: string; family: string; src: string }[]
+  faces?: FontFace_[]
 } = {}): Promise<FontEmbed> {
   const embeddedFamilies = new Set<string>()
   const doc = opts.doc ?? (typeof document !== "undefined" ? document : null)
-  const faces = opts.faces ?? (doc ? collectFontFaceRules(doc) : [])
+  const faces = opts.faces ?? (doc ? pickFontFaces([...collectFontFaceRules(doc), ...await collectCrossOriginFontFaces(doc)], doc) : [])
   if (!faces.length) return { cssText: "", embeddedFamilies }
   const baseUrl = opts.baseUrl ?? (typeof location !== "undefined" ? location.href : "")
   const fetchAsDataUrl = opts.fetchAsDataUrl ?? ((u: string) => fetchFontDataUrl(u))
@@ -734,7 +1025,7 @@ export async function buildFontEmbedCss(opts: {
     // Fetch this face's url()s in parallel (bounded per-fetch); embed each that succeeds.
     const results = await Promise.all(urls.map(async (rawUrl) => {
       let abs = rawUrl
-      try { abs = new URL(rawUrl, baseUrl).href } catch { /* keep raw */ }
+      try { abs = new URL(rawUrl, face.base || baseUrl).href } catch { /* keep raw */ }
       return { rawUrl, dataUrl: await fetchAsDataUrl(abs) }
     }))
     for (const { rawUrl, dataUrl } of results) {
@@ -829,6 +1120,7 @@ export async function safeToPngWithScale(
   const explicitSize = (opts.width && opts.height)
     ? { width: opts.width, height: opts.height }
     : undefined
+  let glShots = new Map<Element, string>()
   // One DOM render pass. Throws on a renderer failure / non-PNG result (→ wireframe fallback below).
   const renderOnce = async (): Promise<string> => {
     skipped = 0
@@ -847,23 +1139,33 @@ export async function safeToPngWithScale(
     //       (skip the doomed native re-fetch → no CSP spam) and still steer the reporter to Screen for a
     //       truly pixel-perfect shot. The fast viewport preview (skipFonts) also uses `font:false`.
     const fontOption = (!opts.skipFonts && fontEmbed.cssText) ? { cssText: fontEmbed.cssText } : false as const
+    const lines = lineKeeper(node)
+    const isBelow = belowCapture(explicitSize?.height)
     const out = await withTimeout(domToPng(node, {
       scale: pixelRatio,
       ...(explicitSize ?? {}),
       font: fontOption,
       onCloneEachNode: (cloned: Node) => {
-        blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies, opts.blankGenericLigatures ?? !opts.skipFonts)
+        // Relax first: leave() has the last word on white-space, as it measured the live text.
         relaxPinnedTextWidth(cloned, fontEmbed.embeddedFamilies)
+        const live = lines.leave(cloned)
+        const shot = live && glShots.get(live)
+        if (shot && cloned instanceof HTMLImageElement) cloned.src = shot // the renderer clones a canvas as an <img>
+        keepSelectedOption(cloned)
+        blankUnrenderableIconGlyphs(cloned, fontEmbed.embeddedFamilies, opts.blankGenericLigatures ?? !opts.skipFonts)
         applyScrollOffset(cloned)
       },
+      onCloneNode: makeXmlSafe,
+      includeStyleProperties: capturedStyleProperties(node),
       maximumCanvasSize: MAX_CAPTURE_CANVAS_EDGE,
       fetch: { placeholderImage: TRANSPARENT_PIXEL },
       filter: (n: Node) => {
         // Caller filter first (cheapest, e.g. "exclude the widget host"), then the O(1) subtree prunes that
         // cut node count on big pages, then the cross-origin <img> skip (keeps the CSP-spam counter).
         if (callerFilter && !callerFilter(n as HTMLElement)) return false
-        if (isUncapturable(n)) return false
+        if (isUncapturable(n) || isBelow(n)) return false
         if (isBlockedCrossOriginImg(n)) { skipped++; return false }
+        lines.enter(n)
         return true
       },
     }), opts.timeoutMs ?? CAPTURE_TIMEOUT_MS)
@@ -874,6 +1176,8 @@ export async function safeToPngWithScale(
   // (fonts/images not yet decoded) — the classic blank/white first-capture. Bounded + skipped when there's
   // nothing to wait for, so a normal page stays fast.
   await settleForCapture(node, SETTLE_BUDGET_MS)
+  // Not for the background Sim reviews (skipFonts): they repeat, and must not keep making the page redraw.
+  if (!opts.skipFonts) glShots = await snapshotWebglCanvases(node, explicitSize?.height).catch(() => glShots)
   // Record where every container is scrolled to, so the clone can be shifted to match. Removed in `finally`.
   const unstampScroll = stampScrollOffsets(node)
   try {
@@ -904,7 +1208,7 @@ export async function safeToPngWithScale(
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     warn(`[Klavity] capture: renderer unavailable (${reason}); using fetch-free fallback`)
-    const fb = renderFetchFreeFallback(node, callerFilter, pixelRatio)
+    const fb = renderFetchFreeFallback(node, callerFilter, pixelRatio, explicitSize)
     // The fetch-free painter draws layout/text, but on a near-empty (or unpaintable) page it can still be
     // blank — surface that so the caller can go sharp rather than seed an empty wireframe.
     const blank = await isBlankCapture(fb.dataUrl)
@@ -1072,6 +1376,7 @@ export async function safeToPngViewport(
 ): Promise<{ dataUrl: string; quality: WidgetCaptureQuality; blank: boolean; partial: boolean }> {
   const node = (typeof document !== "undefined" ? (document.documentElement ?? document.body) : null) as HTMLElement
   const { width, height } = viewportCaptureSize()
-  const { dataUrl, quality, blank, partial } = await safeToPngWithScale(node, { ...opts, width, height, skipFonts: true })
+  // Fonts embedded: this is Snap's final picture, so icon fonts must render.
+  const { dataUrl, quality, blank, partial } = await safeToPngWithScale(node, { ...opts, width, height })
   return { dataUrl, quality, blank, partial }
 }

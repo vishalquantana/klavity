@@ -1,6 +1,6 @@
 // packages/sdk/src/widget.ts
 import { injectSimStyles } from "@klavity/core/sim"
-import { safeToPng, safeToPngWithScale, safeToPngWithQuality, safeToPngFullPage, safeToPngFullPageWithQuality, safeToPngViewport, hasUncapturableEmbeds, fullPageCaptureSize, SIMS_CAPTURE_TIMEOUT_MS } from "./capture"
+import { safeToPng, safeToPngWithScale, safeToPngWithQuality, safeToPngFullPage, safeToPngFullPageWithQuality, safeToPngViewport, hasUncapturableEmbeds, fullPageCaptureSize, SIMS_CAPTURE_TIMEOUT_MS, setFontProxy } from "./capture"
 import { buildModal, installRegionDrag, isEditableTarget, isLinkTarget, walkRunsInThisTab, type ModalController, type PickedTarget, type CaptureQuality, type ShotCapture } from "@klavity/core/modal"
 import { safeRemove } from "@klavity/core"
 import { splitForLargeUpload, offloadLargeFiles, fetchTransport, LargeUploadError } from "@klavity/core/large-upload"
@@ -64,21 +64,11 @@ const notKlavityChrome = (n: Node): boolean => {
 // maps OUTSIDE the capture (content deep inside a scrolled inner-scroller the DOM render clipped away), the
 // crop is flagged degenerate → suggestSharp so the composer steers the reporter to the pixel-perfect Screen
 // (getDisplayMedia) capture instead of seeding a blank crop.
-export async function captureRegionCrop(rect: Rect, opts?: { forceSnap?: boolean }): Promise<{ dataUrl: string; quality: CaptureQuality; suggestSharp: boolean }> {
-  // KLA-621: PREFER the pixel-perfect Snap frame as the crop source. The DOM render (modern-screenshot) comes
-  // back BLANK/WHITE for canvas + WebGL + cross-origin iframes (PX4 GIS map, canvas charts, embedded frames),
-  // so a region/element crop over that content is useless. We reach for the Snap frame when:
-  //   • forceSnap (the right-click-DRAG path — the founder's #1 use case): ALWAYS take a Snap and crop it to
-  //     the dragged rect. Reuse a live session stream silently (no re-prompt), else establish it with ONE
-  //     getDisplayMedia prompt chained to the drag gesture. It must NEVER re-open the picker for a full page,
-  //     and NEVER hand back a blank DOM render — the crop rect is ALWAYS applied.
-  //   • a share stream is already live this session (reuse it silently), OR
-  //   • the selection provably overlaps uncapturable content (canvas/WebGL/cross-origin iframe).
-  // Otherwise (e.g. the composer Region button on an ordinary page with no stream) the quiet DOM render is
-  // used so we don't surprise the reporter with an unasked-for share prompt. Snap crop → device-pixel accurate
-  // via the frame's real scale.
-  const preferSnap = !!activeSharedStream() || (sharpCaptureSupported() && (!!opts?.forceSnap || selectionNeedsSharp(rect)))
-  if (preferSnap) {
+export async function captureRegionCrop(rect: Rect): Promise<{ dataUrl: string; quality: CaptureQuality; suggestSharp: boolean }> {
+  // KLA-621: crop a pixel-perfect frame when the reporter already shares this tab (after "Retake sharp").
+  // KD-3151: never START a share from here. Canvas, maps and cross-origin frames can be missing from the page
+  // render, so a selection over them carries suggestSharp and the composer offers the exact shot instead.
+  if (activeSharedStream()) {
     const snap = await snapCropForRect(rect)
     if (snap) return { dataUrl: snap, quality: "real-pixel", suggestSharp: false }
     // Snap unavailable/declined → fall through to the DOM render (still better than nothing).
@@ -95,7 +85,7 @@ export async function captureRegionCrop(rect: Rect, opts?: { forceSnap?: boolean
     degenerate = true
     cropped = await cropDataUrl(dataUrl, rect, scrollX, scrollY, scale)
   }
-  const suggestSharp = (!!(blank || partial || degenerate) || hasUncapturableEmbeds()) && sharpCaptureSupported()
+  const suggestSharp = (!!(blank || partial || degenerate) || selectionNeedsSharp(rect)) && sharpCaptureSupported()
   return { dataUrl: cropped, quality, suggestSharp }
 }
 const TOKEN_KEY = "klavity_widget_token"
@@ -579,9 +569,6 @@ export async function acquireDisplayStream(): Promise<MediaStream> {
   })
   _sharedDisplayStream = stream
   _shareBarSettled = watchShareBarSettle()   // KD-3088: the first grab waits for Chrome's sharing bar to settle
-  // snap-share-hint: the reporter just granted a screen-share — remember it so the "click Allow" hover hint on
-  // the FAB stops showing (they know the flow now). Best-effort; private mode / disabled storage is fine.
-  try { localStorage.setItem("klavity_share_ok", "1") } catch { /* noop */ }
   // If the reporter stops sharing from the browser bar, drop our handle so the next capture re-prompts.
   try { stream.getVideoTracks().forEach((t) => t.addEventListener("ended", () => releaseSharedDisplayStream())) } catch { /* noop */ }
   return stream
@@ -822,6 +809,7 @@ export function buildPagesTrail(shots: EvidenceShot[]): string {
 async function mount() {
   const cfg = parseScriptConfig(currentScript())
   if (!cfg.projectId || !cfg.backendUrl) return
+  setFontProxy(cfg.backendUrl)
 
   // G3: start full-fidelity capture — console + fetch/XHR (core) + PerformanceObserver (longtask/paint/resource).
   installCaptureContext(_buffers)
@@ -1633,7 +1621,7 @@ async function mount() {
       // it, the submit payload carries attachConsole:true and onSubmit includes the captured console logs.
       consoleAttachToggle: true,
       // KD-3151: opening a report never asks to share the tab (this ends KLA-587's on-open share prompt). The
-      // first shot is the rendered viewport; Snap stays one click away for exact pixels, and only then prompts.
+      // first shot is the rendered viewport, and so is Snap. Only "Retake sharp" / "Share tab" prompt, for exact pixels.
       screenCaptureDefault: false,
       // JTBD 1.9: report the capture-quality tag so the composer badges the thumbnail — 'rendered' on the
       // html-to-image path, 'wireframe' when it fell back to the fetch-free painter. Degraded shots get the
@@ -1836,13 +1824,19 @@ async function mount() {
       // KLA-555 (walkthrough mode): thread the composer's onPhase signal into the recorder so it can
       // minimize the composer while recording is ACTIVE and restore it on consent/preview.
       // Opted-in embeds (data-record-mode="window") record in the Klavity recorder WINDOW (record-bridge.ts) so it
-      // survives full page loads; the in-page recordMe() overlay is the fallback when the popup is blocked.
+      // survives full page loads. The camera/mic choice is still asked on the page (recordMe → handOff); the in-page
+      // recorder is the fallback when the popup is blocked.
       // Every other embed uses recordMe() exactly as before.
       onRecord: composerRecord ? ((onPhase?: (phase: 'consent' | 'recording' | 'preview') => void, recOpts?: { purpose?: 'multi' }) => {
         if (!recBridge) return recordMe({ onPhase })
+        // Same camera/mic screen as everywhere else, on the page; the window then only records.
+        if (recordingSupported()) return recordMe({
+          onPhase,
+          consentTip: 'In the next dialog pick <b>the tab you are reporting on</b>. The recording carries on while you move between pages.',
+          handOff: (choice) => recBridge.start(onPhase, recOpts?.purpose, choice),
+        })
         const viaWindow = recBridge.start(onPhase, recOpts?.purpose)
         if (viaWindow) return viaWindow
-        if (recordingSupported()) return recordMe({ onPhase })
         evBanner("Allow pop-ups for this site to use Record me.")
         return Promise.resolve(null)
       }) : undefined,
@@ -2413,15 +2407,8 @@ async function mount() {
     let shotQuality: "rendered" | "wireframe" | "real-pixel" | undefined
     let shotSuggestSharp = false
     try {
-      // KLA-621 (founder's #1 use case): right-click-DRAG → take a Snap (pixel-perfect getDisplayMedia frame)
-      // and CROP it to the dragged rect — nothing else. forceSnap guarantees this: reuse a live session stream
-      // silently, else ONE getDisplayMedia prompt chained to this mouseup gesture, then crop to the rect. It
-      // NEVER re-opens the picker for a full page and NEVER hands back a blank DOM render — the crop rect is
-      // always applied, so the canvas GIS map / cross-origin iframes come through as REAL pixels. Only a
-      // declined/unsupported share falls back to the DOM-render crop (which carries the steer-to-Snap nudge if
-      // it's blank). The drag rect itself already painted live during the gesture (installRegionDrag), so there
-      // is ZERO pre-render before the selection — the capture happens only here, after the rect is chosen.
-      const r = await captureRegionCrop(rect, { forceSnap: true })
+      // Crop to the dragged rect and nothing else. KD-3151: no share prompt (see captureRegionCrop).
+      const r = await captureRegionCrop(rect)
       shot = r.dataUrl
       shotQuality = r.quality
       shotSuggestSharp = r.suggestSharp
