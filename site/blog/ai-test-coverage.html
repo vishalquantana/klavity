@@ -1,0 +1,194 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Test Coverage: What It Measures and What It Misses · Klavity</title>
+<meta name="description" content="AI test coverage measures which journeys and code paths your tests actually exercise — not just the lines they execute. Here is how to measure it.">
+<link rel="canonical" href="https://klavity.in/blog/ai-test-coverage">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="AI Test Coverage: What It Measures and What It Misses"><meta property="og:description" content="AI test coverage measures which journeys and code paths your tests actually exercise — not just the lines they execute. Here is how to measure it.">
+<meta property="og:url" content="https://klavity.in/blog/ai-test-coverage"><meta property="og:image" content="https://klavity.in/blog/ai-test-coverage.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AI Test Coverage: What It Measures and What It Misses"><meta name="twitter:description" content="AI test coverage measures which journeys and code paths your tests actually exercise — not just the lines they execute. Here is how to measure it."><meta name="twitter:image" content="https://klavity.in/blog/ai-test-coverage.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"AI Test Coverage: What It Measures and What It Misses","description":"AI test coverage measures which journeys and code paths your tests actually exercise — not just the lines they execute. Here is how to measure it.","datePublished":"2026-12-24","dateModified":"2026-12-24","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ai-test-coverage.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ai-test-coverage","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"AI Test Coverage: What It Measures and What It Misses","item":"https://klavity.in/blog/ai-test-coverage"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ai-test-coverage"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is a good AI test coverage percentage?","acceptedAnswer":{"@type":"Answer","text":"There is no single correct number, and chasing one is usually counterproductive. A more useful target is categorical: every flow that takes a payment, creates an account, or writes to a client system has a passing end-to-end test that runs on every deploy. A suite at 60% line coverage with all critical journeys covered is safer than one at 90% with none of them."}},{"@type":"Question","name":"Does AI-generated test coverage count as real coverage?","acceptedAnswer":{"@type":"Answer","text":"Only if the tests assert something and the assertions are correct. A model asked to write tests from existing source code tends to infer expected behaviour from that code, so a bug in the implementation can be encoded as the expected result. Give the AI a specification or a described user journey as input, and review assertions on critical paths by hand at least once."}},{"@type":"Question","name":"What is the difference between code coverage and journey coverage?","acceptedAnswer":{"@type":"Answer","text":"Code coverage measures which lines or branches executed during a test run. Journey coverage measures which real user flows — sign-up, password reset, checkout — complete successfully in a browser on every deploy. Code coverage is blind to a flow that is broken between correct functions; journey coverage is blind to edge-case inputs. You need both."}},{"@type":"Question","name":"Do skipped tests reduce test coverage?","acceptedAnswer":{"@type":"Answer","text":"Yes, in effect, though some reports hide it. A quarantined or skipped test runs nothing and asserts nothing, so the code path it once guarded is uncovered in practice. Treat every skip as a bug with an owner and a date rather than a permanent state."}},{"@type":"Question","name":"How does mutation testing relate to AI test coverage?","acceptedAnswer":{"@type":"Answer","text":"Mutation testing deliberately alters your code — flipping a comparison or changing a return value — and checks whether any test fails. It is the most direct way to find tests that execute code without verifying it, which is the main quality risk when tests are generated in bulk. Run it on the code handling money and permissions first."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-24</div>
+    <h1>AI Test Coverage: What It Measures and What It Misses</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI test coverage: a grid of covered and uncovered code paths beside a checklist of user journeys">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="660" cy="80" r="150" fill="#6366f1" opacity="0.07"/>
+  <rect x="48" y="60" width="330" height="300" rx="14" fill="#f5f0e8" opacity="0.04"/>
+  <rect x="48" y="60" width="330" height="300" rx="14" fill="none" stroke="#6366f1" stroke-width="1.5" opacity="0.5"/>
+  <line x1="48" y1="94" x2="378" y2="94" stroke="#6366f1" stroke-width="1.5" opacity="0.5"/>
+  <circle cx="68" cy="77" r="4" fill="#f87171" opacity="0.8"/>
+  <circle cx="82" cy="77" r="4" fill="#f5f0e8" opacity="0.3"/>
+  <circle cx="96" cy="77" r="4" fill="#f5f0e8" opacity="0.3"/>
+  <rect x="72" y="118" width="56" height="56" rx="7" fill="#4ade80" opacity="0.75"/>
+  <rect x="140" y="118" width="56" height="56" rx="7" fill="#4ade80" opacity="0.75"/>
+  <rect x="208" y="118" width="56" height="56" rx="7" fill="#6366f1" opacity="0.8"/>
+  <rect x="276" y="118" width="56" height="56" rx="7" fill="#4ade80" opacity="0.75"/>
+  <rect x="72" y="186" width="56" height="56" rx="7" fill="#6366f1" opacity="0.8"/>
+  <rect x="140" y="186" width="56" height="56" rx="7" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="5 4"/>
+  <rect x="208" y="186" width="56" height="56" rx="7" fill="#4ade80" opacity="0.75"/>
+  <rect x="276" y="186" width="56" height="56" rx="7" fill="#6366f1" opacity="0.8"/>
+  <rect x="72" y="254" width="56" height="56" rx="7" fill="#4ade80" opacity="0.75"/>
+  <rect x="140" y="254" width="56" height="56" rx="7" fill="#6366f1" opacity="0.8"/>
+  <rect x="208" y="254" width="56" height="56" rx="7" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="5 4"/>
+  <rect x="276" y="254" width="56" height="56" rx="7" fill="#4ade80" opacity="0.75"/>
+  <path d="M168 206 l48 48 M216 206 l-48 48" stroke="#f87171" stroke-width="3" stroke-linecap="round"/>
+  <rect x="72" y="330" width="260" height="8" rx="4" fill="#f5f0e8" opacity="0.14"/>
+  <rect x="72" y="330" width="182" height="8" rx="4" fill="#4ade80"/>
+  <polyline points="398,200 440,200 440,120 470,120" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="398,200 440,200 440,210 470,210" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="398,200 440,200 440,300 470,300" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="470" cy="120" r="16" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <path d="M463 120 l5 6 10 -12" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="500" y="110" width="200" height="8" rx="4" fill="#f5f0e8" opacity="0.26"/>
+  <rect x="500" y="126" width="128" height="8" rx="4" fill="#f5f0e8" opacity="0.12"/>
+  <circle cx="470" cy="210" r="16" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <path d="M463 210 l5 6 10 -12" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="500" y="200" width="176" height="8" rx="4" fill="#f5f0e8" opacity="0.26"/>
+  <rect x="500" y="216" width="112" height="8" rx="4" fill="#f5f0e8" opacity="0.12"/>
+  <circle cx="470" cy="300" r="16" fill="none" stroke="#f87171" stroke-width="2.5" stroke-dasharray="5 4"/>
+  <path d="M464 294 l12 12 M476 294 l-12 12" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="500" y="290" width="152" height="8" rx="4" fill="#f87171" opacity="0.4"/>
+  <rect x="500" y="306" width="96" height="8" rx="4" fill="#f5f0e8" opacity="0.12"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI test coverage is the share of real user journeys and code paths your tests actually exercise, not the percentage of lines a coverage tool reports. Line coverage records which code ran, never whether the result was correct — which is why a suite can be 80% covered and still ship a broken checkout. Track code coverage and journey coverage as two separate layers.</div>
+    <div class="prose"><p><strong>AI test coverage</strong> is the share of your application's real user journeys and code paths that are actually exercised by tests an AI system generates, maintains, and runs &mdash; not simply the percentage of lines a coverage tool reports. The distinction matters because a codebase can report high line coverage and still ship a broken checkout: line coverage records which code <em>ran</em>, not whether the result was <em>correct</em>. Teams using AI to write and heal tests should therefore track coverage in two layers: code-level coverage (lines and branches) and journey-level coverage (which revenue-critical flows have a passing end-to-end test). The second layer is the one that prevents the bug a client finds before you do.</p>
+
+<h2>What does AI test coverage actually measure?</h2>
+<p>Coverage is a measurement of execution, not of confidence. When a coverage tool says 82%, it means 82% of the instrumented lines were executed at least once during the test run. It says nothing about whether those lines were checked for correct output. This is the single most misread number in QA, and AI changes the stakes rather than the maths: an AI agent can generate hundreds of tests in an afternoon, which pushes the percentage up fast while leaving the real question &mdash; "would this suite have caught the bug?" &mdash; untouched.</p>
+<p>There is a concrete way to see this. A test that calls a function and never asserts anything about the return value still counts toward line coverage. The code ran. Nothing was verified. Suites built in a hurry, by humans or by models, accumulate these assertion-free tests, and the dashboard rewards them.</p>
+
+<h2>Why does high coverage still ship bugs?</h2>
+<p>Three failure modes account for most of the gap between a green dashboard and an angry client email:</p>
+<ul>
+  <li><strong>Coverage without assertions.</strong> The line executed, the result was never checked. Mutation testing is the standard way to expose this: it deliberately alters your code (flips a comparison, changes a return value) and checks whether any test fails. Tests that pass against mutated code are protecting nothing.</li>
+  <li><strong>Unit coverage with no journey coverage.</strong> Every function can be individually correct while the flow that strings them together is broken &mdash; a payment handler that works and a form that never calls it is a 100%-covered outage.</li>
+  <li><strong>Skipped and quarantined tests.</strong> A flaky test that someone marked <em>skip</em> six weeks ago still sits in the repo, still looks like coverage in some reports, and guards nothing. Effective coverage is only the tests that currently run and currently assert.</li>
+</ul>
+<p>AI-generated tests add a fourth, subtler one. A model asked to write tests for existing code will generally infer the expected behaviour <em>from that code</em>. If the implementation has a bug, the generated test often encodes the bug as the expected result &mdash; and then passes forever. This is why AI test generation needs a specification, a ticket, or a described user journey as its input, not just the source file. We cover the practical side of this in <a href="/blog/ai-test-case-generation">AI test case generation</a>.</p>
+
+<h2>How is AI test coverage different from traditional coverage?</h2>
+<table>
+  <thead><tr><th>Dimension</th><th>Traditional coverage</th><th>AI-assisted coverage</th></tr></thead>
+  <tbody>
+    <tr><td>Who writes the tests</td><td>Engineers, as time allows</td><td>Agents draft; engineers review and approve</td></tr>
+    <tr><td>Main bottleneck</td><td>Writing tests</td><td>Reviewing tests and keeping them honest</td></tr>
+    <tr><td>Failure mode</td><td>Coverage stays low</td><td>Coverage rises while assertion quality falls</td></tr>
+    <tr><td>Maintenance</td><td>Tests break on every UI change</td><td>Selectors self-heal; intent still needs human review</td></tr>
+    <tr><td>Right metric</td><td>Lines and branches</td><td>Critical journeys with a passing, asserting test</td></tr>
+  </tbody>
+</table>
+
+<h2>How do you measure journey coverage instead of just line coverage?</h2>
+<p>Journey coverage needs no new tooling &mdash; it needs a list. Write down every flow where a failure costs money or trust, then mark which ones have an end-to-end test that runs on every deploy. For most client sites and small SaaS products that list is short:</p>
+<ol>
+  <li>Sign-up and first login (including the email or OAuth round trip)</li>
+  <li>Password reset &mdash; the flow most often shipped untested</li>
+  <li>The primary conversion: checkout, booking, demo request, or subscribe</li>
+  <li>Any form that writes to a CRM or sends a notification</li>
+  <li>The logged-in dashboard's first paint with real data</li>
+  <li>Mobile viewport versions of the above</li>
+</ol>
+<p>A six-row table with a yes or no in the "tested on every deploy" column tells you more about shipping risk than a coverage percentage ever will. Run it as a standing artefact, reviewed when scope changes.</p>
+
+<h2>Which coverage signal should you trust for what?</h2>
+<table>
+  <thead><tr><th>Coverage type</th><th>A pass means</th><th>Blind to</th></tr></thead>
+  <tbody>
+    <tr><td>Line</td><td>The code executed</td><td>Whether output was correct</td></tr>
+    <tr><td>Branch</td><td>Both sides of a condition ran</td><td>Combinations across conditions</td></tr>
+    <tr><td>Mutation</td><td>Tests fail when code changes</td><td>Missing features; UI and layout</td></tr>
+    <tr><td>End-to-end / journey</td><td>A real flow completed in a browser</td><td>Edge-case inputs and error states</td></tr>
+    <tr><td>Visual</td><td>The page looks as approved</td><td>Logic, data correctness, permissions</td></tr>
+  </tbody>
+</table>
+<p>None of these is sufficient alone, and chasing a single number across all of them produces a metric nobody acts on. The useful posture is: branch coverage on business logic, mutation checks on the parts handling money or permissions, and end-to-end coverage on the journey list above.</p>
+
+<h2>What should AI generate tests for first?</h2>
+<p>Start where a failure is both likely and expensive. In practice that is the conversion flow, authentication, and anything touching payments or permissions &mdash; the three areas where a silent regression turns into a refund conversation. Have the AI write those as end-to-end tests against the described user journey, review each assertion by hand once, then let it maintain them.</p>
+<p>Order matters because of maintenance cost. A hundred AI-written unit tests on utility functions raise your percentage and your review burden without reducing real risk; five asserted journey tests on checkout reduce it immediately. If the suite is already large and brittle, fixing decay beats adding breadth &mdash; see <a href="/blog/ai-test-maintenance">AI test maintenance</a>.</p>
+
+<h2>How do you stop coverage from decaying?</h2>
+<p>Coverage is not a milestone; it erodes with every feature. Three habits hold it:</p>
+<ul>
+  <li><strong>Treat a skip as a bug.</strong> Give every quarantined test an owner and a date. A suite with silent skips reports coverage it does not have.</li>
+  <li><strong>Add a test with the fix, not after.</strong> Every bug a client reports is a journey your suite missed. The fix is not done until that journey is covered.</li>
+  <li><strong>Re-run the journey list at scope change.</strong> New feature, new row. This is the cheapest QA ritual there is.</li>
+</ul>
+
+<h2>Where does Klavity fit?</h2>
+<p>Klavity approaches coverage from the journey side rather than the line side. <a href="/autosim">AutoSim</a> writes and self-heals end-to-end tests for the flows that matter, so a selector change does not turn into a red build and a skipped test. <a href="/sims">Sims</a> runs AI personas through your app the way different real users would, which surfaces journeys your test list never thought to include. And when something does slip through, <a href="/snap">Snap</a> turns a right-click into a reproducible bug report &mdash; each one a candidate for the next row on the journey list. For the wider picture, start with the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+<p>The measure worth reporting to a client is not a percentage. It is a sentence: "every flow that takes a payment or creates an account is tested on every deploy." That is a claim coverage tooling cannot make for you &mdash; and the one that keeps bugs from arriving in your inbox from the client first.</p>
+
+<p><strong><a href="/onboarding">Scan your next client site free</a></strong> &mdash; set up journey coverage on the flows that actually cost you money, and let the tests heal themselves.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>List every revenue-critical flow and mark which have a passing end-to-end test</li><li>Treat skipped and quarantined tests as uncovered code, not as coverage</li><li>Give AI a spec or user journey as input, never just the source file</li><li>Run mutation checks on payment and permission logic to catch assertion-free tests</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is a good AI test coverage percentage?</summary><p>There is no single correct number, and chasing one is usually counterproductive. A more useful target is categorical: every flow that takes a payment, creates an account, or writes to a client system has a passing end-to-end test that runs on every deploy. A suite at 60% line coverage with all critical journeys covered is safer than one at 90% with none of them.</p></details><details><summary>Does AI-generated test coverage count as real coverage?</summary><p>Only if the tests assert something and the assertions are correct. A model asked to write tests from existing source code tends to infer expected behaviour from that code, so a bug in the implementation can be encoded as the expected result. Give the AI a specification or a described user journey as input, and review assertions on critical paths by hand at least once.</p></details><details><summary>What is the difference between code coverage and journey coverage?</summary><p>Code coverage measures which lines or branches executed during a test run. Journey coverage measures which real user flows — sign-up, password reset, checkout — complete successfully in a browser on every deploy. Code coverage is blind to a flow that is broken between correct functions; journey coverage is blind to edge-case inputs. You need both.</p></details><details><summary>Do skipped tests reduce test coverage?</summary><p>Yes, in effect, though some reports hide it. A quarantined or skipped test runs nothing and asserts nothing, so the code path it once guarded is uncovered in practice. Treat every skip as a bug with an owner and a date rather than a permanent state.</p></details><details><summary>How does mutation testing relate to AI test coverage?</summary><p>Mutation testing deliberately alters your code — flipping a comparison or changing a return value — and checks whether any test fails. It is the most direct way to find tests that execute code without verifying it, which is the main quality risk when tests are generated in bulk. Run it on the code handling money and permissions first.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

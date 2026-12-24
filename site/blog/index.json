@@ -1342,5 +1342,12 @@
     "excerpt": "A vibe-coded app that works locally but not in production almost always has an environment gap, not a code bug. Here are the six causes and fixes.",
     "category": "Guides",
     "date": "2026-12-23"
+  },
+  {
+    "slug": "ai-test-coverage",
+    "title": "AI Test Coverage: What It Measures and What It Misses",
+    "excerpt": "AI test coverage measures which journeys and code paths your tests actually exercise — not just the lines they execute. Here is how to measure it.",
+    "category": "Guides",
+    "date": "2026-12-24"
   }
 ]
