@@ -111,7 +111,7 @@
       + '<div style="font-size:12px;margin-bottom:6px">' + j.counts.executed + " executed · " + j.counts.skipped + " skipped · " + j.counts.failed + " failed"
       + (j.verificationVerdict ? " · replay check: " + esc(j.verificationVerdict) : "")
       + (j.objectiveVerified === true ? " · outcome confirmed" : (j.objectiveVerified === false ? " · outcome NOT confirmed" : "")) + "</div>"
-    h += (j.steps || []).map(function (s) {
+    var rows = (j.steps || []).map(function (s) {
       return '<div class="jr-step" data-outcome="' + esc(s.outcome) + '" style="font-size:12px;padding:3px 0;border-top:1px solid var(--line,#eee)">'
         + '<span style="color:' + scol[s.outcome] + ';font-weight:600">' + (icon[s.outcome] || esc(s.outcome)) + "</span> "
         + "<b>" + esc(s.op) + "</b> " + esc(s.rationale || "") + (s.selector ? ' <code style="opacity:.7">' + esc(s.selector) + "</code>" : "")
@@ -119,16 +119,27 @@
         + (s.error ? '<div style="color:var(--rose,#b00)">' + esc(s.error) + "</div>" : "")
         + (s.screenshotUrl ? ' <a href="' + esc(s.screenshotUrl + (qs || "")) + '" target="_blank" rel="noopener">screenshot</a>' : "") + "</div>"
     }).join("")
-    el.innerHTML = h + "</div>"
+    // KD-3339: split view - when the host gives a steps target (data-steps-target="<id>"), the summary card (objective, status,
+    // counts) stays in `el` and the per-step rows go to the target, so the dialog can lay them out side by side.
+    var tgt = stepsTarget(el)
+    if (tgt) { el.innerHTML = h + "</div>"; tgt.innerHTML = rows }
+    else el.innerHTML = h + rows + "</div>"
   }
+  function stepsTarget(el) {
+    var id = el && el.getAttribute && el.getAttribute("data-steps-target")
+    return id ? document.getElementById(id) : null
+  }
+  function clear(el) { el.innerHTML = ""; var t = stepsTarget(el); if (t) t.innerHTML = "" }
   window.klavRenderJourney = render
   window.klavLoadJourney = async function (trailId, qs, el, stillCurrent) {
     if (!el) return
+    clear(el)
     try {
       var r = await fetch("/api/trails/" + encodeURIComponent(trailId) + "/journey" + (qs || ""))
-      if (!r.ok) { el.innerHTML = ""; return }
+      if (!r.ok) { clear(el); return }
       if (stillCurrent && !stillCurrent()) return
       render(el, await r.json(), qs)
-    } catch (e) { el.innerHTML = "" }
+    } catch (e) { clear(el) }
   }
+  window.klavClearJourney = clear
 })()

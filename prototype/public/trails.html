@@ -292,12 +292,22 @@ h1{font-family:var(--display);font-weight:450;font-size:32px;letter-spacing:-.02
 .trail-wrap{position:relative}
 
 /* Draft Review modal */
-#drBg .modal{max-width:660px;max-height:88vh;display:flex;flex-direction:column}
+#drBg .modal{max-width:1040px;max-height:88vh;display:flex;flex-direction:column}
 #drBg .dr-body{overflow-y:auto;flex:1;margin:0 -4px;padding:0 4px}
 #drBg .dr-trail-name{font-family:var(--display);font-size:20px;font-weight:500;margin-bottom:2px}
 #drBg .dr-trail-url{font-family:var(--mono);font-size:11px;color:var(--paper-faint);margin-bottom:18px}
 #drBg .dr-hint{font-size:12px;color:var(--paper-faint);margin-bottom:14px}
 #drBg .dr-steps{display:flex;flex-direction:column;gap:8px;margin-bottom:20px}
+/* KD-3339: split view - Objective / summary on the left, the journey + editable steps on the right */
+#drBg .dr-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:22px;align-items:start}
+#drBg .dr-col-obj{position:sticky;top:0}
+#drBg .dr-col-steps{min-width:0}
+#drBg .dr-journey-steps:not(:empty),#drBg .dr-steps:not(:empty){margin-bottom:16px}
+#drBg .dr-journey-steps:not(:empty)::before,#drBg .dr-steps:not(:empty)::before{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:8px}
+#drBg .dr-journey-steps:not(:empty)::before{content:"Recorded journey steps"}
+#drBg .dr-steps:not(:empty)::before{content:"Steps to review"}
+#drBg .dr-journey-steps:not(:empty){border:1px solid var(--line);border-radius:8px;padding:10px}
+@media(max-width:800px){#drBg .dr-split{grid-template-columns:minmax(0,1fr)}#drBg .dr-col-obj{position:static}}
 .dr-step{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;background:var(--ink);border:1px solid var(--line);border-radius:12px;transition:border-color .15s}
 .dr-step:hover{border-color:rgba(99,102,241,.35)}
 .dr-step-n{font-family:var(--mono);font-size:10px;color:var(--paper-faint);background:var(--ink-3);border-radius:6px;padding:2px 7px;flex-shrink:0;margin-top:2px}
@@ -686,11 +696,18 @@ h1{font-family:var(--display);font-weight:450;font-size:32px;letter-spacing:-.02
       <button class="mclose" id="drClose" aria-label="Close">&times;</button>
     </div>
     <div class="dr-body" id="drBody">
-      <div class="dr-trail-name" id="drName"></div>
-      <div class="dr-trail-url" id="drUrl"></div>
-      <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then Activate to start scheduling this AutoSim.</p>
-      <div class="dr-journey" id="drJourney" data-testid="trail-journey"></div>
-      <div class="dr-steps" id="drSteps"></div>
+      <div class="dr-split">
+        <div class="dr-col dr-col-obj">
+          <div class="dr-trail-name" id="drName"></div>
+          <div class="dr-trail-url" id="drUrl"></div>
+          <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then Activate to start scheduling this AutoSim.</p>
+          <div class="dr-journey" id="drJourney" data-testid="trail-journey" data-steps-target="drJourneySteps"></div>
+        </div>
+        <div class="dr-col dr-col-steps">
+          <div class="dr-journey-steps" id="drJourneySteps" data-testid="trail-journey-steps"></div>
+          <div class="dr-steps" id="drSteps"></div>
+        </div>
+      </div>
     </div>
     <div class="dr-foot">
       <button class="btn btn-indigo" id="drActivate">Activate AutoSim</button>
@@ -1436,7 +1453,7 @@ async function openDraftReview(trailId){
   $("drName").textContent = "Loading…"
   $("drUrl").textContent = ""
   $("drSteps").innerHTML = ""
-  if ($("drJourney")) $("drJourney").innerHTML = ""
+  if ($("drJourney")) klavClearJourney($("drJourney"))
   $("drVerifyMsg").textContent = ""; $("drVerifyMsg").style.color = ""
   $("drReverify").disabled = false; $("drReverify").innerHTML = "Re-verify"; drVerifying = false
   $("drErr").textContent = ""; $("drErr").classList.add("hide")
