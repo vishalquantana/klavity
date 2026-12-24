@@ -26,7 +26,7 @@ const NAMES = ["mbSvg", "ago", "num", "pct", "modCode", "modWho", "modEnvLabel",
   "testCaseTile", "autosimTile", "credentialTile", "moduleTone", "modRunTitle", "mbTile",
   "moduleKpis", "kpiStripHtml", "modActionsHtml", "moduleCardHtml", "moduleRowHtml",
   "moduleTableHtml", "envOptions", "modCaseTitle", "mdNames", "mdCaseBreakdown",
-  "mdRunCaption", "mdKpis", "mdKpisHtml", "mdGroupBars", "mdBarTitle", "mdRingPoint", "mdRingArc", "mdDonut", "tcRowMenuHtml", "mdGroupChartHtml", "mdDetailsHtml",
+  "mdRunCaption", "mdKpis", "mdKpisHtml", "mdPassRows", "mdPassRowHtml", "tcRowMenuHtml", "mdPassHtml", "mdDetailsHtml", "mdDescHtml",
   "credTypeLabel", "credVisible", "credRowHtml",
     "ddLabel", "ddOptionsHtml", "mbDropdownHtml", "envDdOptions"]
 
@@ -37,7 +37,7 @@ const navLink = (s: any, label: string) => '<a href="' + esc(urlFor(s)) + '">' +
 
 const DD_SEARCH_MIN = constant("DD_SEARCH_MIN")
 const src = [decl("var IC = {"), `var DD_SEARCH_MIN = ${DD_SEARCH_MIN}`, decl("var SORT_OPTS = [", "[", "]"),
-  decl("var RING = {"), decl("var CRED_TYPES = {"), decl("var CRED_SCOPES = [", "[", "]"),
+  decl("var CRED_TYPES = {"), decl("var CRED_SCOPES = [", "[", "]"),
   
   ...NAMES.map((n) => decl("function " + n + "("))].join("\n")
 // histRowsHtml links to the open module, so the sandbox needs one.
@@ -535,141 +535,141 @@ test("the AutoSims caption reports measured run health, never an unmeasured 'las
   expect(M.mdRunCaption(det({ project: { trailCount: 0 } }).project)).toEqual([{ t: "None yet", tone: "idle" }])
 })
 
-test("the chart is one bar per group, counting that group's test cases", () => {
-  expect(M.mdGroupBars(det()).map((b: any) => [b.label, b.n])).toEqual([
+test("one row per group, counting that group's test cases", () => {
+  expect(M.mdPassRows(det()).map((r: any) => [r.label, r.n])).toEqual([
     ["Checkout", 7], ["Auth", 4], ["Settings", 2], ["Ungrouped", 1],
   ])
 })
-test("each group's share is of every test case in the module", () => {
-  const bars = M.mdGroupBars(det())
-  expect(bars.map((b: any) => [b.n, b.share])).toEqual([[7, 50], [4, 29], [2, 14], [1, 7]])
-  expect(bars.reduce((t: number, b: any) => t + b.n, 0)).toBe(14)   // every test case is in exactly one group
+test("an empty group is still listed, at zero", () => {
+  const rows = M.mdPassRows(det({ testCases: [{ id: "x", groupId: "g1" }] }))
+  expect(rows.map((r: any) => [r.label, r.n])).toEqual([["Checkout", 1], ["Auth", 0], ["Settings", 0]])
 })
-test("an empty group is still counted, at zero", () => {
-  const bars = M.mdGroupBars(det({ testCases: [{ id: "x", groupId: "g1" }] }))
-  expect(bars.map((b: any) => [b.label, b.n])).toEqual([["Checkout", 1], ["Auth", 0], ["Settings", 0]])
-})
-test("no ungrouped bar appears when every test case has a group", () => {
-  expect(M.mdGroupBars(det({ testCases: [{ id: "x", groupId: "g2" }] })).some((b: any) => b.label === "Ungrouped")).toBe(false)
+test("no Ungrouped row appears when every test case has a group", () => {
+  expect(M.mdPassRows(det({ testCases: [{ id: "x", groupId: "g2" }] })).some((r: any) => r.label === "Ungrouped")).toBe(false)
 })
 test("on a tie a real group is listed ahead of the ungrouped pile", () => {
-  const bars = M.mdGroupBars(det({ groups: [{ id: "g1", name: "Zeta" }], testCases: [{ id: "x", groupId: "g1" }, { id: "y", groupId: null }] }))
-  expect(bars.map((b: any) => b.label)).toEqual(["Zeta", "Ungrouped"])
+  const rows = M.mdPassRows(det({ groups: [{ id: "g1", name: "Zeta" }], testCases: [{ id: "x", groupId: "g1" }, { id: "y", groupId: null }] }))
+  expect(rows.map((r: any) => r.label)).toEqual(["Zeta", "Ungrouped"])
 })
-test("one donut slice per group that has test cases, sized by its count", () => {
-  const d = M.mdDonut(det())
-  expect(d.total).toBe(14)
-  expect(d.segs.map((g: any) => [g.label, g.n])).toEqual([["Checkout", 7], ["Auth", 4], ["Settings", 2], ["Ungrouped", 1]])
-  expect(d.segs.reduce((t: number, g: any) => t + g.n, 0)).toBe(d.total)   // the ring accounts for every test case
+test("the biggest group leads, however the groups were listed in", () => {
+  // Defined smallest-first, so a passthrough with no sort would leave them in that order too.
+  const rows = M.mdPassRows(det({
+    groups: [{ id: "g1", name: "A" }, { id: "g2", name: "B" }],
+    testCases: [{ id: "x", groupId: "g1" }, { id: "y", groupId: "g2" }, { id: "z", groupId: "g2" }],
+  }))
+  expect(rows.map((r: any) => r.label)).toEqual(["B", "A"])
 })
-test("a group with no test cases cannot be drawn, but is still named in the legend", () => {
-  const d = M.mdDonut(det({ testCases: [{ id: "x", groupId: "g1" }] }))
-  expect(d.segs.map((g: any) => g.label)).toEqual(["Checkout"])              // only the one with cases
-  expect(d.legend.map((b: any) => b.label)).toEqual(["Checkout", "Auth", "Settings"])
+test("a group's rate is the pass rate across every run any of its test cases finished", () => {
+  // The same sum(passed)/sum(finished) arithmetic the module's own Total Health figure uses
+  // (moduleKpis), just scoped to one group — not an average of each test case's own rate.
+  const rows = M.mdPassRows(det({
+    groups: [{ id: "g1", name: "Checkout" }],
+    testCases: [
+      { id: "a", groupId: "g1", runsFinished: 10, runsPassed: 9 },   // 90%
+      { id: "b", groupId: "g1", runsFinished: 2, runsPassed: 0 },    // 0%
+    ],
+  }))
+  // Averaging the two rates gives 45%; summing first gives 9 of 12 = 75%.
+  expect(rows[0].rate).toBe(75)
 })
-test("the slices run clockwise from twelve o'clock and together close the circle", () => {
-  // Reconstructed from the arc endpoints: the first slice starts at the top, the last ends there,
-  // each nudged by half the inter-slice gap — which is why these are near 50, not exactly 50.
-  const d = M.mdDonut(det())
-  const first = d.segs[0].d.match(/^M([\d.-]+) ([\d.-]+)/)!
-  const last = d.segs[d.segs.length - 1].d.match(/([\d.-]+) ([\d.-]+)$/)!
-  expect(Math.abs(Number(first[1]) - 50)).toBeLessThan(1.5)   // just clockwise of the centre line
-  expect(Math.abs(Number(last[1]) - 50)).toBeLessThan(1.5)    // just anticlockwise of it
-  expect(Number(first[1])).toBeGreaterThan(50)
-  expect(Number(last[1])).toBeLessThan(50)
-  expect(Number(first[2])).toBeLessThan(20)                   // both at the top of the ring
-  expect(Number(last[2])).toBeLessThan(20)
+test("a group with no finished runs at all has no rate to report", () => {
+  const rows = M.mdPassRows(det({ groups: [{ id: "g1", name: "Checkout" }], testCases: [{ id: "a", groupId: "g1" }] }))
+  expect(rows[0].rate).toBeNull()
 })
-/** The angle a slice actually sweeps, read back out of its arc path. */
-const sweepOf = (d: string) => {
-  const m = d.match(/^M([\d.-]+) ([\d.-]+) A[\d.]+ [\d.]+ 0 \d 1 ([\d.-]+) ([\d.-]+)$/)!
-  const a = (x: number, y: number) => Math.atan2(y - 50, x - 50)
-  let sweep = a(Number(m[3]), Number(m[4])) - a(Number(m[1]), Number(m[2]))
-  return sweep < 0 ? sweep + Math.PI * 2 : sweep
-}
-
-test("a slice's ARC is sized by its count, not merely its label", () => {
-  // Without this the slices can all be drawn the same size while the legend still reads correctly.
-  const d = M.mdDonut(det())
-  const full = Math.PI * 2
-  for (const g of d.segs) {
-    // each sweep is its share of the circle, less the gap it gives up to its neighbours
-    expect(sweepOf(g.d) / full).toBeGreaterThan(g.n / d.total - 0.02)
-    expect(sweepOf(g.d) / full).toBeLessThanOrEqual(g.n / d.total)
-  }
-  // and they are strictly ordered: 7 sweeps more than 4 sweeps more than 2 sweeps more than 1
-  const sweeps = d.segs.map((g: any) => sweepOf(g.d))
-  expect(sweeps).toEqual([...sweeps].sort((x, y) => y - x))
-  expect(sweeps[0]).toBeGreaterThan(sweeps[3] * 5)   // 7 against 1
+test("a cancelled or still-running walk is not counted as a finished one", () => {
+  // runsFinished/runsPassed are the server's own finished-run counters; this is only checking the
+  // chart does not invent its own notion of "finished" on top of them.
+  const rows = M.mdPassRows(det({ groups: [{ id: "g1", name: "Checkout" }], testCases: [{ id: "a", groupId: "g1", runsFinished: 4, runsPassed: 4 }] }))
+  expect(rows[0].rate).toBe(100)
 })
-test("the slices together fill the circle, give or take the gaps between them", () => {
-  const d = M.mdDonut(det())
-  const total = d.segs.reduce((t: number, g: any) => t + sweepOf(g.d), 0)
-  expect(total).toBeLessThan(Math.PI * 2)                       // gaps are taken out
-  expect(total).toBeGreaterThan(Math.PI * 2 - d.segs.length * 0.04)   // but no more than that
+test("each row's bar colour cycles through four tones, one per row in the panel's own order", () => {
+  const rows = M.mdPassRows(det())
+  expect(rows.map((r: any) => r.c)).toEqual(["p0", "p1", "p2", "p3"])
 })
-test("a single group fills the ring as a circle: an arc cannot close on itself", () => {
-  const d = M.mdDonut(det({ groups: [{ id: "g1", name: "Only" }], testCases: [{ id: "a", groupId: "g1" }, { id: "b", groupId: "g1" }] }))
-  expect(d.segs.length).toBe(1)
-  expect(d.segs[0].full).toBe(true)
-  expect(M.mdGroupChartHtml(det({ groups: [{ id: "g1", name: "Only" }], testCases: [{ id: "a", groupId: "g1" }] })))
-    .toContain('<circle class="md-slice a0"')
+test("a row names its group, its count and its percentage, in one line of html", () => {
+  const html = M.mdPassHtml(det({
+    groups: [{ id: "g1", name: "Checkout" }],
+    testCases: [{ id: "a", groupId: "g1", runsFinished: 10, runsPassed: 8 }],
+  }))
+  expect(html).toContain('data-md-group="g1"')
+  expect(html).toContain(">Checkout<")
+  expect(html).toContain('<span class="md-prow-n">1</span>')
+  expect(html).toContain("<b>80%</b> passed")
+  expect(html).toContain('<i class="p0" style="width:80%">')
 })
-test("every slice carries its own tooltip naming the group and its count", () => {
-  const html = M.mdGroupChartHtml(det())
-  expect(html).toContain('data-tip="Checkout \u00b7 7 of 14 test cases (50%)"')
-  expect(html).toContain('data-tip="Ungrouped \u00b7 1 of 14 test cases (7%)"')
-  expect((html.match(/data-tip=/g) || []).length).toBe(4)   // one per slice, none missing
+test("a group with no runs yet says so, and draws no bar", () => {
+  const html = M.mdPassHtml(det({ groups: [{ id: "g1", name: "Checkout" }], testCases: [{ id: "a", groupId: "g1" }] }))
+  expect(html).toContain("Not run yet")
+  expect(html).toContain('style="width:0%"')
+  expect(html).not.toContain("passed</span>")
 })
-test("the tooltip is ours, not the browser's: no <title> is left to render a second black one", () => {
-  const html = M.mdGroupChartHtml(det())
-  expect(html).not.toContain("<title>")
-  expect(html).toContain('<div class="md-tip" role="tooltip" hidden>')
-  expect(rule(".md-tip")).toContain("background:var(--ink-2)")   // a white card, not the native black
-  expect(rule(".md-tip")).toContain("pointer-events:none")       // never swallows the hover it describes
-})
-test("a slice still announces itself to a screen reader, which cannot see a hover tooltip", () => {
-  expect(M.mdGroupChartHtml(det())).toContain('aria-label="Checkout \u00b7 7 of 14 test cases (50%)"')
-})
-test("the hole holds the total and says what it counts", () => {
-  const html = M.mdGroupChartHtml(det())
-  expect(html).toContain('<div class="md-ring-mid"><b>14</b><span>Total Test Cases</span></div>')
-})
-test("a legend row opens its own group; the ungrouped pile has nothing to open", () => {
-  const html = M.mdGroupChartHtml(det())
+test("the Ungrouped row opens nothing: it is not a real group to jump to", () => {
+  const html = M.mdPassHtml(det())
   expect((html.match(/<button[^>]*data-md-group="g\d"/g) || []).length).toBe(3)
-  expect(html).toContain('<span class="md-legend-row">')   // Ungrouped is not a button
+  expect(html).toContain('<span class="md-prow-l">Ungrouped</span>')
   expect(html).not.toContain('data-md-group="null"')
 })
-test("a module with test cases but no groups still draws, as one Ungrouped ring", () => {
-  const d = M.mdDonut(det({ groups: [], testCases: [{ id: "a", groupId: null }, { id: "b", groupId: null }] }))
-  expect(d.segs.map((g: any) => [g.label, g.n, g.full])).toEqual([["Ungrouped", 2, true]])
+test("the panel carries the module's total, the same way the old chart did", () => {
+  const html = M.mdPassHtml(det())
+  expect(html).toContain('Test Cases Pass Percentage')
+  expect(html).toContain('<span class="md-tag">14 test cases</span>')
 })
-test("no test cases draws no ring at all, and says why", () => {
-  const html = M.mdGroupChartHtml(det({ testCases: [] }))
-  expect(html).not.toContain("md-slice")
+test("no test cases at all says so, and draws no rows", () => {
+  const html = M.mdPassHtml(det({ testCases: [] }))
+  expect(html).not.toContain("md-prow\"")
   expect(html).toContain("No test cases yet")
-  expect(html).toContain("0 test cases")
+  expect(html).toContain('<span class="md-tag">0 test cases</span>')
 })
-test("the arc helpers are sound: the ring's top is the centre x, and a half turn is the far side", () => {
-  const top = M.mdRingPoint(-Math.PI / 2), bottom = M.mdRingPoint(Math.PI / 2)
-  expect(top.x).toBeCloseTo(50, 1)
-  expect(bottom.x).toBeCloseTo(50, 1)
-  expect(top.y).toBeCloseTo(14, 1)      // cy 50 - r 36
-  expect(bottom.y).toBeCloseTo(86, 1)   // cy 50 + r 36
-  expect(M.mdRingArc(-Math.PI / 2, Math.PI / 2)).toContain(" 0 1 ")   // half turn: small-arc flag
-  expect(M.mdRingArc(-Math.PI / 2, Math.PI)).toContain(" 1 1 ")       // three quarters: large-arc flag
-})
-test("a group named with HTML cannot break out of a slice, its tooltip or the legend", () => {
-  const html = M.mdGroupChartHtml(det({ groups: [{ id: "g1", name: '"><img src=x onerror=alert(1)>' }], testCases: [{ id: "t", groupId: "g1" }] }))
+test("a group named with HTML cannot break out of its row", () => {
+  const html = M.mdPassHtml(det({ groups: [{ id: "g1", name: '"><img src=x onerror=alert(1)>' }], testCases: [{ id: "t", groupId: "g1" }] }))
   expect(html).not.toContain("<img src=x")
   expect(html).toContain("&lt;img src=x")
-  expect(html).not.toContain('title=""><img')
+})
+test("more than four groups scrolls instead of growing the panel, with no row sliced in half", () => {
+  // Measured against the real rendered rows: pitch (content + the gap below it) is 45px, so a
+  // naive "4 * pitch" cap (the first version of this, at a guessed 50px) leaves the cut partway
+  // into the 5th row's bar instead of stopping cleanly after the 4th. The gap sits BETWEEN rows,
+  // not after the last one, so 4 rows need 4 pitches minus the one trailing gap that does not exist.
+  const r = rule(".md-prows")
+  expect(r).toContain("--md-prow-gap:14px")
+  expect(r).toContain("--md-prow-h:45px")
+  expect(r).toContain("max-height:calc(var(--md-prow-h) * 4 - var(--md-prow-gap))")
+  expect(r).toContain("overflow-y:auto")
+  expect(r).toContain("gap:var(--md-prow-gap)")   // the flex gap and the formula use the same number
 })
 test("the two overview panels are one row of equal height", () => {
   expect(rule(".md-split")).toContain("align-items:stretch")
   expect(rule(".md-split>.md-panel")).toContain("display:flex")
-  expect(rule(".md-donut")).toContain("flex:1")           // the chart fills whatever height it is given
+  expect(rule(".md-prows-mid")).toContain("flex:1")       // the wrapper fills whatever height it is given
+})
+test("the scrollbar itself is hidden; scrolling still works", () => {
+  // Same pattern #aspUxBg .ux-body already uses: scrollbar-width:none covers Firefox, the
+  // ::-webkit-scrollbar rule covers Chrome/Safari/Edge. overflow-y stays auto \u2014 neither hides
+  // scrolling itself, only the bar's own track and thumb.
+  const r = rule(".md-prows")
+  expect(r).toContain("overflow-y:auto")
+  expect(r).toContain("scrollbar-width:none")
+  const webkit = rule(".md-prows::-webkit-scrollbar")
+  expect(webkit).toContain("width:0")
+})
+test("the rows sit centred in that leftover height, not pinned to the top of it", () => {
+  // Module Details can run much taller than a handful of rows (a long description, several
+  // metadata lines) \u2014 measured 40px above and 40px below the row list in that case, not 80px
+  // left dangling underneath it.
+  const mid = rule(".md-prows-mid")
+  expect(mid).toContain("flex:1")
+  expect(mid).toContain("display:flex")
+  expect(mid).toContain("flex-direction:column")
+  expect(mid).toContain("justify-content:center")
+  // The usual nested-flex-column trap: without this the wrapper refuses to shrink below the
+  // rows' own height and centring has no leftover space to work with.
+  expect(mid).toContain("min-height:0")
+  // The rows themselves must NOT also claim flex:1, or they would stretch to fill the wrapper
+  // and there would be nothing left to centre.
+  expect(rule(".md-prows")).toContain("flex:0 0 auto")
+  expect(rule(".md-prows")).not.toContain("flex:1")
+  const html = M.mdPassHtml(det())
+  expect(html).toContain('<div class="md-prows-mid"><ul class="md-prows">')
 })
 test("the details panel shows the module's own facts and attributes the author", () => {
   const t = text(M.mdDetailsHtml(det().project))
@@ -677,6 +677,56 @@ test("the details panel shows the module's own facts and attributes the author",
   expect(t).toContain("arunkumar@quantana.in")
   expect(t).toContain("Last Updated")
   expect(text(M.mdDetailsHtml(det({ project: { description: "" } }).project))).toContain("None")
+})
+test("a description written as plain prose renders as plain prose, no bullets invented", () => {
+  const html = M.mdDescHtml("Core checkout funnel, user authentication, and shopping bag regression checks.")
+  expect(html).not.toContain("<ul")
+  expect(html).not.toContain("<li>")
+  expect(html).toContain('<p class="md-desc-p">')
+  expect(html).toContain("Core checkout funnel, user authentication, and shopping bag regression checks.")
+})
+test("a description written with - points keeps them as real points, not a run-on line", () => {
+  const html = M.mdDescHtml("## Prompt: Replace the chart\n- Replace the bars with a donut chart.\n- Exclude Credentials and AutoSims.\n- Keep the legend.")
+  expect(html).toContain('<ul class="md-desc-list">')
+  expect((html.match(/<li>/g) || []).length).toBe(3)
+  expect(html).toContain("<li>Replace the bars with a donut chart.</li>")
+  // The run-on-paragraph bug this replaces: all four lines used to collapse into one line with
+  // the dashes still in the text, which is what the bug report's screenshot showed.
+  expect(html).not.toContain("- Replace the bars")
+  // The non-bullet header line stays its own line, out of the list.
+  expect(html).toContain('<p class="md-desc-p">## Prompt: Replace the chart</p>')
+})
+test("numbered and bulleted lines both count as points, and a run of them is one list", () => {
+  const html = M.mdDescHtml("1. First step\n2. Second step\n* Also this\n\u2022 And this")
+  expect((html.match(/<ul class="md-desc-list">/g) || []).length).toBe(1)   // one list, not four
+  expect((html.match(/<li>/g) || []).length).toBe(4)
+})
+test("prose, points, then more prose: each run gets its own block", () => {
+  const html = M.mdDescHtml("Intro line.\n- point one\n- point two\nClosing line.")
+  expect(html.indexOf('<p class="md-desc-p">Intro line.')).toBeLessThan(html.indexOf("<ul"))
+  expect(html.indexOf("<ul")).toBeLessThan(html.indexOf("point one"))
+  expect(html.indexOf("</ul>")).toBeLessThan(html.indexOf("Closing line."))
+  expect((html.match(/<ul/g) || []).length).toBe(1)
+  expect((html.match(/<p/g) || []).length).toBe(2)
+})
+test("a blank line ends one block and starts a new one, even of the same kind", () => {
+  // Without the reset, two separate bullet lists written apart (a note, then a second list)
+  // would silently merge into one list \u2014 or two prose paragraphs into one run-on paragraph.
+  const lists = M.mdDescHtml("- a\n- b\n\n- c\n- d")
+  expect((lists.match(/<ul class="md-desc-list">/g) || []).length).toBe(2)
+  const paras = M.mdDescHtml("First paragraph.\n\nSecond paragraph.")
+  expect((paras.match(/<p class="md-desc-p">/g) || []).length).toBe(2)
+  expect(paras).not.toContain("First paragraph.<br>")
+})
+test("a description with no text at all still says None, not an empty list", () => {
+  expect(M.mdDescHtml("")).toContain("None")
+  expect(M.mdDescHtml(null)).toContain("None")
+  expect(M.mdDescHtml("   \n  ")).toContain("None")
+})
+test("a point written with HTML in it cannot break out of its <li>", () => {
+  const html = M.mdDescHtml('- "><img src=x onerror=alert(1)>')
+  expect(html).not.toContain("<img src=x")
+  expect(html).toContain("&lt;img src=x")
 })
 test("the detail labels carry a glyph and sit at the top of their row", () => {
   const html = M.mdDetailsHtml(det().project)
@@ -890,18 +940,13 @@ test("the title block and the controls share one row and align on both edges", (
   expect(rule(".cr-filters")).toContain("align-items:center")
 })
 
-test("the legend shows four groups and scrolls, so a many-group module cannot stretch the card", () => {
-  const l = rule(".md-legend")
-  expect(l).toContain("max-height:calc(var(--md-legend-row) * 4)")
-  expect(l).toContain("overflow-y:auto")
-  expect(l).toContain("--md-legend-row:33px")
-  // rows must not be squashed to fit: each keeps its own height and the list scrolls instead
-  expect(rule(".md-legend li")).toContain("flex:0 0 auto")
+test("a row is never squashed to fit: each keeps its own height and the list scrolls instead", () => {
+  expect(rule(".md-prow")).toContain("flex:0 0 auto")
 })
-test("a long group name is cut rather than widening the legend", () => {
-  expect(rule(".md-legend-l")).toContain("text-overflow:ellipsis")
-  expect(rule(".md-legend-l")).toContain("white-space:nowrap")
-  const html = M.mdGroupChartHtml(det({ groups: [{ id: "g1", name: "testing".padEnd(60, "g") }], testCases: [{ id: "t", groupId: "g1" }] }))
+test("a long group name is cut rather than widening the row", () => {
+  expect(rule(".md-prow-l")).toContain("text-overflow:ellipsis")
+  expect(rule(".md-prow-l")).toContain("white-space:nowrap")
+  const html = M.mdPassHtml(det({ groups: [{ id: "g1", name: "testing".padEnd(60, "g") }], testCases: [{ id: "t", groupId: "g1" }] }))
   expect(html).toContain("testinggg")   // the name is still rendered in full; CSS does the cutting
 })
 
