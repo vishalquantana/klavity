@@ -159,7 +159,7 @@ import { runRoutePreflight } from "./lib/author-preflight-route"
 import { buildJourney } from "./lib/trail-journey"
 import { getAuthorSessionByTrail, ResumeConflictError, resumeEligibilityError, resumabilityOf, runAuthorNow, getAuthorSession, getActiveAuthorSession, listStalledAuthorSessions, listNeedsAuthSessionsForAutoResume, AUTOSIM_DEADLINE_MS_DEFAULT } from "./lib/trails-author"
 import { userFacingStallReason, userFacingResumeError } from "./lib/author-checkpoint"
-import { WalkBusyError, cancelCurrentWalk, abortAllWalks, cancelCurrentAuthor, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
+import { WalkBusyError, busyBody, cancelCurrentWalk, abortAllWalks, cancelCurrentAuthor, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
 import { mintShareToken, resolveShareToken, renderWalkPdf, revokeShareToken, listShareTokens, extendShareToken, recordShareView, checkSharePasscode } from "./lib/trails-share"
 import { gatherWalkReport } from "./lib/trails-report"
 import { handleMcpMessage } from "./lib/mcp/rpc"
@@ -8806,7 +8806,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       })
       return json({ sessionId, sourceSimId: persona.id, frequency, schedule }, 202)
     } catch (e) {
-      if (e instanceof WalkBusyError) return json({ error: "An AutoSim is already running — try again shortly." }, 409)
+      if (e instanceof WalkBusyError) return json(busyBody(e), 409)
       return json(oops(e, "sim-to-autosim"), 500)
     }
   }
@@ -10327,7 +10327,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const { runId } = await runWalkNow(ciProject, trailId, { trigger: "ci" })
         return json({ runId }, 202)
       } catch (e: any) {
-        if (e instanceof WalkBusyError) return json({ error: "A walk is already running" }, 409)
+        if (e instanceof WalkBusyError) return json(busyBody(e), 409)
         if (String(e?.message || e) === "trail not found") return json({ error: "Not found" }, 404)
         if (String(e?.message || e) === "trail is paused") return json({ error: "Trail is paused" }, 409)
         return json(oops(e, "ci-trigger"), 500)
@@ -10666,7 +10666,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // and lock itself out with 429 for the rest of the minute (KLA-558).
         if (e instanceof WalkBusyError) {
           rlRefund(`v1authored:create:${tokenProject}`)
-          return v1err("busy", "An AutoSim or authoring run is already in progress for this project.", 409)
+          // Code stays "busy" for existing CI clients; the message says which reason (slots / account).
+          return v1err("busy", e.message, 409)
         }
         const msg = String(e?.message || e)
         if (/busy|already running/i.test(msg)) {
@@ -10780,7 +10781,8 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // out with 429 for the rest of the minute (KLA-558).
         if (e instanceof WalkBusyError) {
           rlRefund(`v1runs:create:${v1Project}`)
-          return v1err("run_busy", "A run is already in progress for this project.", 409)
+          // Code stays "run_busy" for existing CI clients; the message says which reason (queue / AutoSim / account).
+          return v1err("run_busy", e.message, 409)
         }
         if (msg === "trail not found") return v1err("not_found", "Unknown trail_id.", 404)
         if (msg === "trail is paused") return v1err("trail_paused", "The trail is paused.", 409)
@@ -12180,7 +12182,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const { runId } = await runWalkNow(projectId, walkMatch[1])
         return json({ runId })
       } catch (e: any) {
-        if (e instanceof WalkBusyError) return json({ error: "A walk is already running" }, 409)
+        if (e instanceof WalkBusyError) return json(busyBody(e), 409)
         if (String(e?.message || e) === "trail not found") return json({ error: "No such trail" }, 404)
         if (String(e?.message || e) === "trail is paused") return json({ error: "Trail is paused — resume it first" }, 409)
         return json(oops(e, "trails-walk"), 500)
@@ -12323,7 +12325,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         const { sessionId } = await runAuthorNow(projectId, { name, objective: authoredObjective, baseUrl, viewport, testAccountName: testAccount, createdBy: meT, judgePersonaId, attachments, testCaseId, paramValues })
         return json({ sessionId }, 202)
       } catch (e) {
-        if (e instanceof WalkBusyError) return json({ error: "An AutoSim is already running — try again shortly." }, 409)
+        if (e instanceof WalkBusyError) return json(busyBody(e), 409)
         return json(oops(e, "trails-author"), 500)
       }
     }
@@ -12376,7 +12378,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           }, { resumeSessionId: priorId })
           return json({ sessionId }, 202)
         } catch (e) {
-          if (e instanceof WalkBusyError) return json({ error: "An AutoSim is already running — try again shortly." }, 409)
+          if (e instanceof WalkBusyError) return json(busyBody(e), 409)
           // R2: an actual claim conflict (another attempt owns it, or its state changed since the pre-check) is a 409, not a server error.
           if (e instanceof ResumeConflictError) return json({ error: userFacingResumeError(e.message) }, 409)
           return json(oops(e, "trails-author-resume"), 500)

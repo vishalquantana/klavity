@@ -3353,7 +3353,7 @@
         go({ asp: cur.project.id, tc: t.id })
       } catch (e) {
         // Stay put on a failure: navigating away would hide the reason and lose the selection.
-        toast(e.status === 409 ? 'Another AutoSim run is in progress. Try again when it finishes.' : e.message, true)
+        toast(e.message, true)   // 409s carry the server's own reason (already running / account in use / queue full)
         b.disabled = false; b.innerHTML = was
       }
     }
@@ -3871,7 +3871,7 @@
           // KD-3104: the run has started; don't hold the button on "Starting…" for the runs-list refetch (a 2nd round trip).
           drawRuns(tc, tcBase).catch(function () { /* drawRuns shows its own error in the list */ })
         }
-        catch (e) { toast(e.status === 409 ? (e.message.indexOf('paused') >= 0 ? e.message : 'Another AutoSim run is in progress. Try again when it finishes.') : e.message, true) }
+        catch (e) { toast(e.message, true) }   // 409s carry the server's own reason (already running / account in use / queue full / paused)
         finally { b.disabled = false; b.innerHTML = was }
       }
       $('aspRerecord').onclick = function () {

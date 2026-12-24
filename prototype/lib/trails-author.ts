@@ -12,7 +12,7 @@ import { scaledWalkDeadlineMs } from "./trails-runner"
 import { hasCredRef, resolveCredRefs, type CredResolver } from "./trails-creds"
 import { getTestAccountByName } from "./test-accounts"
 import { sha256hex } from "./crypto"
-import { withWalkSlot, withAuthorSlot, CHROMIUM_PROD_ARGS, setCurrentAuthorSessionId, getCurrentAuthorAbortSignal, WalkBusyError } from "./trails-browser"
+import { withAuthorSlot, leaseAccounts, CHROMIUM_PROD_ARGS, setCurrentAuthorSessionId, getCurrentAuthorAbortSignal, WalkBusyError } from "./trails-browser"
 import { startLiveWatchRun, publishLiveWatchFrame, publishLiveWatchStatus, endLiveWatchRun } from "./trails-live-watch"
 import { acquireBrowser, type BrowserHandle } from "./trails-browser-page"
 import { createAuthoringRecording, type AuthoringRecordingSeams } from "./authoring-recording"
@@ -2267,11 +2267,16 @@ export async function runAuthorNow(
   let rejectStart!: (err: unknown) => void
   const started = new Promise<string>((res, rej) => { resolveStarted = res; rejectStart = rej })
 
-  // withWalkSlot throws WalkBusyError SYNCHRONOUSLY (in this turn) when the slot is held, so a 2nd
-  // concurrent runAuthorNow rejects on `slotHeld` before it ever resolves `started`. On a free slot
-  // the promise runs the whole authoring drive + verification walk in the background; we only await
-  // `started` (resolved as soon as the session row exists).
-  const slotHeld = withAuthorSlot(() => withWalkSlot(async () => {
+  // Parallel AutoSims T3: one run per named test account. Leased in the same tick as the slot request,
+  // released when the slot promise settles (an AuthorBusyError settles it too).
+  const releaseAccounts = leaseAccounts(projectId, req.testAccountName ? [req.testAccountName] : [])
+
+  // withAuthorSlot takes one slot of the shared walk pool and rejects with AuthorBusyError in this turn
+  // when the pool cannot admit this project (recordings never queue), so a runAuthorNow beyond the cap
+  // rejects on `slotHeld` before it ever resolves `started`. On a free slot the promise runs the whole
+  // authoring drive + verification walk in the background; we only await `started` (resolved as soon
+  // as the session row exists). The slot's own AbortController and runId (= sessionId) make cancel per session.
+  const slotHeld = withAuthorSlot(async () => {
     let sessionId: string = childSessionId
     let resumeCheckpoint: AuthorCheckpoint | undefined
     try {
@@ -2435,13 +2440,14 @@ export async function runAuthorNow(
       endLiveWatchRun(projectId, sessionId)
       if (fileFixtures) await fileFixtures.cleanup().catch(() => {})
     }
-  }, projectId)) // KLA-266: key the walk queue by project for per-project fairness
+  }, projectId) // KLA-266: key the walk queue by project for per-project fairness
 
   // Surface a synchronous WalkBusyError (or a createAuthorSession failure) to the caller; otherwise
   // resolve as soon as the session row exists. The background `slotHeld` keeps running; swallow its
   // settle so a late finalize can't raise an unhandled rejection.
   slotHeld.catch((err) => { rejectStart(err) })
   slotHeld.then(() => {}, () => {})
+  slotHeld.finally(releaseAccounts).catch(() => {})
 
   const sessionId = await started
   return { sessionId }
