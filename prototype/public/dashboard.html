@@ -2479,7 +2479,7 @@
     }
 
     #drBg .modal {
-      max-width: 660px;
+      max-width: 1040px;
       max-height: 88vh;
       display: flex;
       flex-direction: column
@@ -2518,6 +2518,18 @@
       gap: 8px;
       margin-bottom: 20px
     }
+
+
+    /* KD-3339: split view - Objective / summary on the left, the journey + editable steps on the right */
+    #drBg .dr-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:22px;align-items:start}
+    #drBg .dr-col-obj{position:sticky;top:0}
+    #drBg .dr-col-steps{min-width:0}
+    #drBg .dr-journey-steps:not(:empty),#drBg .dr-steps:not(:empty){margin-bottom:16px}
+    #drBg .dr-journey-steps:not(:empty)::before,#drBg .dr-steps:not(:empty)::before{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:8px}
+    #drBg .dr-journey-steps:not(:empty)::before{content:"Recorded journey steps"}
+    #drBg .dr-steps:not(:empty)::before{content:"Steps to review"}
+    #drBg .dr-journey-steps:not(:empty){border:1px solid var(--line);border-radius:8px;padding:10px}
+    @media(max-width:800px){#drBg .dr-split{grid-template-columns:minmax(0,1fr)}#drBg .dr-col-obj{position:static}}
 
     .dr-step {
       display: flex;
@@ -39843,13 +39855,20 @@
         <button class="mclose" id="drClose" aria-label="Close">&times;</button>
       </div>
       <div class="dr-body" id="drBody">
-        <div class="dr-trail-name" id="drName"></div>
-        <div class="dr-trail-url" id="drUrl"></div>
-        <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the
-          arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then
-          Activate to start scheduling this AutoSim.</p>
-        <div class="dr-journey" id="drJourney" data-testid="trail-journey"></div>
-        <div class="dr-steps" id="drSteps"></div>
+        <div class="dr-split">
+          <div class="dr-col dr-col-obj">
+            <div class="dr-trail-name" id="drName"></div>
+            <div class="dr-trail-url" id="drUrl"></div>
+            <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the
+              arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then
+              Activate to start scheduling this AutoSim.</p>
+            <div class="dr-journey" id="drJourney" data-testid="trail-journey" data-steps-target="drJourneySteps"></div>
+          </div>
+          <div class="dr-col dr-col-steps">
+            <div class="dr-journey-steps" id="drJourneySteps" data-testid="trail-journey-steps"></div>
+            <div class="dr-steps" id="drSteps"></div>
+          </div>
+        </div>
       </div>
       <div class="dr-foot">
         <button class="btn btn-indigo" id="drActivate">Activate AutoSim</button>
@@ -40209,7 +40228,7 @@
             }
             async function openDraftReview(trailId) {
               drState.trailId = trailId; var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
-              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""; if ($("drJourney")) $("drJourney").innerHTML = ""
+              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""; if ($("drJourney")) klavClearJourney($("drJourney"))
               $("drErr").textContent = ""; $("drErr").classList.add("hide")
               $("drVerifyMsg").textContent = ""; $("drVerifyMsg").style.color = ""
               $("drReverify").disabled = false; $("drReverify").innerHTML = "Re-verify"; drVerifying = false
