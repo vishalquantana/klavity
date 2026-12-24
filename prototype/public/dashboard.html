@@ -52,8 +52,10 @@
        "turn bold" when the font arrives late (it was only requested once the first title was on screen). -->
   <link rel="preload" href="/fonts/fraunces-300-900-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
   <!-- Guided tour: vendored driver.js v1.6.0 (MIT) — local files, CSP-safe (no CDN) -->
-  <link rel="stylesheet" href="/vendor/driver.css" />
-  <script src="/vendor/driver.min.js" defer></script>
+  <!-- KD-3279: the tour library (23 KB of CSS rules + 22 KB JS) is only needed while a tour runs, so it is no longer loaded with the page.
+       The URLs sit in the HTML (not the script) so the server still adds ?v=<hash> to them; loadDriver() in the tour code fetches them. -->
+  <meta name="klav-driver-css" content="/vendor/driver.css" />
+  <meta name="klav-driver-js" content="/vendor/driver.min.js" />
   <!-- KLAVITYKLA-269: canonical AutoSims copy shared with the standalone /autosims page -->
   <script src="/vendor/autosims-copy.js"></script>
   <!-- KD-3279: /vendor/autosim-projects.js (240 KB) is only for the AutoSims view: klavLoadAsp() fetches it on first entry,
@@ -39360,6 +39362,26 @@
             function driverFn() {
               try { return window.driver && window.driver.js && window.driver.js.driver } catch (e) { return null }
             }
+            // KD-3279: load driver.css + driver.min.js on first use (an auto-started tour on a fresh project, or the footprints button).
+            var driverLoad = null
+            function loadDriver() {
+              if (driverFn()) return Promise.resolve()
+              if (driverLoad) return driverLoad
+              function meta(n) { var m = document.querySelector('meta[name="' + n + '"]'); return m && m.getAttribute("content") }
+              var cssUrl = meta("klav-driver-css"), jsUrl = meta("klav-driver-js")
+              if (!cssUrl || !jsUrl) return Promise.reject(new Error("tour library URLs missing"))
+              driverLoad = Promise.all([
+                new Promise(function (ok, no) {
+                  var l = document.createElement("link"); l.rel = "stylesheet"; l.href = cssUrl
+                  l.onload = ok; l.onerror = function () { no(new Error("driver.css failed to load")) }; document.head.appendChild(l)
+                }),
+                new Promise(function (ok, no) {
+                  var sc = document.createElement("script"); sc.src = jsUrl
+                  sc.onload = ok; sc.onerror = function () { no(new Error("driver.min.js failed to load")) }; document.head.appendChild(sc)
+                }),
+              ]).catch(function (e) { driverLoad = null; throw e })
+              return driverLoad
+            }
             // Only include steps whose target is actually on the page AND visible right now — e.g. the
             // checklist step drops out on a manual re-run after the checklist is gone, and the popover
             // never points at a display:none element.
@@ -39414,13 +39436,17 @@
             }
             var running = false
             function startTour() {
-              var mk = driverFn()
-              if (!mk || running) return
+              if (running) return
               var steps = buildSteps()
               if (steps.length < 2) return // nothing meaningful to point at yet
+              running = true // also guards a second click / auto-start while the library is still loading
+              loadDriver().then(function () { runTour(steps) }, function () { running = false })
+            }
+            function runTour(steps) {
+              var mk = driverFn()
+              if (!mk) { running = false; return }
               var reduce = false
               try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches } catch (e) { }
-              running = true
               markSeen() // seen = started; never auto-nag this browser about this project again
               var d = mk({
                 animate: !reduce,
