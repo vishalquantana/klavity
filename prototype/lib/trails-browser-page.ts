@@ -1467,6 +1467,16 @@ export async function connectWithTransientRetry<T>(
 const STEEL_CONNECT_TIMEOUT_MS = Number(process.env.STEEL_CONNECT_TIMEOUT_MS) || 20_000
 
 /**
+ * Longest session `timeout` the Steel plan accepts. The launch plan caps it at 15 minutes and rejects a longer request with 400
+ * `session_timeout_exceeded` (AUTOSIM_MAX_MS=15m + the 60s headroom = 16m failed every run). Raise STEEL_MAX_SESSION_MS after a plan
+ * upgrade (Steel's own ceiling is 6h). When the cap is below the drive deadline Steel closes the browser first instead of the app.
+ */
+export function steelMaxSessionMs(): number {
+  const n = Number(process.env.STEEL_MAX_SESSION_MS)
+  return Math.min(6 * 60 * 60_000, Number.isFinite(n) && n >= 60_000 ? n : 15 * 60_000)
+}
+
+/**
  * Create a Steel session (honoring STEEL_REGION), returning the resolved connect URL + a release fn.
  * Prefers the API-provided `websocketUrl` (region-correct); falls back to `${cdpBase}?apiKey&sessionId`.
  */
@@ -1477,11 +1487,11 @@ export async function createSteelSession(cdpBase: string, key: string, extraMs =
   // Steel's default session timeout is 300000ms (5m). Without this, a Steel browser dies at 5m even
   // when the app-side drive deadline (AUTOSIM_MAX_MS) is longer, so long runs get cut off by a dead
   // socket rather than a clean stall. Match the session timeout to the drive deadline + 60s headroom
-  // so the app's deadline always fires first. Clamp to Steel's [60s, 6h] range.
+  // so the app's deadline always fires first. Clamp to Steel's [60s, plan max] range (see steelMaxSessionMs).
   const driveMs = Number(process.env.AUTOSIM_MAX_MS) || 300_000
   // `extraMs` is the keep-alive window for an authoring run: if it stops resumable its session is left open so a resume can reuse
   // the login. Finished / cancelled runs release at once, so this headroom only ever applies to a session kept for resume.
-  const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000 + extraMs))
+  const sessionTimeout = Math.min(steelMaxSessionMs(), Math.max(60_000, driveMs + 60_000 + extraMs))
   const body = JSON.stringify({ ...(region ? { region } : {}), timeout: sessionTimeout })
   // A dropped connection on session create ("The socket connection was closed unexpectedly") killed whole runs with no retry.
   // ponytail: a create whose response was lost may leave an orphan session; Steel reaps it at its own `timeout`.
