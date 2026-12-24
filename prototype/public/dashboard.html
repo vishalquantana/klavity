@@ -2,18 +2,45 @@
 <html lang="en">
 
 <head>
+  <script>
+    // KD-3279: ask for the page's main data now, while its scripts are still downloading. klavEarly(url) hands that request over,
+    // once, to the code that would otherwise send it; anything it doesn't recognise is fetched as usual.
+    (function () {
+      var E = {}
+      function go(u) { var p = fetch(u, { signal: AbortSignal.timeout(15000) }); p.catch(function () { }); E[u] = { p: p, t: Date.now() } }
+      window.klavEarly = function (u) { var e = E[u]; delete E[u]; return e && Date.now() - e.t < 15000 ? e.p : null }
+      try {
+        var m = document.querySelector('meta[name="klav-boot-ticket"]'), uid = /(?:^|;\s*)klav_uid=([0-9a-f]{32})(?:;|$)/.exec(document.cookie || "")
+        // Same choice as dashTargetProjId()
+        var pid = new URLSearchParams(location.search).get("project") || (m && m.getAttribute("data-project")) || localStorage.getItem("klav:dash:last:" + (uid ? uid[1] : ""))
+        go("/api/dashboard" + (pid ? "?project=" + encodeURIComponent(pid) : ""))
+        if (m) go("/api/feedback/" + encodeURIComponent(m.getAttribute("data-id")))
+      } catch (e) { }
+    })()
+  </script>
   <script src="/project-history.js"></script>
-  <script src="/autosim-clarify.js"></script>
+  <script src="/autosim-clarify.js" defer></script>
+  <script>
+    // KD-3279: analytics (Clarity alone was a 1.6 s main-thread task) start on the first interaction, or 5 s after load, so they
+    // never compete with opening the page. Both vendor stubs queue every call made before their script arrives.
+    window.klavAfterLoad = function (fn) {
+      var done = false, evs = ["pointerdown", "keydown", "wheel", "touchstart"]
+      function go() { if (done) return; done = true; evs.forEach(function (e) { removeEventListener(e, go, true) }); setTimeout(fn, 0) }
+      evs.forEach(function (e) { addEventListener(e, go, { capture: true, passive: true }) })
+      if (document.readyState === "complete") setTimeout(go, 5000)
+      else addEventListener("load", function () { setTimeout(go, 5000) })
+    }
+  </script>
   <script type="text/javascript">
     (function (c, l, a, r, i, t, y) {
       c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments) };
       t = l.createElement(r); t.async = 1; t.src = "https://www.clarity.ms/tag/" + i;
-      y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y);
+      c.klavAfterLoad(function () { y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y) });
     })(window, document, "clarity", "script", "xyncb9awww");
   </script>
 
   <script>(function () { try { var t = localStorage.getItem('klav-theme'); if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) { } })();</script>
-  <script>!function (t, e) { var o, n, p, r; e.__SV || (window.posthog = e, e._i = [], e.init = function (i, s, a) { function g(t, e) { var o = e.split("."); 2 == o.length && (t = t[o[0]], e = o[1]), t[e] = function () { t.push([e].concat(Array.prototype.slice.call(arguments, 0))) } } (p = t.createElement("script")).type = "text/javascript", p.crossOrigin = "anonymous", p.async = !0, p.src = s.api_host.replace(".i.posthog.com", "-assets.i.posthog.com") + "/static/array.js", (r = t.getElementsByTagName("script")[0]).parentNode.insertBefore(p, r); var u = e; for (void 0 !== a ? u = e[a] = [] : a = "posthog", u.people = u.people || [], u.toString = function (t) { var e = "posthog"; return "posthog" !== a && (e += "." + a), t || (e += " (stub)"), e }, u.people.toString = function () { return u.people.toString() + " (stub)" }, o = "capture identify alias people.set people.set_once set_config register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags getFeatureFlag getFeatureFlagPayload reloadFeatureFlags group updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures getActiveMatchingSurveys getSurveys onSessionId".split(" "), n = 0; n < o.length; n++)g(u, o[n]); e._i.push([i, s, a]) }, e.__SV = 1) }(document, window.posthog || []); posthog.init("__POSTHOG_KEY__", { api_host: "https://us.i.posthog.com", person_profiles: "identified_only", respect_dnt: true, session_recording: { maskAllInputs: true, maskTextSelector: "*" }, disable_session_recording: "__POSTHOG_REPLAY__" !== "1" })</script>
+  <script>!function (t, e) { var o, n, p, r; e.__SV || (window.posthog = e, e._i = [], e.init = function (i, s, a) { function g(t, e) { var o = e.split("."); 2 == o.length && (t = t[o[0]], e = o[1]), t[e] = function () { t.push([e].concat(Array.prototype.slice.call(arguments, 0))) } } (p = t.createElement("script")).type = "text/javascript", p.crossOrigin = "anonymous", p.async = !0, p.src = s.api_host.replace(".i.posthog.com", "-assets.i.posthog.com") + "/static/array.js", window.klavAfterLoad(function () { (r = t.getElementsByTagName("script")[0]).parentNode.insertBefore(p, r) }); var u = e; for (void 0 !== a ? u = e[a] = [] : a = "posthog", u.people = u.people || [], u.toString = function (t) { var e = "posthog"; return "posthog" !== a && (e += "." + a), t || (e += " (stub)"), e }, u.people.toString = function () { return u.people.toString() + " (stub)" }, o = "capture identify alias people.set people.set_once set_config register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags getFeatureFlag getFeatureFlagPayload reloadFeatureFlags group updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures getActiveMatchingSurveys getSurveys onSessionId".split(" "), n = 0; n < o.length; n++)g(u, o[n]); e._i.push([i, s, a]) }, e.__SV = 1) }(document, window.posthog || []); posthog.init("__POSTHOG_KEY__", { api_host: "https://us.i.posthog.com", person_profiles: "identified_only", respect_dnt: true, session_recording: { maskAllInputs: true, maskTextSelector: "*" }, disable_session_recording: "__POSTHOG_REPLAY__" !== "1" })</script>
   <script>document.addEventListener("DOMContentLoaded", function () { fetch("/api/me", { credentials: "include" }).then(function (r) { return r.ok ? r.json() : null }).then(function (d) { if (d && d.email && window.posthog) { posthog.identify(d.email); if (d.internal && posthog.people) posthog.people.set({ is_internal: true }) } }).catch(function () { }) });</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="any">
@@ -29,7 +56,9 @@
   <script src="/vendor/driver.min.js" defer></script>
   <!-- KLAVITYKLA-269: canonical AutoSims copy shared with the standalone /autosims page -->
   <script src="/vendor/autosims-copy.js"></script>
-  <script src="/vendor/autosim-projects.js" defer></script>
+  <!-- KD-3279: /vendor/autosim-projects.js (240 KB) is only for the AutoSims view: klavLoadAsp() fetches it on first entry,
+       from this URL (the server adds the version). -->
+  <meta id="aspSrc" content="/vendor/autosim-projects.js">
   <script src="/icons.generated.js"></script>
   <style>
     :root {
@@ -21500,6 +21529,10 @@
     // session changed user under this tab (login as someone else elsewhere) this is null → the tab reads/writes nothing.
     function swrUid() { const u = swrReadUid(); return (u && u === _pageUid) ? u : null }
     function dashIdentityChanged() { return swrReadUid() !== _pageUid }
+    // KD-3279: pages can now come back from the Back/Forward Cache. Never show one to somebody who has since signed out or switched user.
+    addEventListener("pageshow", e => {
+      if (e.persisted && dashIdentityChanged()) { document.documentElement.style.visibility = "hidden"; location.reload() }
+    })
     function swrKey(k) { const u = swrUid(); return u ? SWR_PREFIX + u + ":" + k : null }
     // Boot purge, BEFORE the first swrRead: delete every Klavity SWR entry that is not this user's current-version
     // namespace (legacy unscoped v1, other users, other versions) and every dashboard pointer that is not this user's —
@@ -21704,6 +21737,8 @@
 
     const DASH_FETCH_TIMEOUT_MS = 15000
     function fetchWithTimeout(url, opts, timeoutMs) {
+      const early = !opts && window.klavEarly && klavEarly(url)   // KD-3279: already requested from <head>
+      if (early) return early
       const ctrl = new AbortController()
       const t = setTimeout(() => ctrl.abort(), timeoutMs || DASH_FETCH_TIMEOUT_MS)
       return fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal })).finally(() => clearTimeout(t))
@@ -21974,7 +22009,9 @@
       // defined in a later script block) and before the project was known, so the board was never fetched — blank
       // after Empty Cache and Hard Refresh. Load it now that the project is resolved.
       if (document.body.getAttribute("data-view") === "guards" && typeof window.loadExpectations === "function") window.loadExpectations()
-      mountReportWidget()
+      // KD-3279: the report widget is 0.5 MB of JS — let the page finish painting first.
+      if (typeof requestIdleCallback === "function") requestIdleCallback(mountReportWidget, { timeout: 2500 })
+      else setTimeout(mountReportWidget, 1000)
       if (data.active && data.active.id) {
         if (!superseded) swrWrite(dashCacheKey(data.active.id), data)
         try { localStorage.setItem(DASH_LAST_KEY, data.active.id) } catch (e) { }
@@ -22331,7 +22368,8 @@
           // KD-181: the boot already hid the board chrome for the ticket page — if the ticket can't be
           // loaded, fall back to the board instead of leaving an empty page.
           const _bootFail = () => { if (!window.__klavDeepLinkNavAway && window.__klavTktPageOpen && typeof closeSingleTicket === "function") closeSingleTicket() }
-          fetch("/api/feedback/" + encodeURIComponent(ticketId), { credentials: "include" })
+          const tUrl = "/api/feedback/" + encodeURIComponent(ticketId)
+          ;((window.klavEarly && klavEarly(tUrl)) || fetch(tUrl, { credentials: "include" }))
             .then(r => r.ok ? r.json() : null).then(d => {
               if (!d || !d.report) { _bootFail(); return }
               // If the user has clicked away to another view while we fetched, do NOT yank them back.
@@ -24531,7 +24569,9 @@
               $("kmaDrawer").classList.toggle("hide", false)
               $("kmaAdmin").classList.toggle("hide", !admin)
               $("kmaUser").classList.toggle("hide", admin)
-              if (admin && typeof kmaRender === "function") kmaRender()
+              // KD-3279: fetched when the drawer is opened, not on every dashboard render.
+              $("kmaDrawer").ontoggle = function () { if (this.open && admin && typeof kmaRender === "function") kmaRender() }
+              if ($("kmaDrawer").open) $("kmaDrawer").ontoggle()
             }
 
             // AutoSim Filing drawer: admin-only (KLAVITYKLA-248)
@@ -24548,8 +24588,8 @@
             if (typeof applyUpgradeWall === "function") applyUpgradeWall()
             if (typeof applyAiSettingsGate === "function") applyAiSettingsGate()
             // Re-run the plan-pill copy (Free/Snap) now that the active project (and its entitlement) may
-            // have changed — _wirePlan's refresh() owns the pill's fetch+render.
-            if (typeof window.refreshPlan === "function") window.refreshPlan()
+            // have changed. KD-3279: repaint from the plan already loaded; this used to re-fetch plan + usage on every render.
+            if (typeof window.repaintPlanPill === "function") window.repaintPlanPill()
 
             // #654/#655: the network sub-loaders that used to run here (connectors/labels/label-rules/appearance/
             // trends/live/observability/test-accounts/CI/trails-autofile) are gone from render(). They now load
@@ -27148,6 +27188,11 @@
             return ""
           }
           const _ATTACH_DL_SVG = '<svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>'
+          // KD-3279: small preview of an image attachment (the server falls back to the original when it can't make one).
+          function attachThumbUrl(t, a) {
+            return a.key && t.id ? "/api/feedback/" + encodeURIComponent(t.id) + "/attachments?key=" + encodeURIComponent(a.key) + "&thumb=1"
+              : a.screenshotId ? "/api/screenshots/" + encodeURIComponent(String(a.screenshotId)) + "?thumb=1&proxy=1" : a.url
+          }
           function triggerAttachmentDownload(url, filename, key, ticketId, screenshotId) {
             const safeName = filename || "attachment"
             let dlUrl = ""
@@ -27733,7 +27778,7 @@
               if (kind) {   // KD-100: previewable → a clickable tile (opens the viewer); KD-193: + a remove (×) with inline confirm
                 thumbs += '<div class="tkt-attach-tile"><button type="button" class="tkt-attach-thumb" data-idx="' + i + '" title="' + name + '">'
                   + (kind === "image"
-                    ? '<img src="' + esc(String(attUrl)) + '" alt="' + name + '" loading="lazy">'
+                    ? '<img src="' + esc(attachThumbUrl(t, a) || String(attUrl)) + '" data-orig="' + esc(String(attUrl)) + '" onerror="this.onerror=null;this.src=this.dataset.orig" alt="' + name + '" loading="lazy" decoding="async">'
                     : '<video data-media-key="' + esc(String(a.key || attUrl)) + '" src="' + esc(String(attUrl)) + '#t=0.1" preload="metadata" muted playsinline></video><span class="tkt-attach-play">' + kicon('play', { size: 16 }) + '</span>')
                   + '<span class="tkt-attach-cap">' + name + '</span></button>'
                   + '<button type="button" class="tkt-attach-dl-btn" data-tile-dl="' + i + '" aria-label="Download ' + name + '" title="Download ' + name + '">' + _dlSvg + '</button>'
@@ -28124,7 +28169,8 @@
                   })
                 } else if (it.kind === "attach_img") {
                   var img = document.createElement("img"); img.alt = String(it.att.filename || "Screenshot")
-                  img.src = it.att.url
+                  img.decoding = "async"; img.src = attachThumbUrl(t, it.att)
+                  img.onerror = function () { img.onerror = null; img.src = it.att.url }
                   el.appendChild(img); el.appendChild(_evBadge("IMG", false))
                   el.setAttribute("title", String(it.att.filename || "Attachment"))
                   el.addEventListener("click", function () {
@@ -30540,9 +30586,8 @@
       <span class="go" aria-label="Expand">›</span>`
               renderRowTitle()
 
-              const detailEl = buildTktDetail(t, admin, () => renderRowTitle())
               const rowCopyIcon = rowEl.querySelector(".copy-ai-icon")
-              if (rowCopyIcon) rowCopyIcon.addEventListener("click", ev => { ev.stopPropagation(); copyTicketToAI(ticketId, rowCopyIcon, detailEl) })
+              if (rowCopyIcon) rowCopyIcon.addEventListener("click", ev => { ev.stopPropagation(); copyTicketToAI(ticketId, rowCopyIcon) })
 
               // Clicking a recent ticket opens it in the single-ticket view (Tickets section).
               rowEl.addEventListener("click", (ev) => {
@@ -30736,7 +30781,8 @@
             _renderSingleTicket(id)
             const fetchStart = Date.now()   // #532: a local edit (e.g. priority) saved after this fetch began must win below
             try {
-              const r = await fetch("/api/feedback/" + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : undefined)
+              const r = await ((window.klavEarly && klavEarly("/api/feedback/" + encodeURIComponent(id)))
+                || fetch("/api/feedback/" + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : undefined))
               if (!r.ok) return
               const d = await r.json().catch(() => null)
               const fresh = d && d.report
@@ -34068,6 +34114,9 @@
             // header count then belongs to the list (server total); writing the board's possibly-stale client count
             // here made the header disagree with "Showing … of N" (e.g. 14 vs 15).
             if (_tktView !== "list") $("ticketKanbanCount").textContent = tickets.length ? tickets.length : ""
+            // KD-3279: don't build up to 200 cards nobody can see. The data above is up to date, and both ways back to the board
+            // (setView('tickets') and closeSingleTicket) go through renderTicketsView(), which draws it fresh.
+            if (document.body.classList.contains("tkt-page-open") || document.body.getAttribute("data-view") !== "tickets") return
             if (!tickets.length) {
               board.innerHTML = emptyState(kicon('bug', { size: 32 }), "No tickets match these filters.", "")
               return
@@ -34263,13 +34312,10 @@
                   })
                 }
 
-                // Detail is built for the "Copy to AI" action; the card itself opens the single-ticket view.
-                // KLA-777: after an edit (e.g. a priority change) also re-render the board so an active filter can
-                // evict/re-bucket the card — renderCard() alone only repaints this one card's metadata in place, so a
-                // ticket changed out of the current filter (High→Low while "High priority" is on) would wrongly linger.
-                const detailEl = buildTktDetail(t, admin, () => { renderCard(); renderTicketsKanban(_tktBoardTickets) })
+                // KD-3279: a card used to build its ticket's whole (never shown) detail panel here, for every card on every board
+                // render. The card only needs its own face; the single-ticket view builds the detail when one is opened.
                 const cardCopyIcon = cardEl.querySelector(".copy-ai-icon")
-                if (cardCopyIcon) cardCopyIcon.addEventListener("click", ev => { ev.stopPropagation(); copyTicketToAI(ticketId, cardCopyIcon, detailEl) })
+                if (cardCopyIcon) cardCopyIcon.addEventListener("click", ev => { ev.stopPropagation(); copyTicketToAI(ticketId, cardCopyIcon) })
                 // #678: no inline assign on cards anymore — the assignee shows READ-ONLY via kbCardMetaHtml's
                 // "→ email" line, and assignment happens in the ticket detail panel (opened on card click).
 
@@ -37324,8 +37370,26 @@
                 }
                 box.innerHTML = ico + msg + go
               }
+              var planData = null
+              function repaintPlanPill() {
+                var d = planData; if (!d) return
+                // Sidebar plan pill: free accounts, OR a snap-only project (regardless of account plan) — a
+                // compact, always-visible path to the plan drawer. KLAVITYKLA snap-plan gating: project-level
+                // snap-only overrides account plan for this pill's visibility + copy.
+                var pill = $("planPill")
+                var isSnapOnly = typeof snapOnly === "function" && snapOnly()
+                if (pill) {
+                  // #742: update in place. Never display:none the pill (that reflows the nav). For paid/unlimited
+                  // accounts we reserve its space with `pill-reserved` (visibility:hidden); free/snap stay visible.
+                  pill.classList.toggle("pill-reserved", !isSnapOnly && !!(d.unlimited || (d.plan && d.plan !== "free")))
+                  pill.innerHTML = isSnapOnly ? "Snap plan · <b>Upgrade</b>" : "Free plan · <b>Upgrade</b>"
+                  pill.setAttribute("aria-label", isSnapOnly ? "This project is on the Snap plan — see upgrade options" : "You are on the Free plan — see upgrade options")
+                }
+              }
+              window.repaintPlanPill = repaintPlanPill
               async function refresh() {
                 try {
+                  var usageP = fetch("/api/account/usage").catch(function () { return null })   // independent read: don't queue it behind the plan
                   var r = await fetch("/api/account/plan"); if (!r.ok) return
                   var d = await r.json()
                   lbl.textContent = pretty[d.plan] || d.plan || "Free"
@@ -37334,20 +37398,10 @@
                   if (quotaNote) quotaNote.textContent = quotaText(d.quotas)
                   if (portalBtn) portalBtn.style.display = d.billing && d.billing.stripeCustomerId ? "" : "none"
                   if (d.unlimited && area) { area.innerHTML = '<p class="muted" style="font-size:13px">' + window.kicon("check", { size: 13 }) + ' Unlimited access is active on this account.</p>' }
-                  // Sidebar plan pill: free accounts, OR a snap-only project (regardless of account plan) — a
-                  // compact, always-visible path to the plan drawer. KLAVITYKLA snap-plan gating: project-level
-                  // snap-only overrides account plan for this pill's visibility + copy.
-                  var pill = $("planPill")
-                  var isSnapOnly = typeof snapOnly === "function" && snapOnly()
-                  if (pill) {
-                    // #742: update in place. Never display:none the pill (that reflows the nav). For paid/unlimited
-                    // accounts we reserve its space with `pill-reserved` (visibility:hidden); free/snap stay visible.
-                    pill.classList.toggle("pill-reserved", !isSnapOnly && !!(d.unlimited || (d.plan && d.plan !== "free")))
-                    pill.innerHTML = isSnapOnly ? "Snap plan · <b>Upgrade</b>" : "Free plan · <b>Upgrade</b>"
-                    pill.setAttribute("aria-label", isSnapOnly ? "This project is on the Snap plan — see upgrade options" : "You are on the Free plan — see upgrade options")
-                  }
+                  planData = d
+                  repaintPlanPill()
                   // Current-period usage meter (separate read; failure is non-fatal to the plan panel).
-                  try { var ur = await fetch("/api/account/usage"); if (ur.ok) { var ud = await ur.json(); renderUsage(ud.meters); renderProjects(ud) } } catch (e) { }
+                  try { var ur = await usageP; if (ur && ur.ok) { var ud = await ur.json(); renderUsage(ud.meters); renderProjects(ud) } } catch (e) { }
                   // Agency per-client rollup — only Agency/unlimited accounts are entitled (endpoint 403s otherwise).
                   var agencyEntitled = d.unlimited || d.plan === "agency" || d.plan === "scale" || d.plan === "partner"
                   // KLAVITYKLA-379: the Agency plan card collides on price with Team ($249/mo both). Only show
@@ -37553,9 +37607,8 @@
           }
           function __loadRrwebPlayer() {
             if (__replayState.loaded) return Promise.resolve()
-            // KLA-317: the AutoSims view already ships klv-view.min.js in a plain <script> tag. Re-injecting
-            // a second 130 KB copy is wasteful and (on a slow link) races the first; if the global is already
-            // there just make sure the player stylesheet is present and resolve.
+            // KD-3279: the 130 KB player is fetched only when a replay is opened. If its global is already there, just
+            // make sure the player stylesheet is present and resolve.
             if (window.rrwebPlayer) { __ensureReplayCss(); __replayState.loaded = true; return Promise.resolve() }
             return new Promise(function (resolve, reject) {
               __ensureReplayCss()
@@ -37906,6 +37959,13 @@
                   }
                 });
               }
+              // Loads the AutoSim Projects bundle once; it syncs itself when it arrives while the AutoSims view is showing.
+              window.klavLoadAsp = function () {
+                if (document.getElementById('aspScript')) return;
+                var s = document.createElement('script'); s.id = 'aspScript'; s.src = document.getElementById('aspSrc').content;
+                s.onerror = function () { s.remove() };   // the next visit to the view retries
+                document.head.appendChild(s);
+              };
               function setView(v) {
                 if (window.__klavSetViewReady && typeof window.klavCloseSimDetail === 'function') window.klavCloseSimDetail();   // leaving the Sim detail (/sim/:id) for any view
                 document.body.removeAttribute('data-view-preset');   // KD-3158: the early first-paint view is now set up for real
@@ -37961,7 +38021,7 @@
                 window.scrollTo(0, 0);
                 if (v === 'triage') { if (typeof renderTriage === 'function') renderTriage(); }
                 if (v === 'recurring') { if (typeof renderRecurringIssues === 'function') renderRecurringIssues(); }
-                if (v === 'autosims') { if (typeof window.initTrailsView === 'function') window.initTrailsView(); if (window.klavAsp) window.klavAsp.sync(); }
+                if (v === 'autosims') { if (typeof window.initTrailsView === 'function') window.initTrailsView(); if (window.klavAsp) window.klavAsp.sync(); else window.klavLoadAsp(); }
                 if (v === 'tickets') { if (typeof renderTicketsView === 'function') renderTicketsView(); }
                 if (v === 'snap') { if (typeof window.renderSnapView === 'function') window.renderSnapView(); }
                 // Returning to Overview re-runs the checklist so the widget-status poll restarts (it self-stops on other views).
@@ -39904,7 +39964,6 @@
     </div>
   </div>
 
-  <script src="/vendor/klv-view.min.js"></script>
   <script>
           // ═══ AutoSims native view logic (KLA-147) ═══════════════════════════════════
           // Wrapped in IIFE to avoid name collisions with dashboard globals (load, render, $, esc).
@@ -41416,6 +41475,7 @@
             async function pollAuthor(sessionId, box) {
               var myGen = ++ntPollGen
               ntRunningSessionId = sessionId
+              if (window.klavLoadAsp) window.klavLoadAsp()   // klavRunPane lives in that bundle (the dialog can open from any view)
               var ntFailCount = 0
               var ntCancelling = false   // survives the 2s re-render, so the button can't snap back to "Cancel"
               // The right-hand pane is the same live run view as the New test case dialog (vendor/autosim-projects.js).

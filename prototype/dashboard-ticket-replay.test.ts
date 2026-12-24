@@ -62,8 +62,8 @@ test("openReplay(feedbackId) points the replay iframe at the /replay-frame route
 })
 
 test("the replay player bundle is not re-injected when the page already loaded it", () => {
-  // The AutoSims view ships <script src="/vendor/klv-view.min.js"> eagerly; the lazy loader must
-  // reuse that global instead of fetching a second ~130 KB copy.
-  expect(html).toContain('<script src="/vendor/klv-view.min.js"></script>')
+  // KD-3279: the ~130 KB player is no longer shipped on every page load, only fetched when a replay opens;
+  // a second open must reuse the global.
+  expect(html).not.toContain('<script src="/vendor/klv-view.min.js"')
   expect(html).toMatch(/if \(window\.rrwebPlayer\) \{[^}]*__ensureReplayCss\(\)/)
 })
