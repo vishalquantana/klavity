@@ -1349,5 +1349,12 @@
     "excerpt": "AI test coverage measures which journeys and code paths your tests actually exercise — not just the lines they execute. Here is how to measure it.",
     "category": "Guides",
     "date": "2026-12-24"
+  },
+  {
+    "slug": "ghost-inspector-alternative",
+    "title": "Ghost Inspector Alternatives: 6 Tools, Honestly Compared",
+    "excerpt": "The best Ghost Inspector alternative depends on whether cloud-only execution, browser coverage, or the lack of a free tier is your real blocker.",
+    "category": "Compare",
+    "date": "2026-12-25"
   }
 ]

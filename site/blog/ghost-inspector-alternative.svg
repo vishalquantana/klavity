@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Cloud-only metered testing on the left versus three self-owned alternatives on the right">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="78" x2="800" y2="78" stroke="#f5f0e8" stroke-opacity="0.07" stroke-width="1"/>
+  <line x1="0" y1="348" x2="800" y2="348" stroke="#f5f0e8" stroke-opacity="0.07" stroke-width="1"/>
+  <line x1="398" y1="78" x2="398" y2="348" stroke="#f5f0e8" stroke-opacity="0.09" stroke-width="1" stroke-dasharray="5 7"/>
+
+  <rect x="58" y="96" width="282" height="232" rx="14" fill="#f5f0e8" fill-opacity="0.04" stroke="#f87171" stroke-opacity="0.35" stroke-width="1.5"/>
+
+  <circle cx="152" cy="150" r="24" fill="#f5f0e8" fill-opacity="0.13"/>
+  <circle cx="196" cy="138" r="32" fill="#f5f0e8" fill-opacity="0.13"/>
+  <circle cx="240" cy="152" r="22" fill="#f5f0e8" fill-opacity="0.13"/>
+  <rect x="150" y="150" width="94" height="22" rx="11" fill="#f5f0e8" fill-opacity="0.13"/>
+
+  <rect x="118" y="196" width="162" height="110" rx="9" fill="#1e1b2e" stroke="#6366f1" stroke-opacity="0.55" stroke-width="1.8"/>
+  <rect x="118" y="196" width="162" height="20" rx="9" fill="#6366f1" fill-opacity="0.22"/>
+  <circle cx="132" cy="206" r="3.2" fill="#f87171"/>
+  <circle cx="143" cy="206" r="3.2" fill="#f5f0e8" fill-opacity="0.35"/>
+  <circle cx="154" cy="206" r="3.2" fill="#f5f0e8" fill-opacity="0.35"/>
+  <rect x="186" y="238" width="10" height="38" rx="3" fill="#f87171"/>
+  <rect x="204" y="238" width="10" height="38" rx="3" fill="#f87171"/>
+  <line x1="199" y1="172" x2="199" y2="192" stroke="#f87171" stroke-width="2" stroke-dasharray="4 4"/>
+
+  <polyline points="352,212 430,212" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
+  <polyline points="418,202 430,212 418,222" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="456" y="96" width="286" height="232" rx="14" fill="#f5f0e8" fill-opacity="0.04" stroke="#4ade80" stroke-opacity="0.35" stroke-width="1.5"/>
+
+  <rect x="478" y="118" width="242" height="58" rx="9" fill="#1e1b2e" stroke="#6366f1" stroke-opacity="0.5" stroke-width="1.6"/>
+  <rect x="478" y="118" width="5" height="58" rx="2.5" fill="#6366f1"/>
+  <rect x="502" y="134" width="96" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="502" y="151" width="58" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+  <polyline points="668,146 678,156 696,136" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="478" y="186" width="242" height="58" rx="9" fill="#1e1b2e" stroke="#6366f1" stroke-opacity="0.5" stroke-width="1.6"/>
+  <rect x="478" y="186" width="5" height="58" rx="2.5" fill="#6366f1"/>
+  <rect x="502" y="202" width="112" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="502" y="219" width="70" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+  <polyline points="668,214 678,224 696,204" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="478" y="254" width="242" height="58" rx="9" fill="#1e1b2e" stroke="#6366f1" stroke-opacity="0.5" stroke-width="1.6"/>
+  <rect x="478" y="254" width="5" height="58" rx="2.5" fill="#6366f1"/>
+  <rect x="502" y="270" width="84" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="502" y="287" width="104" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+  <polyline points="668,282 678,292 696,272" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="58" y="372" width="120" height="5" rx="2.5" fill="#6366f1"/>
+</svg>

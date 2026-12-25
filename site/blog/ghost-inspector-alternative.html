@@ -1,0 +1,209 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Inspector Alternatives: 6 Tools, Honestly Compared · Klavity</title>
+<meta name="description" content="The best Ghost Inspector alternative depends on whether cloud-only execution, browser coverage, or the lack of a free tier is your real blocker.">
+<link rel="canonical" href="https://klavity.in/blog/ghost-inspector-alternative">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Ghost Inspector Alternatives: 6 Tools, Honestly Compared"><meta property="og:description" content="The best Ghost Inspector alternative depends on whether cloud-only execution, browser coverage, or the lack of a free tier is your real blocker.">
+<meta property="og:url" content="https://klavity.in/blog/ghost-inspector-alternative"><meta property="og:image" content="https://klavity.in/blog/ghost-inspector-alternative.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Ghost Inspector Alternatives: 6 Tools, Honestly Compared"><meta name="twitter:description" content="The best Ghost Inspector alternative depends on whether cloud-only execution, browser coverage, or the lack of a free tier is your real blocker."><meta name="twitter:image" content="https://klavity.in/blog/ghost-inspector-alternative.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Ghost Inspector Alternatives: 6 Tools, Honestly Compared","description":"The best Ghost Inspector alternative depends on whether cloud-only execution, browser coverage, or the lack of a free tier is your real blocker.","datePublished":"2026-12-25","dateModified":"2026-12-25","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ghost-inspector-alternative.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ghost-inspector-alternative","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Ghost Inspector Alternatives: 6 Tools, Honestly Compared","item":"https://klavity.in/blog/ghost-inspector-alternative"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ghost-inspector-alternative"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the best Ghost Inspector alternative?","acceptedAnswer":{"@type":"Answer","text":"There is no single best one. Pick by blocker: Playwright if you need local execution and WebKit coverage and have a developer to own it; BugBug if you want free local runs on a Chromium-only audience; Checkly if your suite is really uptime monitoring; Klavity AutoSim if you want open-core tests that self-heal instead of needing re-recording."}},{"@type":"Question","name":"Does Ghost Inspector have a free plan?","acceptedAnswer":{"@type":"Answer","text":"No. Ghost Inspector offers a 14-day free trial rather than a permanently free tier. Paid plans are capped on monthly test runs and team members, and scheduled or triggered tests pause once you reach the run limit until the next billing period or an upgrade."}},{"@type":"Question","name":"Can Ghost Inspector tests run on my own machine?","acceptedAnswer":{"@type":"Answer","text":"No. Tests execute in Ghost Inspector's cloud and there is no local runner or self-hosted option. Testing a local development server requires tunnelling it to a public URL, which is a common reason teams with security-reviewed clients look for an alternative."}},{"@type":"Question","name":"Which browsers does Ghost Inspector support?","acceptedAnswer":{"@type":"Answer","text":"Tests execute in Chrome and Firefox; Edge is supported for the recorder extension. There is no Safari or WebKit execution, so if a client has meaningful Safari or iOS traffic you will need Playwright or another tool to cover it."}},{"@type":"Question","name":"Is a codeless recorder enough QA for a vibe-coded app?","acceptedAnswer":{"@type":"Answer","text":"Usually not on its own. A recorder assumes you already know which flows matter and what correct looks like. AI-generated code tends to break in paths nobody specified, so pair authored tests with persona-driven exploration that surfaces bugs you did not write a case for."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Compare · 2026-12-25</div>
+    <h1>Ghost Inspector Alternatives: 6 Tools, Honestly Compared</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">8 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Cloud-only metered testing on the left versus three self-owned alternatives on the right">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="78" x2="800" y2="78" stroke="#f5f0e8" stroke-opacity="0.07" stroke-width="1"/>
+  <line x1="0" y1="348" x2="800" y2="348" stroke="#f5f0e8" stroke-opacity="0.07" stroke-width="1"/>
+  <line x1="398" y1="78" x2="398" y2="348" stroke="#f5f0e8" stroke-opacity="0.09" stroke-width="1" stroke-dasharray="5 7"/>
+
+  <rect x="58" y="96" width="282" height="232" rx="14" fill="#f5f0e8" fill-opacity="0.04" stroke="#f87171" stroke-opacity="0.35" stroke-width="1.5"/>
+
+  <circle cx="152" cy="150" r="24" fill="#f5f0e8" fill-opacity="0.13"/>
+  <circle cx="196" cy="138" r="32" fill="#f5f0e8" fill-opacity="0.13"/>
+  <circle cx="240" cy="152" r="22" fill="#f5f0e8" fill-opacity="0.13"/>
+  <rect x="150" y="150" width="94" height="22" rx="11" fill="#f5f0e8" fill-opacity="0.13"/>
+
+  <rect x="118" y="196" width="162" height="110" rx="9" fill="#1e1b2e" stroke="#6366f1" stroke-opacity="0.55" stroke-width="1.8"/>
+  <rect x="118" y="196" width="162" height="20" rx="9" fill="#6366f1" fill-opacity="0.22"/>
+  <circle cx="132" cy="206" r="3.2" fill="#f87171"/>
+  <circle cx="143" cy="206" r="3.2" fill="#f5f0e8" fill-opacity="0.35"/>
+  <circle cx="154" cy="206" r="3.2" fill="#f5f0e8" fill-opacity="0.35"/>
+  <rect x="186" y="238" width="10" height="38" rx="3" fill="#f87171"/>
+  <rect x="204" y="238" width="10" height="38" rx="3" fill="#f87171"/>
+  <line x1="199" y1="172" x2="199" y2="192" stroke="#f87171" stroke-width="2" stroke-dasharray="4 4"/>
+
+  <polyline points="352,212 430,212" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
+  <polyline points="418,202 430,212 418,222" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="456" y="96" width="286" height="232" rx="14" fill="#f5f0e8" fill-opacity="0.04" stroke="#4ade80" stroke-opacity="0.35" stroke-width="1.5"/>
+
+  <rect x="478" y="118" width="242" height="58" rx="9" fill="#1e1b2e" stroke="#6366f1" stroke-opacity="0.5" stroke-width="1.6"/>
+  <rect x="478" y="118" width="5" height="58" rx="2.5" fill="#6366f1"/>
+  <rect x="502" y="134" width="96" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="502" y="151" width="58" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+  <polyline points="668,146 678,156 696,136" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="478" y="186" width="242" height="58" rx="9" fill="#1e1b2e" stroke="#6366f1" stroke-opacity="0.5" stroke-width="1.6"/>
+  <rect x="478" y="186" width="5" height="58" rx="2.5" fill="#6366f1"/>
+  <rect x="502" y="202" width="112" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="502" y="219" width="70" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+  <polyline points="668,214 678,224 696,204" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="478" y="254" width="242" height="58" rx="9" fill="#1e1b2e" stroke="#6366f1" stroke-opacity="0.5" stroke-width="1.6"/>
+  <rect x="478" y="254" width="5" height="58" rx="2.5" fill="#6366f1"/>
+  <rect x="502" y="270" width="84" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.3"/>
+  <rect x="502" y="287" width="104" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.16"/>
+  <polyline points="668,282 678,292 696,272" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="58" y="372" width="120" height="5" rx="2.5" fill="#6366f1"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Ghost Inspector runs every test in its own cloud, in Chrome and Firefox only, with no free plan and monthly run caps that pause scheduled tests when exhausted. The right Ghost Inspector alternative is whichever removes your actual blocker: Playwright for local runs and WebKit, BugBug for free local execution, Checkly if the job was really monitoring, and open-core Klavity AutoSim if re-recording after every redesign is the cost you want gone.</div>
+    <div class="prose"><p>The best <strong>Ghost Inspector alternative</strong> depends on which of its constraints is actually blocking you. Ghost Inspector runs every test in its own cloud with nothing to host, executes tests in Chrome and Firefox only, and has no free plan — just a 14-day trial. If cost at low volume is the blocker, a tool with genuinely free local runs or an open-core engine fits better. If you need Safari/WebKit coverage or runs on your own machine, self-hosted Playwright is the honest answer. And if the real problem is that nobody on your team writes test cases at all, no recorder will fix that — you need something that finds bugs nobody thought to specify.</p>
+
+<h2>What is Ghost Inspector, and why do teams look for an alternative?</h2>
+
+<p>Ghost Inspector is a hosted, codeless browser test automation platform. You record a flow with a browser extension (Chrome, Edge or Firefox), then edit the steps in a visual editor — reordering, reusing modules and adjusting selectors without code, with JavaScript steps available for logic the recorder cannot express. Tests run on a schedule as often as every minute, or on every deploy from CI. It is a capable product, and for many agencies the first automation that ever stuck. Teams shop for a Ghost Inspector alternative for four recurring reasons.</p>
+
+<ul>
+<li><strong>Cloud-only execution.</strong> "Nothing to host" cuts both ways. There is no local runner and no self-hosted option, so you cannot run a suite against <code>localhost</code> during development without tunnelling — and when a client's security review asks where test traffic originates, the answer is someone else's infrastructure.</li>
+<li><strong>Browser coverage.</strong> Tests execute in Chrome and Firefox only; Edge appears just as a recorder extension. If a client's analytics show meaningful Safari or iOS traffic, the tool cannot cover the browser where layout bugs most often surface.</li>
+<li><strong>No free tier, and runs are metered.</strong> There is only a 14-day trial. Plans cap monthly test runs and team members — 10,000 runs and 5 members at the entry tier, 100,000 and 40 at the top self-serve tier — and when you exhaust your runs, scheduled and triggered tests <em>pause</em> until the next billing period or an upgrade. For an agency gating deploys on those tests, a paused suite is a silently open gate. Result history is kept for six months, and SSO is an add-on below Enterprise.</li>
+<li><strong>Authoring is still authoring.</strong> A recorder removes the typing, not the thinking. Someone still decides which flows matter and which assertions prove them — then re-records when the UI moves. That is the expensive part, and it does not get cheaper for being codeless.</li>
+</ul>
+
+<h2>What are the best Ghost Inspector alternatives?</h2>
+
+<p>These split the work differently. The right one is whichever removes your blocker rather than renaming it.</p>
+
+<table>
+<tr><th>Tool</th><th>How tests get made</th><th>Where they run</th><th>Free option</th><th>Best for</th></tr>
+<tr><td><strong>Ghost Inspector</strong></td><td>Extension recorder + visual editor</td><td>Vendor cloud only</td><td>14-day trial</td><td>Scheduled monitoring of stable sites</td></tr>
+<tr><td><strong>Klavity AutoSim</strong></td><td>Describe a flow in English, or record it</td><td>Open core, self-hostable</td><td>Free to start</td><td>Client-site portfolios with no QA team</td></tr>
+<tr><td><strong>Playwright</strong></td><td>You write the code</td><td>Anywhere, including locally and in CI</td><td>Free and open source</td><td>Teams with a developer to own the suite</td></tr>
+<tr><td><strong>BugBug</strong></td><td>Codeless recorder, YAML or JS editing</td><td>Local runs, or paid cloud runs</td><td>Free plan: unlimited local runs</td><td>Small teams on a Chromium-only audience</td></tr>
+<tr><td><strong>Checkly</strong></td><td>Playwright code, deployed via CLI</td><td>Vendor cloud, monitors-as-code</td><td>Free plan, no card required</td><td>Developers who want tests as monitoring</td></tr>
+<tr><td><strong>QA Wolf</strong></td><td>Their team builds and maintains it</td><td>Managed service</td><td>None — quote-driven</td><td>Funded teams buying coverage outright</td></tr>
+</table>
+
+<h3>Klavity AutoSim — open-core, and it heals instead of re-recording</h3>
+
+<p>Klavity is the closest like-for-like swap if your objection is cloud lock-in plus re-recording churn. Describe a flow in plain English once — "log in, add the $20 plan, check out" — or record it, and Klavity saves it as a real, reusable test you own. Unchanged screens then replay with no AI at all, cheap enough to gate every build. When a button moves, the Sim re-finds it by meaning and flags the change rather than failing; when a goal genuinely cannot complete, it files a grounded bug instead of a silent false-green. <a href="/autosim">See how AutoSim works</a>.</p>
+
+<h3>Playwright — the honest answer when you have a developer</h3>
+
+<p>If what you actually want is Chrome, Firefox <em>and</em> WebKit, local execution, and no metered runs, Playwright gives you all three for free. The trade is real: there is no recorder-grade authoring experience, no hosted dashboard, and no scheduling without you building it. Agencies underestimate the maintenance, not the setup. We compared this trade in detail in <a href="/blog/playwright-alternatives-for-qa">Playwright alternatives for QA</a>.</p>
+
+<h3>BugBug — the closest thing to a free Ghost Inspector</h3>
+
+<p>BugBug is the most direct answer to "I just want this without a subscription." Its free plan includes unlimited <em>local</em> runs, capped tests and suites, one user and a short history window. Cloud runs, scheduling and CI integration need a paid plan — precisely what you were paying Ghost Inspector for, so read that boundary carefully. The hard limit is browser support: Chromium only, explicitly not Safari or Firefox. Narrower than what you have today, not wider.</p>
+
+<h3>Checkly — if the job was really monitoring</h3>
+
+<p>Many Ghost Inspector suites are not test suites; they are uptime checks wearing test clothing. If you mainly run a login and a checkout every few minutes to learn when production breaks, Checkly is built for that: monitors are Playwright code, versioned as JS/TS, Terraform or Pulumi and deployed with a CLI, alongside API and uptime checks. It is a step <em>toward</em> code — worth it only if a developer owns the repo.</p>
+
+<h2>Which Ghost Inspector alternative fits a web agency?</h2>
+
+<p>Agencies have a portfolio-shaped problem, not an enterprise-shaped one: thirty client sites, each needing a handful of flows verified, none justifying its own retainer. Metered run limits punish exactly this shape — thirty sites checked hourly burns runs fast, and the failure mode of scheduled tests pausing at the cap removes your safety net in the busiest month, not the quietest. Score candidates on three things before you migrate:</p>
+
+<ol>
+<li><strong>Does cost scale with sites or with seats?</strong> Per-seat pricing is wrong for a five-person agency covering thirty clients; open-core and flat-rate models survive portfolio growth better.</li>
+<li><strong>Can you run it against staging and <code>localhost</code>?</strong> Cloud-only tools cannot, without tunnelling — and catching a bug before the client ever sees a staging URL is the entire point.</li>
+<li><strong>What happens when the UI changes?</strong> Re-recording after every redesign is the hidden cost of recorder-based tools. Self-healing and code-owned selectors both beat it; pick whichever your team will actually maintain.</li>
+</ol>
+
+<h2>Which alternative fits a vibe-coded app with no tests at all?</h2>
+
+<p>If you shipped with Cursor, Lovable, Bolt or v0 and have no QA process, be honest: you do not have a Ghost Inspector problem, you have a zero-coverage problem. A recorder assumes you already know which flows matter and what "correct" looks like. With AI-generated code the bugs sit in paths nobody specified — an error state never designed, an auth edge case, a form that silently fails validation.</p>
+
+<p>Start with coverage you did not have to author. Klavity Sims drive your app as AI personas and surface what breaks without a written test plan, and <a href="/snap">Snap</a> turns anything a real user hits into a right-click bug report with reproduction evidence attached. Promote the flows that matter into AutoSim tests once you know what they are. For how these pieces fit together, see our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a> and our <a href="/blog/testrigor-alternative">testRigor alternatives comparison</a>.</p>
+
+<h2>How do you migrate off Ghost Inspector without losing coverage?</h2>
+
+<p>Do not export everything. Most suites hold a few tests that earn their keep and a long tail nobody investigates any more.</p>
+
+<ul>
+<li><strong>Rank by what a failure would have cost.</strong> Checkout, signup, login and payment first. A broken marketing-page link check is not the same tier of problem.</li>
+<li><strong>Run both in parallel for one release,</strong> until the replacement has caught something real. Trial windows are short, so start that clock deliberately.</li>
+<li><strong>Export your result history before cancelling.</strong> It disappears with the account — pull it out first if you use past runs to show clients what you caught.</li>
+<li><strong>Re-derive assertions, do not port them.</strong> Recorded selectors rarely survive a move; the valuable artefact is the flow list and what each flow proves.</li>
+</ul>
+
+<h2>Is there a free Ghost Inspector alternative?</h2>
+
+<p>Yes, with caveats. Playwright is free and open source but needs a developer. BugBug's free plan gives unlimited local runs but caps tests and keeps cloud scheduling behind payment. Checkly's free plan expects you to write Playwright. Klavity is open core and free to start. None is "Ghost Inspector, for free" — each trades something different.</p>
+
+<h2>Try Klavity free</h2>
+
+<p>If your suite has quietly stopped catching things — paused at a run cap, or failing on selectors nobody has re-recorded since the last redesign — you do not need a cheaper recorder. You need tests that heal themselves and bugs that arrive with evidence attached. <a href="/onboarding">Scan your next client site free</a> and see what a Sim finds before your client does.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Identify your real blocker: cost, browsers, local runs, or re-recording</li><li>Check whether pricing scales by seats or by client sites</li><li>Export result history before cancelling any hosted QA account</li><li>Rebuild tests from the flow list, never from exported selectors</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is the best Ghost Inspector alternative?</summary><p>There is no single best one. Pick by blocker: Playwright if you need local execution and WebKit coverage and have a developer to own it; BugBug if you want free local runs on a Chromium-only audience; Checkly if your suite is really uptime monitoring; Klavity AutoSim if you want open-core tests that self-heal instead of needing re-recording.</p></details><details><summary>Does Ghost Inspector have a free plan?</summary><p>No. Ghost Inspector offers a 14-day free trial rather than a permanently free tier. Paid plans are capped on monthly test runs and team members, and scheduled or triggered tests pause once you reach the run limit until the next billing period or an upgrade.</p></details><details><summary>Can Ghost Inspector tests run on my own machine?</summary><p>No. Tests execute in Ghost Inspector's cloud and there is no local runner or self-hosted option. Testing a local development server requires tunnelling it to a public URL, which is a common reason teams with security-reviewed clients look for an alternative.</p></details><details><summary>Which browsers does Ghost Inspector support?</summary><p>Tests execute in Chrome and Firefox; Edge is supported for the recorder extension. There is no Safari or WebKit execution, so if a client has meaningful Safari or iOS traffic you will need Playwright or another tool to cover it.</p></details><details><summary>Is a codeless recorder enough QA for a vibe-coded app?</summary><p>Usually not on its own. A recorder assumes you already know which flows matter and what correct looks like. AI-generated code tends to break in paths nobody specified, so pair authored tests with persona-driven exploration that surfaces bugs you did not write a case for.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

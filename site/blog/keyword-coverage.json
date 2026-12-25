@@ -110,7 +110,8 @@
     "bird eats bug alternative": "bird-eats-bug-alternative",
     "applitools alternative": "applitools-alternative",
     "selenium alternatives": "selenium-alternatives",
-    "testrigor alternative": "testrigor-alternative"
+    "testrigor alternative": "testrigor-alternative",
+    "ghost inspector alternative": "ghost-inspector-alternative"
   },
   "tier-d": {
     "how to reduce cannot reproduce bug reports": "reduce-cannot-reproduce-bug-tickets",

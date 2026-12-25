@@ -3,6 +3,7 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+- [Ghost Inspector Alternatives: 6 Tools, Honestly Compared](https://klavity.in/blog/ghost-inspector-alternative) — The best Ghost Inspector alternative depends on whether cloud-only execution, browser coverage, or the lack of a free tier is your real blocker.
 - [AI Test Coverage: What It Measures and What It Misses](https://klavity.in/blog/ai-test-coverage) — AI test coverage measures which journeys and code paths your tests actually exercise — not just the lines they execute. Here is how to measure it.
 - [Vibe-Coded App Works Locally but Not in Production: Fix It](https://klavity.in/blog/vibe-coded-app-works-locally-not-in-production) — A vibe-coded app that works locally but not in production almost always has an environment gap, not a code bug. Here are the six causes and fixes.
 - [AI QA for React Apps: What Breaks and How to Catch It](https://klavity.in/blog/ai-qa-for-react-apps) — AI QA for React apps means driving a production build with AI agents, so routing, async state and silent render failures surface before clients do.
