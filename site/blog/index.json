@@ -1356,5 +1356,12 @@
     "excerpt": "The best Ghost Inspector alternative depends on whether cloud-only execution, browser coverage, or the lack of a free tier is your real blocker.",
     "category": "Compare",
     "date": "2026-12-25"
+  },
+  {
+    "slug": "what-is-ai-pair-programming",
+    "title": "What Is AI Pair Programming? Definition and QA Risks",
+    "excerpt": "AI pair programming means writing code alongside an AI assistant in your editor. Here's what it is, how it differs from human pairing, and what breaks.",
+    "category": "Learn",
+    "date": "2026-12-26"
   }
 ]

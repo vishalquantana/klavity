@@ -1,0 +1,191 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Is AI Pair Programming? Definition and QA Risks · Klavity</title>
+<meta name="description" content="AI pair programming means writing code alongside an AI assistant in your editor. Here's what it is, how it differs from human pairing, and what breaks.">
+<link rel="canonical" href="https://klavity.in/blog/what-is-ai-pair-programming">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="What Is AI Pair Programming? Definition and QA Risks"><meta property="og:description" content="AI pair programming means writing code alongside an AI assistant in your editor. Here's what it is, how it differs from human pairing, and what breaks.">
+<meta property="og:url" content="https://klavity.in/blog/what-is-ai-pair-programming"><meta property="og:image" content="https://klavity.in/blog/what-is-ai-pair-programming.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="What Is AI Pair Programming? Definition and QA Risks"><meta name="twitter:description" content="AI pair programming means writing code alongside an AI assistant in your editor. Here's what it is, how it differs from human pairing, and what breaks."><meta name="twitter:image" content="https://klavity.in/blog/what-is-ai-pair-programming.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"What Is AI Pair Programming? Definition and QA Risks","description":"AI pair programming means writing code alongside an AI assistant in your editor. Here's what it is, how it differs from human pairing, and what breaks.","datePublished":"2026-12-26","dateModified":"2026-12-26","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/what-is-ai-pair-programming.svg"}},"mainEntityOfPage":"https://klavity.in/blog/what-is-ai-pair-programming","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"What Is AI Pair Programming? Definition and QA Risks","item":"https://klavity.in/blog/what-is-ai-pair-programming"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/what-is-ai-pair-programming"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is AI pair programming?","acceptedAnswer":{"@type":"Answer","text":"AI pair programming is writing software alongside an AI coding assistant that suggests, completes, or generates code directly in your editor — such as GitHub Copilot, Cursor, Windsurf, or Claude Code. The term borrows from Extreme Programming's pair programming, where one developer types while another reviews in real time; with an AI pair, the AI drives and the human is left as the reviewer."}},{"@type":"Question","name":"How is AI pair programming different from vibe coding?","acceptedAnswer":{"@type":"Answer","text":"AI pair programming describes a developer working with an assistant while still reading and shaping the code. Vibe coding describes generating an app largely from prompts without closely reviewing the output. They sit on a spectrum: the more of the generated diff goes unread, the closer the practice is to vibe coding."}},{"@type":"Question","name":"Does AI pair programming produce more bugs?","acceptedAnswer":{"@type":"Answer","text":"It produces more code, and the bugs that survive tend to be semantic rather than syntactic — missing error handling, untested edge cases, deprecated patterns, and tests that assert the implementation instead of the requirement. Type checkers and linters pass on all of these, which is why a behavioural verification step matters more than it used to."}},{"@type":"Question","name":"Can AI write the tests for AI-written code?","acceptedAnswer":{"@type":"Answer","text":"It can, but a test written from the code it just produced tends to confirm what the code does rather than what the requirement says. State the expected behaviour first, or generate tests from the requirement and the UI rather than from the implementation, so the check stays independent."}},{"@type":"Question","name":"Should teams stop using AI pair programming?","acceptedAnswer":{"@type":"Answer","text":"No. The speed gain is real. The practical response is to restore the review step the human navigator used to provide: accept diffs small enough to read, derive tests from requirements, exercise the running app rather than only the repo, and make bug capture cheap so real failures come back with enough evidence to fix in one pass."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Learn · 2026-12-26</div>
+    <h1>What Is AI Pair Programming? Definition and QA Risks</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI pair programming: a human reviewer and an AI assistant sharing one editor, with generated code flowing through a verification gate">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <line x1="0" y1="105" x2="800" y2="105" stroke="#f5f0e8" stroke-opacity="0.05"/>
+  <line x1="0" y1="315" x2="800" y2="315" stroke="#f5f0e8" stroke-opacity="0.05"/>
+
+  <circle cx="120" cy="92" r="20" fill="none" stroke="#f5f0e8" stroke-opacity="0.55" stroke-width="2"/>
+  <path d="M92 134c0-17 13-28 28-28s28 11 28 28" fill="none" stroke="#f5f0e8" stroke-opacity="0.55" stroke-width="2"/>
+
+  <rect x="596" y="68" width="76" height="66" rx="14" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <circle cx="620" cy="95" r="5" fill="#6366f1"/>
+  <circle cx="648" cy="95" r="5" fill="#6366f1"/>
+  <path d="M618 116h32" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+  <path d="M634 68V50" stroke="#6366f1" stroke-width="2"/>
+  <circle cx="634" cy="45" r="4" fill="#6366f1"/>
+
+  <rect x="232" y="48" width="336" height="186" rx="12" fill="#f5f0e8" fill-opacity="0.04" stroke="#6366f1" stroke-opacity="0.45" stroke-width="1.5"/>
+  <line x1="232" y1="78" x2="568" y2="78" stroke="#6366f1" stroke-opacity="0.35" stroke-width="1.5"/>
+  <circle cx="250" cy="63" r="4" fill="#f87171" fill-opacity="0.75"/>
+  <circle cx="264" cy="63" r="4" fill="#f5f0e8" fill-opacity="0.3"/>
+  <circle cx="278" cy="63" r="4" fill="#4ade80" fill-opacity="0.6"/>
+
+  <rect x="252" y="96" width="140" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.45"/>
+  <rect x="252" y="118" width="196" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.45"/>
+  <rect x="268" y="140" width="110" height="8" rx="4" fill="#6366f1" fill-opacity="0.85"/>
+  <rect x="268" y="162" width="232" height="8" rx="4" fill="#6366f1" fill-opacity="0.5"/>
+  <rect x="268" y="184" width="168" height="8" rx="4" fill="#6366f1" fill-opacity="0.3"/>
+  <rect x="252" y="206" width="84" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.2"/>
+
+  <path d="M168 120h52" fill="none" stroke="#f5f0e8" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round"/>
+  <path d="M212 114l8 6-8 6" fill="none" stroke="#f5f0e8" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round"/>
+  <path d="M592 120h-12" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+  <path d="M588 114l-8 6 8 6" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+
+  <polyline points="400,234 400,276 400,286" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <path d="M393 278l7 10 7-10" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+
+  <rect x="212" y="292" width="376" height="56" rx="12" fill="none" stroke="#f5f0e8" stroke-opacity="0.25" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <path d="M258 320l10 11 18-22" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M338 320l10 11 18-22" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="434" cy="320" r="13" fill="none" stroke="#f87171" stroke-width="2.5"/>
+  <path d="M428 314l12 12M440 314l-12 12" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M490 320l10 11 18-22" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI pair programming is writing code alongside an AI assistant that suggests or generates code in your editor — Copilot, Cursor, Windsurf, Claude Code. Unlike a human navigator, the AI does not independently hold your requirement or challenge your approach, so it produces plausible code faster than anyone can review it. The bottleneck moves from writing to verification, and the bugs that slip through are semantic rather than syntactic.</div>
+    <div class="prose"><p><strong>AI pair programming is the practice of writing software alongside an AI coding assistant that suggests, completes, or generates code directly in your editor</strong> — tools like GitHub Copilot, Cursor, Windsurf, Claude Code, or Gemini Code Assist. The name borrows from <em>pair programming</em>, the Extreme Programming practice where two developers share one workstation: one types (the driver) while the other reviews in real time (the navigator). In AI pair programming the AI acts as driver and the human becomes navigator — which is exactly where the quality risk sits, because the AI produces code faster than any human can meaningfully review it.</p>
+
+<h2>What is AI pair programming, exactly?</h2>
+<p>At its simplest, AI pair programming means an AI model is in the loop while you write code, not after. You describe intent — in a comment, a chat message, or just by starting to type — and the model proposes code you accept, reject, or edit. It is distinct from using an AI chatbot in a separate browser tab: the assistant has your file, often your whole repository, as context.</p>
+<p>In practice it shows up in three modes, and they carry different risk profiles:</p>
+<ul>
+<li><strong>Inline completion.</strong> Ghost text that finishes the line or block you are typing. Small units, quick to scan, easiest to review honestly.</li>
+<li><strong>Chat and edit.</strong> You ask for a function, a component, or a refactor and the assistant rewrites a selection or a file. Medium-sized diffs — reviewable, but the temptation to skim begins here.</li>
+<li><strong>Agentic mode.</strong> The assistant plans and edits across many files, runs commands, and reports back. This is closer to <a href="/blog/what-is-agentic-coding">agentic coding</a> than to pairing, and it is where review most often collapses into acceptance.</li>
+</ul>
+<p>All three are still AI pair programming in the loose sense the industry now uses the term. The mode matters more than the label, because the bigger the generated diff, the less likely it is that anyone read all of it.</p>
+
+<h2>How is AI pair programming different from human pair programming?</h2>
+<p>The analogy is useful but it breaks in one important place. In human pairing, the navigator is a second independent mind: they hold the requirement, they question the approach, and they say "wait, what happens if that list is empty?" An AI assistant does not independently hold your requirement. It infers it from context and then writes code that looks like code that solves problems of that shape.</p>
+<table>
+<thead><tr><th>Dimension</th><th>Human pair programming</th><th>AI pair programming</th></tr></thead>
+<tbody>
+<tr><td>Who reviews</td><td>A second developer, continuously</td><td>You, if you have time</td>
+</tr>
+<tr><td>Speed of output</td><td>Limited by human typing and discussion</td><td>Faster than reading speed</td></tr>
+<tr><td>Challenges the requirement</td><td>Yes — asks why</td><td>Rarely — infers and proceeds</td></tr>
+<tr><td>Knows your product's edge cases</td><td>Often, from shared history</td><td>Only what is in context</td></tr>
+<tr><td>Main failure mode</td><td>Slow progress, disagreement</td><td>Plausible code that is subtly wrong</td></tr>
+<tr><td>Knowledge transfer</td><td>Both developers learn the codebase</td><td>Understanding can stay shallow</td></tr>
+</tbody>
+</table>
+<p>That last row is the quiet one. Human pairing spreads understanding of the codebase across a team. AI pairing can leave a codebase that works but that nobody on the team can fully explain — which is a maintenance and incident-response problem long before it is a bug.</p>
+
+<h2>Why does AI pair programming change what QA has to catch?</h2>
+<p>Because the bottleneck moves. When humans wrote every line, the slow step was writing; verification roughly kept pace. With an AI pair, writing is nearly free and verification becomes the constraint. Three concrete consequences follow:</p>
+<ol>
+<li><strong>Review degrades into acceptance.</strong> Pressing Tab on a suggestion that reads correctly is not the same as reviewing it. The suggestion is syntactically valid, idiomatically shaped, and often right — which trains you to stop reading closely.</li>
+<li><strong>Failures are semantic, not syntactic.</strong> AI-written code usually compiles and usually runs. Linters and type checkers pass. What breaks is behaviour: the wrong field compared, a boundary off by one, an error path that logs and continues when it should stop.</li>
+<li><strong>Confident wrongness is the default register.</strong> An AI assistant never signals uncertainty the way a colleague does. It will invent a plausible method on a real library or reference a package that does not exist — the pattern behind <a href="/blog/ai-code-hallucinations">AI code hallucinations</a> — in the same tone it uses for correct code.</li>
+</ol>
+<p>None of this means the code is bad. It means the code is unverified, and unverified is a different condition from untested. For a web agency, the client finds those gaps. For a solo founder, real users do.</p>
+
+<h2>What bugs show up most often in AI-paired code?</h2>
+<p>From the shape of how these models work — pattern completion over a snapshot of public code — some categories recur:</p>
+<ul>
+<li><strong>Missing or shallow error handling.</strong> Happy paths are over-represented in training data. Network failures, empty states, and partial responses are often handled with a swallowed exception or nothing at all.</li>
+<li><strong>Edge cases at boundaries.</strong> Empty arrays, single-item lists, zero quantities, first and last page, midnight and month-end.</li>
+<li><strong>Outdated patterns.</strong> A deprecated API or an older framework idiom that still works today and breaks on the next major upgrade.</li>
+<li><strong>Tests that assert the implementation.</strong> Ask an AI to write tests for code it just wrote and it will often test what the code does, not what the requirement says. The suite goes green and proves very little.</li>
+<li><strong>Auth and permission gaps.</strong> A route or query that works correctly for the logged-in developer and leaks or breaks for a different role.</li>
+</ul>
+<p>These are the same categories that a careful human reviewer catches — they just arrive in far greater volume, which is why reviewing them one pull request at a time stops scaling.</p>
+
+<h2>How do you QA code written with an AI pair?</h2>
+<p>The fix is not to stop using an AI pair. It is to put a verification step where the human navigator used to be. Practically:</p>
+<ul>
+<li><strong>Review diffs, not features.</strong> Accept generated code in chunks small enough that you actually read them. If a diff is too large to review, it is too large to accept — split the request.</li>
+<li><strong>Write the test from the requirement, not from the code.</strong> State the expected behaviour before you let the assistant implement it, so the test is an independent check rather than a mirror.</li>
+<li><strong>Exercise the app, not just the repo.</strong> Type checks and unit tests do not click through a signup, a checkout, or a role switch. Someone or something has to drive the real UI.</li>
+<li><strong>Make bug capture cheap.</strong> When a client or teammate does hit something, the report needs the console, network, and environment attached — otherwise the fix round-trip costs more than the bug did. That is what <a href="/snap">Snap</a> is for.</li>
+<li><strong>Automate the paths you cannot re-check by hand.</strong> <a href="/sims">Sims</a> runs AI personas through real user journeys to surface behavioural breaks, and <a href="/autosim">AutoSim</a> turns the passing journeys into end-to-end tests that repair themselves when selectors move.</li>
+</ul>
+<p>If you want the broader picture of how automated checks fit together, our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a> covers the full pipeline. If your assistant of choice is Copilot specifically, <a href="/blog/copilot-code-quality">Copilot code quality</a> goes deeper on what to watch for in its output.</p>
+
+<h2>Is AI pair programming worth it?</h2>
+<p>Yes — with a caveat that is easy to state and hard to live by. It genuinely compresses the time between idea and working code, it removes the drudgery of boilerplate, and it lets small teams and non-technical founders ship things they could not have shipped alone. The caveat is that it compresses only the writing. Nothing about an AI pair makes verification faster on its own; if anything it makes verification scarcer, because there is more code and less memory of how it came to be.</p>
+<p>Teams that do well with an AI pair are the ones that treat generated code as a draft from a fast, confident, slightly unreliable collaborator — useful, worth having, and never shipped unread. The ones that struggle are the ones that mistook the speed of writing for the speed of being done.</p>
+<p><strong><a href="/onboarding">Try Klavity free</a></strong> — point it at your next build and let it find the bugs your AI pair left behind, before your client does.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Accept generated diffs only in chunks small enough that you actually read them.</li><li>Write tests from the requirement, never from the code the AI just produced.</li><li>Exercise the running app — type checks and unit tests never click through checkout.</li><li>Treat generated code as an unverified draft, not as finished work.</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is AI pair programming?</summary><p>AI pair programming is writing software alongside an AI coding assistant that suggests, completes, or generates code directly in your editor — such as GitHub Copilot, Cursor, Windsurf, or Claude Code. The term borrows from Extreme Programming's pair programming, where one developer types while another reviews in real time; with an AI pair, the AI drives and the human is left as the reviewer.</p></details><details><summary>How is AI pair programming different from vibe coding?</summary><p>AI pair programming describes a developer working with an assistant while still reading and shaping the code. Vibe coding describes generating an app largely from prompts without closely reviewing the output. They sit on a spectrum: the more of the generated diff goes unread, the closer the practice is to vibe coding.</p></details><details><summary>Does AI pair programming produce more bugs?</summary><p>It produces more code, and the bugs that survive tend to be semantic rather than syntactic — missing error handling, untested edge cases, deprecated patterns, and tests that assert the implementation instead of the requirement. Type checkers and linters pass on all of these, which is why a behavioural verification step matters more than it used to.</p></details><details><summary>Can AI write the tests for AI-written code?</summary><p>It can, but a test written from the code it just produced tends to confirm what the code does rather than what the requirement says. State the expected behaviour first, or generate tests from the requirement and the UI rather than from the implementation, so the check stays independent.</p></details><details><summary>Should teams stop using AI pair programming?</summary><p>No. The speed gain is real. The practical response is to restore the review step the human navigator used to provide: accept diffs small enough to read, derive tests from requirements, exercise the running app rather than only the repo, and make bug capture cheap so real failures come back with enough evidence to fix in one pass.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>
