@@ -112,6 +112,7 @@ import { publishRegressionEvent, listRegressionEvents, acknowledgeRegressionEven
 import { buildAssertUserPrompt } from "./lib/assertion-spec"
 import { judgeWalk } from "./lib/trails-judge"
 import { normalizeGeneratedCore } from "./lib/persona-core"
+import { splitDashboardCss } from "./lib/dashboard-css"
 import { contentHash, extractInlineAssets, IMMUTABLE, type PageAsset } from "./lib/page-assets"
 import { attachmentThumb } from "./lib/attachment-thumb"
 import { readCacheEnabled } from "./lib/read-cache"
@@ -1649,7 +1650,7 @@ async function dashboardPage(req?: Request, me?: string | null, bootTicket?: { i
     // per-response below so the session-replay gate re-evaluates as the user count grows.
     let html = raw.replaceAll("__APP_VERSION__", version).replaceAll("__POSTHOG_KEY__", _PH_KEY)
     if (!PAGES_LIVE) {   // keep the readable single file while developing
-      const built = extractInlineAssets(html, "dash")
+      const built = extractInlineAssets(html, "dash", splitDashboardCss)
       DASHBOARD_ASSETS = built.assets
       html = await versionStaticUrls(built.html)
     }

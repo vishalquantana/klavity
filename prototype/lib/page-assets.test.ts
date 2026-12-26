@@ -67,3 +67,16 @@ test("KD-3279: the real dashboard's AutoSims/Guards block is lazy and its caller
   expect(html).toContain("window.klavLazy = function")
   expect(() => new Function(body)).not.toThrow()               // and the lifted block still parses
 })
+
+test("a stylesheet splitter turns the main <style> into a critical link plus a non-blocking deferred link", () => {
+  const css = "a{color:red}" + "x".repeat(4100).replace(/x/g, "") + ".pad{margin:0;" + "padding:1px;".repeat(400) + "}b{color:blue}"
+  const html = `<head><style>${css}</style><style id="later">${"c{top:0}".repeat(600)}</style></head>`
+  const { html: out, assets } = extractInlineAssets(html, "t", (c) => ({ critical: c.replace("b{color:blue}", ""), deferred: "b{color:blue}" }))
+  expect(out).toContain('media="print" onload="this.media=\'all\'"')
+  expect(out).toContain("<noscript><link rel=\"stylesheet\" href=")
+  const bodies = [...assets.values()].map((a) => a.body)
+  expect(bodies.some((b) => b === "b{color:blue}")).toBe(true)
+  expect(bodies.filter((b) => b.includes("b{color:blue}")).length).toBe(1)
+  // the next block is still an ordinary stylesheet link, after the pair
+  expect(out.indexOf('media="print"')).toBeLessThan(out.indexOf('id="later"'))
+})

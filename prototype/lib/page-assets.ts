@@ -41,9 +41,14 @@ export function minifyCss(src: string): string {
     .trim()
 }
 
-export function extractInlineAssets(html: string, name: string): { html: string; assets: Map<string, PageAsset> } {
+// KD-3279: `splitCss` (optional) cuts the page's main (attribute-less) stylesheet into a critical part and a part that is not needed for
+// the first paint. The second part is a normal <link> that loads without blocking rendering. It stays in the same place in the
+// document, so it still sits before every later stylesheet in the cascade.
+export type CssSplitter = (css: string) => { critical: string; deferred: string }
+export function extractInlineAssets(html: string, name: string, splitCss?: CssSplitter): { html: string; assets: Map<string, PageAsset> } {
   const assets = new Map<string, PageAsset>()
   let n = 0
+  let split = false
   const out = html.replace(BLOCK_RE, (whole, tag: string, attrs: string, body: string) => {
     // Only plain blocks (optionally with an id): src=, type=module, JSON etc. are left alone.
     // KD-3279: <script data-lazy="name"> is also accepted. It is lifted like any other block, but instead of a script tag the page gets
@@ -52,6 +57,19 @@ export function extractInlineAssets(html: string, name: string): { html: string;
     if (body.length < MIN_BYTES || !(lazy || /^(?:\s+id="[\w-]+")?\s*$/.test(attrs)) || PLACEHOLDER_RE.test(body)) return whole
     const js = tag.toLowerCase() === "script"
     const min = js ? minifyJs(body) : minifyCss(body)
+    if (!js && splitCss && !attrs.trim() && !split) {
+      const parts = splitCss(min)
+      if (parts.deferred) {
+        split = true
+        const link = (css: string) => {
+          const p = `/assets/${name}-${n++}.${contentHash(css)}.css`
+          assets.set(p, { body: css, type: "text/css; charset=utf-8" })
+          return p
+        }
+        const crit = link(parts.critical), def = link(parts.deferred)
+        return `<link rel="stylesheet" href="${crit}" />\n<link rel="stylesheet" href="${def}" media="print" onload="this.media='all'" />\n<noscript><link rel="stylesheet" href="${def}" /></noscript>`
+      }
+    }
     const path = `/assets/${name}-${n++}.${contentHash(min)}.${js ? "js" : "css"}`
     assets.set(path, { body: min, type: js ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8" })
     if (lazy) return `<meta name="klav-lazy-${lazy}" content="${path}" />`
