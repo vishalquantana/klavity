@@ -18,6 +18,35 @@
       } catch (e) { }
     })()
   </script>
+  <script>
+    // KD-3279: the AutoSims / Guards code (about 175 KB of the page's script, 90% unused on first view) is its own script block marked
+    // data-lazy="autosims". The server turns it into <meta name="klav-lazy-autosims" content="/assets/..."> and klavLazy("autosims")
+    // fetches it on first use. The five functions the rest of the page calls into it are stubs here until it has loaded: each loads the
+    // block, then calls the real function it defines (which replaces the stub). When the block is inline (local dev, no <meta>) it has
+    // already run by DOMContentLoaded and the stubs just forward.
+    (function () {
+      var loads = {}
+      window.klavLazy = function (name) {
+        return loads[name] || (loads[name] = new Promise(function (ok, no) {
+          function go() {
+            var m = document.querySelector('meta[name="klav-lazy-' + name + '"]')
+            if (!m) return ok()
+            var sc = document.createElement("script"); sc.src = m.getAttribute("content"); sc.onload = function () { ok() }
+            sc.onerror = function () { loads[name] = null; no(new Error("could not load " + name)) }
+            document.head.appendChild(sc)
+          }
+          if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go, { once: true }); else go()
+        }))
+      }
+      ;["initTrailsView", "loadExpectations", "openWizard", "klavOpenDraftReview", "klavStartAutosimForTestCase"].forEach(function (n) {
+        var stub = function () {
+          var a = arguments
+          return window.klavLazy("autosims").then(function () { var real = window[n]; if (real && real !== stub) return real.apply(window, a) })
+        }
+        window[n] = stub
+      })
+    })()
+  </script>
   <script src="/project-history.js"></script>
   <script src="/autosim-clarify.js" defer></script>
   <script>
@@ -39985,7 +40014,7 @@
     </div>
   </div>
 
-  <script>
+  <script data-lazy="autosims">
           // ═══ AutoSims native view logic (KLA-147) ═══════════════════════════════════
           // Wrapped in IIFE to avoid name collisions with dashboard globals (load, render, $, esc).
           ; (function () {

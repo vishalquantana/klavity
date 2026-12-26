@@ -46,11 +46,15 @@ export function extractInlineAssets(html: string, name: string): { html: string;
   let n = 0
   const out = html.replace(BLOCK_RE, (whole, tag: string, attrs: string, body: string) => {
     // Only plain blocks (optionally with an id): src=, type=module, JSON etc. are left alone.
-    if (body.length < MIN_BYTES || !/^(?:\s+id="[\w-]+")?\s*$/.test(attrs) || PLACEHOLDER_RE.test(body)) return whole
+    // KD-3279: <script data-lazy="name"> is also accepted. It is lifted like any other block, but instead of a script tag the page gets
+    // <meta name="klav-lazy-name" content="/assets/…"> and the script is only fetched when the page's klavLazy("name") asks for it.
+    const lazy = tag.toLowerCase() === "script" ? /^\s+data-lazy="([\w-]+)"\s*$/.exec(attrs)?.[1] : undefined
+    if (body.length < MIN_BYTES || !(lazy || /^(?:\s+id="[\w-]+")?\s*$/.test(attrs)) || PLACEHOLDER_RE.test(body)) return whole
     const js = tag.toLowerCase() === "script"
     const min = js ? minifyJs(body) : minifyCss(body)
     const path = `/assets/${name}-${n++}.${contentHash(min)}.${js ? "js" : "css"}`
     assets.set(path, { body: min, type: js ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8" })
+    if (lazy) return `<meta name="klav-lazy-${lazy}" content="${path}" />`
     return js ? `<script${attrs} src="${path}"></script>` : `<link rel="stylesheet"${attrs} href="${path}" />`
   })
   return { html: out, assets }

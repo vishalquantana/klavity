@@ -1619,7 +1619,8 @@ let DASHBOARD_HTML: string | null = null
 let DASHBOARD_ASSETS = new Map<string, PageAsset>()
 // Re-read pages from disk on every request only while developing or testing. Production does not set NODE_ENV, so the old
 // `!== "production"` test rebuilt the ~2 MB dashboard on every page view there.
-const PAGES_LIVE = /^(local|development|test|ci)$/i.test((process.env.KLAV_ENV || process.env.NODE_ENV || "").trim()) || process.env.NODE_ENV === "test"
+// KLAV_PAGES_BUILT=1 serves the built pages (lifted /assets/*, versioned static URLs) on a local server, to test what dev/prod serve.
+const PAGES_LIVE = (/^(local|development|test|ci)$/i.test((process.env.KLAV_ENV || process.env.NODE_ENV || "").trim()) || process.env.NODE_ENV === "test") && process.env.KLAV_PAGES_BUILT !== "1"
 // #657: memoise the FULLY-BUILT shell (POSTHOG_REPLAY + Founding placeholders substituted) so the
 // ~930KB body isn't re-generated from the template on every /dashboard poll. Keyed by the only two
 // inputs that vary within a release; carries a content-hash ETag so the browser can revalidate with

@@ -41,3 +41,29 @@ test("the real dashboard: minified CSS has the same rules as the source", () => 
   const out = [...assets].filter(([p]) => p.endsWith(".css")).map(([, a]) => a.body).join("")
   for (const c of ["{", "}", ";"]) expect(count(out, c)).toBe(count(src, c))
 })
+
+test("KD-3279: a data-lazy script is lifted but the page gets a <meta> URL holder instead of a script tag", () => {
+  const { html, assets } = extractInlineAssets(`<p>1</p><script data-lazy="autosims">var a=1 ${pad}</script><script>var b=2 ${pad}</script>`, "t")
+  const [[path, asset]] = [...assets].filter(([p]) => p.startsWith("/assets/t-0."))
+  expect(asset.body).toContain("var a=1")
+  expect(html).toContain(`<meta name="klav-lazy-autosims" content="${path}" />`)
+  expect(html).not.toContain('data-lazy')
+  // the other block is a normal lifted script and numbering continues
+  expect(html).toMatch(/<script src="\/assets\/t-1\.[\w]+\.js"><\/script>/)
+  // a small data-lazy block, or one with extra attributes, is left alone
+  expect(extractInlineAssets(`<script data-lazy="x">var a=1</script>`, "t").assets.size).toBe(0)
+  expect(extractInlineAssets(`<script data-lazy="x" type="module">${pad}</script>`, "t").assets.size).toBe(0)
+})
+
+test("KD-3279: the real dashboard's AutoSims/Guards block is lazy and its callers have stubs", () => {
+  const { html, assets } = extractInlineAssets(DASH.replace(/\r\n/g, "\n"), "dash")
+  const m = /<meta name="klav-lazy-autosims" content="(\/assets\/dash-\d+\.\w+\.js)" \/>/.exec(html)
+  expect(m).not.toBeNull()
+  const body = assets.get(m![1])!.body
+  for (const fn of ["initTrailsView", "loadExpectations", "openWizard", "klavOpenDraftReview", "klavStartAutosimForTestCase"]) {
+    expect(body).toContain(`window.${fn}`)                    // the lazy block defines it...
+    expect(html).toContain(`"${fn}"`)                          // ...and the head script stubs it until then
+  }
+  expect(html).toContain("window.klavLazy = function")
+  expect(() => new Function(body)).not.toThrow()               // and the lifted block still parses
+})
