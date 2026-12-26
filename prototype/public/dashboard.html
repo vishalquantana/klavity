@@ -38,12 +38,28 @@
           if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go, { once: true }); else go()
         }))
       }
-      ;["initTrailsView", "loadExpectations", "openWizard", "klavOpenDraftReview", "klavStartAutosimForTestCase"].forEach(function (n) {
-        var stub = function () {
-          var a = arguments
-          return window.klavLazy("autosims").then(function () { var real = window[n]; if (real && real !== stub) return real.apply(window, a) })
-        }
-        window[n] = stub
+      // The ticket view (openSingleTicket and everything only it uses, ~230 KB) is the /*klav-lazy:ticket*/ regions of the main script.
+      // Pages that open a ticket straight away load it as a blocking script right before the main one (klavLazyEager, written out by
+      // the server next to the <meta>), so deep links run in the old order; everywhere else it is fetched on the first ticket open.
+      window.klavLazyEager = function (name) {
+        var m = document.querySelector('meta[name="klav-lazy-' + name + '"]')
+        var wanted = name === "ticket" && (document.querySelector('meta[name="klav-boot-ticket"]') || /[?&]ticket=/.test(location.search) || /^\/t\//.test(location.pathname))
+        if (!m || !wanted) return
+        loads[name] = Promise.resolve()
+        document.write('<script src="' + m.getAttribute("content") + '"><\/script>')
+      }
+      var stubs = {
+        autosims: ["initTrailsView", "loadExpectations", "openWizard", "klavOpenDraftReview", "klavStartAutosimForTestCase"],
+        ticket: ["openSingleTicket"],
+      }
+      Object.keys(stubs).forEach(function (block) {
+        stubs[block].forEach(function (n) {
+          var stub = function () {
+            var a = arguments
+            return window.klavLazy(block).then(function () { var real = window[n]; if (real && real !== stub) return real.apply(window, a) })
+          }
+          window[n] = stub
+        })
       })
     })()
   </script>
@@ -26813,7 +26829,7 @@
           }
           // #678: the on-card `compact` variant was removed — assignment now happens ONLY in the ticket detail
           // panel. This helper renders just the detail-panel avatar control (the #653 control).
-          function assigneePickerHtml(t) {
+          /*klav-lazy:ticket*/function assigneePickerHtml(t) {
             const current = t.assignee || ""
             // #653 (detail view): a COMPACT control — avatar (first initial) + email — that reveals the edit row
             // on click, instead of a big always-open free-text input. Unassigned shows a muted '?' + 'Unassigned'.
@@ -27107,7 +27123,7 @@
                 })
               }
             })
-          }
+          }/*klav-lazy:end*/
           // ── Image optimisation before upload ───────────────────────────────────────────────────────────────────────────────
           // Pictures picked / dropped / pasted for a ticket (New ticket dialog + a ticket's "Add attachment") are re-encoded in the
           // browser BEFORE they are sent, so a multi-MB screenshot or phone photo no longer travels at full size: anything wider
@@ -27170,7 +27186,7 @@
           // Where should a popover of natural height `need` open relative to its control? Pure.
           // Opens BELOW unless that doesn't fit and there is more room ABOVE; if neither side fits it takes the larger side and caps
           // its height (maxHeight; the popover scrolls inside). Distances are px in viewport coordinates.
-          function popoverPlacement(ctrlTop, ctrlBottom, boundsTop, boundsBottom, need, gap, minH) {
+          /*klav-lazy:ticket*/function popoverPlacement(ctrlTop, ctrlBottom, boundsTop, boundsBottom, need, gap, minH) {
             gap = gap == null ? 8 : gap; minH = minH == null ? 140 : minH
             const below = boundsBottom - ctrlBottom - gap, above = ctrlTop - boundsTop - gap
             const up = below < need && above > below
@@ -27200,7 +27216,7 @@
               if (head) top = Math.max(top, head.getBoundingClientRect().bottom)
             }
             return { top: top, bottom: bottom, left: left, right: right }
-          }
+          }/*klav-lazy:end*/
           // KD-100: what kind of preview an attachment gets — "image" | "video" | "" (everything else stays a plain download link).
           // Prefers the stored content type, falls back to the file extension. Pure.
           function attachKind(a) {
@@ -27498,14 +27514,14 @@
           // render inline — a PDF, spreadsheet, .txt or .zip has no frame, so everything else shows as a file card.
           // Asking "is it media?" (rather than keeping an allowlist of document types) is what makes a type we have
           // never heard of render correctly instead of as a broken <img>.
-          function attachIsMedia(type) {
+          /*klav-lazy:ticket*/function attachIsMedia(type) {
             return /^(image|video)\//i.test(String(type || ""))
           }
           // "report.pdf" → "PDF", "notes" → "FILE". Only ever used as a short badge on a file card.
           function attachExtLabel(name) {
             const m = /\.([a-z0-9]{1,6})$/i.exec(String(name || ""))
             return (m ? m[1] : "file").toUpperCase()
-          }
+          }/*klav-lazy:end*/
           const _attachUploads = new Map()                   // ticketId → [{ id, file, name, size, status: "uploading"|"error", phase, pct, error }]
           const _attachCtx = new Map()                       // ticketId → { detailEl, t }: where to repaint (refreshed on every (re)wire)
           const _attachMsgs = new Map()                      // ticketId → { text, isErr }: the inline note under the block (skipped / rejected files…); survives re-renders
@@ -27836,7 +27852,7 @@
           // stored clientContext (sanitized + redacted at intake — see sanitizeClientContext). Collapsed
           // by default like Internal notes; omitted entirely when the reporter didn't check "Attach
           // console logs" (both arrays then come back empty).
-          function buildConsoleLogsHtml(t) {
+          /*klav-lazy:ticket*/function buildConsoleLogsHtml(t) {
             var errs = Array.isArray(t.consoleErrors) ? t.consoleErrors : []
             var fails = Array.isArray(t.networkFailures) ? t.networkFailures : []
             if (!errs.length && !fails.length) return ""
@@ -27871,7 +27887,7 @@
           function wireConsoleLogs(detailEl) {
             var dl = detailEl.querySelector(".tkt-clog-dl")
             if (dl) dl.addEventListener("click", function (ev) { ev.stopPropagation() })
-          }
+          }/*klav-lazy:end*/
           // Wires the "+ Add attachment" control rendered by buildAttachmentsHtml — file picker → multipart
           // POST /api/feedback/:id/attachments → appendFeedbackAttachments (server) → re-render the list.
           function wireAttachments(detailEl, t, ticketId) {
@@ -28231,7 +28247,7 @@
           // vars on the grid, clamped (col1 200–760 — #725b raised the max so the screenshot can go bigger;
           // col3 200–520), and PERSISTED to localStorage instantly
           // (optimistic) so the widths are restored on the next open. Mirrors the approved mockup's script.
-          function wireT3Resize(detailEl) {
+          /*klav-lazy:ticket*/function wireT3Resize(detailEl) {
             const cols = detailEl.querySelector(".t3-cols"); if (!cols) return
             const KEY1 = "klav:tkt3col:c1", KEY3 = "klav:tkt3col:c3"
             const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
@@ -30568,7 +30584,7 @@
                 box.innerHTML = ""; box.appendChild(img)
               } else { box.remove() }
             } catch { box.remove() }
-          }
+          }/*klav-lazy:end*/
 
           // Overview: flat "Recent tickets" list (unchanged behaviour).
           function renderTickets() {
@@ -30662,7 +30678,7 @@
           // #736: keep the browser Back/Forward buttons honest across the clean /t/<id> URL. Popping OFF a ticket
           // path closes the ticket (the board URL is already restored); popping ONTO a /t/<id> re-opens it. This is
           // the in-app history story — a FRESH load of /t/<id> is still served by the server route (ticket.html).
-          function ensureTktCleanUrlPopstate() {
+          /*klav-lazy:ticket*/function ensureTktCleanUrlPopstate() {
             if (window.__klavTktPopBound) return
             window.__klavTktPopBound = true
             window.addEventListener("popstate", (ev) => {
@@ -30692,7 +30708,7 @@
                 }
               }
             })
-          }
+          }/*klav-lazy:end*/
           // Opening a ticket renders its detail twice on purpose (openSingleTicket: instantly from the list row, then again
           // once the full /api/feedback/:id lands). Every read-only call the detail makes used to fire in BOTH renders, so one
           // open fetched the screenshot thumb/full URLs, the activity timeline and the occurrence memory twice. tktRead()
@@ -30701,7 +30717,7 @@
           // ticket — fetches normally, and a failed read is never reused.
           const _tktReads = new Map()   // "<ticketId>|<kind>" → Promise<json> of the latest read
           let _tktReuse = false
-          function tktReadsReset() { _tktReads.clear(); _tktReuse = false }
+          /*klav-lazy:ticket*/function tktReadsReset() { _tktReads.clear(); _tktReuse = false }
           function tktRenderReusing(fn) { _tktReuse = true; try { return fn() } finally { _tktReuse = false } }
           // ── Ticket preview speed: avoid reloading media on the cache → fresh second render ──
           // Milliseconds left on an S3 presigned link (X-Amz-Date + X-Amz-Expires); 0 when it isn't one or can't be read.
@@ -30765,7 +30781,7 @@
                 if (old && old !== v) { v.replaceWith(old); live.delete("vid|" + v.getAttribute("data-media-key")) }
               })
             } catch (e) { }
-          }
+          }/*klav-lazy:end*/
           function tktRead(kind, ticketId, url, init, reuse = _tktReuse) {   // `reuse`: callers that continue after an await capture the flag up front
             const key = String(ticketId) + "|" + kind
             if (reuse && _tktReads.has(key)) return _tktReads.get(key)
@@ -30775,7 +30791,7 @@
             p.catch(() => { if (_tktReads.get(key) === p) _tktReads.delete(key) })
             return p
           }
-          let _tktOpenSeq = 0, _tktOpenAbort = null   // latest openSingleTicket() call + its in-flight fetch
+          /*klav-lazy:ticket*/let _tktOpenSeq = 0, _tktOpenAbort = null   // latest openSingleTicket() call + its in-flight fetch
           async function openSingleTicket(id, mode, context) {
             _tktOriginContext = context || (document.body && document.body.getAttribute("data-view") === "triage" ? "triage" : "tickets")
             // KD-239: any ticket opened in this page load means the boot deep link (if any) is done with. Opening one from
@@ -30887,7 +30903,7 @@
               } catch (e) { }
               if (pending) pollTicketExports(id, attempt + 1)
             }, TKT_EXPORT_POLL_MS)
-          }
+          }/*klav-lazy:end*/
           // KLA-563: the human ticket key shown in the breadcrumb / dedicated-page header. Prefers the sequence
           // number (#123), falls back to the short quotable ref, then the id prefix. Status stays color+text.
           function ticketKeyLabel(t) {
@@ -30925,7 +30941,7 @@
           // is filtered out, it falls back to the same order WITHOUT filters, so it can still step to its neighbours.
           // Prev / Next step by TICKET NUMBER (KD-1, KD-2, KD-3 …) across every status — not by board column.
           // ‹ goes to the next-lower number, › to the next-higher one. Tickets without a number go last (oldest first).
-          function _tktByNumber(list) {
+          /*klav-lazy:ticket*/function _tktByNumber(list) {
             // KD-3082: tickets and ACCEPTED Sim Reports order by their Tickets number; a waiting Sim Report by its Sim Reports count.
             // (Rule inlined — same as simLabelNum() — so this function stays self-contained.)
             const num = (t) => {
@@ -30971,7 +30987,7 @@
             const fromTriage = !(Array.isArray(_tktBoardTickets) && _tktBoardTickets.some(x => String(x.id) === sid))
             state.tickets.push(fromTriage && !hit.status ? { ...hit, status: "new" } : { ...hit })
             return true
-          }
+          }/*klav-lazy:end*/
           // Share-viewer onboarding: the shareable canonical URL is the ADAPTIVE ticket link /t/<id>. A member
           // who opens it gets the full ticket; a colleague without access gets the redacted teaser + email
           // unblur. (The in-dashboard deep link still uses ?ticket= / #tickets/<id> via maybeOpenDeepLinkTicket.)
@@ -30980,9 +30996,9 @@
             catch (e) { return location.origin + "/t/" + encodeURIComponent(String(id)) }
           }
           // #745: look up a ticket object from the in-memory board cache by id (for the id-only callers).
-          function tktById(id) {
+          /*klav-lazy:ticket*/function tktById(id) {
             return (Array.isArray(state.tickets) ? state.tickets.find(x => String(x.id) === String(id)) : null) || null
-          }
+          }/*klav-lazy:end*/
           // #745: the Jira-clean PRETTY permalink PATH `/<slug>/<KEY>-<n>` for a ticket, or null when the
           // workspace slug / project key / seq isn't present (un-backfilled) — caller falls back to /t/<id>.
           function prettyTicketPathFor(t) {
@@ -31008,7 +31024,7 @@
             return ticketPageUrl(t && t.id ? t.id : t)
           }
           // #745: id-only convenience — resolves the ticket from the board cache, else opaque fallback.
-          function prettyTicketUrlById(id) { return prettyTicketUrl(tktById(id) || { id: id }) }
+          /*klav-lazy:ticket*/function prettyTicketUrlById(id) { return prettyTicketUrl(tktById(id) || { id: id }) }
           // #735: make the "#<seq>" ticket-key pill (the dedicated-page header .tkt-page-key AND the panel/cockpit
           // title .tkt-seq) a click-to-copy control for the CLEAN, shareable permalink /t/<id> — NOT the ugly
           // dashboard?project=…#tickets/fb_… hash. Shows a brief "Copied" confirmation (pill text swap + toast).
@@ -31564,7 +31580,7 @@
             }
             return scrim
           }
-          function hidePanelScrim() { document.body.classList.remove("tkt-panel-open") }
+          function hidePanelScrim() { document.body.classList.remove("tkt-panel-open") }/*klav-lazy:end*/
           function closeSingleTicket() {
             const single = $("ticketSingle"), toolbar = document.querySelector(".kb-toolbar")
             const wasPanel = single && single.classList.contains("tkt-panel")
@@ -32334,10 +32350,10 @@
             const mm = String(d.getMinutes()).padStart(2, "0")
             return `${day} ${month} ${year}, ${hh}:${mm} ${ampm}`
           }
-          function regrBannerHtml(t) {
+          /*klav-lazy:ticket*/function regrBannerHtml(t) {
             if (!t.isRegression) return ""
             return `<div class="regr-banner"><span class="regr-ico">↩</span>Regression — came back after resolved</div>`
-          }
+          }/*klav-lazy:end*/
           // KLA-234: Duplicate acknowledgment — "known issue" callout shown when a report has been seen ≥2 times.
           // Uses recurrenceCount (KLA-2 field) with fallback to legacy recurrence.
           // Returns a banner for drawer/detail contexts, or a compact inline badge for list/row contexts.
