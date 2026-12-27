@@ -43,7 +43,8 @@
     "ai security testing": "ai-security-testing",
     "ai api testing": "ai-api-testing",
     "ai qa for react apps": "ai-qa-for-react-apps",
-    "ai test coverage": "ai-test-coverage"
+    "ai test coverage": "ai-test-coverage",
+    "ai qa for checkout flows": "ai-qa-for-checkout-flows"
   },
   "tier-b": {
     "how to qa a vibe-coded app": "how-to-qa-a-vibe-coded-app",

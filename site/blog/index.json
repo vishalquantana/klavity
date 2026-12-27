@@ -1363,5 +1363,12 @@
     "excerpt": "AI pair programming means writing code alongside an AI assistant in your editor. Here's what it is, how it differs from human pairing, and what breaks.",
     "category": "Learn",
     "date": "2026-12-26"
+  },
+  {
+    "slug": "ai-qa-for-checkout-flows",
+    "title": "AI QA for Checkout Flows: Catch Payment Bugs Early",
+    "excerpt": "AI QA for checkout flows runs real test purchases on every build - declines, 3-D Secure, coupons and webhooks - so payment bugs never reach buyers.",
+    "category": "Guides",
+    "date": "2026-12-27"
   }
 ]

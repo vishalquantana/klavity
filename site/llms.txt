@@ -3,6 +3,8 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+
+- [AI QA for Checkout Flows: Catch Payment Bugs Early](https://klavity.in/blog/ai-qa-for-checkout-flows) — AI QA for checkout flows runs real test purchases on every build - declines, 3-D Secure, coupons and webhooks - so payment bugs never reach buyers.
 - [What Is AI Pair Programming? Definition and QA Risks](https://klavity.in/blog/what-is-ai-pair-programming) — AI pair programming means writing code alongside an AI assistant in your editor. Here's what it is, how it differs from human pairing, and what breaks.
 - [Ghost Inspector Alternatives: 6 Tools, Honestly Compared](https://klavity.in/blog/ghost-inspector-alternative) — The best Ghost Inspector alternative depends on whether cloud-only execution, browser coverage, or the lack of a free tier is your real blocker.
 - [AI Test Coverage: What It Measures and What It Misses](https://klavity.in/blog/ai-test-coverage) — AI test coverage measures which journeys and code paths your tests actually exercise — not just the lines they execute. Here is how to measure it.
@@ -200,6 +202,7 @@
 - [How to write a bug report developers will actually act on](https://klavity.in/blog/how-to-write-a-bug-report-developers-act-on) — A bug report gets fixed fast when it carries three things: exact steps, the environment, and evidence (screenshot + console + network). Here's the format.
 
 ## Product
+
 - [Snap — in-app bug reporting](https://klavity.in/snap)
 - [Sims — AI persona testing](https://klavity.in/sims)
 - [AutoSim — self-healing E2E tests](https://klavity.in/autosim)
