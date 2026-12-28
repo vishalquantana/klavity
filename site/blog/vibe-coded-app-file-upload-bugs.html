@@ -1,0 +1,206 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Coded App File Upload Bugs: Find and Fix Them · Klavity</title>
+<meta name="description" content="Vibe coded app file upload bugs cluster in three places: browser-only validation, host request-body limits, and storage writes with no cleanup.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-file-upload-bugs">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Vibe Coded App File Upload Bugs: Find and Fix Them"><meta property="og:description" content="Vibe coded app file upload bugs cluster in three places: browser-only validation, host request-body limits, and storage writes with no cleanup.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-file-upload-bugs"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-file-upload-bugs.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Vibe Coded App File Upload Bugs: Find and Fix Them"><meta name="twitter:description" content="Vibe coded app file upload bugs cluster in three places: browser-only validation, host request-body limits, and storage writes with no cleanup."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-file-upload-bugs.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Vibe Coded App File Upload Bugs: Find and Fix Them","description":"Vibe coded app file upload bugs cluster in three places: browser-only validation, host request-body limits, and storage writes with no cleanup.","datePublished":"2026-12-28","dateModified":"2026-12-28","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-file-upload-bugs.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-file-upload-bugs","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Vibe Coded App File Upload Bugs: Find and Fix Them","item":"https://klavity.in/blog/vibe-coded-app-file-upload-bugs"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-file-upload-bugs"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does my file upload work locally but fail after deploying?","acceptedAnswer":{"@type":"Answer","text":"Your local dev server usually accepts any request body size, while hosts do not. Nginx defaults client_max_body_size to 1 MB, and serverless platforms cap request bodies and execution time independently of your code. A 6 MB photo that uploads fine on localhost returns a 413 or times out in production because the limit lives in the platform, not in the file your AI assistant wrote."}},{"@type":"Question","name":"Is the accept attribute on a file input enough validation?","acceptedAnswer":{"@type":"Answer","text":"No. The accept attribute only filters the file picker's default view. Users can switch it to show all files, drag and drop anything, or skip the UI and post directly to your endpoint. Treat accept as a convenience for humans and validate on the server by reading the file's actual bytes."}},{"@type":"Question","name":"Can I trust file.type to check the MIME type?","acceptedAnswer":{"@type":"Answer","text":"Only as a first-pass hint. The browser derives file.type mostly from the extension, and the value travels with the request as client-supplied data, so it can be set to anything. Verify the file's signature bytes server-side before you store or process it."}},{"@type":"Question","name":"Why do iPhone photos break my image upload?","acceptedAnswer":{"@type":"Answer","text":"Two reasons. iPhones often save as HEIC, which accept=\"image/*\" happily allows but most browsers cannot render, so the preview and any downstream thumbnail step fail. Phone photos also carry EXIF orientation, so an image that looked upright in the picker appears rotated once it is stripped and re-encoded."}},{"@type":"Question","name":"How do I stop orphaned files in storage?","acceptedAnswer":{"@type":"Answer","text":"An upload is two writes: the object into storage and the row into your database. If the row insert fails after the object lands, you have a file nobody references, and if the object write fails after the row, you have a broken link. Decide which write happens first, delete or mark the other on failure, and run a periodic reconciliation job."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-28</div>
+    <h1>Vibe Coded App File Upload Bugs: Find and Fix Them</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="File upload flow from browser to storage with validation failures">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="660" cy="70" r="150" fill="#6366f1" opacity="0.07"/>
+  <circle cx="110" cy="360" r="110" fill="#6366f1" opacity="0.06"/>
+
+  <!-- browser window: dropzone -->
+  <rect x="48" y="96" width="210" height="160" rx="10" fill="#f5f0e8" opacity="0.05" stroke="#6366f1" stroke-width="1.5"/>
+  <line x1="48" y1="124" x2="258" y2="124" stroke="#6366f1" stroke-width="1.5" opacity="0.6"/>
+  <circle cx="64" cy="110" r="3.5" fill="#f87171"/>
+  <circle cx="77" cy="110" r="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="90" cy="110" r="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="72" y="146" width="162" height="88" rx="8" fill="none" stroke="#6366f1" stroke-width="1.6" stroke-dasharray="7 6" opacity="0.85"/>
+  <path d="M153 212V172" stroke="#f5f0e8" stroke-width="2.4" opacity="0.8" stroke-linecap="round"/>
+  <polyline points="137,186 153,170 169,186" fill="none" stroke="#f5f0e8" stroke-width="2.4" opacity="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="124" y="220" width="58" height="5" rx="2.5" fill="#6366f1" opacity="0.7"/>
+
+  <!-- files in flight -->
+  <rect x="286" y="128" width="34" height="42" rx="4" fill="#1e1b2e" stroke="#4ade80" stroke-width="1.8"/>
+  <path d="M310 128l10 10h-10z" fill="#4ade80" opacity="0.5"/>
+  <rect x="286" y="190" width="34" height="42" rx="4" fill="#1e1b2e" stroke="#f87171" stroke-width="1.8"/>
+  <path d="M310 190l10 10h-10z" fill="#f87171" opacity="0.5"/>
+  <rect x="286" y="252" width="34" height="42" rx="4" fill="#1e1b2e" stroke="#f87171" stroke-width="1.8"/>
+  <path d="M310 252l10 10h-10z" fill="#f87171" opacity="0.5"/>
+
+  <!-- flow arrows to gate -->
+  <path d="M330 149h86" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <polyline points="410,143 418,149 410,155" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M330 211h86" stroke="#f87171" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 5"/>
+  <path d="M330 273h86" stroke="#f87171" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 5"/>
+
+  <!-- server validation gate -->
+  <rect x="428" y="104" width="128" height="212" rx="10" fill="#f5f0e8" opacity="0.04" stroke="#6366f1" stroke-width="1.5"/>
+  <circle cx="492" cy="149" r="15" fill="none" stroke="#4ade80" stroke-width="2"/>
+  <polyline points="485,149 490,155 500,143" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="492" cy="211" r="15" fill="none" stroke="#f87171" stroke-width="2"/>
+  <path d="M486 205l12 12M498 205l-12 12" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="492" cy="273" r="15" fill="none" stroke="#f87171" stroke-width="2"/>
+  <path d="M486 267l12 12M498 267l-12 12" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="448" y="296" width="88" height="5" rx="2.5" fill="#6366f1" opacity="0.55"/>
+
+  <!-- pass-through arrow to storage -->
+  <path d="M568 149h86" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <polyline points="648,143 656,149 648,155" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- storage bucket -->
+  <path d="M664 128h88l-11 92a8 8 0 0 1-8 7h-50a8 8 0 0 1-8-7z" fill="#6366f1" opacity="0.16" stroke="#6366f1" stroke-width="1.8"/>
+  <line x1="660" y1="128" x2="756" y2="128" stroke="#6366f1" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="686" y="160" width="44" height="7" rx="3.5" fill="#4ade80" opacity="0.8"/>
+
+  <!-- orphaned object, dropped below -->
+  <path d="M708 236v38" stroke="#f87171" stroke-width="2" stroke-dasharray="5 5" stroke-linecap="round"/>
+  <rect x="690" y="278" width="36" height="44" rx="4" fill="#1e1b2e" stroke="#f87171" stroke-width="1.8" stroke-dasharray="4 4"/>
+  <path d="M700 294l16 16M716 294l-16 16" stroke="#f87171" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- baseline -->
+  <rect x="48" y="384" width="112" height="6" rx="3" fill="#6366f1" opacity="0.8"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Vibe coded app file upload bugs almost always come from the same three gaps: validation that exists only in the browser, a request-body limit imposed by the host rather than your code, and a two-step write to storage and database with no cleanup when the second step fails. The upload works on your laptop because there is no proxy, no cold start and no real phone photo involved.</div>
+    <div class="prose"><p><strong>Vibe coded app file upload bugs</strong> cluster in three predictable places: validation that only runs in the browser, a request-body limit imposed by your host rather than by your code, and a two-step write to storage and database with no cleanup when the second step fails. AI coding tools reliably produce the happy path — a file input, a handler, a call to the storage SDK — because that is the part that appears in almost every tutorial. The parts that break in production are the ones a prompt rarely asks for: server-side verification, size ceilings, cancelled pickers, and what happens to the object in the bucket when the database row never gets written.</p>
+
+<h2>Why do AI coding tools get file uploads wrong?</h2>
+<p>Uploads are unusual among web features in that almost none of the hard parts live in your application code. Cursor, Bolt, Lovable, Replit and v0 generate a correct-looking component and a correct-looking endpoint, and both work the first time you try them. What they cannot see is the reverse proxy in front of your app, the platform's body-size ceiling, your storage bucket's access policy, or the fact that your test file was a 40 KB screenshot while your users will send 8 MB photos straight off a phone.</p>
+<p>The result is a feature that passes every check an AI assistant can run locally and fails the first time a real person touches it. That is the same shape as most <a href="/blog/vibe-coded-app-api-integration-bugs">vibe coded app API integration bugs</a>: the code is syntactically fine and the environment is what disagrees with it.</p>
+
+<h2>What are the most common vibe coded app file upload bugs?</h2>
+<p>These recur across generated codebases regardless of which tool produced them.</p>
+<ul>
+<li><strong>Validation that stops at the browser.</strong> The generated input carries <code>accept=".png,.jpg"</code> and a size check in JavaScript, and the endpoint accepts whatever arrives. The <code>accept</code> attribute only sets the file picker's default filter — users can switch it to all files, drag and drop, or post to the endpoint directly. Any check that is not repeated on the server is a suggestion.</li>
+<li><strong>Trusting <code>file.type</code>.</strong> The browser derives this value largely from the extension, and it travels to your server as client-supplied data. Rename a ZIP to <code>.png</code> and it reports as an image. Real verification means reading the file's leading signature bytes server-side.</li>
+<li><strong>Raw filenames used as storage keys.</strong> Generated code often passes <code>file.name</code> straight through. Two users uploading <code>screenshot.png</code> overwrite each other, and names containing path separators or traversal sequences end up somewhere you did not intend. Generate your own key and keep the original name as metadata.</li>
+<li><strong>No pending state.</strong> The submit handler fires, the network call runs for several seconds, and the button stays enabled. Impatient users click again and create duplicates — the same double-submit class of bug that shows up in <a href="/blog/vibe-coded-app-payment-flow-bugs">vibe coded payment flows</a>.</li>
+<li><strong>The cancelled picker.</strong> The handler reads <code>e.target.files[0]</code> without checking the list is non-empty. Open the picker, press Escape, and the app throws on undefined.</li>
+<li><strong>Orphaned objects.</strong> The file lands in the bucket, the database insert then fails, and nothing removes the object. Over time the bucket fills with files nothing references, and the inverse failure leaves rows pointing at keys that do not exist.</li>
+<li><strong>Buckets left public.</strong> Quick-start storage setups frequently begin as public so the demo renders, and generated code does not revisit it. Private documents become readable to anyone who learns a URL, and predictable keys make guessing easy.</li>
+<li><strong>Preview URLs never revoked.</strong> <code>URL.createObjectURL</code> without a matching <code>revokeObjectURL</code> holds the file in memory. One preview is invisible; a gallery of them in a long session is not.</li>
+<li><strong>HEIC and EXIF.</strong> <code>accept="image/*"</code> admits the HEIC files iPhones produce, which most browsers cannot render, so previews and thumbnail jobs fail. Phone photos also carry EXIF orientation, so images appear rotated once re-encoded.</li>
+</ul>
+
+<h2>Why does the upload work locally but fail in production?</h2>
+<p>Because the limit is almost never in your code. Nginx caps request bodies at 1 MB by default through <code>client_max_body_size</code>, and serverless platforms apply their own request-body and execution-time ceilings that no amount of editing your handler will change. A local dev server typically has none of this, so a file that uploads instantly on your laptop returns a 413 or a timeout the moment it passes through real infrastructure.</p>
+<p>Three checks resolve most of these before you start debugging application logic:</p>
+<ol>
+<li>Find your host's documented request-body limit and compare it to the largest file you actually allow.</li>
+<li>Upload a file just over your stated limit and confirm the user sees a clear message rather than a generic failure.</li>
+<li>Upload on a throttled connection and watch what the UI does for the twenty seconds the request is in flight.</li>
+</ol>
+<p>If any file you accept could approach the platform ceiling, stop routing bytes through your own server. Issue a pre-signed URL and have the browser upload to storage directly, then record the result — this removes your host's body limit from the path entirely.</p>
+
+<h2>What does a safe upload path look like?</h2>
+<table>
+<thead><tr><th>Concern</th><th>What generated code usually does</th><th>What production needs</th></tr></thead>
+<tbody>
+<tr><td>File type</td><td><code>accept</code> attribute plus <code>file.type</code></td><td>Signature-byte verification on the server</td></tr>
+<tr><td>File size</td><td>JavaScript check before submit</td><td>Server check, plus a known host body limit</td></tr>
+<tr><td>Storage key</td><td>The user's original filename</td><td>Generated key; original name kept as metadata</td></tr>
+<tr><td>Access</td><td>Public bucket</td><td>Private bucket with time-limited signed reads</td></tr>
+<tr><td>Failure</td><td>Caught and logged, nothing undone</td><td>Compensating delete, plus scheduled reconciliation</td></tr>
+<tr><td>Large files</td><td>Posted through the app server</td><td>Direct-to-storage via pre-signed URL</td></tr>
+</tbody>
+</table>
+
+<h2>How do you test file uploads in a vibe coded app?</h2>
+<p>Uploads reward adversarial testing more than most features, because the interesting inputs are the ones you would never pick yourself. Work through this list with real files:</p>
+<ul>
+<li>A file one byte over your stated size limit, and one well over the host's body limit.</li>
+<li>A zero-byte file, and a file with no extension.</li>
+<li>An executable or archive renamed to <code>.png</code>.</li>
+<li>An unedited photo straight off an iPhone, including a HEIC one, checked for both rendering and rotation.</li>
+<li>A filename with spaces, non-Latin characters, and <code>../</code> in it.</li>
+<li>The same filename twice from two different accounts.</li>
+<li>Open the picker and cancel. Then submit with nothing selected.</li>
+<li>Double-click submit. Then start an upload and navigate away mid-flight.</li>
+<li>Copy a stored file's URL, log out, and open it in a private window.</li>
+</ul>
+<p>That last one is the check people skip and regret, and it belongs in every <a href="/blog/vibe-coding-qa-checklist">vibe coding QA checklist</a> alongside the error-path work described in <a href="/blog/vibe-coded-app-error-handling">vibe coded app error handling</a>. If an upload URL is readable while logged out, you do not have an upload bug — you have a disclosure bug, and it is the most expensive item on this page.</p>
+
+<h2>How does Klavity catch file upload bugs?</h2>
+<p>Upload failures are hard to report well, because the useful evidence disappears the moment the tab closes. <a href="/snap">Snap</a> captures the console error, the failing network request and its status code — the 413 or the 403 that explains everything — in a single right-click, so a report arrives with the cause attached instead of "the upload didn't work." <a href="/sims">Sims</a> drives AI personas through the upload flow with the awkward inputs above rather than the clean test file you would reach for. <a href="/autosim">AutoSim</a> turns the paths that matter into E2E tests that keep running after the next AI-assisted refactor moves the handler. For how these fit together, see the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<h2>Where to start</h2>
+<p>If you have one afternoon, spend it on three things: re-validate uploads on the server, find your host's body-size limit and make the over-limit case say something useful, and copy a stored file URL into a logged-out browser. Those three cover the bugs that cause real damage. The rotation and preview issues are worth fixing too, but nobody has ever lost a customer over a sideways photo.</p>
+<p><a href="/onboarding">Try Klavity free</a> and put your upload flow through a Sims run before your users find the edges for you.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Re-validate every upload on the server; browser checks are advisory only</li><li>Check your host's request-body limit before blaming your code for 413s</li><li>Disable the submit button during upload to prevent duplicate files</li><li>Reconcile storage objects against database rows on a schedule</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>Why does my file upload work locally but fail after deploying?</summary><p>Your local dev server usually accepts any request body size, while hosts do not. Nginx defaults client_max_body_size to 1 MB, and serverless platforms cap request bodies and execution time independently of your code. A 6 MB photo that uploads fine on localhost returns a 413 or times out in production because the limit lives in the platform, not in the file your AI assistant wrote.</p></details><details><summary>Is the accept attribute on a file input enough validation?</summary><p>No. The accept attribute only filters the file picker's default view. Users can switch it to show all files, drag and drop anything, or skip the UI and post directly to your endpoint. Treat accept as a convenience for humans and validate on the server by reading the file's actual bytes.</p></details><details><summary>Can I trust file.type to check the MIME type?</summary><p>Only as a first-pass hint. The browser derives file.type mostly from the extension, and the value travels with the request as client-supplied data, so it can be set to anything. Verify the file's signature bytes server-side before you store or process it.</p></details><details><summary>Why do iPhone photos break my image upload?</summary><p>Two reasons. iPhones often save as HEIC, which accept=&quot;image/*&quot; happily allows but most browsers cannot render, so the preview and any downstream thumbnail step fail. Phone photos also carry EXIF orientation, so an image that looked upright in the picker appears rotated once it is stripped and re-encoded.</p></details><details><summary>How do I stop orphaned files in storage?</summary><p>An upload is two writes: the object into storage and the row into your database. If the row insert fails after the object lands, you have a file nobody references, and if the object write fails after the row, you have a broken link. Decide which write happens first, delete or mark the other on failure, and run a periodic reconciliation job.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="File upload flow from browser to storage with validation failures">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <circle cx="660" cy="70" r="150" fill="#6366f1" opacity="0.07"/>
+  <circle cx="110" cy="360" r="110" fill="#6366f1" opacity="0.06"/>
+
+  <!-- browser window: dropzone -->
+  <rect x="48" y="96" width="210" height="160" rx="10" fill="#f5f0e8" opacity="0.05" stroke="#6366f1" stroke-width="1.5"/>
+  <line x1="48" y1="124" x2="258" y2="124" stroke="#6366f1" stroke-width="1.5" opacity="0.6"/>
+  <circle cx="64" cy="110" r="3.5" fill="#f87171"/>
+  <circle cx="77" cy="110" r="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <circle cx="90" cy="110" r="3.5" fill="#f5f0e8" opacity="0.35"/>
+  <rect x="72" y="146" width="162" height="88" rx="8" fill="none" stroke="#6366f1" stroke-width="1.6" stroke-dasharray="7 6" opacity="0.85"/>
+  <path d="M153 212V172" stroke="#f5f0e8" stroke-width="2.4" opacity="0.8" stroke-linecap="round"/>
+  <polyline points="137,186 153,170 169,186" fill="none" stroke="#f5f0e8" stroke-width="2.4" opacity="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="124" y="220" width="58" height="5" rx="2.5" fill="#6366f1" opacity="0.7"/>
+
+  <!-- files in flight -->
+  <rect x="286" y="128" width="34" height="42" rx="4" fill="#1e1b2e" stroke="#4ade80" stroke-width="1.8"/>
+  <path d="M310 128l10 10h-10z" fill="#4ade80" opacity="0.5"/>
+  <rect x="286" y="190" width="34" height="42" rx="4" fill="#1e1b2e" stroke="#f87171" stroke-width="1.8"/>
+  <path d="M310 190l10 10h-10z" fill="#f87171" opacity="0.5"/>
+  <rect x="286" y="252" width="34" height="42" rx="4" fill="#1e1b2e" stroke="#f87171" stroke-width="1.8"/>
+  <path d="M310 252l10 10h-10z" fill="#f87171" opacity="0.5"/>
+
+  <!-- flow arrows to gate -->
+  <path d="M330 149h86" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <polyline points="410,143 418,149 410,155" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M330 211h86" stroke="#f87171" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 5"/>
+  <path d="M330 273h86" stroke="#f87171" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 5"/>
+
+  <!-- server validation gate -->
+  <rect x="428" y="104" width="128" height="212" rx="10" fill="#f5f0e8" opacity="0.04" stroke="#6366f1" stroke-width="1.5"/>
+  <circle cx="492" cy="149" r="15" fill="none" stroke="#4ade80" stroke-width="2"/>
+  <polyline points="485,149 490,155 500,143" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="492" cy="211" r="15" fill="none" stroke="#f87171" stroke-width="2"/>
+  <path d="M486 205l12 12M498 205l-12 12" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="492" cy="273" r="15" fill="none" stroke="#f87171" stroke-width="2"/>
+  <path d="M486 267l12 12M498 267l-12 12" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="448" y="296" width="88" height="5" rx="2.5" fill="#6366f1" opacity="0.55"/>
+
+  <!-- pass-through arrow to storage -->
+  <path d="M568 149h86" stroke="#4ade80" stroke-width="2" stroke-linecap="round"/>
+  <polyline points="648,143 656,149 648,155" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- storage bucket -->
+  <path d="M664 128h88l-11 92a8 8 0 0 1-8 7h-50a8 8 0 0 1-8-7z" fill="#6366f1" opacity="0.16" stroke="#6366f1" stroke-width="1.8"/>
+  <line x1="660" y1="128" x2="756" y2="128" stroke="#6366f1" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="686" y="160" width="44" height="7" rx="3.5" fill="#4ade80" opacity="0.8"/>
+
+  <!-- orphaned object, dropped below -->
+  <path d="M708 236v38" stroke="#f87171" stroke-width="2" stroke-dasharray="5 5" stroke-linecap="round"/>
+  <rect x="690" y="278" width="36" height="44" rx="4" fill="#1e1b2e" stroke="#f87171" stroke-width="1.8" stroke-dasharray="4 4"/>
+  <path d="M700 294l16 16M716 294l-16 16" stroke="#f87171" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- baseline -->
+  <rect x="48" y="384" width="112" height="6" rx="3" fill="#6366f1" opacity="0.8"/>
+</svg>

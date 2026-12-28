@@ -1370,5 +1370,12 @@
     "excerpt": "AI QA for checkout flows runs real test purchases on every build - declines, 3-D Secure, coupons and webhooks - so payment bugs never reach buyers.",
     "category": "Guides",
     "date": "2026-12-27"
+  },
+  {
+    "slug": "vibe-coded-app-file-upload-bugs",
+    "title": "Vibe Coded App File Upload Bugs: Find and Fix Them",
+    "excerpt": "Vibe coded app file upload bugs cluster in three places: browser-only validation, host request-body limits, and storage writes with no cleanup.",
+    "category": "Guides",
+    "date": "2026-12-28"
   }
 ]
