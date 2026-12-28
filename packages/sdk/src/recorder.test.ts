@@ -281,6 +281,36 @@ describe('recordMe overlay teardown', () => {
   })
 })
 
+// PX4 (recorder window): camera/mic are still asked on the page, then handed to the window, which records.
+describe('recordMe handOff', () => {
+  it('passes the choices on, removes the overlay, ignores Escape, and resolves with the hand-off result', async () => {
+    document.querySelectorAll('[data-klavity-ui="recorder"]').forEach((n) => n.remove())
+    const deps = makeDeps({}, { screen: new FakeStream(1, 0), user: new FakeStream(1, 1) })
+    let done!: (v: any) => void
+    const choices: any[] = []
+    const p = recordMe({ deps, handOff: (c) => { choices.push(c); return new Promise((r) => { done = r }) } })
+    const card = document.querySelector('[data-klavity-ui="recorder"]') as HTMLElement
+    ;(card.querySelector('#klr-mic') as HTMLInputElement).checked = true
+    ;(card.querySelector('#klr-start') as HTMLButtonElement).click()
+    expect(choices).toEqual([{ wantCamera: false, wantMic: true }])
+    expect(document.querySelector('[data-klavity-ui="recorder"]')).toBeNull()
+    expect((deps as any).mediaDevices.getDisplayMedia).not.toHaveBeenCalled()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    done({ id: 'from-window' })
+    expect(await p).toEqual({ id: 'from-window' })
+  })
+
+  it('records in-page when the hand-off is refused (popup blocked)', async () => {
+    document.querySelectorAll('[data-klavity-ui="recorder"]').forEach((n) => n.remove())
+    const deps = makeDeps({}, { screen: new FakeStream(1, 0), user: new FakeStream(1, 1) })
+    void recordMe({ deps, handOff: () => null })
+    ;((document.querySelector('[data-klavity-ui="recorder"]') as HTMLElement).querySelector('#klr-start') as HTMLButtonElement).click()
+    await new Promise((r) => setTimeout(r, 0))
+    expect((deps as any).mediaDevices.getDisplayMedia).toHaveBeenCalled()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  })
+})
+
 // KLA-555 (walkthrough mode): the ACTIVE recording phase must NOT block the page — the host goes
 // transparent + pointer-events:none (clicks pass through to the live app) and a compact control docks at
 // bottom-center, while the consent/preview panels keep the centered dim-backdrop modal.

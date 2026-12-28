@@ -12,5 +12,6 @@ test("KD-3104: Run starts the walk, then resets the button without awaiting the 
   expect(handler).toContain("await api('POST', '/api/trails/'")
   expect(handler).not.toMatch(/await\s+drawRuns/)
   expect(handler).toMatch(/drawRuns\(tc, tcBase\)\.catch\(/)
-  expect(handler).toContain("b.textContent = 'Run'")
+  expect(handler).toContain("var b = this, was = b.innerHTML")
+  expect(handler).toContain("b.innerHTML = was")   // restores the glyph textContent would drop
 })

@@ -40,7 +40,9 @@ test("draftDocs: no reqDocs loaded yet is just an empty list, not a crash", () =
 test("Drafts is a tab beside Test Cases, badged with how many drafts there are", () => {
   const fn = helper("renderProject")
   expect(fn).toContain("var nDrafts = draftDocs().length")
-  expect(fn).toContain("['drafts', 'Drafts' + (nDrafts ? ' (' + nDrafts + ')' : '')]")
+  // The tab was renamed to "Execution History" on request; it is the same tab with the same body,
+  // and the draft count still rides in its own badge.
+  expect(fn).toContain("['drafts', 'Execution History', nDrafts || null, IC.history]")
 })
 
 test("drawTab: 'drafts' routes to drawDrafts()", () => {

@@ -645,6 +645,11 @@ export interface RecordMeOptions {
   // (A persistent per-project UI toggle for this belongs in the shared composer settings — see modal.ts
   // follow-up noted in the ticket report; recordMe only takes the resolved boolean.)
   defaultCamera?: boolean
+  // Record somewhere else with the reporter's choices (the SDK's recorder window, which survives page loads).
+  // Called inside the Start click so a popup is allowed; null = couldn't (popup blocked) → record in-page.
+  handOff?: (choice: { wantCamera: boolean; wantMic: boolean }) => Promise<RecordingAttachment | null> | null
+  // Replaces the share-picker tip under the buttons (HTML).
+  consentTip?: string
 }
 
 export async function recordMe(opts: RecordMeOptions = {}): Promise<RecordingAttachment | null> {
@@ -708,7 +713,7 @@ export async function recordMe(opts: RecordMeOptions = {}): Promise<RecordingAtt
     host.addEventListener('pointerdown', onBackdropDown)
     document.addEventListener('keydown', onKeydown, { capture: true })
     if (typeof window !== 'undefined') { window.addEventListener('pagehide', onPageHide); window.addEventListener('beforeunload', onPageHide) }
-    const finish = (val: RecordingAttachment | null) => {
+    const finish = (val: RecordingAttachment | null | Promise<RecordingAttachment | null>) => {
       if (settled) return
       settled = true
       teardownRecorder() // stop any live camera/mic/screen tracks on EVERY exit (cancel/attach/redo/esc/close)
@@ -741,13 +746,15 @@ export async function recordMe(opts: RecordMeOptions = {}): Promise<RecordingAtt
         '<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="klr-mic"> Microphone (narration) <span style="font-size:9px;font-weight:800;color:#fff;background:#6366f1;padding:1px 5px;border-radius:999px">optional</span></label>' +
         '<p style="font-size:11px;color:#574f45;margin:2px 0 0">Reporting several issues? Tick Microphone and describe each one. AI writes the tickets from what you say.</p>' +
         '<div style="display:flex;gap:8px;margin-top:10px"><button id="klr-start" style="padding:8px 13px;border-radius:8px;border:1px solid #dc2626;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Start recording</button><button id="klr-cancel" style="padding:8px 13px;border-radius:8px;border:1px solid #e3ddd1;background:#fffdf8;font-weight:600;cursor:pointer">Cancel</button></div>' +
-        '<p style="font-size:11px;color:#574f45;margin-top:8px;padding:8px;background:#efeadf;border-radius:8px;border:1px solid #e3ddd1">Tip: to capture steps across <b>multiple pages/tabs</b>, choose <b>&quot;Entire Screen&quot;</b> in the next dialog. Sharing a single tab will not follow you when you switch tabs.</p>' +
+        '<p style="font-size:11px;color:#574f45;margin-top:8px;padding:8px;background:#efeadf;border-radius:8px;border:1px solid #e3ddd1">' + (opts.consentTip ?? 'Tip: to capture steps across <b>multiple pages/tabs</b>, choose <b>&quot;Entire Screen&quot;</b> in the next dialog. Sharing a single tab will not follow you when you switch tabs.') + '</p>' +
         `<p style="font-size:11px;color:#574f45;margin-top:8px">Your browser will ask to share a tab/screen. Max ${Math.round(caps.maxDurationMs / 60000)} min. Nothing uploads until you attach it.</p>` +
         '<div id="klr-hint"></div></div>'
       ;(card.querySelector('#klr-cancel') as HTMLButtonElement).onclick = () => finish(null)
       ;(card.querySelector('#klr-start') as HTMLButtonElement).onclick = () => {
         const wantCamera = (card.querySelector('#klr-cam') as HTMLInputElement).checked
         const wantMic = (card.querySelector('#klr-mic') as HTMLInputElement).checked
+        const elsewhere = opts.handOff?.({ wantCamera, wantMic })
+        if (elsewhere) { finish(elsewhere.catch(() => null)); return } // overlay + listeners go now; resolves with the window's video
         void begin(wantCamera, wantMic)
       }
     }

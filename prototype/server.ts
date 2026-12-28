@@ -86,7 +86,7 @@ import { docContentType } from "./lib/attachment-doc"
 import { buildIssueHtml, escapeHtml, sanitizeClientContext, clientContextLines, sanitizeReporter, sanitizeClientInfo, reporterLines, clientInfoLines, buildLogAttachmentText, LOG_ATTACHMENT_FILENAME, redactSensitiveUrlsInText } from "./lib/feedback"
 import { evaluateLabelRules, hostConventionEnv } from "./lib/label-rules"
 import { encryptSecret, decryptSecret, userCacheUid } from "./lib/crypto"
-import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName } from "./lib/test-accounts"
+import { createTestAccount, listTestAccounts, getTestAccountById, getTestAccountByName, deleteTestAccount, getTestAccountRefs, rotateTestAccountSecret, updateTestAccount, setTestAccountOtpCode, sanitizeCredName, resolveTestAccountRef } from "./lib/test-accounts"
 import { adoptObjectiveOtpCode } from "./lib/trails-creds"
 import * as asp from "./lib/autosim-projects"
 import { parseParams as parseTestParams, generateValues as generateParamValues, applyValues as applyParamValues } from "./lib/test-params"
@@ -290,6 +290,12 @@ const CLARITY_MODEL = process.env.KLAV_CLARITY_MODEL || "google/gemini-3.1-flash
 // only consumed by requests that ACTUALLY spend an LLM call. Overridable for ops.
 const CLARITY_PER_PROJECT_DAY = Number(process.env.KLAV_CLARITY_PROJECT_DAILY || 500)
 const CLARITY_PROJECT_WINDOW = 24 * 60 * 60 * 1000
+// Hosts the /api/font relay may fetch from (public font CDNs only).
+const FONT_RELAY_HOSTS = new Set([
+  "fonts.googleapis.com", "fonts.gstatic.com", "use.fontawesome.com", "maxcdn.bootstrapcdn.com",
+  "stackpath.bootstrapcdn.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "use.typekit.net", "fonts.bunny.net",
+])
+
 // KLA-586 — AI-enhanced bug description ("smart-compose for bug reports"). POST /api/report/enhance turns
 // the reporter's one-liner + the auto-captured SCREENSHOT + URL + picked element into a structured rich
 // draft via a VISION call. The screenshot is a first-class input, so this MUST use a vision-capable model —
@@ -387,6 +393,20 @@ const OPS_DAILY_CAP_USD = Number(process.env.OPS_DAILY_CAP_USD || 50)
 const FREETOOL_DAILY_CAP_USD = Number(process.env.KLAV_FREETOOL_DAILY_CAP_USD || 5)
 const SITE = import.meta.dir + "/../site"
 const PUB = import.meta.dir + "/public"
+
+/** A script that changes per deploy. `no-cache` alone means "always ask", but with no validator to
+ *  ask WITH the answer is always the whole file — /vendor/autosim-projects.js is ~350 KB, re-sent on
+ *  every page load. Size+mtime is a cheap, correct weak validator: it changes whenever the file does,
+ *  and costs a stat instead of reading and hashing the bytes. A refresh now costs a 304. */
+async function jsAsset(file: string, req: Request): Promise<Response> {
+  const headers: Record<string, string> = { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }
+  try {
+    const st = await import("node:fs/promises").then((m) => m.stat(file))
+    headers.etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`
+    if (req.headers.get("if-none-match") === headers.etag) return new Response(null, { status: 304, headers })
+  } catch { /* unreadable stat: fall through and just send the file */ }
+  return new Response(Bun.file(file), { headers })
+}
 const REPO_ROOT = import.meta.dir + "/.."
 const DOCS = import.meta.dir + "/docs"
 const SESSION_DAYS = 90 // 90-day sessions — matches projectCookie precedent in lib/auth.ts
@@ -4504,11 +4524,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   // ── canonical AutoSims copy (KLAVITYKLA-269) — single source of truth for the hero/banner
   // strings shared by /autosims (trails.html) and the dashboard AutoSims view. ──
   // KD-2255: AutoSim Projects UI, mounted inside the dashboard's AutoSims view.
-  if (req.method === "GET" && path === "/vendor/autosim-projects.js") {
-    return new Response(Bun.file(PUB + "/vendor/autosim-projects.js"), {
-      headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" },
-    })
-  }
+  if (req.method === "GET" && path === "/vendor/autosim-projects.js") return jsAsset(PUB + "/vendor/autosim-projects.js", req)
   if (req.method === "GET" && path === "/vendor/autosims-copy.js") {
     return new Response(Bun.file(PUB + "/vendor/autosims-copy.js"), {
       headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400" },
@@ -4541,6 +4557,25 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         "access-control-allow-origin": "*",
       },
     })
+  }
+
+  // ── font relay for widget screenshots: a site's CSP may block font downloads (PX4 blocks fonts.gstatic.com)
+  // but allow this backend. Only known font hosts and font/CSS responses, so it can't be used as an open proxy. ──
+  if (req.method === "GET" && path === "/api/font") {
+    const cors = { "access-control-allow-origin": "*" }
+    let target: URL
+    try { target = new URL(url.searchParams.get("u") || "") } catch { return new Response("bad url", { status: 400, headers: cors }) }
+    if (target.protocol !== "https:" || !FONT_RELAY_HOSTS.has(target.hostname)) return new Response("host not allowed", { status: 403, headers: cors })
+    try {
+      const upstream = await fetch(target, { redirect: "error", signal: AbortSignal.timeout(8000) })
+      const type = upstream.headers.get("content-type") || ""
+      if (!upstream.ok || !/^(font\/|application\/(font|x-font|vnd\.ms-fontobject|octet-stream)|text\/css)/.test(type)) {
+        return new Response("not a font", { status: 502, headers: cors })
+      }
+      const body = await upstream.arrayBuffer()
+      if (body.byteLength > 5_000_000) return new Response("too large", { status: 413, headers: cors })
+      return new Response(body, { headers: { ...cors, "content-type": type, "cache-control": "public, max-age=604800" } })
+    } catch { return new Response("fetch failed", { status: 502, headers: cors }) }
   }
 
   // ── embeddable widget bundle ──
@@ -12334,7 +12369,12 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       // No maximum (was 4000, before that 2000): long multi-turn / multi-flow objectives are allowed from the wizard.
       if (objective.length < 10) return json({ error: "objective must be at least 10 characters" }, 400)
       if (!/^https?:\/\//.test(baseUrl) || baseUrl.length > 500) return json({ error: "base_url must be an http(s) URL" }, 400)
-      if (testAccount && !(await getTestAccountByName(projectId, testAccount))) return json({ error: `unknown test account "${testAccount}"` }, 400)
+      // KD-3297: accept the Reference name as typed too (a new login is saved under a derived key); the run uses the key.
+      if (testAccount) {
+        const acc = await resolveTestAccountRef(projectId, testAccount)
+        if (!acc) return json({ error: `unknown test account "${testAccount}"` }, 400)
+        testAccount = acc.name
+      }
       // Objective pre-flight (shared with the v1 route): ask for missing MANDATORY inputs BEFORE any session/browser exists.
       // 422 carries `error` text too so older UI builds still show the questions. AUTOSIM_PREFLIGHT=0 disables.
       // KD-3155: `without_credentials: true` = the user chose "Execute without credentials"; no account question then.
