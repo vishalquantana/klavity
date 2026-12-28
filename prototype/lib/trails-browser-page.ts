@@ -803,6 +803,8 @@ const cap = (s: string, c: number) => (s.length > c ? s.slice(0, c - 20) + "\n�
 // evaluate() is in flight. That is a transient race, not a walk failure: wait a beat and retry on the new page.
 // Caught at the wrong instant, evaluate() can also just hang on the dying context instead of throwing, so each
 // attempt is capped (4 tries × 3s + gaps stays under the author loop's 15s snapshot bound).
+// "Attempted to use detached Frame" is deliberately NOT here (KD-3336): Puppeteer raises it once the tab or browser is gone, so the
+// same page never answers again. The author loop reopens the page instead (see isBrowserGoneError).
 const NAV_RACE_RE = /Execution context was destroyed|Cannot find context with specified id|Inspected target navigated or closed|attempt hung/i
 export async function retryNavRace<T>(fn: () => Promise<T>, tries = 4, attemptMs = 3_000): Promise<T> {
   for (let i = 1; ; i++) {
@@ -920,6 +922,8 @@ export interface BrowserHandle {
    * (local/Playwright handles); the caller then just closes normally. After true, close() is a no-op.
    */
   keepAlive?(key: string): Promise<boolean>
+  /** True when another run now owns this browser, so it must be neither reconnected to nor replaced. */
+  takenOver?(): boolean
   /** "local" | "steel:<region>" — for logging/evidence. */
   readonly kind: string
 }
@@ -1330,6 +1334,7 @@ class PuppeteerHandle implements BrowserHandle {
   readonly kind: string
   private kept = false
   constructor(private browser: any, private release: () => Promise<void>, region: string, private session?: SteelSession) { this.kind = region.startsWith("local") ? region : "steel:" + region }
+  takenOver() { return !!this.session?.replaced?.() }
   async keepAlive(key: string): Promise<boolean> {
     if (!this.session || this.kept) return false
     keepSteelSession(key, this.session); this.kept = true
@@ -1445,6 +1450,8 @@ export interface SteelSession {
   /** The exact ws endpoint to connect to (websocketUrl from the API + apiKey), or null to assemble. */
   connectUrl: string
   release: () => Promise<void>
+  /** True once a newer session replaced this one on a single-browser (self-hosted) Steel: the browser now belongs to that run. */
+  replaced?: () => boolean
 }
 
 /**
@@ -1530,7 +1537,7 @@ export async function createSteelSession(cdpBase: string, key: string, extraMs =
   const connectUrl = apiWs
     ? (apiWs.includes("apiKey=") ? apiWs : `${apiWs}${apiWs.includes("?") ? "&" : "?"}apiKey=${key}`)
     : `${cdpBase}?apiKey=${key}&sessionId=${session.id}`
-  return { id: session.id, region: session.region ?? region ?? "remote", connectUrl, release }
+  return { id: session.id, region: session.region ?? region ?? "remote", connectUrl, release, replaced: () => single && latestSingleSteelSessionId !== session.id }
 }
 
 /**

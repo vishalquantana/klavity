@@ -88,3 +88,13 @@ describe('video attachments stay blob-backed (no base64 copies)', () => {
     ctrl.close()
   })
 })
+
+// KD-3306: on laptop screens the preview was cropped by the stage, hiding the native seek bar. jsdom has no layout,
+// so this guards the rule that fixes it: a definite wrapper height, which is what makes max-height:100% apply.
+it('the hero video wrapper has a definite height so the seek bar is not cropped', () => {
+  const ctrl = buildModal('bug', { onCaptureFull: async () => 'x', onSubmit: ok })
+  const css = qa(ctrl, 'style').map(s => s.textContent).join('')
+  expect(css).toMatch(/\.kl-hero-vwrap\{[^}]*;height:100%/)
+  expect(css).toMatch(/\.kl-hero-video\{[^}]*max-height:100%/)
+  ctrl.close()
+})
