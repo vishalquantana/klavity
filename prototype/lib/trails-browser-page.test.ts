@@ -561,6 +561,29 @@ describe("createSteelSession", () => {
     delete process.env.AUTOSIM_MAX_MS
   })
 
+  test("session timeout never exceeds the Steel plan cap (15m default), also for a kept-for-resume session", async () => {
+    const orig = process.env.STEEL_MAX_SESSION_MS
+    delete process.env.STEEL_MAX_SESSION_MS
+    process.env.AUTOSIM_MAX_MS = "900000" // 15m drive deadline + 60s headroom = 960000 was rejected by the launch plan
+    const captured: { body?: string } = {}
+    mockCreate({ id: "s5", region: "iad" }, captured)
+    await createSteelSession("wss://connect.steel.dev", "KEY123")
+    expect(JSON.parse(captured.body!).timeout).toBe(900000)
+    await createSteelSession("wss://connect.steel.dev", "KEY123", 10 * 60_000)
+    expect(JSON.parse(captured.body!).timeout).toBe(900000)
+    // a paid plan raises the cap with STEEL_MAX_SESSION_MS
+    process.env.STEEL_MAX_SESSION_MS = "3600000"
+    await createSteelSession("wss://connect.steel.dev", "KEY123")
+    expect(JSON.parse(captured.body!).timeout).toBe(960000)
+    // junk / too-small values fall back to the default instead of producing a bad request
+    process.env.STEEL_MAX_SESSION_MS = "abc"
+    await createSteelSession("wss://connect.steel.dev", "KEY123")
+    expect(JSON.parse(captured.body!).timeout).toBe(900000)
+    globalThis.fetch = realFetch
+    delete process.env.AUTOSIM_MAX_MS
+    if (orig === undefined) delete process.env.STEEL_MAX_SESSION_MS; else process.env.STEEL_MAX_SESSION_MS = orig
+  })
+
   test("throws BrowserLaunchError on non-ok session create", async () => {
     delete process.env.STEEL_REGION
     globalThis.fetch = (async () => ({ ok: false, status: 401, statusText: "Unauthorized", text: async () => "bad key" })) as any
