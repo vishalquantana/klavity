@@ -3915,9 +3915,17 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       + "sp.addEventListener('change',function(){try{player.setConfig({speed:Number(sp.value)})}catch(e){}});"
       + "rplRaf=requestAnimationFrame(rplTick);"
       + "}catch(e){}"
-      // Scale the rebuilt recording (typically ~1280px wide) down to fit the modal, mirroring
-      // autosims-walk-report.html. Deferred a beat so layout has settled on the freshly-built iframe.
-      + "setTimeout(function(){try{var wrapper=host.querySelector('.replayer-wrapper'),ifr=host.querySelector('iframe');if(wrapper&&ifr){var iw=ifr.offsetWidth,hw=host.offsetWidth;if(iw>0&&hw>0&&iw>hw){var ratio=hw/iw;wrapper.style.transformOrigin='top left';wrapper.style.transform='scale('+ratio+')';host.style.height=Math.round(ifr.offsetHeight*ratio)+'px'}}}catch(e){}},300);"
+      // Scale the rebuilt recording down to fit the frame's width AND the height left above the control bar.
+      // KD-3306: it used to fit the width only, so on laptop screens the seek bar fell below the frame's fold.
+      // Deferred a beat so layout has settled on the freshly-built iframe; re-run when the frame or recording resizes.
+      + "function rplFit(){try{var wrapper=host.querySelector('.replayer-wrapper'),ifr=host.querySelector('iframe');if(!wrapper||!ifr)return;"
+      + "host.style.overflow='hidden';wrapper.style.transformOrigin='top left';"
+      + "var below=0;for(var n=host.nextElementSibling;n;n=n.nextElementSibling)below+=n.offsetHeight||0;"
+      // Height is the wrapper's: rrweb's cursor element sits above the iframe and pushes it down.
+      // Two passes: the first can remove the frame's scrollbar, which widens the host.
+      + "for(var i=0;i<2;i++){var iw=ifr.offsetWidth,ih=wrapper.offsetHeight,hw=host.clientWidth,room=Math.max(120,window.innerHeight-below);if(!(iw>0&&ih>0&&hw>0))return;"
+      + "var ratio=Math.min(1,hw/iw,room/ih);wrapper.style.transform='scale('+ratio+')';wrapper.style.marginLeft=Math.max(0,Math.floor((hw-iw*ratio)/2))+'px';host.style.height=Math.floor(ih*ratio)+'px'}}catch(e){}}"
+      + "setTimeout(rplFit,300);window.addEventListener('resize',rplFit);try{player.on('resize',function(){setTimeout(rplFit,0)})}catch(e){}"
       // ── Reveal-gate + self-capture override (KLA-759 / replay-blank) ───────────────────────────────────
       // rrweb rebuilds the recorded DOM into a nested iframe but runs NONE of the page's JavaScript. Two
       // classes of problem make the rebuilt DOM (which DOES contain the real content) paint BLANK WHITE:

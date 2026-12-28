@@ -284,3 +284,24 @@ test("a MULTIBYTE-heavy replay (CJK) is bounded by true UTF-8 bytes, not char co
   expect(await page.$("#klvhost iframe")).toBeNull()
   await ctx.close()
 }, 45_000)
+
+test("KD-3306: the replay control bar stays fully visible in the dashboard's frame at laptop and desktop sizes, and after a resize", async () => {
+  const cookieName = sessionCookie.split("=")[0]
+  const ctx = await browser.newContext()
+  await ctx.addCookies([{ name: cookieName, value: sessionCookie.slice(cookieName.length + 1), domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }])
+  const page = await ctx.newPage()
+  // The dashboard frame is about 990px wide and 64vh tall: 374px on a 585px-high laptop viewport, 416px on 650px.
+  await page.setViewportSize({ width: 990, height: 374 })
+  await page.goto(`${BASE}/replay-frame?fb=${encodeURIComponent(bigFbId)}`, { waitUntil: "domcontentloaded" })
+  await page.waitForSelector("#rplCtrl", { timeout: 6000 })
+  for (const size of [{ width: 990, height: 374 }, { width: 990, height: 416 }, { width: 990, height: 608 }]) {
+    await page.setViewportSize(size)
+    await page.waitForFunction(() => {
+      const bar = document.getElementById("rplCtrl")!.getBoundingClientRect()
+      const shot = document.querySelector("#klvhost iframe")!.getBoundingClientRect()
+      return bar.top >= 0 && bar.bottom <= innerHeight && shot.bottom <= bar.top + 1 && shot.width > 100 &&
+        shot.left >= 0 && shot.right <= innerWidth + 1
+    }, undefined, { timeout: 3000 })
+  }
+  await ctx.close()
+}, 30_000)
