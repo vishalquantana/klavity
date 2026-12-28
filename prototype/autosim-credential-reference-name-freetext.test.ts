@@ -33,7 +33,8 @@ test("mwCredName: maxlength is a generous free-text cap (80, matching Module/Aut
 
 test("credLabel and every credential-management title/row read displayName, not the internal key", () => {
   expect(asp).toContain("function credLabel(a) { return a.displayName + ' (' + a.loginEmail + ')'")
-  expect(asp).toContain("'<tr><td><b>' + esc(a.displayName) + '</b></td><td>'")
+  // The row is built by credRowHtml now; the name cell still reads displayName.
+  expect(asp).toContain("'<tr><td><b>' + esc(a.displayName) + '</b></td>'")
   expect(asp).toContain("title: 'Edit \"' + a.displayName + '\"'")
   expect(asp).toContain("title: 'Update password for \"' + a.displayName + '\"'")
   expect(asp).toContain("confirmDanger('Delete \"' + a.displayName + '\"?'")

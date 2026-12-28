@@ -2479,7 +2479,7 @@
     }
 
     #drBg .modal {
-      max-width: 660px;
+      max-width: 1040px;
       max-height: 88vh;
       display: flex;
       flex-direction: column
@@ -2518,6 +2518,18 @@
       gap: 8px;
       margin-bottom: 20px
     }
+
+
+    /* KD-3339: split view - Objective / summary on the left, the journey + editable steps on the right */
+    #drBg .dr-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:22px;align-items:start}
+    #drBg .dr-col-obj{position:sticky;top:0}
+    #drBg .dr-col-steps{min-width:0}
+    #drBg .dr-journey-steps:not(:empty),#drBg .dr-steps:not(:empty){margin-bottom:16px}
+    #drBg .dr-journey-steps:not(:empty)::before,#drBg .dr-steps:not(:empty)::before{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:8px}
+    #drBg .dr-journey-steps:not(:empty)::before{content:"Recorded journey steps"}
+    #drBg .dr-steps:not(:empty)::before{content:"Steps to review"}
+    #drBg .dr-journey-steps:not(:empty){border:1px solid var(--line);border-radius:8px;padding:10px}
+    @media(max-width:800px){#drBg .dr-split{grid-template-columns:minmax(0,1fr)}#drBg .dr-col-obj{position:static}}
 
     .dr-step {
       display: flex;
@@ -14736,9 +14748,12 @@
       right: -14px;
       width: 38px;
       height: 38px;
-      border: 0;
+      /* KD-3337: it overlaps the image's corner, so a see-through white circle with a white x vanished on a
+         light screenshot. A solid dark circle + white ring + shadow stays visible on any image colour. */
+      border: 2px solid rgba(255, 255, 255, .9);
       border-radius: 50%;
-      background: rgba(255, 255, 255, .16);
+      background: rgba(17, 17, 17, .88);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, .45);
       color: #fff;
       font-size: 24px;
       line-height: 38px;
@@ -14749,8 +14764,10 @@
       transition: background .15s
     }
 
-    .media-pv-close:hover {
-      background: rgba(255, 255, 255, .3)
+    .media-pv-close:hover,
+    .media-pv-close:focus-visible {
+      background: #000;
+      outline: none
     }
 
     .media-pv-nav button {
@@ -20115,7 +20132,8 @@
       </details>
 
       <!-- Bug tracking: Klavity Cloud (default) + pluggable connectors -->
-      <details class="drawer" id="settingsDrawer" data-view="tickets settings">
+      <!-- KD-3343: Settings only. It was also shown under the Tickets board ("Project settings - bug tracking"). -->
+      <details class="drawer" id="settingsDrawer" data-view="settings">
         <summary><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="18" height="18" viewBox="0 0 24 24"
             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
             aria-hidden="true">
@@ -22161,7 +22179,7 @@
         if (tl && tl.querySelector(".tg-evidence:not(.hide)")) return true   // reviewer reading evidence
         const single = $("ticketSingle")
         if (single && single.children.length) return true                    // a ticket detail is open
-        if (document.querySelector(".modal-bg.open, .modal-bg.show, .sm-ov.show, .upgrade-wall.show")) return true
+        if (document.querySelector(".modal-bg.open, .modal-bg.show:not(.mw-min), .sm-ov.show, .upgrade-wall.show")) return true   // KD-3209: a minimized test run no longer pauses the page
         const ae = document.activeElement
         if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return true
       } catch (e) { }
@@ -24384,7 +24402,8 @@
           function loadViewData(view) {
             if (!state || !state.active) return
             const admin = state.active.role === "admin"
-            // settingsDrawer (connectors + label-rules + labels) is shown in BOTH tickets and settings views.
+            // settingsDrawer (connectors + label-rules + labels) is shown in the settings view only (KD-3343); the tickets view
+            // still loads the same data for the board.
             const loadConnGroup = () => {
               _subOnce("connectors", () => loadConnectors(admin))
               _subOnce("labelRules", () => loadLabelRules(admin))
@@ -29679,7 +29698,12 @@
                     method: "DELETE",
                   }).catch(() => null)
                   const d = r ? await r.json().catch(() => ({})) : {}
-                  if (r && r.ok && d.ok) el.remove()
+                  if (r && r.ok && d.ok) {
+                    // KD-182: tell the owning timeline (buildTimelineSection) so it drops the comment from its data and
+                    // repaints — that's what updates the Comments tab count. Dispatched before remove() so it bubbles.
+                    el.dispatchEvent(new CustomEvent("klav:comment-deleted", { bubbles: true, detail: { id: item.id } }))
+                    el.remove()
+                  }
                   else { yesBtn.disabled = false; if (actionsEl) actionsEl.classList.remove("confirming"); alert(d.error || "Couldn't delete comment.") }
                 })
               }
@@ -29904,6 +29928,9 @@
             // #533: comments the user just posted this session, kept locally so a lagging/failed /timeline read
             // can never remove one that's already on screen. Merged (deduped by id) into every reload.
             const localComments = []
+            // KD-182: comments deleted this session; filtered out of every paint so a stale/in-flight /timeline read
+            // can't bring one back.
+            const deletedCommentIds = new Set()
             // Jira-style order toggle (Comments tab): newest first by default, remembered per browser. The last server read is kept so a
             // re-sort / optimistic post can repaint without another request.
             let cmtNewestFirst = true
@@ -29914,7 +29941,7 @@
             // by id and sorted oldest→newest. Shared by the optimistic append and the network reload paths.
             function paintTimeline(serverItems) {
               if (!listEl) return
-              const items = (serverItems || []).slice()
+              const items = (serverItems || []).filter(it => !(it && it.kind === "comment" && deletedCommentIds.has(String(it.id))))
               const seen = new Set(items.map(it => it && it.id != null ? String(it.id) : null).filter(Boolean))
               // Fold in locally-posted comments the server read hasn't returned yet (race / lag / failure).
               for (const c of localComments) {
@@ -29977,6 +30004,18 @@
             }
 
             reloadTimeline()
+
+            // KD-182: a deleted comment used to vanish from the list while the Comments tab count stayed the same
+            // (and a comment posted this session could reappear from localComments). Drop it from every source,
+            // forget the cached /timeline read, and repaint so the count is recomputed.
+            wrap.addEventListener("klav:comment-deleted", ev => {
+              const id = ev && ev.detail && ev.detail.id
+              if (id == null) return
+              deletedCommentIds.add(String(id))
+              for (let i = localComments.length - 1; i >= 0; i--) if (String(localComments[i].id) === String(id)) localComments.splice(i, 1)
+              if (typeof _tktReads !== "undefined") _tktReads.delete(String(ticketId) + "|timeline")
+              paintTimeline(_lastServerItems)
+            })
 
             // KD-217: images / videos on a comment. Picked with the Attach button, pasted into the box, or dropped on the form; kept as
             // chips until Comment is pressed (then sent as multipart with the text). Same limits as ticket attachments.
@@ -39823,13 +39862,20 @@
         <button class="mclose" id="drClose" aria-label="Close">&times;</button>
       </div>
       <div class="dr-body" id="drBody">
-        <div class="dr-trail-name" id="drName"></div>
-        <div class="dr-trail-url" id="drUrl"></div>
-        <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the
-          arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then
-          Activate to start scheduling this AutoSim.</p>
-        <div class="dr-journey" id="drJourney" data-testid="trail-journey"></div>
-        <div class="dr-steps" id="drSteps"></div>
+        <div class="dr-split">
+          <div class="dr-col dr-col-obj">
+            <div class="dr-trail-name" id="drName"></div>
+            <div class="dr-trail-url" id="drUrl"></div>
+            <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the
+              arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then
+              Activate to start scheduling this AutoSim.</p>
+            <div class="dr-journey" id="drJourney" data-testid="trail-journey" data-steps-target="drJourneySteps"></div>
+          </div>
+          <div class="dr-col dr-col-steps">
+            <div class="dr-journey-steps" id="drJourneySteps" data-testid="trail-journey-steps"></div>
+            <div class="dr-steps" id="drSteps"></div>
+          </div>
+        </div>
       </div>
       <div class="dr-foot">
         <button class="btn btn-indigo" id="drActivate">Activate AutoSim</button>
@@ -40189,7 +40235,7 @@
             }
             async function openDraftReview(trailId) {
               drState.trailId = trailId; var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
-              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""; if ($("drJourney")) $("drJourney").innerHTML = ""
+              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""; if ($("drJourney")) klavClearJourney($("drJourney"))
               $("drErr").textContent = ""; $("drErr").classList.add("hide")
               $("drVerifyMsg").textContent = ""; $("drVerifyMsg").style.color = ""
               $("drReverify").disabled = false; $("drReverify").innerHTML = "Re-verify"; drVerifying = false
@@ -41544,7 +41590,7 @@
               var acc = document.getElementById("ntAcc"); if (acc) acc.value = ctx.cred && ctx.cred !== "-" ? ctx.cred : ""
               ntBusy(false)
               document.getElementById("ntProgress").innerHTML = ""
-              document.getElementById("ntBg").classList.add("show")
+              ntRestoreSize(); document.getElementById("ntBg").classList.add("show")
             }
             // Cancel button: the only way to close the New AutoSim dialog. If an AutoSim is running, warn first —
             // closing stops it (otherwise it kept running unseen and blocked the next "Create AutoSim" with
@@ -41565,10 +41611,17 @@
               }
               closeNtDialog()
             }
+            // KD-3209: the run view can be minimized to a card (vendor/autosim-projects.js klavRunPane). The dialog
+            // always opens at full size, and closing it forgets the minimized state.
+            function ntRestoreSize() {
+              var bg = document.getElementById("ntBg"); bg.classList.remove("mw-min")
+              var m = bg.querySelector(".modal"); if (m) m.setAttribute("aria-modal", "true")
+            }
             function closeNtDialog() {
               ntPollGen++; ntRunningSessionId = null   // stop this dialog's poll loop
               if (typeof stopAuthorLive === "function") stopAuthorLive()
               ntBusy(false)
+              ntRestoreSize()
               document.getElementById("ntBg").classList.remove("show")
               // Back on the test case page → refresh so the new AutoSim shows up there.
               if (ntTestCaseId && window.klavAsp) window.klavAsp.refresh()
@@ -41674,6 +41727,9 @@
             }
             async function reattachActiveAuthorSession() {
               try {
+                // KD-3209 (refresh): a run started in the test case popup (vendor/autosim-projects.js) reopens there, not in this dialog.
+                if (document.readyState === "loading") await new Promise(function (res) { document.addEventListener("DOMContentLoaded", res, { once: true }) })
+                if (window.klavAspReattach && await window.klavAspReattach()) return
                 var r = await fetch("/api/trails/author/active" + projQ()); if (!r.ok) return
                 var s = await r.json(); if (!s || !s.id) return
                 document.getElementById("ntName").value = s.name || ""
@@ -41682,7 +41738,7 @@
                 document.getElementById("ntGo").disabled = true
                 var box = document.getElementById("ntProgress")
                 box.innerHTML = '<div class="nt-live">Reattaching to running AutoSim…</div>'
-                document.getElementById("ntBg").classList.add("show"); pollAuthor(s.id, box)
+                ntRestoreSize(); document.getElementById("ntBg").classList.add("show"); pollAuthor(s.id, box)
               } catch (e) { }
             }
 
@@ -41716,7 +41772,7 @@
               document.getElementById("ntGo").disabled = true
               var box = document.getElementById("ntProgress")
               box.innerHTML = '<div class="nt-live">Resuming AutoSim from checkpoint...</div>'
-              document.getElementById("ntBg").classList.add("show")
+              ntRestoreSize(); document.getElementById("ntBg").classList.add("show")
               loadResumableDrafts() // refresh the banner (this session is now running, not stalled)
               pollAuthor(rd.sessionId, box)
             }

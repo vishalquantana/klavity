@@ -32,6 +32,8 @@
     body.compact button.stop { flex: 1; padding: 8px 10px; font-size: 13px; }
     body.compact .col button:not(.stop) { padding: 8px 10px; }
     body.compact button.link { margin-top: 4px; }
+    /* The self-view would cover the controls in the small strip; "Expand" shows it again. */
+    body.compact [data-klavity-ui="camera-preview"] { display: none !important; }
   </style>
 </head>
 <body>

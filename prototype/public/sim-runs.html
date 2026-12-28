@@ -880,10 +880,31 @@ async function fetchFullRun(id) {
     return d.run || null;
   } catch (e) { return null; }
 }
+// KD-3104/2877: the screenshot and the same-URL diff only need ids the SLIM list row already has (screenshotId, run id), so they are
+// requested the moment a run is selected - in parallel with the full-run fetch - instead of after it. Each request is made once and shared.
+const shotFetches = {}, diffFetches = {};
+function shotUrlFor(sid) {
+  if (state.shotCache[sid]) return Promise.resolve(state.shotCache[sid]);
+  return shotFetches[sid] || (shotFetches[sid] = fetch("/api/screenshots/" + encodeURIComponent(sid))
+    .then(function (r) { return r.ok ? r.json() : null })
+    .then(function (d) { delete shotFetches[sid]; var u = d && d.url; if (u) state.shotCache[sid] = u; return u || null })
+    .catch(function () { delete shotFetches[sid]; return null }));
+}
+function diffFor(id) {
+  return diffFetches[id] || (diffFetches[id] = fetch("/api/sims/runs/" + encodeURIComponent(id) + "/diff")
+    .then(function (r) { return r.ok ? r.json() : null })
+    .then(function (d) { if (!d) delete diffFetches[id]; return d })
+    .catch(function () { delete diffFetches[id]; return null }));
+}
+function prefetchRunExtras(run) {
+  if (run.screenshotId && !/^no-s3-/.test(run.screenshotId)) shotUrlFor(run.screenshotId);
+  diffFor(run.id);
+}
 function showRun(run) {
   if (!run || !run.slim || run.status === "error") { renderDetails(run); return; }   // an error run has everything it shows in the slim row
   if (fullRuns[run.id]) { renderDetails(fullRuns[run.id]); return; }
   $("detailsPane").innerHTML = '<div class="details-card"><div class="empty-state"><p>Loading run…</p></div></div>';
+  prefetchRunExtras(run);
   fetchFullRun(run.id).then(function (full) {
     if (state.selectedRunId !== run.id) return;   // the user moved on
     if (full) { fullRuns[run.id] = full; renderDetails(full); return; }
@@ -1114,14 +1135,7 @@ async function renderScreenshot(run) {
   if (!sid || /^no-s3-/.test(sid)) { host.innerHTML = ""; return; }
   host.innerHTML = `<div class="shot-label">${window.kicon('image', {size: 13})} What the Sims saw</div><div class="shot-frame"><div class="shot-loading">Loading screenshot…</div></div>`;
   try {
-    let url = state.shotCache[sid];
-    if (!url) {
-      const r = await fetch("/api/screenshots/" + encodeURIComponent(sid));
-      if (!r.ok) { host.innerHTML = ""; return; }
-      const d = await r.json();
-      url = d.url;
-      if (url) state.shotCache[sid] = url;
-    }
+    const url = await shotUrlFor(sid);
     if (!url) { host.innerHTML = ""; return; }
     // Only render if this run is still the selected one (avoid races on fast switching).
     if (state.selectedRunId !== run.id) return;
@@ -1139,9 +1153,9 @@ async function renderDiff(run) {
   host.innerHTML = "";
   if (run.status === "error") return;
   try {
-    const r = await fetch("/api/sims/runs/" + encodeURIComponent(run.id) + "/diff");
-    if (!r.ok) return;
-    const d = await r.json();
+    const d = await diffFor(run.id);
+    delete diffFetches[run.id];   // shared only between the early prefetch and this render; a later re-select asks again
+    if (!d) return;
     if (state.selectedRunId !== run.id) return;
     const diff = d.diff || {};
     if (!diff.hasPrevious) {

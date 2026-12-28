@@ -40,6 +40,23 @@ export interface AutosimProject {
   groupCount: number; testCaseCount: number; trailCount: number
   /** F-01: steps every test case in this project starts with (e.g. log in, security code, choose company). "" = none. */
   setupSteps: string
+  /** Per-workspace module number in creation order, shown as MOD-001. Never reused: deleting a
+   *  module leaves every other number unchanged. 0 only if the seq migration has not run yet. */
+  seq: number
+  /** Modules board: Test Accounts (credentials) this module's AutoSims log in with. */
+  credentialCount: number
+  /** Finished Walks (green/amber/red) of this module's AutoSims, and how many of those were green. */
+  runsFinished: number; runsPassed: number
+  /** Walks in flight right now: queued, running, paused or resuming. */
+  runsActive: number
+  /** Walks started in the last 24 hours (finished or not). */
+  runsToday: number
+  /** Test cases bucketed by the verdict of their most recent FINISHED Walk. A test case that has
+   *  never finished a Walk is in none of these three, so they need not add up to testCaseCount. */
+  testCasesPassing: number; testCasesFailing: number; testCasesFlaky: number
+  /** Distinct hosts this module's test cases start on, for the Env filter. Only
+   *  {@link listAutosimProjects} fills this; every other reader gets []. */
+  envs: string[]
 }
 export interface TestCaseGroup { id: string; autosimProjectId: string; name: string; description: string; createdAt: number; updatedAt: number }
 export interface TestCase {
@@ -58,23 +75,61 @@ export interface TestCase {
   category: TestCaseCategory
   /** Named values the steps use as {{name}} (constant, or generated per run). */
   params: TestParam[]
+  /** Stable per-module number behind the "#TC-001" the list shows. 0 = not numbered yet.
+   *  Assigned on insert as MAX+1: an existing test case's number never changes, and a deleted
+   *  number stays retired while a higher one exists. Deleting the NEWEST frees its number for
+   *  the next create — the one case where a number can be seen twice over time. */
+  seq: number
+  /** Finished AutoSim runs of this test case (green/amber/red), and how many of those passed.
+   *  Together they are the list's pass rate; finished = 0 means "never run", not "0% pass". */
+  runsFinished: number
+  runsPassed: number
+  /** When this test case last started a run, for the list's "16m ago". null = never run. */
+  lastRunAt: number | null
 }
 export interface LinkedTrail { id: string; name: string; status: string; baseUrl: string; testCaseId: string | null; updatedAt: number }
 
 const s = (v: any) => (v == null ? "" : String(v))
 const now = () => Date.now()
 
+// Walks of every AutoSim in the module, filtered by `cond`. 'green' | 'amber' | 'red' are the
+// finished verdicts; 'queued' | 'running' | 'paused' | 'resuming' are still in flight.
+const RUNS_WHERE = (cond: string) => `(SELECT COUNT(*) FROM trail_runs tr
+    JOIN trails r ON r.id=tr.trail_id AND r.project_id=tr.project_id
+    WHERE tr.project_id=p.project_id AND r.autosim_project_id=p.id AND ${cond})`
+// Test cases whose MOST RECENT finished Walk ended on `verdict`. A test case that has never finished
+// one matches no verdict, so these three counts can total less than the module's test case count.
+const TC_VERDICT = (verdict: string) => `(SELECT COUNT(*) FROM autosim_test_cases t
+    WHERE t.project_id=p.project_id AND t.autosim_project_id=p.id
+      AND (SELECT tr.status FROM trail_runs tr
+             JOIN trails r ON r.id=tr.trail_id AND r.project_id=tr.project_id
+             WHERE tr.project_id=t.project_id AND r.test_case_id=t.id AND tr.status IN ('green','amber','red')
+             ORDER BY tr.started_at DESC LIMIT 1)='${verdict}')`
+
 const PROJECT_SELECT = `SELECT p.*,
   (SELECT COUNT(*) FROM autosim_test_case_groups g WHERE g.project_id=p.project_id AND g.autosim_project_id=p.id) AS group_count,
   (SELECT COUNT(*) FROM autosim_test_cases t WHERE t.project_id=p.project_id AND t.autosim_project_id=p.id) AS tc_count,
-  (SELECT COUNT(*) FROM trails r WHERE r.project_id=p.project_id AND r.autosim_project_id=p.id AND r.status!='archived') AS trail_count
+  (SELECT COUNT(*) FROM trails r WHERE r.project_id=p.project_id AND r.autosim_project_id=p.id AND r.status!='archived') AS trail_count,
+  (SELECT COUNT(*) FROM test_accounts a WHERE a.project_id=p.project_id AND a.autosim_project_id=p.id) AS cred_count,
+  ${RUNS_WHERE("tr.status IN ('green','amber','red')")} AS runs_finished,
+  ${RUNS_WHERE("tr.status='green'")} AS runs_passed,
+  ${RUNS_WHERE("tr.status IN ('queued','running','paused','resuming')")} AS runs_active,
+  ${RUNS_WHERE("tr.started_at > (CAST(strftime('%s','now') AS INTEGER)*1000 - 86400000)")} AS runs_today,
+  ${TC_VERDICT("green")} AS tc_passing,
+  ${TC_VERDICT("red")} AS tc_failing,
+  ${TC_VERDICT("amber")} AS tc_flaky
   FROM autosim_projects p`
 
 const rowToProject = (r: any): AutosimProject => ({
   id: s(r.id), name: s(r.name), description: s(r.description),
   createdBy: r.created_by ? s(r.created_by) : null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
   groupCount: Number(r.group_count || 0), testCaseCount: Number(r.tc_count || 0), trailCount: Number(r.trail_count || 0),
-  setupSteps: s(r.setup_steps),
+  setupSteps: s(r.setup_steps), seq: Number(r.seq || 0),
+  credentialCount: Number(r.cred_count || 0),
+  runsFinished: Number(r.runs_finished || 0), runsPassed: Number(r.runs_passed || 0),
+  runsActive: Number(r.runs_active || 0), runsToday: Number(r.runs_today || 0),
+  testCasesPassing: Number(r.tc_passing || 0), testCasesFailing: Number(r.tc_failing || 0), testCasesFlaky: Number(r.tc_flaky || 0),
+  envs: [],
 })
 const rowToGroup = (r: any): TestCaseGroup => ({
   id: s(r.id), autosimProjectId: s(r.autosim_project_id), name: s(r.name), description: s(r.description),
@@ -91,6 +146,9 @@ const rowToTestCase = (r: any): TestCase => ({
   requirementId: r.requirement_id ? s(r.requirement_id) : null,
   category: (TEST_CASE_CATEGORIES.includes(r.category) ? r.category : "functional") as TestCaseCategory,
   params: paramsFromJson(r.params_json),
+  seq: Number(r.seq || 0),
+  runsFinished: Number(r.runs_finished || 0), runsPassed: Number(r.runs_passed || 0),
+  lastRunAt: r.last_run_at == null ? null : Number(r.last_run_at),
 })
 const rowToTrail = (r: any): LinkedTrail => ({
   id: s(r.id), name: s(r.name), status: s(r.status), baseUrl: s(r.base_url),
@@ -101,9 +159,34 @@ const rowToTrail = (r: any): LinkedTrail => ({
 
 // ponytail: returns all rows; the UI searches/paginates client-side. Add LIMIT/OFFSET + q here if a
 // single Klavity project ever holds thousands of AutoSim projects.
+/** Host of a test case's start URL, for the Modules board's Env filter. "" when there is no usable
+ *  host — a blank, a relative path, or anything URL() will not parse. Never throws. */
+export function startUrlHost(url: string | null | undefined): string {
+  const raw = String(url ?? "").trim()
+  if (!raw) return ""
+  try { return new URL(raw).hostname.toLowerCase() } catch { return "" }
+}
+
 export async function listAutosimProjects(projectId: string): Promise<AutosimProject[]> {
-  const r = await db!.execute({ sql: `${PROJECT_SELECT} WHERE p.project_id=? ORDER BY p.updated_at DESC`, args: [projectId] })
-  return r.rows.map(rowToProject)
+  const [r, u] = await db!.batch([
+    { sql: `${PROJECT_SELECT} WHERE p.project_id=? ORDER BY p.updated_at DESC`, args: [projectId] },
+    // One pass over the project's test cases, so the Env filter costs a single extra read rather than
+    // a correlated subquery per module. Hosts are grouped in TS: SQLite has no URL parser.
+    { sql: `SELECT autosim_project_id, start_url FROM autosim_test_cases WHERE project_id=? AND start_url IS NOT NULL AND start_url<>''`, args: [projectId] },
+  ], "read")
+  const byProject = new Map<string, Set<string>>()
+  for (const row of u.rows as any[]) {
+    const host = startUrlHost(row.start_url)
+    if (!host) continue
+    const key = s(row.autosim_project_id)
+    if (!byProject.has(key)) byProject.set(key, new Set())
+    byProject.get(key)!.add(host)
+  }
+  return r.rows.map((row) => {
+    const p = rowToProject(row)
+    p.envs = [...(byProject.get(p.id) ?? [])].sort()
+    return p
+  })
 }
 
 export async function getAutosimProject(projectId: string, id: string): Promise<AutosimProject | null> {
@@ -114,8 +197,9 @@ export async function getAutosimProject(projectId: string, id: string): Promise<
 export async function createAutosimProject(projectId: string, input: { name: string; description?: string; createdBy?: string }): Promise<string> {
   const id = "asp_" + crypto.randomUUID(); const t = now()
   await db!.execute({
-    sql: `INSERT INTO autosim_projects (id,project_id,name,description,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`,
-    args: [id, projectId, input.name, input.description ?? "", input.createdBy ?? null, t, t],
+    sql: `INSERT INTO autosim_projects (id,project_id,name,description,created_by,created_at,updated_at,seq)
+          VALUES (?,?,?,?,?,?,?,(SELECT COALESCE(MAX(seq),0)+1 FROM autosim_projects WHERE project_id=?))`,
+    args: [id, projectId, input.name, input.description ?? "", input.createdBy ?? null, t, t, projectId],
   })
   return id
 }
@@ -188,7 +272,18 @@ export async function deleteGroup(projectId: string, apId: string, id: string): 
 
 // ── Test cases ──────────────────────────────────────────────────────────────────────────────────
 
-const TC_SELECT = `SELECT t.*, (SELECT COUNT(*) FROM trails r WHERE r.project_id=t.project_id AND r.test_case_id=t.id AND r.status!='archived') AS trail_count FROM autosim_test_cases t`
+/** The runs of one test case, as a correlated subquery over `t`. Verdicts live on trail_runs;
+ *  the trail is only the join back to the test case. */
+const TC_RUNS = (cols: string, cond: string) => `(SELECT ${cols} FROM trail_runs tr
+    JOIN trails r2 ON r2.id=tr.trail_id AND r2.project_id=tr.project_id
+    WHERE tr.project_id=t.project_id AND r2.test_case_id=t.id${cond ? ` AND ${cond}` : ""})`
+
+const TC_SELECT = `SELECT t.*,
+  (SELECT COUNT(*) FROM trails r WHERE r.project_id=t.project_id AND r.test_case_id=t.id AND r.status!='archived') AS trail_count,
+  ${TC_RUNS("COUNT(*)", "tr.status IN ('green','amber','red')")} AS runs_finished,
+  ${TC_RUNS("COUNT(*)", "tr.status='green'")} AS runs_passed,
+  ${TC_RUNS("MAX(tr.started_at)", "")} AS last_run_at
+  FROM autosim_test_cases t`
 
 export async function getTestCase(projectId: string, id: string): Promise<TestCase | null> {
   const r = await db!.execute({ sql: `${TC_SELECT} WHERE t.project_id=? AND t.id=?`, args: [projectId, id] })
@@ -198,8 +293,10 @@ export async function getTestCase(projectId: string, id: string): Promise<TestCa
 export async function createTestCase(projectId: string, apId: string, input: { name: string; description?: string; groupId?: string | null; status?: TestCaseStatus; testAccountId?: string | null; startUrl?: string | null; preconditions?: string; expectedResult?: string; requirementId?: string | null; category?: TestCaseCategory; params?: TestParam[]; createdBy?: string }): Promise<string> {
   const id = "atc_" + crypto.randomUUID(); const t = now()
   await db!.execute({
-    sql: `INSERT INTO autosim_test_cases (id,project_id,autosim_project_id,group_id,name,description,status,test_account_id,start_url,preconditions,expected_result,requirement_id,category,params_json,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    args: [id, projectId, apId, input.groupId ?? null, input.name, input.description ?? "", input.status ?? "active", input.testAccountId ?? null, input.startUrl ?? null, input.preconditions ?? "", input.expectedResult ?? "", input.requirementId ?? null, input.category ?? "functional", input.params?.length ? JSON.stringify(input.params) : null, input.createdBy ?? null, t, t],
+    // seq is MAX+1 inside the INSERT, so two concurrent creates cannot be handed the same number.
+    sql: `INSERT INTO autosim_test_cases (id,project_id,autosim_project_id,group_id,name,description,status,test_account_id,start_url,preconditions,expected_result,requirement_id,category,params_json,created_by,created_at,updated_at,seq)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(seq),0)+1 FROM autosim_test_cases WHERE project_id=? AND autosim_project_id=?))`,
+    args: [id, projectId, apId, input.groupId ?? null, input.name, input.description ?? "", input.status ?? "active", input.testAccountId ?? null, input.startUrl ?? null, input.preconditions ?? "", input.expectedResult ?? "", input.requirementId ?? null, input.category ?? "functional", input.params?.length ? JSON.stringify(input.params) : null, input.createdBy ?? null, t, t, projectId, apId],
   })
   await touchProject(projectId, apId)
   return id

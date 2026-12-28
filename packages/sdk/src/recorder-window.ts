@@ -81,6 +81,14 @@ function setCompact(on: boolean) {
   try { window.resizeTo(size.w, size.h) } catch { /* browser refused — layout still adapts */ }
   if (phase === 'recording' || phase === 'paused') render()
 }
+// Chrome's share dialog is ~760x670 and is squeezed or clipped in a smaller window (a reused window keeps its old
+// size, so the opener's size alone is not enough). Grow around the current centre; sendBehindApp() shrinks it again.
+const SHARE_DIALOG_SIZE = { w: 1000, h: 820 }
+function fitShareDialog() {
+  const dw = SHARE_DIALOG_SIZE.w - window.outerWidth, dh = SHARE_DIALOG_SIZE.h - window.outerHeight
+  if (dw <= 0 && dh <= 0) return
+  try { window.resizeTo(Math.max(window.outerWidth, SHARE_DIALOG_SIZE.w), Math.max(window.outerHeight, SHARE_DIALOG_SIZE.h)); window.moveBy(-Math.max(0, dw) / 2, -Math.max(0, dh) / 2) } catch { /* refused — the dialog is just tighter */ }
+}
 function sendBehindApp() {
   setCompact(true)
   try { opener?.focus() } catch { /* cross-window focus is best-effort; Conditional Focus is the main path */ }
@@ -100,7 +108,21 @@ function beat() {
   if (state === 'recording' || state === 'paused' || state === 'finishing') resendUnacked()
 }
 
+// Camera/mic already chosen on the reporter's page (record-bridge `choice`): this window only records.
+const chosen = params.get('go') === '1' ? { wantCamera: params.get('cam') === '1', wantMic: params.get('mic') === '1' } : null
+
 function render() {
+  if (phase === 'consent' && chosen) {
+    app.innerHTML =
+      `<h1>Pick the tab to record</h1>` +
+      `<p class="for">For <b>${esc(host)}</b></p>` +
+      `<div class="row"><button class="primary" id="start">Choose what to share</button><button id="cancel">Cancel</button></div>` +
+      `<p class="tip">Choose <b>Chrome Tab</b> and pick <b>the tab you are reporting on</b>.</p>` +
+      `<div id="hint" class="small"></div>`
+    ;(document.getElementById('start') as HTMLButtonElement).onclick = () => void begin()
+    ;(document.getElementById('cancel') as HTMLButtonElement).onclick = () => { post({ kind: 'cancel' }); window.close() }
+    return
+  }
   if (phase === 'consent') {
     app.innerHTML =
       `<h1>Record a walkthrough</h1>` +
@@ -163,9 +185,12 @@ function showError(text: string) {
 }
 
 async function begin() {
-  const wantCamera = (document.getElementById('cam') as HTMLInputElement).checked
-  const wantMic = (document.getElementById('mic') as HTMLInputElement).checked
+  const { wantCamera, wantMic } = chosen ?? {
+    wantCamera: (document.getElementById('cam') as HTMLInputElement).checked,
+    wantMic: (document.getElementById('mic') as HTMLInputElement).checked,
+  }
   let fallback: string | null = null
+  fitShareDialog()
   try {
     controller = await startRecording({
       wantCamera, wantMic,
@@ -180,10 +205,12 @@ async function begin() {
         if (s === 'recording' || s === 'paused') { phase = s; render(); beat() }
       },
     })
-  } catch {
+  } catch (e) {
     // Reporter dismissed the share picker — stay on the consent panel so they can retry or cancel.
     controller = null
-    const h = document.getElementById('hint'); if (h) h.textContent = 'Screen sharing was not started. Click Start recording to try again.'
+    try { window.resizeTo(FULL_SIZE.w, FULL_SIZE.h) } catch { /* no-op */ }
+    const h = document.getElementById('hint'); if (h) h.textContent = (chosen ? 'Screen sharing was not started. Click Choose what to share to try again.' : 'Screen sharing was not started. Click Start recording to try again.')
+      + (e instanceof Error && e.name !== 'NotAllowedError' ? ` (${e.name}: ${e.message})` : '')
     return
   }
   if (phase !== 'recording' && phase !== 'paused') { phase = 'recording'; render() }
@@ -271,4 +298,7 @@ if (!session || !targetOrigin || !opener) {
   render()
   heartbeat = setInterval(beat, 500)
   beat()
+  // Camera/mic were already chosen on the page: open the share dialog right away. If it is refused or cancelled,
+  // the one-button panel above lets the reporter try again (the click also satisfies browsers that need one).
+  if (chosen) void begin()
 }
