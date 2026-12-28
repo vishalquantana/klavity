@@ -113,7 +113,7 @@ import { buildAssertUserPrompt } from "./lib/assertion-spec"
 import { judgeWalk } from "./lib/trails-judge"
 import { normalizeGeneratedCore } from "./lib/persona-core"
 import { splitDashboardCss } from "./lib/dashboard-css"
-import { contentHash, extractInlineAssets, IMMUTABLE, type PageAsset } from "./lib/page-assets"
+import { contentHash, extractInlineAssets, IMMUTABLE, minifyJs, type PageAsset } from "./lib/page-assets"
 import { attachmentThumb } from "./lib/attachment-thumb"
 import { readCacheEnabled } from "./lib/read-cache"
 import { WEEK_MS as TRUST_REPORT_WEEK_MS, sendTrustReport, type TrustReportDeps } from "./lib/trust-report"
@@ -1731,6 +1731,17 @@ const VERSIONED_STATIC: Record<string, string> = {
   "/vendor/driver.css": PUB, "/vendor/driver.min.js": PUB, "/vendor/autosims-copy.js": PUB, "/vendor/autosim-projects.js": PUB,
 }
 const _staticHash = new Map<string, string>()
+// KD-3279 (BUG-11): a public script served whitespace/comment-minified, re-minified only when the file changes.
+const _minJs = new Map<string, { mtime: number; body: string }>()
+async function minifiedPublicJs(path: string): Promise<string> {
+  const f = Bun.file(PUB + path)
+  const mtime = f.lastModified
+  const hit = _minJs.get(path)
+  if (hit && hit.mtime === mtime) return hit.body
+  const body = minifyJs(await f.text())
+  _minJs.set(path, { mtime, body })
+  return body
+}
 async function staticHash(path: string): Promise<string> {
   let h = _staticHash.get(path)
   if (!h || PAGES_LIVE) _staticHash.set(path, (h = contentHash(await Bun.file(VERSIONED_STATIC[path] + path).arrayBuffer())))
@@ -4388,7 +4399,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
   // throws "kicon is not defined".
   if (req.method === "GET" && path === "/icons.generated.js") return new Response(Bun.file(PUB + "/icons.generated.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" } })
   // KD-3089: stops browser Back from crossing a project switch (loaded first in <head> of every project-scoped page).
-  if (req.method === "GET" && path === "/autosim-clarify.js") return new Response(Bun.file(PUB + "/autosim-clarify.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } })
+  if (req.method === "GET" && path === "/autosim-clarify.js") return new Response(await minifiedPublicJs("/autosim-clarify.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } })
   if (req.method === "GET" && path === "/project-history.js") return new Response(Bun.file(PUB + "/project-history.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } })
   // ── self-hosted fonts (replaces Google Fonts CDN; same-origin under default-src 'self') ──
   if (req.method === "GET" && path === "/fonts/fonts.css") return new Response(Bun.file(SITE + "/fonts/fonts.css"), { headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } })
