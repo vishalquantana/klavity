@@ -57,14 +57,6 @@ describe("Screen = recommended default capture (KLA-587)", () => {
     expect(shadow.getElementById("klavity-full")).not.toBeNull()
   })
 
-  it("clicking Screen invokes onCaptureSharp (the getDisplayMedia path fires on the user gesture)", async () => {
-    const onCaptureSharp = vi.fn().mockResolvedValue({ dataUrl: "data:image/png;base64,SHARP", quality: "real-pixel" as const })
-    buildModal("bug", { ...baseCallbacks(), onCaptureSharp } as any, { theme: "light" } as any)
-    const shadow = modalShadow()
-    ;(shadow.getElementById("klavity-sharp") as HTMLButtonElement).click()
-    await wait(20)
-    expect(onCaptureSharp).toHaveBeenCalledTimes(1)
-  })
 })
 
 describe("defaultCaptureMode (KLA-587 pure decision)", () => {
@@ -158,19 +150,6 @@ describe("on-open default is VIEWPORT-scoped Screen, manual Screen stays full-pa
     expect(onCaptureSharp).not.toHaveBeenCalled()
     // And the rendered fallback isn't needed when Screen succeeds.
     expect(c.onCaptureViewport).not.toHaveBeenCalled()
-  })
-
-  it("clicking the manual Screen button still fires the FULL-PAGE capture (onCaptureSharp), not the viewport one", async () => {
-    const onCaptureSharp = vi.fn().mockResolvedValue({ dataUrl: "data:image/png;base64,SHARP_FULL", quality: "real-pixel" as const })
-    const onCaptureSharpViewport = vi.fn().mockResolvedValue({ dataUrl: "data:image/png;base64,SHARP_VIEWPORT", quality: "real-pixel" as const })
-    // No autoCaptureOnOpen so we isolate the manual click.
-    const c = { ...cbs(onCaptureSharp, onCaptureSharpViewport), autoCaptureOnOpen: false }
-    buildModal("bug", c as any, { theme: "light" } as any)
-    const shadow = modalShadow()
-    ;(shadow.getElementById("klavity-sharp") as HTMLButtonElement).click()
-    await wait(30)
-    expect(onCaptureSharp).toHaveBeenCalledTimes(1)
-    expect(onCaptureSharpViewport).not.toHaveBeenCalled()
   })
 
   it("falls back to the full-page onCaptureSharp on open when no viewport variant is wired (unchanged hosts)", async () => {

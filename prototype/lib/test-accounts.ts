@@ -110,6 +110,22 @@ export async function getTestAccountByName(projectId: string, name: string): Pro
   return r.rows.length ? row2acc(r.rows[0]) : null
 }
 
+/**
+ * KD-3297: find the login a run asked for. `ref` is normally the lookup key (`name`), but a page may send the Reference
+ * name exactly as the user typed it ("New Test" is saved under the key "new-test", "-2" on a clash), which used to fail
+ * the run with "unknown test account". Key first; otherwise the login whose Reference name matches (case and outer
+ * spaces ignored), the newest one if several do - that is the login just entered.
+ */
+export async function resolveTestAccountRef(projectId: string, ref: string): Promise<TestAccount | null> {
+  const raw = String(ref ?? "").trim()
+  if (!raw) return null
+  const byKey = await getTestAccountByName(projectId, raw)
+  if (byKey) return byKey
+  const want = raw.toLowerCase()
+  const byLabel = (await listTestAccounts(projectId)).filter((a) => String(a.displayName || "").trim().toLowerCase() === want)
+  return byLabel.length ? byLabel[byLabel.length - 1] : null   // listTestAccounts is oldest first
+}
+
 export interface TestAccountSecret {
   loginEmail: string
   authShape: AuthShape

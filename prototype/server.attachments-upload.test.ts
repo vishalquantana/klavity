@@ -332,12 +332,58 @@ test("plain JSON comments still work exactly as before (older clients, the v1 AP
   const c: any = ((await r.json()) as any).comment
   expect(c.body).toBe("just text"); expect(c.attachments).toEqual([])
 })
-test("only images and videos are accepted on a comment; nothing is uploaded when one file is refused", async () => {
+const doc = (name: string, size = 900, type = "application/pdf") => new File([new Uint8Array(size).fill(1)], name, { type })
+
+test("KD-3325: a PDF is accepted on a comment and stored with a signed link", async () => {
   const id = await newTicket(); puts = 0
-  const pdf = new File([new Uint8Array(900).fill(1)], "doc.pdf", { type: "application/pdf" })
-  const r = await cForm(id, "x", [file("fine.png", 700), pdf])
+  const r = await cForm(id, "the walk report", [doc("klavity-walk-walk3fb.pdf", 1200)])
+  expect(r.status).toBe(201)
+  const c: any = ((await r.json()) as any).comment
+  expect(c.body).toBe("the walk report")
+  expect(c.attachments.length).toBe(1)
+  expect(c.attachments[0].filename).toBe("klavity-walk-walk3fb.pdf")
+  expect(c.attachments[0].contentType).toBe("application/pdf")
+  expect(String(c.attachments[0].url || "")).toContain("http")
+  expect(puts).toBe(1)
+})
+test("KD-3325: ANY file type is accepted on a comment — the allowlist is gone", async () => {
+  // Spreadsheets, Word, plain text, archives and an unknown extension all ride the same endpoint, exactly as
+  // they already did on a ticket attachment. This is the whole point of the ticket.
+  const id = await newTicket(); puts = 0
+  const r = await cForm(id, "everything", [
+    doc("sheet.xlsx", 800, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    doc("spec.docx", 800, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    doc("notes.txt", 300, "text/plain"),
+    doc("bundle.zip", 900, "application/zip"),
+    doc("mystery.bin", 400, ""),
+  ])
+  expect(r.status).toBe(201)
+  const atts = (((await r.json()) as any).comment).attachments
+  expect(atts.length).toBe(5)
+  expect(atts.map((a: any) => a.filename)).toEqual(["sheet.xlsx", "spec.docx", "notes.txt", "bundle.zip", "mystery.bin"])
+  expect(puts).toBe(5)
+})
+test("KD-3325: a file the browser did not name is stored as its real type, not an opaque blob", async () => {
+  const id = await newTicket(); puts = 0
+  const r = await cForm(id, "x", [doc("report.pdf", 700, ""), doc("rows.csv", 300, "")])
+  expect(r.status).toBe(201)
+  const atts = (((await r.json()) as any).comment).attachments
+  expect(atts[0].contentType).toBe("application/pdf")
+  expect(atts[1].contentType).toBe("text/csv")
+})
+test("KD-3325: a non-video file is capped at 8 MB, not on the 100 MB video tier", async () => {
+  // The cap line is keyed off the VIDEO predicate. It used to read `isImage(f) ? screenshot : video`, i.e.
+  // "not an image" meant "is a video" — dropping the type gate without this would have put every PDF on 100 MB.
+  const id = await newTicket(); puts = 0
+  const big = await cForm(id, "x", [doc("huge.pdf", 9 * 1024 * 1024)])
+  expect(big.status).toBe(400)
+  expect(String(((await big.json()) as any).error)).toContain("huge.pdf")
+  expect(puts).toBe(0)
+})
+test("KD-3325: size is still all-or-nothing — one oversized file uploads none of them", async () => {
+  const id = await newTicket(); puts = 0
+  const r = await cForm(id, "x", [file("fine.png", 700), doc("huge.pdf", 9 * 1024 * 1024)])
   expect(r.status).toBe(400)
-  expect(String(((await r.json()) as any).error)).toContain("doc.pdf")
   expect(puts).toBe(0)
   expect((await cList(id)).length).toBe(0)
 })

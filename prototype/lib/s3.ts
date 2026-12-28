@@ -423,9 +423,25 @@ export async function uploadScreenshot(bytes: ArrayBuffer | Uint8Array, contentT
 
 // Presigned, time-limited GET URL for a PRIVATE object (Sim/live-review screenshots, §5d). The caller
 // is responsible for membership-checking before handing this out. expiresInSec defaults to 10 minutes.
-export function presignGet(key: string, expiresInSec = 600): string {
+// KD-3277: `filename` bakes `response-content-disposition: inline; filename=…` into the signed URL so S3 answers with it.
+// The native <video> player's 3-dot "Download" ignores the page's <a download> and names the file from the response header /
+// URL tail (our random-UUID storage key) — this gives it the real name. `inline` keeps in-page playback working.
+export function contentDispositionInline(filename: string): string {
+  const clean = String(filename).replace(/[\r\n"\\]/g, '_').replace(/[^\x20-\x7E]/g, '_')
+  return `inline; filename="${clean}"; filename*=UTF-8''${encodeURIComponent(String(filename).replace(/[\r\n]/g, ' '))}`
+}
+// KD-3277: replay (AutoSims run recording) download name = <testcase_name>_<UUID>.webm. UUID is the one inside the storage key
+// (`<folder>/recordings/<ts>-<uuid>.webm`); falls back to `fallbackId` (the runId) when the key has none.
+export function recordingDownloadName(testcaseName: string | null | undefined, storageKey: string | null | undefined, fallbackId: string): string {
+  const base = String(testcaseName || '').replace(/[\\\/:*?"<>|\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'recording'
+  const m = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.[A-Za-z0-9]{1,8}$/i.exec(String(storageKey || ''))
+  return `${base}_${m ? m[1] : fallbackId}.webm`
+}
+export function presignGet(key: string, expiresInSec = 600, filename?: string): string {
   if (!s3Configured()) {
     return key.startsWith('/') ? key : '/' + key
   }
-  return getClient().presign(key, { method: 'GET', expiresIn: expiresInSec })
+  const opts: Record<string, unknown> = { method: 'GET', expiresIn: expiresInSec }
+  if (filename) opts.contentDisposition = contentDispositionInline(filename)
+  return getClient().presign(key, opts as any)
 }

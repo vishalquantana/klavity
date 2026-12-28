@@ -45,7 +45,7 @@ describe("default viewport auto-capture (KLA-556)", () => {
     expect(onCaptureFull).not.toHaveBeenCalled()
   })
 
-  it("auto-open where the viewport render is BLANK: seeds NO white shot, shows the steer-to-Snap empty state", async () => {
+  it("auto-open where the viewport render is BLANK: seeds NO white shot, shows the steer-to-Share-tab empty state", async () => {
     // A declined tab-share / unrenderable page → the DOM render comes back blank (white). The composer must
     // NOT seed that useless white image; it leaves the hero empty and swaps in copy steering to Snap.
     const onCaptureViewport = vi.fn().mockResolvedValue({ dataUrl: "data:image/png;base64,WHITE", quality: "rendered" as const, blank: true })
@@ -69,9 +69,9 @@ describe("default viewport auto-capture (KLA-556)", () => {
 
     // No white thumbnail seeded into the strip…
     expect(shadow.querySelectorAll(".klavity-thumb").length).toBe(0)
-    // …and the empty-state copy now steers the reporter to Snap.
+    // …and the empty-state copy steers to sharing the tab (KD-3151: Snap draws the page, so it would be blank too).
     const empty = shadow.getElementById("klavity-hero-empty-txt")
-    expect((empty?.textContent || "").toLowerCase()).toContain("snap")
+    expect((empty?.textContent || "").toLowerCase()).toContain("share your tab")
   })
 
   it("auto-open with a NON-blank viewport render still seeds the shot (no false empty state)", async () => {

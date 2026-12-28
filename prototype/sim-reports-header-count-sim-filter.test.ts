@@ -23,7 +23,7 @@ const filters = extractFn(HTML, "function renderTriageFilters()")
 test("renderTriageFilters derives header/sentiment counts from a Sim-filtered list, not the raw unfiltered one", () => {
   expect(filters).toContain('const all = _triageSim === "all" ? rawAll : rawAll.filter(t => tgSimKey(t) === _triageSim)')
   // the header count and the sentiment-chip counts both read off that Sim-filtered `all`
-  expect(filters).toContain('hdrCount.textContent = String(all.length)')
+  expect(filters).toContain('hdrCount.textContent = String(all.length + (_triageSim === "all" ? tgUnloadedTotal() : 0))')
   expect(filters).toContain('const sentCount = (key) => all.filter(t => {')
 })
 

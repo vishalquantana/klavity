@@ -220,6 +220,19 @@ target="$(git rev-parse origin/master)"
 if [ "$previous" = "$target" ]; then
   exit 0
 fi
+# A commit that touches ONLY blog content (the daily auto-published post) is served straight from disk: update the checkout and stop -
+# no bun install, no slot flip, no drain of running AutoSim work. Any other changed path deploys as usual. If the helper is missing
+# or git can't tell, fall through to a normal deploy.
+BLOG_ONLY_HELPER="$(dirname "${BASH_SOURCE[0]}")/blog-only-change.sh"
+if [ -f "$BLOG_ONLY_HELPER" ]; then
+  # shellcheck source=/dev/null
+  . "$BLOG_ONLY_HELPER"
+  if only_blog_content_changed "$previous" "$target"; then
+    git reset -q --hard origin/master
+    log "blog-only change ${target:0:12} from ${previous:0:12} - checkout updated, no restart needed"
+    exit 0
+  fi
+fi
 log "deploying origin/master ${target:0:12} from ${previous:0:12}"
 
 git reset -q --hard origin/master

@@ -28,6 +28,7 @@ function harness() {
     swrSection: async (_k: string, fetcher: () => Promise<any>, apply: (d: any) => void) => { log.push("reports:start"); const d = await fetcher(); apply(d) },
     safeFetch: () => reports.p,
     renderTriageView: () => log.push("paint"),
+    tgApplyTriagePayload: () => { },   // KD-3322: lane state bookkeeping, not under test here
     openReportOutsideInbox: () => { },
     document: { body: { getAttribute: () => "triage" } },
     window: {} as any,
