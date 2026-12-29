@@ -13090,7 +13090,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // Everything below depends only on the resolved project id (+ isAdmin/me), so it runs as ONE
         // parallel wave (each is an indexed query). Only replay/exports need the ticket ids and follow.
         const knownProj = allProjects.find(p => p.id === projectId)
-        const [activeProj, rawMembers, personas, feedbackTicketsRes, activityRows, simObservations, aliasInfo, widgetPing, counts, insights, simObsPerSim, rawContacts] = await Promise.all([
+        const [activeProj, rawMembers, personas, feedbackTicketsRes, activityRows, simObservations, aliasInfo, widgetPing, counts, insights, simObsPerSim, contactRows, reporters] = await Promise.all([
           // projects / active — REAL projects from the projects table (fallback read if not in the list).
           knownProj ? Promise.resolve(knownProj) : projectById(projectId),
           // members — project roster (project_members), mapped to legacy admin|user for the UI.
@@ -13125,7 +13125,10 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // KD-2875: per-Sim newest observations + true totals for the Sims page cards (the 36-row query above is project-wide, so it
           // starved any Sim whose reports weren't among the project's newest 36).
           listSimObservationsPerSim(projectId, 3),
+          // KD-3192: these two only need the project id as well, but each used to be its own extra round trip after this wave.
           listProjectContacts(projectId),
+          // Whole-project reporter list for the "Reported by" filter — never the loaded page's reporters.
+          listProjectReporters(projectId).catch(() => []),
         ])
         const feedbackTickets = feedbackTicketsRes.rows
         const projectName = activeProj?.name || "Default Project"
@@ -13136,7 +13139,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // QPQ-31: project CONTACTS ride alongside members so the board can show, @mention and assign a
         // reporter who typed a new address in the composer. These carry NO access - they are not members
         // and are kept in a separate array so nothing mistakes one for a teammate.
-        const contacts = rawContacts.map(c => ({ email: c.email, name: c.name, source: c.source, createdAt: c.createdAt }))
+        const contacts = contactRows.map(c => ({ email: c.email, name: c.name, source: c.source, createdAt: c.createdAt }))
 
         // Index personas for name/role/accent lookups by sim_id.
         const personaById = new Map(personas.map(p => [p.id, p]))
@@ -13269,8 +13272,6 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // KLAVITYKLA-301: honest checklist signals.
         // hasTranscriptSim: at least one Sim with simSource='transcript' exists (step 4).
         // hasSimReaction: at least one sim_id IS NOT NULL feedback row exists (step 1).
-        // Whole-project reporter list for the "Reported by" filter — never the loaded page's reporters.
-        const reporters = await listProjectReporters(projectId).catch(() => [])
         const hasTranscriptSim = personas.some(p => p.simSource === "transcript")
         const hasSimReaction = simObservations.length > 0
         return json(

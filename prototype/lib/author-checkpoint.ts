@@ -51,6 +51,46 @@ export function isNewerUsableCheckpoint(child: unknown, prior: unknown): boolean
 }
 
 /**
+ * KD-3334: what the run was waiting for, per watchdog stage (the names passed to bounded() / named() in trails-author.ts).
+ * First match wins, so the specific names come before the broad ones. `during` completes "AutoSim waited N seconds, but ...";
+ * `after` completes "AutoSim got stuck for N seconds right after ..." (the stage had finished, so it is not itself the cause).
+ */
+const WATCHDOG_STAGES: Array<{ match: RegExp; during: string; after: string; tip: string }> = [
+  { match: /author model call|objective verification call/, during: "the AI service did not respond", after: "getting an answer from the AI service", tip: "This is usually temporary." },
+  { match: /save step|save checkpoint|screenshot upload/, during: "the run's progress could not be saved because Klavity's storage did not respond", after: "saving the run's progress", tip: "This is usually temporary." },
+  { match: /credential lookup/, during: "the saved login details could not be loaded", after: "loading the saved login details", tip: "Check the test account for this AutoSim." },
+  { match: /file lookup/, during: "the attached file could not be loaded", after: "loading the attached file", tip: "Check the file attached to this AutoSim." },
+  { match: /file upload/, during: "the page did not finish accepting the file upload", after: "uploading a file to the page", tip: "Check that the upload works on the site and the file is not too large." },
+  { match: /sign[- ]in/, during: "signing in to the app did not finish", after: "signing in to the app", tip: "Check that the site's login is working." },
+  { match: /\bopen page|page load/, during: "the page did not finish loading", after: "opening a page", tip: "Check that the site is up and opens normally." },
+  { match: /snapshot|screenshot|live-frame|settle|wait before/, during: "the page did not respond while AutoSim was reading it", after: "reading the page", tip: "The page may be very slow or frozen." },
+  { match: /wait for element/, during: "the page did not respond while AutoSim was waiting for an element to appear", after: "waiting for an element to appear", tip: "Check that the element shows up on the page." },
+  { match: /^wait$/, during: "the page did not respond during a wait step", after: "a wait step", tip: "The page may be very slow or frozen." },
+  { match: /fingerprint|selector|locator|target check|select check|count$/, during: "the page did not respond while AutoSim was looking for an element", after: "looking for an element on the page", tip: "The page may be very slow or frozen." },
+  { match: /error messages|checkbox state|field value|selected option/, during: "the page did not respond while AutoSim was reading it", after: "reading the page", tip: "The page may be very slow or frozen." },
+  { match: /click/, during: "the page did not respond to a click", after: "clicking on the page", tip: "The page may be very slow or frozen." },
+  { match: /^(type|clear field)$/, during: "the page did not respond while AutoSim was filling in a field", after: "filling in a field", tip: "The page may be very slow or frozen." },
+  { match: /^select$/, during: "the page did not respond while AutoSim was choosing a dropdown option", after: "choosing a dropdown option", tip: "The page may be very slow or frozen." },
+  { match: /^(key press|hover)$/, during: "the page did not respond to a key press or mouse move", after: "a key press or mouse move", tip: "The page may be very slow or frozen." },
+  { match: /^assert/, during: "the page did not respond while AutoSim was checking the result", after: "checking the result on the page", tip: "The page may be very slow or frozen." },
+  { match: /browser|reopen page|recording|^starting$/, during: "the test browser did not respond", after: "opening the test browser", tip: "This is usually temporary." },
+]
+
+/** KD-3334: the plain-language cause of a step-watchdog stop. An unknown stage keeps the generic sentence; its internal name is never shown. */
+function watchdogCause(reason: string): string {
+  const m = /no progress for (\d+)s at "([^"]*)"/i.exec(reason)
+  if (!m) return "AutoSim stopped making progress, so the run was ended."
+  const secs = `${m[1]} second${m[1] === "1" ? "" : "s"}`
+  const finished = m[2].startsWith("after ")
+  const name = finished ? m[2].slice("after ".length) : m[2]
+  const stage = WATCHDOG_STAGES.find((s) => s.match.test(name))
+  if (!stage) return `AutoSim stopped making progress for ${secs}, so the run was ended.`
+  return finished
+    ? `AutoSim got stuck for ${secs} right after ${stage.after}, so the run was ended.`
+    : `AutoSim waited ${secs}, but ${stage.during}, so the run was ended. ${stage.tip}`
+}
+
+/**
  * Wording the dashboard may show for an author session's stall reason. The persisted `stall_reason` keeps the technical
  * detail (raw browser/database error text, internal persistence notes) for diagnostics; this strips those notes and
  * replaces internal wording with plain language. It never invents a different cause: unknown reasons pass through
@@ -78,7 +118,7 @@ export function userFacingStallReason(
   const recoverableBase =
     /^browser\/page problem/i.test(r) ? "The browser closed unexpectedly while AutoSim was working."
     : /^network error/i.test(r) ? "The connection dropped while AutoSim was working."
-    : /step watchdog/i.test(r) ? "AutoSim stopped making progress, so the run was ended."
+    : /step watchdog/i.test(r) ? watchdogCause(r)
     : /^interrupted by a server restart/i.test(r) ? "The server restarted while AutoSim was working."
     : /^stale heartbeat/i.test(r) ? "AutoSim stopped responding."
     : offline ? "The internet connection was lost while AutoSim was working, so it could not reach the AI service or the app. Check your connection."

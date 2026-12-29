@@ -1227,10 +1227,18 @@ export class PuppeteerPage implements BrowserPage {
   startScreencast(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>> { return startCdpScreencast(this.page, (f) => onFrame(f.dataUrl)) }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
-    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64" })) as string
+  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
+    // KD-3334: Puppeteer's screenshot() has no timeout option, so a picture Chrome never returned was waited on forever.
+    const shoot = async (extra: { fullPage?: boolean } = {}): Promise<string> => {
+      const shot: Promise<string> = this.page.screenshot({ type: "jpeg", quality, encoding: "base64", ...extra })
+      shot.catch(() => {}) // may fail after we have given up on it (page closed): never an unhandled rejection
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try { return await Promise.race([shot, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`screenshot timed out after ${timeoutMs}ms`)), timeoutMs) })]) }
+      finally { clearTimeout(timer) }
+    }
+    if (!opts?.fullPage) return await shoot()
     const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
-    try { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: true })) as string }
+    try { return await shoot({ fullPage: true }) }
     finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
   }
   async errorTexts() { return await this.page.evaluate(visibleErrorTextsInPage) }

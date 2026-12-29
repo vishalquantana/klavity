@@ -643,6 +643,20 @@ describe("retryNavRace", () => {
 // Autosim "PX4 Valid Login": Puppeteer fill() used a triple-click to select the old text, which selects nothing
 // on some React inputs, so re-typing the email APPENDED it (17 -> 34 -> 68 chars) and Login failed. fill() and
 // clearField() must select-all in the page (selectAllBody) and never rely on a triple-click.
+describe("KD-3334: PuppeteerPage.screenshotJpeg enforces its time limit (hermetic)", () => {
+  test("a picture that never arrives rejects at the limit, and full-page overlays are restored", async () => {
+    let evals = 0
+    const adapter = new PuppeteerPage({ on: () => {}, screenshot: () => new Promise(() => {}), evaluate: async () => { evals++; return [] } } as any)
+    await expect(adapter.screenshotJpeg(45, 50)).rejects.toThrow(/screenshot timed out after 50ms/)
+    await expect(adapter.screenshotJpeg(45, 50, { fullPage: true })).rejects.toThrow(/timed out/)
+    expect(evals).toBe(2) // hidden, then restored
+  })
+  test("a normal picture is returned unchanged", async () => {
+    const adapter = new PuppeteerPage({ on: () => {}, screenshot: async () => "abc", evaluate: async () => [] } as any)
+    expect(await adapter.screenshotJpeg(45, 1_000)).toBe("abc")
+  })
+})
+
 describe("PuppeteerPage.fill replaces existing text (hermetic)", () => {
   function fakePage() {
     const calls: string[] = []

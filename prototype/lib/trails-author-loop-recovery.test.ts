@@ -1391,11 +1391,30 @@ test("(W1) a browser call that never returns is failed by the step watchdog, nam
     onCheckpoint: async (c: any) => { checkpoints.push(c) },
   } as any)
   expect(out.status).toBe("stalled")
-  expect(out.stallReason).toMatch(/step watchdog: no progress for \d+s at ".+"/)
+  expect(out.stallReason).toMatch(/step watchdog: no progress for \d+s at "wait"/) // KD-3334: names the call that hung, not the one before it
   expect(out.stallReason).toMatch(/Resume/)
   expect(closed).toBeGreaterThan(0)            // the browser was closed to unblock the hung call
   expect(checkpoints.length).toBeGreaterThan(0) // the session stays resumable
   expect(Date.now() - t0).toBeLessThan(15_000)
+}, 30_000)
+
+test("(W1b) KD-3334: a step picture that never arrives is skipped; the run carries on and finishes", async () => {
+  const page = makeStuckPage({ submitSelector: 'button[type="submit"]' })
+  let hungShots = 0
+  ;(page as any).screenshotJpeg = (quality: number) => quality === 45 ? (hungShots++, new Promise<string>(() => {})) : Promise.resolve("")
+  const { handle } = makeBrowserHandle(page)
+  let n = 0
+  const model: AuthorModel = async () => ({ action: n++ === 0
+    ? { op: "wait", value: "500", selector: null, url: null, checkpoint: null, rationale: "wait" }
+    : { op: "done", selector: null, value: null, url: null, checkpoint: null, rationale: "done" }, costUsd: 0 })
+  const out = await authorTrail("proj_wd1b", { name: "Shot", objective: "do a thing", baseUrl: "https://example.com/login" }, {
+    model, verifier: async () => ({ achieved: true, reason: "", costUsd: 0 }), browserFactory: async () => handle,
+    shotUploader: async () => ({ key: "test" }), ...noSleepOpts, verificationVision: false as const, headless: true,
+    watchdog: { tickMs: 100, abortMs: 2_000 }, stepShotTimeoutMs: 200,
+  } as any)
+  expect(hungShots).toBeGreaterThan(1)          // the opening picture and the step's own picture both hung
+  expect(out.stallReason).toBeNull()
+  expect(out.status).toBe("crystallized")
 }, 30_000)
 
 test("(W2) a slow-but-moving step is NOT tripped: only silence between waits counts", async () => {

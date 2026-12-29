@@ -267,6 +267,31 @@ describe("user-facing stall wording depends on the ACTUAL session state (status 
       expect(out).not.toMatch(RESUME_WORDING); expect(out).not.toMatch(START_NEW)
     }
   })
+  test("KD-3334: a watchdog stop says what AutoSim was waiting for, and for how long", () => {
+    const wd = (stage: string, status = "stalled") => f(`step watchdog: no progress for 91s at "${stage}" (step 3) - the run stopped making progress, so it was ended instead of hanging. Resume to continue from the last checkpoint.`, { status, checkpoint: legacy })!
+    expect(wd("open page")).toBe("AutoSim waited 91 seconds, but the page did not finish loading, so the run was ended. Check that the site is up and opens normally. You can resume it.")
+    expect(wd("author model call (stall reroll)")).toMatch(/AI service did not respond/)
+    expect(wd("click")).toMatch(/did not respond to a click/)
+    expect(wd("snapshot capture after failed click")).toMatch(/reading it/)   // not reported as a click
+    expect(wd("reopen page load")).toMatch(/did not finish loading/)
+    expect(wd("reopen page")).toMatch(/test browser did not respond/)
+    expect(wd("save checkpoint", "failed")).toMatch(/could not be saved.*Please start a new run/)
+    // A finished stage is where it got stuck, not the cause.
+    expect(wd("after click")).toMatch(/stuck for 91 seconds right after clicking on the page/)
+    expect(wd("after click")).not.toMatch(/did not respond/)
+    // Unknown stage: generic sentence, internal name not leaked.
+    expect(wd("frobnicate kref")).toMatch(/stopped making progress for 91 seconds/)
+    expect(wd("frobnicate kref")).not.toMatch(/frobnicate/)
+  })
+  test("KD-3334: every stage name used by the authoring loop has its own explanation", async () => {
+    const src = await Bun.file(new URL("./trails-author.ts", import.meta.url)).text()
+    const names = new Set<string>()
+    for (const m of src.matchAll(/\bnamed\("([^"]+)"/g)) names.add(m[1])
+    for (const m of src.matchAll(/, "([a-z][^"\n]*)"\)(?=[\s;,.)}]|$)/gm)) if (/bounded\(|snapshotPatiently\(/.test(src.slice(src.lastIndexOf("\n", m.index) + 1, m.index)) && !m[1].includes("/")) names.add(m[1])
+    expect(names.size).toBeGreaterThan(35)
+    const generic = [...names].filter((n) => /stopped making progress/.test(f(`step watchdog: no progress for 91s at "${n}" (step 3)`, { status: "stalled", checkpoint: legacy })!))
+    expect(generic).toEqual([])
+  })
   test("watchdog wording", () => {
     expect(f("step watchdog: no progress for 91s at \"x\" (step 3) - ... Resume to continue from the last checkpoint.", { status: "stalled", checkpoint: legacy })).toMatch(/stopped making progress.*You can resume it/i)
   })

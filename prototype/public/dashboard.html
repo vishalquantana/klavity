@@ -104,6 +104,24 @@
       document.write('<link rel="stylesheet" href="' + m.content + '">')
     }
   </script>
+  <!-- KD-3192: ask for the dashboard data NOW. load() runs at the end of this ~2 MB page, so its request used to wait for all of it to be
+       parsed first. load() picks this response up through dashTakeEarly(), and only when it would have requested the exact same URL
+       (same project rule as dashTargetProjId()); otherwise it fetches as before. Not on Back/Forward: project-history.js may be leaving
+       this page for another project, and this response would set the klav_proj cookie to the wrong one. -->
+  <script>(function () {
+    try {
+      var nav = performance.getEntriesByType("navigation")[0];
+      if (nav && nav.type === "back_forward") return;
+      var boot = document.querySelector('meta[name="klav-boot-ticket"]');
+      var uid = /(?:^|;\s*)klav_uid=([0-9a-f]{32})(?:;|$)/.exec(document.cookie || "");
+      var pid = new URLSearchParams(location.search).get("project") || (boot && boot.getAttribute("data-project")) || localStorage.getItem("klav:dash:last:" + (uid ? uid[1] : ""));
+      var url = "/api/dashboard" + (pid ? "?project=" + encodeURIComponent(pid) : "");
+      var ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort() }, 15000);
+      var res = fetch(url, { signal: ctrl.signal }).finally(function () { clearTimeout(t) });
+      res.catch(function () { });   // load() handles the failure (it retries); never an unhandled rejection
+      window.__klavEarlyDash = { url: url, at: Date.now(), res: res };
+    } catch (e) { }
+  })()</script>
   <script type="text/javascript">
     (function (c, l, a, r, i, t, y) {
       c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments) };
@@ -21999,6 +22017,13 @@
       } catch (e) { }
     }
 
+    // KD-3192: the /api/dashboard request the <head> already sent, if it is the one load() needs. Handed out once.
+    function dashTakeEarly(url) {
+      const early = window.__klavEarlyDash
+      window.__klavEarlyDash = null
+      return early && early.url === url ? early : null
+    }
+
     async function load() {
       // SWR step 1 — instant paint: render the last-cached payload for the target project
       // before the network round-trip. (Only on the first paint; never clobber live state.)
@@ -22022,7 +22047,8 @@
         const pid = dashTargetProjId()
         const dashUrl = "/api/dashboard" + (pid ? "?project=" + encodeURIComponent(pid) : "")
         reqUrl = dashUrl; inflight = dashInflightEnter(dashUrl)   // registered for the whole retry sequence
-        const stamp = () => { reqSeq = ++_dashSeq; reqAt = Date.now() }   // per ACTUAL HTTP attempt (retries + fallback)
+        let early = typeof dashTakeEarly === "function" ? dashTakeEarly(dashUrl) : null   // KD-3192: first attempt only
+        const stamp = () => { reqSeq = ++_dashSeq; reqAt = early ? early.at : Date.now() }   // per ACTUAL HTTP attempt (retries + fallback)
         // KLA-764: a transient network blip or a racey empty payload used to overwrite good state and
         // blank the project switcher to "—" (only browser-Back — via bfcache — could recover it). Retry
         // a hard failure a couple of times before giving up so one flaky fetch can't wipe the switcher.
@@ -22031,7 +22057,8 @@
           // abort — the most common transient failure) retries instead of escaping to the outer catch and
           // failing on the first blip. A resolved-but-error response is handled below the same way.
           try {
-            stamp(); const r = await fetchWithTimeout(dashUrl)
+            stamp(); const sent = early && early.res; early = null
+            const r = sent ? await sent : await fetchWithTimeout(dashUrl)
             if (r.status === 401) { location.href = "/login"; redirected = true; break }
             data = await r.json().catch(() => null)
             // KLA-829: recover from ANY errored project hint — stale/inaccessible id, dead bookmark, or an
@@ -30639,6 +30666,14 @@
             } catch { box.remove() }
           }/*klav-lazy:end*/
 
+          // KD-3192: the board lives on the Tickets view, but every full render() rebuilt it while hidden - the biggest single cost of
+          // opening the dashboard. Entering Tickets paints it itself (setView -> renderTicketsView), so off that view it is left alone.
+          function renderBoardIfShown() {
+            if (document.body.getAttribute("data-view") === "tickets") { renderTicketsKanban(); return }
+            const board = $("ticketsKanban")
+            if (board && board.querySelector(".sk")) board.innerHTML = ""   // else the skeleton backstop would call it "Couldn't load"
+          }
+
           // Overview: flat "Recent tickets" list (unchanged behaviour).
           function renderTickets() {
             const tickets = (state.tickets || []).filter(t => t.status !== "new" && t.status !== "dismissed")
@@ -30646,7 +30681,7 @@
             $("ticketCount").textContent = tickets.length ? tickets.length : ""
             if (!tickets.length) {
               $("tickets").innerHTML = emptyState(kicon('bug', { size: 32 }), "No tickets filed yet. When a Sim spots a bug, it lands here with a tracker link.", "")
-              renderTicketsKanban()
+              renderBoardIfShown()
               return
             }
             const wrap = document.createElement("div")
@@ -30702,7 +30737,7 @@
             })
             $("tickets").innerHTML = ""
             $("tickets").appendChild(wrap)
-            renderTicketsKanban()
+            renderBoardIfShown()
           }
 
           // Tickets view: kanban board grouped by status.
@@ -34407,8 +34442,8 @@
                   })
                 }
 
-                // KD-3279: a card used to build its ticket's whole (never shown) detail panel here, for every card on every board
-                // render. The card only needs its own face; the single-ticket view builds the detail when one is opened.
+                // KD-3192: no detail panel is built per card. It was never shown (a card opens the single-ticket view, whose edits
+                // re-render the board) and the icon's "Copy to AI" confirms with a toast, yet it dominated the board's render time.
                 const cardCopyIcon = cardEl.querySelector(".copy-ai-icon")
                 if (cardCopyIcon) cardCopyIcon.addEventListener("click", ev => { ev.stopPropagation(); copyTicketToAI(ticketId, cardCopyIcon) })
                 // #678: no inline assign on cards anymore — the assignee shows READ-ONLY via kbCardMetaHtml's
