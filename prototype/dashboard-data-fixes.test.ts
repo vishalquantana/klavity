@@ -39,7 +39,7 @@ test("KLA-764: load() never overwrites good state with a transient EMPTY payload
 test("KLA-764: a REJECTED fetch/timeout retries (fetch is inside the loop's try) — codex round-2", () => {
   const fn = extractFn(HTML, "async function load()")
   const forIdx = fn.indexOf("for (let attempt = 0; attempt < 3; attempt++)")
-  const region = fn.slice(forIdx, forIdx + 1600)
+  const region = fn.slice(forIdx, forIdx + 1800)
   // The per-attempt fetch must be inside a try whose catch nulls data and falls through to the backoff,
   // so a rejected request retries rather than escaping to the outer catch and failing on the first blip.
   const tryIdx = region.indexOf("try {")
@@ -109,11 +109,12 @@ test("KLA-779: renderTicketsKanban triggers the full board fetch when the board 
   expect(srcIdx).toBeGreaterThan(trigIdx)
 })
 
-test("KLA-777: a board-card priority edit re-renders the kanban so an active filter evicts it — codex round-2", () => {
-  // The board card builds its detail with a callback that must re-render the board (not just the card),
+test("KLA-777: editing a ticket opened from a board card re-renders the kanban so an active filter evicts it", () => {
+  // Edits happen in the single-ticket view a card opens; its callback must re-render the board,
   // else a High→Low change while the High filter is active leaves the card lingering.
-  const i = HTML.indexOf('buildTktDetail(t, admin, () => { renderCard(); renderTicketsKanban(_tktBoardTickets) })')
+  const i = HTML.indexOf("const detailEl = buildTktDetail(t, admin, (field, val) => {")
   expect(i).toBeGreaterThan(-1)
+  expect(HTML.slice(i, i + 250)).toContain("renderTicketsKanban()")
 })
 
 // ── KLA-779 (round-3): an EMPTY project's board must not re-fetch on every render — the warm-cache
