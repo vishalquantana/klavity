@@ -286,6 +286,12 @@ const CLARITY_MODEL = process.env.KLAV_CLARITY_MODEL || "google/gemini-3.1-flash
 // only consumed by requests that ACTUALLY spend an LLM call. Overridable for ops.
 const CLARITY_PER_PROJECT_DAY = Number(process.env.KLAV_CLARITY_PROJECT_DAILY || 500)
 const CLARITY_PROJECT_WINDOW = 24 * 60 * 60 * 1000
+// Hosts the /api/font relay may fetch from (public font CDNs only).
+const FONT_RELAY_HOSTS = new Set([
+  "fonts.googleapis.com", "fonts.gstatic.com", "use.fontawesome.com", "maxcdn.bootstrapcdn.com",
+  "stackpath.bootstrapcdn.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "use.typekit.net", "fonts.bunny.net",
+])
+
 // KLA-586 — AI-enhanced bug description ("smart-compose for bug reports"). POST /api/report/enhance turns
 // the reporter's one-liner + the auto-captured SCREENSHOT + URL + picked element into a structured rich
 // draft via a VISION call. The screenshot is a first-class input, so this MUST use a vision-capable model —
@@ -3909,9 +3915,17 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       + "sp.addEventListener('change',function(){try{player.setConfig({speed:Number(sp.value)})}catch(e){}});"
       + "rplRaf=requestAnimationFrame(rplTick);"
       + "}catch(e){}"
-      // Scale the rebuilt recording (typically ~1280px wide) down to fit the modal, mirroring
-      // autosims-walk-report.html. Deferred a beat so layout has settled on the freshly-built iframe.
-      + "setTimeout(function(){try{var wrapper=host.querySelector('.replayer-wrapper'),ifr=host.querySelector('iframe');if(wrapper&&ifr){var iw=ifr.offsetWidth,hw=host.offsetWidth;if(iw>0&&hw>0&&iw>hw){var ratio=hw/iw;wrapper.style.transformOrigin='top left';wrapper.style.transform='scale('+ratio+')';host.style.height=Math.round(ifr.offsetHeight*ratio)+'px'}}}catch(e){}},300);"
+      // Scale the rebuilt recording down to fit the frame's width AND the height left above the control bar.
+      // KD-3306: it used to fit the width only, so on laptop screens the seek bar fell below the frame's fold.
+      // Deferred a beat so layout has settled on the freshly-built iframe; re-run when the frame or recording resizes.
+      + "function rplFit(){try{var wrapper=host.querySelector('.replayer-wrapper'),ifr=host.querySelector('iframe');if(!wrapper||!ifr)return;"
+      + "host.style.overflow='hidden';wrapper.style.transformOrigin='top left';"
+      + "var below=0;for(var n=host.nextElementSibling;n;n=n.nextElementSibling)below+=n.offsetHeight||0;"
+      // Height is the wrapper's: rrweb's cursor element sits above the iframe and pushes it down.
+      // Two passes: the first can remove the frame's scrollbar, which widens the host.
+      + "for(var i=0;i<2;i++){var iw=ifr.offsetWidth,ih=wrapper.offsetHeight,hw=host.clientWidth,room=Math.max(120,window.innerHeight-below);if(!(iw>0&&ih>0&&hw>0))return;"
+      + "var ratio=Math.min(1,hw/iw,room/ih);wrapper.style.transform='scale('+ratio+')';wrapper.style.marginLeft=Math.max(0,Math.floor((hw-iw*ratio)/2))+'px';host.style.height=Math.floor(ih*ratio)+'px'}}catch(e){}}"
+      + "setTimeout(rplFit,300);window.addEventListener('resize',rplFit);try{player.on('resize',function(){setTimeout(rplFit,0)})}catch(e){}"
       // ── Reveal-gate + self-capture override (KLA-759 / replay-blank) ───────────────────────────────────
       // rrweb rebuilds the recorded DOM into a nested iframe but runs NONE of the page's JavaScript. Two
       // classes of problem make the rebuilt DOM (which DOES contain the real content) paint BLANK WHITE:
@@ -4483,6 +4497,25 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         "access-control-allow-origin": "*",
       },
     })
+  }
+
+  // ── font relay for widget screenshots: a site's CSP may block font downloads (PX4 blocks fonts.gstatic.com)
+  // but allow this backend. Only known font hosts and font/CSS responses, so it can't be used as an open proxy. ──
+  if (req.method === "GET" && path === "/api/font") {
+    const cors = { "access-control-allow-origin": "*" }
+    let target: URL
+    try { target = new URL(url.searchParams.get("u") || "") } catch { return new Response("bad url", { status: 400, headers: cors }) }
+    if (target.protocol !== "https:" || !FONT_RELAY_HOSTS.has(target.hostname)) return new Response("host not allowed", { status: 403, headers: cors })
+    try {
+      const upstream = await fetch(target, { redirect: "error", signal: AbortSignal.timeout(8000) })
+      const type = upstream.headers.get("content-type") || ""
+      if (!upstream.ok || !/^(font\/|application\/(font|x-font|vnd\.ms-fontobject|octet-stream)|text\/css)/.test(type)) {
+        return new Response("not a font", { status: 502, headers: cors })
+      }
+      const body = await upstream.arrayBuffer()
+      if (body.byteLength > 5_000_000) return new Response("too large", { status: 413, headers: cors })
+      return new Response(body, { headers: { ...cors, "content-type": type, "cache-control": "public, max-age=604800" } })
+    } catch { return new Response("fetch failed", { status: 502, headers: cors }) }
   }
 
   // ── embeddable widget bundle ──

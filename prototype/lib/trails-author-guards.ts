@@ -79,6 +79,25 @@ export function isRepeatedClick(last: ExecutedClick | null, key: string, domKeyN
   return !!last && last.key === key && last.domKey === domKeyNow
 }
 
+// ── 2b. Going back to an earlier user step ───────────────────────────────────────────────────────────────────────────────────────
+//
+// The model tags every action "[Step N]". A click/navigate tagged with a step BEFORE the furthest one reached means it is redoing finished
+// work - typically re-opening a form it is already filling ("+ Create Task" again), which wipes every value entered since. Seen on a
+// Charantra Create Task run: the app kept its values; the run reset them itself. Field edits (type/select) are not covered: re-setting one
+// field never throws other work away.
+
+/** Would this action go back to an already finished step in a way that can discard the work done since? */
+export function isStepBacktrack(op: string, tag: number | null, furthest: number | null): boolean {
+  return tag != null && furthest != null && tag < furthest && (op === "click" || op === "navigate")
+}
+
+/** Steps a step may jump ahead by without being questioned: header lines ("Enter the following details:") and "wait for ..." steps need no action. */
+export const MAX_STEP_JUMP = 3
+/** Is this action jumping far past steps that were never worked on (Charantra: Step 8 -> Step 25, so the form was never filled)? Any op counts. */
+export function isStepSkipAhead(tag: number | null, furthest: number | null): boolean {
+  return tag != null && furthest != null && tag - furthest > MAX_STEP_JUMP
+}
+
 // ── 3. Repeated checks ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 //
 // A check is READ-ONLY: run against the same element, the same expected text and an unchanged page, it can only return what it returned

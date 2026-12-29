@@ -14,7 +14,7 @@ import { getTestAccountByName } from "./test-accounts"
 import { sha256hex } from "./crypto"
 import { withAuthorSlot, leaseAccounts, CHROMIUM_PROD_ARGS, setCurrentAuthorSessionId, getCurrentAuthorAbortSignal, WalkBusyError } from "./trails-browser"
 import { startLiveWatchRun, publishLiveWatchFrame, publishLiveWatchStatus, endLiveWatchRun } from "./trails-live-watch"
-import { acquireBrowser, type BrowserHandle } from "./trails-browser-page"
+import { acquireBrowser, type BrowserHandle, type BrowserPage } from "./trails-browser-page"
 import { createAuthoringRecording, type AuthoringRecordingSeams } from "./authoring-recording"
 import { db, projectById, touchAuthorHeartbeat } from "./db"
 import { stampTrailFromAuthorSession } from "./autosim-projects"
@@ -23,7 +23,7 @@ import { uploadScreenshotMeta } from "./s3"
 import type { AuthorModel, AuthorAction, ObjectiveVerifier, ObjectiveVerificationResult } from "./trails-author-model"
 import { ModelCallError, openRouterObjectiveVerifier } from "./trails-author-model"
 import { isKrefSelector } from "./trails-snapshot"
-import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, assertRepeatKey, findPassedAssert, verifiedCheckpointNote, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick, type PassedAssert } from "./trails-author-guards"
+import { commitVerbOf, replayMutationVerbOf, isTextEntryField, checkNavigationOrigin, trustedOriginsFromEnv, domStateKey, clickRepeatKey, isRepeatedClick, isStepBacktrack, isStepSkipAhead, assertRepeatKey, findPassedAssert, verifiedCheckpointNote, classifySecretField, isPlaceholderValue, redactedValueFor, scrubLiterals, type ExecutedClick, type PassedAssert } from "./trails-author-guards"
 import type { StepAction, TrailViewport } from "./trails-types"
 import { makeFileResolver, type FileResolver, type AttachmentManifest } from "./trails-attachments"
 import { normalizeTrailViewport } from "./trails-viewport"
@@ -47,6 +47,7 @@ export const AUTHOR_MAX_STEPS = Number(process.env.AUTOSIM_MAX_STEPS) || AUTOSIM
 export const AUTHOR_MAX_COST_USD = Number(process.env.AUTOSIM_MAX_COST_USD) || AUTOSIM_MAX_COST_USD_DEFAULT
 export const AUTOSIM_DEADLINE_MS_DEFAULT = Number(process.env.AUTOSIM_MAX_MS) || AUTOSIM_MAX_MS_DEFAULT
 const MAX_CONSECUTIVE_MISSES = 3
+const MAX_PAGE_REOPENS = 2 // KD-3336: per run; a browser that keeps dying is paused for Resume instead
 
 // KLA-56: retry config for transient model/API errors (429, 5xx, timeout).
 // Up to MAX_API_RETRIES attempts per model call with exponential back-off.
@@ -109,9 +110,13 @@ export function resumeLostSession(expectedUrl: string, actualUrl: string): boole
   } catch { return false }
 }
 
-/** R1: the browser/page/context was closed or crashed under a call - recoverable by Resume (fresh browser). */
+/**
+ * R1: the browser/page/context was closed or crashed under a call - recoverable on a new page, or by Resume (fresh browser).
+ * KD-3336: Puppeteer (the Steel path) says "Attempted to use detached Frame '<id>'" on EVERY call once the tab or browser is gone
+ * (an ordinary page load gives "Execution context was destroyed" instead), so waiting and retrying the same page never helps.
+ */
 export function isBrowserGoneError(msg: string): boolean {
-  return /target (page, context or browser|closed)|browser has been closed|page has been closed|context (was )?closed|browser (has )?disconnected|session closed|page crashed/i.test(msg)
+  return /target (page, context or browser|closed)|browser has been closed|page has been closed|context (was )?closed|browser (has )?disconnected|session closed|page crashed|detached frame|frame was detached|protocol error.*connection closed/i.test(msg)
 }
 
 /**
@@ -548,6 +553,9 @@ export async function authorTrail(
   // every rationale with "[Step N]"; the latest tag is stamped onto every action recorded since, so results can be
   // grouped by the user's steps instead of every low-level browser action.
   let curUserStep: number | null = null
+  // Furthest "[Step N]" reached (restored from a resumed checkpoint's trajectory), and the page state a backtrack was last refused on.
+  let furthestUserStep: number | null = traj.reduce<number | null>((m, t) => t.userStep != null && (m == null || t.userStep > m) ? t.userStep : m, null)
+  let backtrackRefusedOn: string | null = null
   const stampUserSteps = () => { if (curUserStep != null) for (const t of traj) if (t.userStep == null) t.userStep = curUserStep }
   let llmCalls = cp ? cp.llmCalls : 0
   let costUsd = cp ? cp.costUsd : 0
@@ -740,6 +748,12 @@ export async function authorTrail(
       if (sig) { onAbort = () => rej(new Error("cancelled by user")); sig.addEventListener("abort", onAbort, { once: true }) }
     })]).finally(() => { clearTimeout(timer); if (sig && onAbort) sig.removeEventListener("abort", onAbort); progress(`after ${what}`, false) })
   }
+  // A step picture is best effort, but its upload had no time limit: object storage that hung for 90s made the watchdog end a
+  // healthy run (local Charantra run, step 10). Bounded like every other wait, so a slow upload only loses that one picture.
+  const SHOT_UPLOAD_MS = 20_000
+  const uploadShot = (bytes: Uint8Array) =>
+    bounded(opts.shotUploader ? opts.shotUploader(bytes, "image/jpeg") : uploadScreenshotMeta(bytes, "image/jpeg"), SHOT_UPLOAD_MS, "screenshot upload")
+
   // Persistence hooks (DB writes) used to be awaited with no limit. A timeout is logged and skipped (best effort, the next
   // step saves again); a real error still propagates exactly as before.
   const SAVE_TIMEOUT_MS = opts.saveTimeoutMs ?? 15_000
@@ -894,7 +908,7 @@ export async function authorTrail(
     return { status: finalStatus, trailId: partialTrailId, verificationRunId: null, verificationVerdict: null, steps: log, stallReason: why, llmCalls, costUsd, objectiveVerified }
   }
   try {
-    const page = await handle!.newPage(viewport, cp ? { keepSession: true } : { startUrl: req.baseUrl })   // resume keeps the stopped run's logged-in session; a new run starts clean
+    let page = await handle!.newPage(viewport, cp ? { keepSession: true } : { startUrl: req.baseUrl })   // resume keeps the stopped run's logged-in session; a new run starts clean
     await recording.start(page)   // KD-3264: screencast on this same page (no second browser); a failure here never fails the run
     // KLA-184 (AT6): mint_link branch - establish the session cookie by hitting the signed mint link
     // BEFORE the first recorded navigation, then leave that token-bearing URL immediately (below) so
@@ -925,10 +939,41 @@ export async function authorTrail(
         const b64 = await page.screenshotJpeg(45, 10_000)
         if (b64) {
           const bytes = Buffer.from(b64, "base64")
-          trajShots[0] = (opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")).key
+          trajShots[0] = (await uploadShot(bytes)).key
         }
       } catch { /* a missing first screenshot must not fail authoring */ }
       observeUrl(page.url())
+    }
+    // KD-3336: the tab or the whole browser was closed under the run. Open the last page again and carry on, instead of ending it.
+    let pageReopens = 0
+    let lostPage = false // the last action failed because the page was gone
+    let uncertainCommit = false // the page died while a business-changing action was being sent: it may or may not have happened
+    const reopenPage = async (): Promise<BrowserPage | null> => {
+      if (pageReopens >= MAX_PAGE_REOPENS || uncertainCommit || wd.tripped || opts.abortSignal?.aborted || !handle || handle.takenOver?.()) return null
+      pageReopens++
+      const target = lastObservedUrl ?? req.baseUrl
+      const open = async (h: BrowserHandle): Promise<BrowserPage> => {
+        const p = await bounded(h.newPage(viewport, { keepSession: true }), 20_000, "reopen page")
+        if (autosimAuth?.method === "mint_link") await bounded(establishAutosimSession(p, autosimAuth, req.baseUrl), 30_000, "reopen sign-in")
+        await bounded(p.goto(target, 20_000), 22_000, "reopen page load")
+        return p
+      }
+      // Only the tab is gone: a tab in the same browser is still logged in.
+      try { return await open(handle) } catch (e) { console.warn("[trails-author] same browser not usable, reconnecting:", String((e as any)?.message ?? e).split("\n")[0]) }
+      if (opts.abortSignal?.aborted || wd.tripped || !handle || handle.takenOver?.()) return null
+      // Our connection is gone: reconnect to the same remote session when it is still up (logged in), else start a new browser.
+      const old: BrowserHandle = handle, key = `reopen-${crypto.randomUUID()}`
+      const kept = await bounded(Promise.resolve(old.keepAlive?.(key) ?? false), 10_000, "reconnect browser").catch(() => false)
+      if (!kept) await old.close().catch(() => {})
+      const acquiring = (opts.browserFactory ?? acquireBrowser)({
+        headless: opts.headless, launchArgs, watchdogMs: driveDeadlineMs + 30_000, reuseKey: kept ? key : undefined, keepAliveHeadroom: !!opts.keepAliveKey,
+      })
+      let next: BrowserHandle
+      try { next = await bounded(acquiring, 60_000, "reopen browser") }
+      catch (e) { void acquiring.then((h) => h.close()).catch(() => {}); throw e } // gave up on it: never leave it running
+      if (opts.abortSignal?.aborted || wd.tripped) { await next.close().catch(() => {}); return null }
+      handle = next
+      return await open(next)
     }
     let stepLimit = AUTHOR_MAX_STEPS
     // KLA-786 (round-10b, opencode C3): one reserved max-step slot per arming (the two arming sites — top
@@ -987,7 +1032,41 @@ export async function authorTrail(
           if (liveShot) opts.onLiveFrame(`data:image/jpeg;base64,${liveShot}`)
         } catch {}
       }
-      let dom = await snapshotPatiently(page, "snapshot capture")
+      let dom: string
+      try {
+        dom = await snapshotPatiently(page, "snapshot capture")
+        if (lostPage) { misses++; lostPage = false; uncertainCommit = false } // the page is alive after all: an ordinary failed step
+      } catch (e) {
+        if (!isBrowserGoneError(String((e as any)?.message ?? e))) throw e
+        const reopened = await reopenPage()
+        if (!reopened) throw e // the final catch pauses the run with Resume
+        page = reopened
+        const url = page.url(), expected = lastObservedUrl ?? req.baseUrl
+        if (autosimAuth?.method !== "mint_link" && resumeLostSession(expected, url)) {
+          return await stall(`The browser closed and the app asked to log in again (${url}), so the run could not continue from the same page. Start a new run of this AutoSim instead.`, expected)
+        }
+        dom = await snapshotPatiently(page, "snapshot capture")
+        await recording.reattach(page)
+        console.warn(`[trails-author] page was closed, reopened it (${pageReopens}/${MAX_PAGE_REOPENS})`)
+        // The reload dropped whatever was typed / ticked on this page and not saved. Record the reload too, so a replay of the trail
+        // starts the page clean at the same point (otherwise a checkbox ticked again here would be UN-ticked on replay).
+        let editedHere = false
+        for (let i = traj.length - 1; i > 0 && traj[i].url === expected && traj[i - 1].url === expected; i--) {
+          if (!["assert", "wait", "waitForSelector", "navigate"].includes(traj[i].action)) { editedHere = true; break }
+        }
+        const note = "The browser page closed unexpectedly; AutoSim reopened it and continued"
+        if (editedHere) {
+          traj.push({ action: "navigate", actionValue: expected, url, domHash: sha256hex(dom) })
+          trajNotes[traj.length - 1] = note
+        }
+        pushLog({ idx: log.length, op: "navigate", selector: null, value: null, url, rationale: note, ok: true })
+        history.push(`navigate ${expected} — ok (the browser page had closed and was reloaded: anything typed or selected on it but not saved is gone; check the page before repeating an action)`)
+        await saveStep(log)
+        // What was known about the old page no longer holds.
+        lostPage = false; misses = 0; prevIterDomKey = null; noOpCount = 0; prevActionWasCommit = false; prevSnapshotRefs = 0; prevSnapshotUrl = ""
+        lastExecutedClick = null; passedAsserts = []; lastSuccessKey = null; consecutiveSuccessKey = 0
+        clickedToggleKeys.clear(); clickedCheckShapes.clear()
+      }
       // KLA (BookJoy login stall): a mid-navigation / not-yet-rendered page yields an EMPTY snapshot
       // (observed live: /v2/login captured as sha256("")). Feeding the model a blank observation makes
       // it flail. Wait a beat and re-capture ONCE before proceeding, so the model acts on real content.
@@ -1260,7 +1339,26 @@ export async function authorTrail(
           return await stall(firstRationale, page.url())
         }
       }
-      { const tag = userStepTag(a.rationale); if (tag != null) curUserStep = tag }
+      {
+        const tag = userStepTag(a.rationale)
+        // Going back to a finished step (e.g. re-opening the form being filled) is refused once per page state: the model must look again.
+        // Proposed again on the same page, it goes through - a real loss of earlier state (signed out, dialog gone) can still be recovered.
+        if (isStepBacktrack(a.op, tag, furthestUserStep) && backtrackRefusedOn !== domStateKey(dom)) {
+          backtrackRefusedOn = domStateKey(dom)
+          history.push(`${a.op}${a.selector ? " " + a.selector : ""}${a.url ? " " + a.url : ""} — NOT PERFORMED: it goes back to Step ${tag}, but the run already reached Step ${furthestUserStep}. ` +
+            `Step ${tag} is done and its result is still on the page; redoing it (for example re-opening a form) would throw away everything entered since. ` +
+            `Look at the current snapshot and continue with Step ${furthestUserStep}. Only if the snapshot proves Step ${tag}'s result is really gone (signed out, the form is no longer there), send this action again.`)
+          continue
+        }
+        // Jumping far ahead (the objective says "never skip ahead") is refused the same way, once per page state.
+        if (isStepSkipAhead(tag, furthestUserStep) && backtrackRefusedOn !== domStateKey(dom)) {
+          backtrackRefusedOn = domStateKey(dom)
+          history.push(`${a.op}${a.selector ? " " + a.selector : ""} — NOT PERFORMED: it is for Step ${tag}, but the run has only reached Step ${furthestUserStep}; Steps ${furthestUserStep! + 1} to ${tag! - 1} have not been done. ` +
+            `Do the next step first. Only if the snapshot proves those steps are already done or cannot apply, send this action again.`)
+          continue
+        }
+        if (tag != null) { curUserStep = tag; if (furthestUserStep == null || tag > furthestUserStep) furthestUserStep = tag }
+      }
       if (a.op === "done") {
         // KLA-786 (round-2 C2): if the last commit produced no visible change and has not yet been
         // independently confirmed, the current snapshot is the SAME pre/post-commit DOM - verifying
@@ -1495,8 +1593,9 @@ export async function authorTrail(
             }
           }
           // Demo-stability: selecting a checkbox / radio is NOT a business commit - it must not arm the unconfirmed-commit read-back
-          // or delay the repeated-action stall guard (see the post-action block below).
-          let selectionOnly = false
+          // or delay the repeated-action stall guard (see the post-action block below). Nor is choosing a dropdown option: inside an
+          // open form it saves nothing, and the read-back it armed reloaded the page and threw the unsaved form away (Charantra Create Task).
+          let selectionOnly = a.op === "select"
           const submits = (a.op === "keyPress" && (a.value ?? "Enter") === "Enter") || (a.op === "click" && !isTextEntryField(fp) && !["checkbox", "radio"].includes((fp as any)?.inputType))
           const submitKey = `${persistSelector ?? a.selector}|${pagePath(page.url())}`
           const readErrors = async (): Promise<string[]> => page.errorTexts ? await bounded(page.errorTexts(), 3_000, "error messages").catch(() => []) : []
@@ -1609,7 +1708,13 @@ export async function authorTrail(
             }
           } else if (a.op === "select") {
             appErrors.input(a.value ?? "")
-            await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
+            // Picking the option a dropdown already shows still fires its change handler, and apps reset the fields that depend on it
+            // (Charantra: re-picking User Type "Investor" blanked the Investor Deal chosen after it, so Create Task failed). Same rule as
+            // re-typing a field's exact value above: skip it. Native <select> only; custom widgets have no readable state here.
+            const cur = page.selectedOption ? await bounded(page.selectedOption(a.selector!), 3_000, "selected option").catch(() => null) : null
+            const want = (a.value ?? "").trim()
+            if (cur && want && (cur.text === want || cur.value === want)) skipRepeatNote = `skipped: that dropdown already shows "${cur.text}", so it was not picked again (picking it again can reset the fields that depend on it). Continue with the next step.`
+            else await bounded(page.selectOption(a.selector!, a.value ?? "", ACTION_TIMEOUT), ACTION_HARD_TIMEOUT, "select")
           }
           else if (a.op === "assert") {
             // A checkpoint that carries the expected TEXT is verified on the real page now AND recorded as textContains, so replay
@@ -1751,7 +1856,7 @@ export async function authorTrail(
                 if (b64 && b64.length > 0) {
                   try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
                   const bytes = Buffer.from(b64, "base64")
-                  const upload = opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")
+                  const upload = await uploadShot(bytes)
                   entry.screenshotKey = upload.key
                 }
               } catch {}
@@ -1776,6 +1881,10 @@ export async function authorTrail(
         const safeSelector = a.selector && isKrefSelector(a.selector) ? dekref(a.selector) : a.selector
         entry.error = safeMsg
         entry.selector = safeSelector
+        // KD-3336: the page died while a Save / Complete / Enter was being sent. It may have gone through, so never retry it automatically.
+        const pageGone = isBrowserGoneError(msg)
+        if (pageGone) lostPage = true
+        if (pageGone && (a.op === "keyPress" || (a.op === "click" && actionFp && commitVerbOf({ ...(actionFp as any), resolvedSelector: persistSelector ?? safeSelector })))) uncertainCommit = true
         let recoveredSideEffect = false
         if (a.op === "click" && actionFp) {
           try {
@@ -1802,7 +1911,7 @@ export async function authorTrail(
           } catch { /* fall through to normal failed-action handling */ }
         }
         if (!recoveredSideEffect) {
-          misses++
+          if (!pageGone) misses++ // a closed page is not the model's mistake; the next iteration reopens it
           // An invented selector syntax fails identically every time; say how to fix it, or the model retries it until the run stalls.
           // A guessed tag selector ("h1" for a heading that is really an h2/div) matches 0 or many; checked before the assert
           // hint, which would wrongly tell the model the CHECK failed and make it retry the same guess until stuck.
@@ -1816,7 +1925,7 @@ export async function authorTrail(
             if (b64 && b64.length > 0) {
               try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
               const bytes = Buffer.from(b64, "base64")
-              const upload = opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")
+              const upload = await uploadShot(bytes)
               entry.screenshotKey = upload.key
             }
           } catch {}
@@ -1833,7 +1942,7 @@ export async function authorTrail(
         if (b64 && b64.length > 0) {
           try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
           const bytes = Buffer.from(b64, "base64")
-          const upload = opts.shotUploader ? await opts.shotUploader(bytes, "image/jpeg") : await uploadScreenshotMeta(bytes, "image/jpeg")
+          const upload = await uploadShot(bytes)
           entry.screenshotKey = upload.key
           if (entry.ok && traj.length) trajShots[traj.length - 1] ??= upload.key
         }
@@ -1896,7 +2005,8 @@ export async function authorTrail(
       }
     }
     await closeHandle()
-    return { status: "failed", trailId: null, verificationRunId: null, verificationVerdict: null, steps: log, stallReason: opts.abortSignal?.aborted ? "cancelled by user" : String(e?.message || e), llmCalls, costUsd, objectiveVerified }
+    const why = String(e?.message || e)
+    return { status: "failed", trailId: null, verificationRunId: null, verificationVerdict: null, steps: log, stallReason: opts.abortSignal?.aborted ? "cancelled by user" : isBrowserGoneError(why) ? `browser/page problem: ${why}` : why, llmCalls, costUsd, objectiveVerified }
   }
 }
 

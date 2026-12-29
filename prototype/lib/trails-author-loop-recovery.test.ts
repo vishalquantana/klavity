@@ -2052,3 +2052,32 @@ test("(R11) a RESUMED run remembers that the checkpoint already clicked Complete
   const { st } = await runPx("r11", ["#complete_button"], { preChecked: true }, PX4_OBJ, { checkpoint })
   expect(st.completeAttempts).toBe(0)                 // refused: the earlier attempt is already part of the run
 }, 30_000)
+
+// Charantra Create Task: a dropdown choice inside an open form saves nothing. When the model then got stuck re-typing a date, the
+// dropdown counted as a "recent save", so the stuck guard reloaded the page to "verify the save" - closing the unsaved form and losing
+// every value entered. A dropdown choice must never arm that reload.
+test("choosing a dropdown option is not a save: a stuck re-type afterwards never reloads the page (unsaved form kept)", async () => {
+  const page = makeStuckPage({})
+  let gotoCount = 0, dateValue = ""
+  ;(page as any).url = () => "https://example.com/tasks"
+  ;(page as any).goto = async () => { gotoCount++ }
+  ;(page as any).count = async (s: string) => (["#cat", "#date"].includes(s) ? 1 : 0)
+  ;(page as any).krefSnapshot = async () => `<html><body><form><select data-kref="e1" id="cat"><option>Other</option><option>Meeting</option></select><input data-kref="e2" id="date"/></form><p>${dateValue ? "Meeting Date filled" : ""}</p></body></html>`
+  ;(page as any).fingerprint = async (s: string) => ({ domPath: s, inputType: s === "#date" ? "date" : null, tagName: s === "#cat" ? "SELECT" : "INPUT" })
+  ;(page as any).stableSelector = async (s: string) => s
+  ;(page as any).selectOption = async () => {}
+  ;(page as any).fill = async (_s: string, v: string) => { dateValue = v }
+  ;(page as any).fieldValue = async (s: string) => (s === "#date" ? dateValue : null)
+  const ops = [{ op: "select", selector: "#cat", value: "Meeting" }, ...Array.from({ length: 6 }, () => ({ op: "type", selector: "#date", value: "2026-12-23" }))]
+  let n = 0
+  const model: AuthorModel = async () => {
+    const o = ops[n++] ?? { op: "done", selector: null, value: null }
+    return { action: { ...o, url: null, checkpoint: null, rationale: "[Step 1] x" } as any, costUsd: 0 }
+  }
+  const { handle } = makeBrowserHandle(page)
+  await authorTrail("proj_dd_commit", { name: "dd", objective: "1. Choose Meeting. 2. Enter the date.", baseUrl: "https://example.com/tasks" }, {
+    model, verifier: verifierOk, browserFactory: async () => handle, shotUploader: async () => ({ key: "test" }), ...noSleepOpts,
+    verificationVision: false as const, headless: true,
+  })
+  expect(gotoCount).toBe(1)   // only the initial navigation: the open form was never reloaded away
+}, 30_000)
