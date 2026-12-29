@@ -68,15 +68,17 @@ test("KD-3279: the real dashboard's AutoSims/Guards block is lazy and its caller
   expect(() => new Function(body)).not.toThrow()               // and the lifted block still parses
 })
 
-test("a stylesheet splitter turns the main <style> into a critical link plus a non-blocking deferred link", () => {
+test("a stylesheet splitter turns the main <style> into a critical link plus a part the page fetches on demand", () => {
   const css = "a{color:red}" + "x".repeat(4100).replace(/x/g, "") + ".pad{margin:0;" + "padding:1px;".repeat(400) + "}b{color:blue}"
   const html = `<head><style>${css}</style><style id="later">${"c{top:0}".repeat(600)}</style></head>`
   const { html: out, assets } = extractInlineAssets(html, "t", (c) => ({ critical: c.replace("b{color:blue}", ""), deferred: "b{color:blue}" }))
-  expect(out).toContain('media="print" onload="this.media=\'all\'"')
+  // the second part is announced in a meta (klavRestCss / klavRestBoot fetch it), not linked: it must not be fetched at load
+  expect(out).toMatch(/<meta name="klav-rest-css" content="\/assets\/t-1\.[a-z0-9]+\.css" \/>/)
+  expect(out).not.toContain('media="print"')
   expect(out).toContain("<noscript><link rel=\"stylesheet\" href=")
   const bodies = [...assets.values()].map((a) => a.body)
   expect(bodies.some((b) => b === "b{color:blue}")).toBe(true)
   expect(bodies.filter((b) => b.includes("b{color:blue}")).length).toBe(1)
-  // the next block is still an ordinary stylesheet link, after the pair
-  expect(out.indexOf('media="print"')).toBeLessThan(out.indexOf('id="later"'))
+  // the next block is still an ordinary stylesheet link, after the critical one
+  expect(out.indexOf("klav-rest-css")).toBeLessThan(out.indexOf('id="later"'))
 })

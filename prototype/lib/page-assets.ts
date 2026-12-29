@@ -42,8 +42,9 @@ export function minifyCss(src: string): string {
 }
 
 // KD-3279: `splitCss` (optional) cuts the page's main (attribute-less) stylesheet into a critical part and a part that is not needed for
-// the first paint. The second part is a normal <link> that loads without blocking rendering. It stays in the same place in the
-// document, so it still sits before every later stylesheet in the cascade.
+// the first paint. The second part is announced in <meta name="klav-rest-css"> and fetched by the page when it is needed (first
+// interaction, a view other than Overview, or 8 s after load), so it never competes with the first paint. cascadeConflicts() keeps any
+// rule whose place in the cascade could matter (relative to the stylesheets that follow) in the first part, so loading order is moot.
 // KD-3279: parts of a big script can be marked /*klav-lazy:NAME*/ ... /*klav-lazy:end*/ (whole top-level statements only). The build lifts them
 // out of that script, in order, into one lazy file per NAME that klavLazy(NAME) loads on first use (see the head of dashboard.html).
 const LAZY_REGION_RE = /\/\*klav-lazy:([\w-]+)\*\/([\s\S]*?)\/\*klav-lazy:end\*\//g
@@ -97,7 +98,9 @@ export function extractInlineAssets(html: string, name: string, splitCss?: CssSp
           return p
         }
         const crit = link(parts.critical), def = link(parts.deferred)
-        return `<link rel="stylesheet" href="${crit}" />\n<link rel="stylesheet" href="${def}" media="print" onload="this.media='all'" />\n<noscript><link rel="stylesheet" href="${def}" /></noscript>`
+        // The second part is not linked: the page fetches it on demand (klavRestCss, dashboard.html), or as a blocking <link> when
+        // it starts on anything but a plain Overview (klavRestBoot). Without JS it is a normal stylesheet.
+        return `<link rel="stylesheet" href="${crit}" />\n<meta name="klav-rest-css" content="${def}" />\n<noscript><link rel="stylesheet" href="${def}" /></noscript>`
       }
     }
     const path = `/assets/${name}-${n++}.${contentHash(min)}.${js ? "js" : "css"}`

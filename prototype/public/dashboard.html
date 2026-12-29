@@ -68,12 +68,37 @@
   <script>
     // KD-3279: analytics (Clarity alone was a 1.6 s main-thread task) start on the first interaction, or 5 s after load, so they
     // never compete with opening the page. Both vendor stubs queue every call made before their script arrives.
-    window.klavAfterLoad = function (fn) {
-      var done = false, evs = ["pointerdown", "keydown", "wheel", "touchstart"]
+    window.klavAfterLoad = function (fn, ms) {
+      var done = false, evs = ["pointerdown", "keydown", "wheel", "touchstart"], wait = ms == null ? 5000 : ms
       function go() { if (done) return; done = true; evs.forEach(function (e) { removeEventListener(e, go, true) }); setTimeout(fn, 0) }
       evs.forEach(function (e) { addEventListener(e, go, { capture: true, passive: true }) })
-      if (document.readyState === "complete") setTimeout(go, 5000)
-      else addEventListener("load", function () { setTimeout(go, 5000) })
+      if (document.readyState === "complete") setTimeout(go, wait)
+      else addEventListener("load", function () { setTimeout(go, wait) })
+    }
+    // KD-3279: the stylesheet is served in two parts. The part Overview's first paint needs is a normal blocking <link>; the rest
+    // (other views, modals, wizards: ~65% of the CSS) is only announced as <meta name="klav-rest-css"> and fetched here, on the first
+    // interaction, when a view other than Overview is opened, or 8 s after load. A page that does not start on a plain Overview
+    // (another view, a ticket, a deep link, a Sim page) loads it as a blocking <link> instead (klavRestBoot, right after the stylesheet).
+    window.klavRestCss = function () {
+      if (window.__klavRest) return window.__klavRest
+      var m = document.querySelector('meta[name="klav-rest-css"]')
+      return (window.__klavRest = new Promise(function (res) {
+        if (!m) return res()
+        var l = document.createElement("link")
+        l.rel = "stylesheet"; l.href = m.content
+        l.onload = l.onerror = function () { window.__klavRestDone = true; document.documentElement.removeAttribute("data-rest-wait"); res() }
+        document.head.appendChild(l)
+      }))
+    }
+    window.klavRestBoot = function () {
+      var m = document.querySelector('meta[name="klav-rest-css"]')
+      if (!m) { window.__klavRestDone = true; return }
+      var q = new URLSearchParams(location.search), plain = /^\/(dashboard)?\/?$/.test(location.pathname) && /^#?(overview)?$/.test(location.hash)
+      q.forEach(function (_, k) { if (k !== "project") plain = false })
+      if (document.querySelector('meta[name="klav-boot-ticket"]')) plain = false
+      if (plain) { window.klavAfterLoad(window.klavRestCss, 8000); return }
+      window.__klavRest = Promise.resolve(); window.__klavRestDone = true
+      document.write('<link rel="stylesheet" href="' + m.content + '">')
     }
   </script>
   <script type="text/javascript">
@@ -18572,7 +18597,13 @@
         width: min(300px, 92vw)
       }
     }
+
+    /* KD-3279: opening a view fetches the rest of this stylesheet first (klavRestCss); hide the content area until it is in */
+    html[data-rest-wait] .content {
+      visibility: hidden
+    }
   </style>
+  <script>window.klavRestBoot && klavRestBoot()</script>
   <style id="figma-sim-ui">
     /* ── Figma UI refresh: app shell + Sim Reports (light theme tokens; dark theme keeps its own palette) ── */
     :root:not([data-theme="dark"]) {
@@ -38037,6 +38068,12 @@
                 var reopenFinish = false;
                 if (v === 'getting-started') { try { localStorage.removeItem('klav-finish-setup-x'); } catch (e) { } reopenFinish = true; v = 'overview'; }
                 if (VIEWS.indexOf(v) < 0) v = 'overview';
+                // KD-3279: the CSS of the other views is fetched on first use; the content area stays hidden (max 1.5 s) until it is in.
+                if (v !== 'overview' && !window.__klavRestDone && window.klavRestCss) {
+                  document.documentElement.setAttribute('data-rest-wait', '1');
+                  window.klavRestCss();
+                  setTimeout(function () { document.documentElement.removeAttribute('data-rest-wait'); }, 1500);
+                }
                 // KLA-560: navigating to ANY non-tickets view marks the deep-link as "left", so a still-in-flight
                 // deep-link ticket fetch can't yank the user back via _renderSingleTicket. Setting it here (rather
                 // than only in the sidebar click handler) covers EVERY caller — programmatic setView(...) too.

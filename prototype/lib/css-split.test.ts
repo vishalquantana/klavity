@@ -62,6 +62,12 @@ describe("dashboard.html main stylesheet split (KD-3279)", async () => {
     const flags = atoms.map((a) => !a.fixed && deferred.has(ruleHash(atomKey(a))))
     expect(cascadeConflicts(atoms, flags, later).size).toBe(0)
   })
+  test("the rule that hides the content while the rest of the CSS loads is critical (it matches nothing until a view is opened)", () => {
+    const css = minifyCss(/<style>([\s\S]*?)<\/style>/.exec(html)![1])
+    const { critical, deferred: def } = splitDashboardCss(css)
+    expect(critical).toContain("html[data-rest-wait] .content")
+    expect(def).not.toContain("data-rest-wait")
+  })
   test("critical + deferred hold every rule exactly once", () => {
     const css = minifyCss(/<style>([\s\S]*?)<\/style>/.exec(html)![1])
     const { critical, deferred: def } = splitDashboardCss(css)
