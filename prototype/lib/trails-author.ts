@@ -748,6 +748,11 @@ export async function authorTrail(
       if (sig) { onAbort = () => rej(new Error("cancelled by user")); sig.addEventListener("abort", onAbort, { once: true }) }
     })]).finally(() => { clearTimeout(timer); if (sig && onAbort) sig.removeEventListener("abort", onAbort); progress(`after ${what}`, false) })
   }
+  // KD-3334: a wait with its own (or no) time limit still needs a stage name; otherwise the watchdog blames whatever ran before it.
+  const named = async <T>(what: string, run: () => Promise<T>): Promise<T> => {
+    progress(what, true)
+    try { return await run() } finally { progress(`after ${what}`, false) }
+  }
   // A step picture is best effort, but its upload had no time limit: object storage that hung for 90s made the watchdog end a
   // healthy run (local Charantra run, step 10). Bounded like every other wait, so a slow upload only loses that one picture.
   const SHOT_UPLOAD_MS = 20_000
@@ -908,19 +913,19 @@ export async function authorTrail(
     return { status: finalStatus, trailId: partialTrailId, verificationRunId: null, verificationVerdict: null, steps: log, stallReason: why, llmCalls, costUsd, objectiveVerified }
   }
   try {
-    let page = await handle!.newPage(viewport, cp ? { keepSession: true } : { startUrl: req.baseUrl })   // resume keeps the stopped run's logged-in session; a new run starts clean
-    await recording.start(page)   // KD-3264: screencast on this same page (no second browser); a failure here never fails the run
+    let page = await named("open browser", () => handle!.newPage(viewport, cp ? { keepSession: true } : { startUrl: req.baseUrl }))   // resume keeps the stopped run's logged-in session; a new run starts clean
+    await named("start recording", () => recording.start(page))   // KD-3264: screencast on this same page (no second browser); a failure here never fails the run
     // KLA-184 (AT6): mint_link branch - establish the session cookie by hitting the signed mint link
     // BEFORE the first recorded navigation, then leave that token-bearing URL immediately (below) so
     // it never lands in the trajectory/history/LLM payload (ADR-0001). Re-run on resume too: a fresh
     // browser has no cookie, so the checkpoint URL would otherwise bounce back to the login gate.
     if (autosimAuth?.method === "mint_link") {
-      await establishAutosimSession(page, autosimAuth, req.baseUrl)
+      await named("sign in", () => establishAutosimSession(page, autosimAuth, req.baseUrl))
     }
     if (cp) {
       // KLA-57: resume - navigate to where the prior drive stalled. The traj/history are already
       // pre-populated from the checkpoint; we skip re-recording the initial navigate step.
-      await page.goto(cp.lastUrl, 20_000)
+      await named("open page", () => page.goto(cp.lastUrl, 20_000))
       if (autosimAuth?.method !== "mint_link" && resumeLostSession(cp.lastUrl, page.url())) {
         return await stall(
           `Resume can't restore the logged-in session: the app sent the fresh browser back to its login page (${page.url()}). Start a new run of this AutoSim instead.`,
@@ -928,7 +933,7 @@ export async function authorTrail(
         )
       }
     } else {
-      await page.goto(req.baseUrl, 20_000)
+      await named("open page", () => page.goto(req.baseUrl, 20_000))
       // Record the initial navigation as the first TrajectoryStep so the crystallized Trail starts
       // with a navigate action pointing at the baseUrl (gives the runner a concrete starting point).
       const initSnap = await snapshotPatiently(page, "snapshot capture")
@@ -936,7 +941,7 @@ export async function authorTrail(
       trajNotes[0] = `Open ${req.baseUrl}`
       // The loop below only screenshots steps it runs, so the opening page gets its own (best effort).
       try {
-        const b64 = await page.screenshotJpeg(45, 10_000)
+        const b64 = await named("step screenshot", () => page.screenshotJpeg(45, 10_000))
         if (b64) {
           const bytes = Buffer.from(b64, "base64")
           trajShots[0] = (await uploadShot(bytes)).key
@@ -1377,7 +1382,7 @@ export async function authorTrail(
             // reload can exceed the 3-min stale-heartbeat window with no beat in between → the reaper falsely
             // kills the run mid-verify. Beat before each long await so the stale clock resets ahead of it.
             opts.onHeartbeat?.()
-            await page.goto(page.url(), 20_000)
+            await named("open page", () => page.goto(page.url(), 20_000))
             await bounded(page.settleNetwork(POST_ACTION_SETTLE_MS), POST_ACTION_SETTLE_MS + 1_000, "post-confirm settle").catch(() => {})
             dom = await bounded(page.krefSnapshot(), 15_000, "post-confirm snapshot")
             readBackOk = true
@@ -1516,13 +1521,13 @@ export async function authorTrail(
         // defined" (tsc would have caught it; the merge-train doesn't run tsc).
         if (a.op === "wait") {
           const ms = Math.min(Math.max(Number(a.value) || 1000, 500), 15_000)
-          await page.waitMs(ms)
+          await named("wait", () => page.waitMs(ms))
           traj.push({ action: "wait", actionValue: String(ms), url: page.url(), domHash: sha256hex(dom) })
         } else if (a.op === "navigate") {
           // A different site does not share this run's sign-in (the PX4 run opened another host and had to sign in all over again).
           const navCheck = checkNavigationOrigin(a.url ?? "", req.baseUrl, trustedOrigins)
           if (!navCheck.allowed) throw new Error(navCheck.reason)
-          await page.goto(a.url!, 20_000)
+          await named("open page", () => page.goto(a.url!, 20_000))
           // A navigation produces a fresh page: nothing verified before it still counts, so every check may (and must) run again there.
           passedAsserts = []
           traj.push({ action: "navigate", actionValue: a.url!, url: page.url(), domHash: sha256hex(dom) })
@@ -1530,7 +1535,7 @@ export async function authorTrail(
           // Wait for dynamic content to appear (e.g. a chatbot reply rendering). Unlike the strict
           // selector ops below this MUST NOT require exactly-1 match up front - the element may not
           // exist yet; waitForSelector is precisely the primitive that waits for it to show up.
-          await page.waitForSelector(a.selector!, ACTION_TIMEOUT)
+          await named("wait for element", () => page.waitForSelector(a.selector!, ACTION_TIMEOUT))
           let waitSel = a.selector!
           try { const st = await bounded(page.stableSelector(a.selector!), 8_000, "stable selector"); if (st) waitSel = st } catch {}
           persistSelector = isKrefSelector(waitSel) ? dekref(waitSel) : waitSel
@@ -1751,7 +1756,7 @@ export async function authorTrail(
             const fname = (a.value ?? "").trim()
             if (!opts.fileResolver) throw new Error("upload: this AutoSim has no attached file to upload")
             const paths = await bounded(Promise.resolve(opts.fileResolver!(fname)), SAVE_TIMEOUT_MS, "file lookup")
-            await page.setInputFiles(a.selector!, paths, ACTION_TIMEOUT)
+            await named("file upload", () => page.setInputFiles(a.selector!, paths, ACTION_TIMEOUT))
           }
           // KLA (BookJoy Save-loop): after a commit-style action, let the network settle so the NEXT top-of-loop
           // snapshot captures the AJAX result (a "Saved" toast / updated list). Without this, an AJAX save with
@@ -1770,13 +1775,13 @@ export async function authorTrail(
             }
           }
           if (submits && !skipRepeatNote && page.errorTexts) {
-            try { await page.settleNetwork(POST_ACTION_SETTLE_MS) } catch { /* best effort */ }
+            try { await named("post-action network settle", () => page.settleNetwork(POST_ACTION_SETTLE_MS)) } catch { /* best effort */ }
             // The message arrives after the server answers: for a button that submits (Login, Save...) that stays on the page, look for up to 3s.
             const waitForAnswer = a.op === "keyPress" || /log\s*in|sign\s*in|submit|save|send|create|add|update|continue|next|confirm|register|verify|apply|delete/i.test(String((actionFp as any)?.accessibleName ?? a.target ?? ""))
             const urlAtClick = page.url()
             let errorsAfter = await readErrors()
             for (let t = 0; waitForAnswer && t < 10 && page.url() === urlAtClick && !errorsAfter.some((e) => !errorsBefore.includes(e)); t++) {
-              await page.waitMs(300)
+              await named("wait", () => page.waitMs(300))
               errorsAfter = await readErrors()
             }
             appErrors.submitted(submitKey, errorsBefore, errorsAfter)
@@ -1852,7 +1857,7 @@ export async function authorTrail(
               const safeSelector = a.selector && isKrefSelector(a.selector) ? dekref(a.selector) : a.selector
               entry.ok = true
               try {
-                const b64 = await page.screenshotJpeg(45, 10_000)
+                const b64 = await named("step screenshot", () => page.screenshotJpeg(45, 10_000))
                 if (b64 && b64.length > 0) {
                   try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
                   const bytes = Buffer.from(b64, "base64")
@@ -1921,7 +1926,7 @@ export async function authorTrail(
           history.push(`${a.op}${safeSelector ? " " + safeSelector : ""} — FAILED: ${safeMsg}${syntaxHint}`)
           if (misses >= MAX_CONSECUTIVE_MISSES) {
           try {
-            const b64 = await page.screenshotJpeg(45, 10_000)
+            const b64 = await named("step screenshot", () => page.screenshotJpeg(45, 10_000))
             if (b64 && b64.length > 0) {
               try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
               const bytes = Buffer.from(b64, "base64")
@@ -1935,10 +1940,10 @@ export async function authorTrail(
         }
       }
       // Let the page a click / navigation opened finish loading first, so the step's picture shows the result, not a blank or half-loaded page.
-      if (a.op === "click" || a.op === "navigate") { try { await page.settleNetwork(POST_ACTION_SETTLE_MS) } catch { /* best effort */ } }
+      if (a.op === "click" || a.op === "navigate") { try { await named("post-action network settle", () => page.settleNetwork(POST_ACTION_SETTLE_MS)) } catch { /* best effort */ } }
       if (entry.ok && traj.length) trajNotes[traj.length - 1] ??= entry.rationale
       try {
-        const b64 = await page.screenshotJpeg(45, 10_000)
+        const b64 = await named("step screenshot", () => page.screenshotJpeg(45, 10_000))
         if (b64 && b64.length > 0) {
           try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
           const bytes = Buffer.from(b64, "base64")
@@ -2005,7 +2010,7 @@ export async function authorTrail(
       }
     }
     await closeHandle()
-    const why = String(e?.message || e)
+    const why = wd.tripped ?? String(e?.message || e)   // KD-3334: the watchdog closed the browser, so "browser closed" is not the cause
     return { status: "failed", trailId: null, verificationRunId: null, verificationVerdict: null, steps: log, stallReason: opts.abortSignal?.aborted ? "cancelled by user" : isBrowserGoneError(why) ? `browser/page problem: ${why}` : why, llmCalls, costUsd, objectiveVerified }
   }
 }

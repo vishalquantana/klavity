@@ -1391,7 +1391,7 @@ test("(W1) a browser call that never returns is failed by the step watchdog, nam
     onCheckpoint: async (c: any) => { checkpoints.push(c) },
   } as any)
   expect(out.status).toBe("stalled")
-  expect(out.stallReason).toMatch(/step watchdog: no progress for \d+s at ".+"/)
+  expect(out.stallReason).toMatch(/step watchdog: no progress for \d+s at "wait"/) // KD-3334: names the call that hung, not the one before it
   expect(out.stallReason).toMatch(/Resume/)
   expect(closed).toBeGreaterThan(0)            // the browser was closed to unblock the hung call
   expect(checkpoints.length).toBeGreaterThan(0) // the session stays resumable
