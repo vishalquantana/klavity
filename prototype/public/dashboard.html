@@ -51,6 +51,9 @@
       var stubs = {
         autosims: ["initTrailsView", "loadExpectations", "openWizard", "klavOpenDraftReview", "klavStartAutosimForTestCase"],
         ticket: ["openSingleTicket"],
+        // Settings (connectors, appearance), recurring issues, new-ticket, triage extras, bulk actions, ...: the /*klav-lazy:views*/ regions.
+        // All are async, so a call that has to wait for the file still hands back a promise like the real function does.
+        views: ["loadConnectors", "loadAppearance", "applyBulkAction", "renderRecurringIssues", "loadPageBugs", "submitNewTicket", "renderTriage", "runSimUrlPreview", "toggleSimActive", "renderConnectorMapping", "taccRender", "loadTrailsAutofile", "renderSimMatches", "openReportOutsideInbox", "fetchAndRenderTktBoard"],
       }
       Object.keys(stubs).forEach(function (block) {
         stubs[block].forEach(function (n) {
@@ -21864,7 +21867,7 @@
     // Because the guarantee lives HERE, callers must NOT hand-roll their own post-call `.sk` fallback.
     // (Every section that forgot that per-caller fallback — counts, triage — is exactly how we shipped
     // the "skeleton shimmers forever" regressions. Centralizing it makes that class impossible.)
-    async function swrSection(cacheKey, fetcher, apply, host, _isRetry) {
+    /*klav-lazy:views*/async function swrSection(cacheKey, fetcher, apply, host, _isRetry) {
       const cached = swrRead(cacheKey)
       if (cached != null) { try { apply(cached) } catch (e) { } }
       kbar.start()
@@ -21886,7 +21889,7 @@
           el.innerHTML = emptyState("", (window.__klavErr && window.__klavErr[cacheKey]) || "Couldn't load.", '<button class="btn btn-sm" type="button" onclick="__klavRetryRun(\'' + String(cacheKey).replace(/'/g, "") + '\')">Retry</button>')
         }
       }
-    }
+    }/*klav-lazy:end*/
     window.__klavRetryRun = function (key) { const f = window.__klavRetry && window.__klavRetry[key]; if (typeof f === "function") f() }
 
     // The complete set of loading-skeleton hosts on the page (stat tiles + every list/feed). Centralizing
@@ -22259,7 +22262,7 @@
     // before the change, and the dashboard poll — and repainted the Sim as Active for ~10s. An edit is protected
     // while its request is pending, and against any read that began before it was confirmed (60s window).
     window.__klavSimEdits = window.__klavSimEdits || {}
-    function recordSimEdit(simId, active) {
+    /*klav-lazy:views*/function recordSimEdit(simId, active) {
       try { window.__klavSimEdits[String(simId)] = { active: !!active, ts: Date.now(), pending: true } } catch (e) { }
     }
     function confirmSimEdit(simId) {
@@ -22267,7 +22270,7 @@
     }
     function clearSimEdit(simId) {
       try { delete window.__klavSimEdits[String(simId)] } catch (e) { }
-    }
+    }/*klav-lazy:end*/
     // The local edit that a read which began at `fetchStart` must not overwrite, or null. fetchStart null/undefined
     // = a read made after the change (e.g. the response to our own request): only a pending edit protects.
     function simEditGuarding(simId, fetchStart) {
@@ -22502,7 +22505,7 @@
     function tgLaneTag(t) { return (t && t._tgLane) || tgLaneOf(t) }
     // Apply a /triage payload. A refresh of the SAME project (the live poll re-runs renderTriage) keeps the older rows a
     // lane already paged in, so a lane scrolled deep does not snap back to its first 20 every few seconds.
-    function tgApplyTriagePayload(d, pid) {
+    /*klav-lazy:views*/function tgApplyTriagePayload(d, pid) {
       const base = ((d && d.triage) || []).map(t => ({ ...t, _tgLane: tgLaneOf(t) }))
       const samePid = _tgLanePid === pid
       if (!samePid) { _tgLaneShown = {}; _tgLaneLoading = {}; _tgLaneError = {} }
@@ -22518,7 +22521,7 @@
         _tgLaneUnloaded[k] = left
         _tgLaneMore[k] = left > 0
       })
-    }
+    }/*klav-lazy:end*/
     function tgUnloadedTotal() { return ["urgent", "high", "medium", "low"].reduce((s, k) => s + (_tgLaneUnloaded[k] || 0), 0) }
     // Sentiment / Sim / search narrow what a lane shows to a subset of the loaded rows, so a lane's true total only
     // applies while none of them is set.
@@ -22561,7 +22564,7 @@
     }
     // Lazily ensure the per-project Snap routing mode + connectors are known so New reports can render the
     // right per-row affordance (Send to Jira vs tracker key) even when the Settings tab hasn't loaded yet.
-    let _snapRoutingInflight = null   // one /connectors request at a time (renderTriage now calls this without awaiting)
+    /*klav-lazy:views*/let _snapRoutingInflight = null   // one /connectors request at a time (renderTriage now calls this without awaiting)
     function ensureSnapRoutingLoaded() {
       if (state._snapRouting !== undefined && state._connectors !== undefined) return Promise.resolve()
       if (!_snapRoutingInflight) _snapRoutingInflight = _loadSnapRouting().finally(() => { _snapRoutingInflight = null })
@@ -22576,12 +22579,12 @@
         if (state._connectors === undefined) state._connectors = d.connectors || []
         if (state._snapRouting === undefined) state._snapRouting = d.snapRouting || "autofile"
       } catch { /* non-fatal — falls back to autofile / no button */ }
-    }
+    }/*klav-lazy:end*/
 
     // Project whose reports are currently painted (set by renderTriage's apply) — guards the late routing repaint below
     // from drawing the initial empty [] as "No new reports" before the real list has arrived.
     let _triagePaintedPid = null
-    async function renderTriage() {
+    /*klav-lazy:views*/async function renderTriage() {
       const pid = curProjId(); if (!pid) return
       // Perf (Sim Reports loading slowly): this used to AWAIT /connectors first, then fetch the reports, then the
       // sim matches — three server round-trips in a row, and nothing (not even the cached list) painted until the
@@ -22621,7 +22624,7 @@
       // A deep link (#triage/<id>) the inbox could not satisfy — the list failed to load — still opens the report itself.
       if (window._pendingTriageFocus) { const fid = window._pendingTriageFocus; window._pendingTriageFocus = null; openReportOutsideInbox(fid) }
       try { await matchesDone } catch (e) { }
-    }
+    }/*klav-lazy:end*/
     // JTBD 2.8: bulk + evidence-rich triage. Rows now carry a checkbox for multi-select (backed by
     // the existing PATCH /tickets/bulk endpoint), keyboard nav (j/k move · a accept · d dismiss),
     // an inline-expand panel revealing full evidence (screenshot / replay / console+network / grounding
@@ -23939,7 +23942,7 @@
           // New reports only lists reports still waiting for triage, so a link to one that was already accepted / dismissed / merged, or was filed
           // straight to Open (high-priority Sim findings), used to land on the inbox and silently do nothing. Look the report up and open it in
           // Tickets, saying where it is; if it truly can't be found or reached, say that.
-          async function openReportOutsideInbox(fid) {
+          /*klav-lazy:views*/async function openReportOutsideInbox(fid) {
             if (!fid) return
             try {
               const r = await fetch("/api/feedback/" + encodeURIComponent(fid), { credentials: "include" })
@@ -23970,7 +23973,7 @@
               if (typeof openSingleTicket === "function") openSingleTicket(String(fid), "panel", stillInInbox ? "triage" : "tickets")
               klavToast(stillInInbox ? "Opened the report." : ("That report is already " + String(ticketStatusLabel(st)).toLowerCase() + " — opened in Tickets."))
             } catch (e) { klavToast("Couldn't reach Klavity — check your connection and try again.", true) }
-          }
+          }/*klav-lazy:end*/
           window.openReportOutsideInbox = openReportOutsideInbox
           function focusTriageRow(fid) {
             if (!fid) return
@@ -23983,7 +23986,7 @@
           }
 
           // ── KLA-255: Pending Sim Matches queue ───────────────────────────────────────
-          async function renderSimMatches() {
+          /*klav-lazy:views*/async function renderSimMatches() {
             const pid = curProjId(); if (!pid) return
             const section = $("simMatchSection"); const listEl = $("simMatchList"); const cntEl = $("simMatchCount")
             if (!section || !listEl) return
@@ -24150,7 +24153,7 @@
             } catch (e) {
               const el2 = $("recurringList"); if (el2) el2.innerHTML = `<div class="empty"><p>Couldn't load recurring issues.</p></div>`
             }
-          }
+          }/*klav-lazy:end*/
           // B.6: open a recurring-issue row's ticket drawer (view-ticket + "Guard this" both route here — the
           // B.1 guard flow's "Guard this fix" button lives inside the drawer, pre-scoped to this issue).
           function riOpenTicketId(fid) {
@@ -24170,7 +24173,7 @@
           }
           // KLAVITYKLA-239: jump straight to the freshest replay — opens the most recent occurrence's own
           // ticket row in the drawer (not the original cluster head), so the newest evidence is one click away.
-          function riOpenLatest(ev) {
+          /*klav-lazy:views*/function riOpenLatest(ev) {
             ev.preventDefault(); ev.stopPropagation()
             riOpenTicketId(ev.currentTarget && ev.currentTarget.getAttribute("data-ri-latest"))
           }
@@ -24209,7 +24212,7 @@
             toast.classList.add("show")
             if (_riToastTimer) clearTimeout(_riToastTimer)
             _riToastTimer = setTimeout(() => toast.classList.remove("show"), 4200)
-          }
+          }/*klav-lazy:end*/
           // B.10: the "guard: confirmed" label links to the Guards board (its own top-level view now).
           function riGoGuard(ev) {
             ev.preventDefault()
@@ -26330,7 +26333,7 @@
 
           // KD-2861: show the new Active/Inactive state the moment the user confirms (no wait for the request). Returns the
           // function that puts the old state back — with a message — if the request fails.
-          function applySimActiveOptimistic(sim, makeActive) {
+          /*klav-lazy:views*/function applySimActiveOptimistic(sim, makeActive) {
             const simId = sim.id
             const prevActive = sim.active !== false
             const prevRun = _simExec && _simExec.states ? _simExec.states[simId] : undefined
@@ -26397,7 +26400,7 @@
               window.__klavMutating = Math.max(0, (window.__klavMutating || 1) - 1)
               if (btn) btn.disabled = false
             }
-          }
+          }/*klav-lazy:end*/
 
           // ── Sim picker: choose which Sims a URL preview runs ────────────────────────────
           // With 0–1 Sims there is nothing to choose, so Run Sims just runs. With 2+ Sims the picker appears as soon as a URL is entered,
@@ -26405,14 +26408,14 @@
           var _supPick = { pid: null, open: false, selected: new Set(), q: "" }
 
           // Pure: what a "Run Sims" click should do. sims = [{id}], selected = Set of ids, open = picker already showing.
-          function supPickDecide(sims, selected, open) {
+          /*klav-lazy:views*/function supPickDecide(sims, selected, open) {
             const ids = (sims || []).map(function (s) { return s.id })
             if (ids.length < 2) return { action: "run", simIds: null }
             if (!open) return { action: "open", message: "Select at least one Sim to run." }
             const picked = ids.filter(function (id) { return selected.has(id) })
             if (!picked.length) return { action: "error", message: "Select at least one Sim to run." }
             return { action: "run", simIds: picked }
-          }
+          }/*klav-lazy:end*/
 
           // WP-S2: only active Sims can be run, so only they are offered.
           function supPickSims() { return ((state && state.sims) || []).filter(function (x) { return x.active !== false }) }
@@ -26549,7 +26552,7 @@
       if (on) { msg.textContent = SUP_URL_REQUIRED; msg.classList.add("sup-msg-err"); msg.setAttribute("role", "alert") }
       else if (msg.classList.contains("sup-msg-err")) { if (msg.textContent === SUP_URL_REQUIRED) msg.textContent = ""; msg.classList.remove("sup-msg-err"); msg.removeAttribute("role") }
     }
-    async function runSimUrlPreview(forcedEnv) {
+    /*klav-lazy:views*/async function runSimUrlPreview(forcedEnv) {
             const pid = curProjId()
             if (!pid) { $("supMsg").textContent = "Select a project first."; return }
             const urlInput = /** @type {HTMLInputElement} */ (document.getElementById("supUrlInput"))
@@ -26667,7 +26670,7 @@
             finally {
               supPickRefresh() // re-apply "disabled until a Sim is ticked" after the run (the paths above re-enable the button)
             }
-          }
+          }/*klav-lazy:end*/
           // Allow pressing Enter in the URL input to trigger the run
           document.addEventListener("DOMContentLoaded", function () {
             const inp = document.getElementById("supUrlInput")
@@ -31899,13 +31902,13 @@
             renderNewTktFiles()
           }
           // Upload the held files to the just-created ticket. Resolves { ok } / { ok:false, error } — never throws.
-          async function uploadNewTicketAttachments(ticketId, files) {
+          /*klav-lazy:views*/async function uploadNewTicketAttachments(ticketId, files) {
             const fd = new FormData()
             files.forEach(f => fd.append("files", f))
             const r = await fetch("/api/feedback/" + encodeURIComponent(ticketId) + "/attachments", { method: "POST", body: fd }).catch(() => null)
             const d = r ? await r.json().catch(() => ({})) : {}
             return (r && r.ok && d.ok) ? { ok: true } : { ok: false, error: d.error || "Upload failed." }
-          }
+          }/*klav-lazy:end*/
           function setNewTktExpanded(on) {
             const modal = document.getElementById("newTktModal"), btn = document.getElementById("newTktExpand"), body = document.getElementById("newTktBodyInp")
             if (modal) modal.style.maxWidth = on ? "min(1100px,96vw)" : "min(680px,96vw)"
@@ -32048,7 +32051,7 @@
             return out
           }
           // Pure: the human key ("KD-101") of a just-created ticket from the lists the dashboard already holds ("" if unknown).
-          function newTicketCreatedLabel(lists, ticketId) {
+          /*klav-lazy:views*/function newTicketCreatedLabel(lists, ticketId) {
             for (const l of lists) { const t = Array.isArray(l) ? l.find(x => x && x.id === ticketId) : null; if (t) return ticketKeyLabel(t) }
             return ""
           }
@@ -32073,7 +32076,7 @@
             clearNewTktFiles()
               ;["newTktTitleErr", "newTktAssigneeErr", "newTktMsg"].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = "" })
             const t = document.getElementById("newTktTitleInp"); if (t) { try { t.focus() } catch (e) { } }
-          }
+          }/*klav-lazy:end*/
 
           // ── Global "+ Create" dropdown ──────────────────────────────────────────────────────────────────────
           // Click toggles the menu; Esc / outside click / choosing an item closes it; ArrowUp/Down move between the visible items.
@@ -32264,7 +32267,7 @@
           // #542: module-level in-flight flag guards BOTH the click and Enter-key paths against a double-submit
           // (rapid double-Enter previously fired two POST /tickets → two tickets). The submitBtn.disabled toggle
           // alone didn't cover the keydown handler that calls this fn directly.
-          let newTktSubmitting = false
+          /*klav-lazy:views*/let newTktSubmitting = false
           async function submitNewTicket() {
             if (newTktSubmitting) return   // #542: reentrancy guard
             const inp = document.getElementById("newTktTitleInp")
@@ -32361,7 +32364,7 @@
             if (!(attachRes && !attachRes.ok) && created.ticketId) ticketCreatedToast(created.ticketId)
             // Re-fetch dashboard data so the overview count + Tickets rows update right away.
             refreshAll()
-          }
+          }/*klav-lazy:end*/
 
           // graft helpers: severity rail class + status pill
           function sevRailClass(sev) { return "sevrail-" + (["urgent", "high", "medium", "low"].includes(sev) ? sev : "none") }
@@ -32429,7 +32432,7 @@
           let _tktListState = { page: 1, limit: 50, totalPages: 1, total: 0, loading: false }
           let _tktBoardState = { loading: false }
           let _tktBoardTickets = []
-          let _tktBoardTotal = null
+          /*klav-lazy:views*/let _tktBoardTotal = null/*klav-lazy:end*/
           let _tktBoardLoadedPid = null // KLA-779: pid the board was actually FETCHED for (even if the result is empty), so an empty project isn't re-fetched on every render/poll
           // #536: the board caches the FULL, unfiltered project set here; status/priority/label/assignee/
           // source/search are applied client-side (tktMatchesSelectFilters) so filter + Clear are instant
@@ -33063,7 +33066,7 @@
             return { ...first, tickets, page: 1, totalPages: 1 }
           }
 
-          async function fetchAndRenderTktBoard() {
+          /*klav-lazy:views*/async function fetchAndRenderTktBoard() {
             const board = document.getElementById("ticketsKanban")
             if (!board || _tktBoardState.loading) return
             _tktBoardState.loading = true
@@ -33108,7 +33111,7 @@
             } finally {
               _tktBoardState.loading = false
             }
-          }
+          }/*klav-lazy:end*/
 
           function priDotClass(pri) {
             return "pri-dot-" + (["urgent", "high", "medium", "low"].includes(pri) ? pri : "none")
@@ -33118,7 +33121,7 @@
           // undo toast (restores exact prior values from the API's `prior` array) and surfaces the API's
           // per-ticket `failures` array. `ids` is captured up front; selection is cleared on success.
           // A short human label ("priority to High", "status to Done", "assignee") drives the toast copy.
-          let _bulkToastTimer = null
+          /*klav-lazy:views*/let _bulkToastTimer = null
           function bulkActionLabel(body) {
             if (body.status !== undefined) return "status to " + ticketStatusLabel(body.status)
             if (body.priority !== undefined) return body.priority === null ? "priority cleared" : ("priority to " + body.priority)
@@ -33184,7 +33187,7 @@
               const id = a.getAttribute("data-id"); if (id && typeof openSingleTicket === "function") openSingleTicket(id)
             }))
             _bulkToastTimer = setTimeout(() => { toast.classList.remove("show") }, 9000)
-          }
+          }/*klav-lazy:end*/
           // JTBD 2.15: when an assignment response reports the notification email was silently skipped
           // (assigneeEmailSent === false — SendGrid unconfigured server-side), show a visible amber warning
           // so nobody assumes the assignee was notified. Reuses the shared .tg-toast surface.
@@ -33213,7 +33216,7 @@
           }
           // Fire the bulk PATCH. Returns { ok, data }. Guarded by __klavMutating so the liveness poll can't
           // clobber the optimistic local state while the request is in flight (#510 pattern).
-          async function bulkPatchRequest(projId, ids, body) {
+          /*klav-lazy:views*/async function bulkPatchRequest(projId, ids, body) {
             window.__klavMutating++
             try {
               const r = await fetch(`/api/projects/${encodeURIComponent(projId)}/tickets/bulk`, {
@@ -33343,7 +33346,7 @@
             bulkResultToast(ids.length, label, failures, undoFields, projId, prior, onDone)
             // JTBD 2.15: a bulk-assign whose notification email(s) were silently skipped gets a visible warning.
             if (body.assignee && data.assigneeEmailSent === false) assignEmailWarnToast("Assigned, but the notification email could not be sent.")
-          }
+          }/*klav-lazy:end*/
           // #704: apply a bulk status/priority/assignee change to the board LOCALLY + in the DOM, with no full
           // rebuild and no network. Returns { field, prior, revertLocal } for the toast's Undo + failure revert,
           // or null when the change isn't board-optimizable (label ops fall back to the blocking path).
@@ -33393,7 +33396,7 @@
           }
           // #704: toast for the optimistic bulk path — "N tickets — <label>" + Undo. Undo reverts the board
           // locally (rare path → full rebuild is fine) and PATCHes the prior values back in the background.
-          function bulkOptimisticToast(count, label, applied, projId) {
+          /*klav-lazy:views*/function bulkOptimisticToast(count, label, applied, projId) {
             let toast = $("bulkToast")
             if (!toast) { toast = document.createElement("div"); toast.id = "bulkToast"; toast.className = "tg-toast"; document.body.appendChild(toast) }
             if (_bulkToastTimer) { clearTimeout(_bulkToastTimer); _bulkToastTimer = null }
@@ -33413,7 +33416,7 @@
               await bulkUndo(projId, priorObjs, applied.field)     // background PATCH of the prior values
             })
             _bulkToastTimer = setTimeout(() => { toast.classList.remove("show") }, 9000)
-          }
+          }/*klav-lazy:end*/
 
           // KLA-178: build the bulk-action toolbar HTML and wire its handlers
           function buildBulkBar(listEl, projId, opts) {
@@ -33868,10 +33871,10 @@
           function kanbanKeyForStatus(status) {
             return STATUS_ORDER.includes(status) ? status : "open"
           }
-          function ticketStatusLabel(status) {
+          /*klav-lazy:views*/function ticketStatusLabel(status) {
             if (status === "dismissed") return "Dismissed"
             return STATUS_LABELS[status] || status || "Open"
-          }
+          }/*klav-lazy:end*/
           async function moveTicketColumn(ticketId, fromKey, toKey) {
             if (!toKey || fromKey === toKey) return
             const col = KANBAN_COLS.find(c => c.key === toKey)
@@ -35287,7 +35290,7 @@
             },
           }
 
-          async function loadConnectors(admin) {
+          /*klav-lazy:views*/async function loadConnectors(admin) {
             if (!curProjId()) return
             kbar.start()
             try {
@@ -35346,7 +35349,7 @@
               try { localStorage.setItem("klav-tracker-nudge-x", pending); localStorage.removeItem("klav-tracker-pending") } catch { }
               box.style.display = "none"; box.classList.add("hide")
             }
-          }
+          }/*klav-lazy:end*/
 
           // Deep-link from the nudge (or elsewhere) into the connectors add form, preselected to `type`.
           function openTrackerConnect(type) {
@@ -35434,7 +35437,7 @@
             } catch { if (msg) { msg.style.color = "var(--rose)"; msg.textContent = "Couldn't save." } }
           }
 
-          function renderConnectors(admin) {
+          /*klav-lazy:views*/function renderConnectors(admin) {
             const conns = state._connectors || []
             const listEl = $("connList")
             if (!listEl) return
@@ -35665,7 +35668,7 @@
                 }
               }
             }
-          }
+          }/*klav-lazy:end*/
 
           // Escape a value for use inside a CSS attribute selector ([attr="..."]).
           function cssAttr(s) { return String(s == null ? "" : s).replace(/["\\]/g, "\\$&") }
@@ -35673,7 +35676,7 @@
           // KLA-551 (connector export failsafe): render the "Fix mappings" resolve panel. Each unresolved
           // state/label the tracker couldn't match is shown with a picker of the tracker's LIVE options (plus a
           // free-text fallback), so the admin sets a PERMANENT mapping used on all future exports.
-          function renderMapFixPanel(panel, cid, data) {
+          /*klav-lazy:views*/function renderMapFixPanel(panel, cid, data) {
             const pending = (data && data.pendingMappings) || []
             if (!pending.length) { panel.innerHTML = `<div class="muted" style="font-size:12px">All mappings resolved.</div>`; return }
             const opts = (data && data.options) || { states: [], labels: [] }
@@ -35720,7 +35723,7 @@
                 }
               })
             })
-          }
+          }/*klav-lazy:end*/
 
           // Inline connector test/result message helpers (reuse .conn-result styling).
           function showConnResult(el, cls, html) {
@@ -35747,7 +35750,7 @@
           // Edit mode: when set, the shared "Add destination" form PATCHes this connector
           // instead of creating a new one.
           let connEditId = null
-          function openConnEdit(conn) {
+          /*klav-lazy:views*/function openConnEdit(conn) {
             connEditId = conn.id
             $("connAddWrap").classList.remove("hide")
             $("connAddBtn").classList.add("hide")
@@ -35768,7 +35771,7 @@
             resetConnMapUi()
             renderConnectorMapping(conn.type, {})
             $("connAddWrap").scrollIntoView({ behavior: "smooth", block: "nearest" })
-          }
+          }/*klav-lazy:end*/
           function resetConnForm() {
             connEditId = null
             const tsel = $("connTypeSelect")
@@ -35990,13 +35993,13 @@
           // Client mirror of prototype/lib/connectors/resolve-issue-type.ts's parseJsonMap — issue_type_map
           // / status_map are stored as JSON strings on connector config; this only needs to read them back
           // to pre-select the mapping UI, never to resolve at send-time (the server owns that).
-          function parseConnMap(raw) {
+          /*klav-lazy:views*/function parseConnMap(raw) {
             if (!raw || typeof raw !== "string") return {}
             try {
               const o = JSON.parse(raw)
               return (o && typeof o === "object") ? o : {}
             } catch (e) { return {} }
-          }
+          }/*klav-lazy:end*/
 
           // Hide + clear the mapping section without touching the "map fields" prompt above it.
           function resetConnMapUi() {
@@ -36030,7 +36033,7 @@
           // (key/label/suggested/candidates/status); `optionNames` are the real provider option names to
           // offer in each <select>; `existingMap` (klavity key -> provider name) overrides the
           // auto-suggestion when re-opening a saved connector for edit.
-          function connMapTable(heading, rows, optionNames, existingMap) {
+          /*klav-lazy:views*/function connMapTable(heading, rows, optionNames, existingMap) {
             if (!rows || !rows.length) return ""
             const rowsHtml = rows.map(row => {
               const needsInput = row.status === "ambiguous" || row.status === "unmatched"
@@ -36120,7 +36123,7 @@
             const skipBtn = $("connMapSkip")
             if (skipBtn) skipBtn.onclick = () => resetConnMapUi()
             updateConnMapGate()
-          }
+          }/*klav-lazy:end*/
 
           // Gather the mapping selects into {issue_type_map, status_map} JSON strings, ready to fold into
           // the config object the existing create/PATCH request already sends. Returns {} (no keys) when
@@ -36493,7 +36496,7 @@
           // ── Widget-preview theming. PREVIEW_THEMES / previewLuminance / the custom-colour derivation are a
           //    VERBATIM mirror of packages/core/src/modal-theme.ts (THEMES + luminance + themeCss). The static
           //    dashboard page has no build step to import that module, so keep this copy in sync by hand. ──
-          const PREVIEW_THEMES = {
+          /*klav-lazy:views*/const PREVIEW_THEMES = {
             light: { '--kl-overlay': 'rgba(20,20,40,.28)', '--kl-bg': '#ffffff', '--kl-fg': '#1d1d24', '--kl-muted': '#6c6c79', '--kl-border': '#e6e6ec', '--kl-chip': '#f4f4f7', '--kl-input-bg': '#fafafb', '--kl-accent': '#5b5bf0', '--kl-on-accent': '#fff', '--kl-accent2': '#f59e0b', '--kl-radius': '16px', '--kl-shadow': '0 24px 60px rgba(20,20,40,.18)', '--kl-backdrop': 'none' },
             dark: { '--kl-overlay': 'rgba(0,0,0,.5)', '--kl-bg': '#1e1e2e', '--kl-fg': '#cdd6f4', '--kl-muted': '#a6adc8', '--kl-border': '#45475a', '--kl-chip': '#313244', '--kl-input-bg': '#181825', '--kl-accent': '#89b4fa', '--kl-on-accent': '#1e1e2e', '--kl-accent2': '#fab387', '--kl-radius': '12px', '--kl-shadow': '0 20px 60px rgba(0,0,0,.5)', '--kl-backdrop': 'none' },
             glass: { '--kl-overlay': 'rgba(10,10,18,.25)', '--kl-bg': 'rgba(255,255,255,.14)', '--kl-fg': '#fff', '--kl-muted': 'rgba(255,255,255,.7)', '--kl-border': 'rgba(255,255,255,.28)', '--kl-chip': 'rgba(255,255,255,.16)', '--kl-input-bg': 'rgba(255,255,255,.10)', '--kl-accent': 'rgba(255,255,255,.92)', '--kl-on-accent': '#15121d', '--kl-accent2': 'rgba(255,255,255,.55)', '--kl-radius': '22px', '--kl-shadow': '0 24px 70px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25)', '--kl-backdrop': 'blur(22px) saturate(180%)' },
@@ -36811,7 +36814,7 @@
                 + rotBtn
                 + '<button class="btn btn-ghost btn-sm" data-tacc-del="' + esc(String(a.id)) + '" data-tacc-del-name="' + esc(a.displayName) + '" data-tacc-del-key="' + esc(a.name) + '">Delete</button></div>'
             }).join("") || '<div class="muted">No test accounts yet.</div>'
-          }
+          }/*klav-lazy:end*/
           var _taccWired = false
           function _wireTacc() {
             if (_taccWired) return; _taccWired = true
@@ -37295,7 +37298,7 @@
           _wireKma()
 
           // ── KLAVITYKLA-248: Trails subjective auto-file toggle ──────────────────────────────
-          async function loadTrailsAutofile() {
+          /*klav-lazy:views*/async function loadTrailsAutofile() {
             var pid = projParam(); if (!pid) return
             var toggle = $("trailsAutofileToggle"), saveBtn = $("trailsAutofileSaveBtn"), msg = $("trailsAutofileMsg")
             if (!toggle || !saveBtn) return
@@ -37328,7 +37331,7 @@
                 saveBtn.disabled = false
               }
             }
-          }
+          }/*klav-lazy:end*/
 
           // P0 upgrade surface: open Settings and expand the Plan & billing drawer (mirrors checklistUrlLink).
           // Used by the sidebar plan pill, the Pro-note link and the ?upgrade= / klav-plan-intent deep links.
@@ -37878,7 +37881,7 @@
             } catch (e) { if (cached == null) host.innerHTML = '<div class="tkt-list-empty">Could not load reported pages.</div>' }
           }
 
-          async function loadPageBugs(rawUrl) {
+          /*klav-lazy:views*/async function loadPageBugs(rawUrl) {
             var pid = pbProjId()
             var listEl = document.getElementById("pbList")
             var headRow = document.getElementById("pbHeadRow")
@@ -38002,7 +38005,7 @@
               else open++
             })
             el.innerHTML = pbCountsHtml({ open: open, inProgress: prog, done: done })
-          }
+          }/*klav-lazy:end*/
           window.renderPageBugsView = renderPageBugsView
 
           load()
