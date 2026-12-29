@@ -1,5 +1,5 @@
 import { test, expect, beforeEach } from "bun:test"
-import { withWalkSlot, withAuthorSlot, withPdfSlot, isWalkInFlight, WalkBusyError, AuthorBusyError, PdfBusyError, CHROMIUM_PROD_ARGS, cancelCurrentWalk, setCurrentWalkRunId, getCurrentWalkAbortSignal, currentWalkRunId, walkPoolStats, _resetWalkPoolForTest, _resetAuthorAdmissionForTest, _resetPdfAdmissionForTest } from "./trails-browser"
+import { withWalkSlot, withAuthorSlot, withPdfSlot, isWalkInFlight, WalkBusyError, AuthorBusyError, PdfBusyError, CHROMIUM_PROD_ARGS, cancelCurrentWalk, setCurrentWalkRunId, getCurrentWalkAbortSignal, currentWalkRunId, walkPoolStats, _resetWalkPoolForTest, _resetAuthorAdmissionForTest, _resetPdfAdmissionForTest, setCurrentAuthorSessionId, getCurrentAuthorAbortSignal, cancelCurrentAuthor, TrailBusyError, AccountBusyError, busyBody } from "./trails-browser"
 
 // Isolate pool state between tests. Use a very short PDF timeout so timeout tests run fast.
 beforeEach(() => { _resetWalkPoolForTest(3, 10); _resetAuthorAdmissionForTest(); _resetPdfAdmissionForTest(5000) })
@@ -125,7 +125,8 @@ test("CHROMIUM_PROD_ARGS carries the low-memory flags", () => {
   }
 })
 
-test("withAuthorSlot rejects a concurrent authoring session", async () => {
+test("withAuthorSlot rejects a concurrent authoring session at pool 1 (default)", async () => {
+  _resetWalkPoolForTest(1, 10)
   let release!: () => void
   const gate = new Promise<void>((r) => { release = r })
   const first = withAuthorSlot(async () => { await gate; return "first" })
@@ -134,6 +135,73 @@ test("withAuthorSlot rejects a concurrent authoring session", async () => {
   release()
   expect(await first).toBe("first")
   expect(await withAuthorSlot(async () => "after")).toBe("after")
+})
+
+// ── Parallel AutoSims T1: recordings take a pool slot, fail fast, cancel per session ──────────────
+
+function gate() { let open!: () => void; const p = new Promise<void>((r) => { open = r }); return { p, open } }
+
+test("T1: three recordings for three projects run at once at pool 3", async () => {
+  const g = gate()
+  let active = 0
+  const runs = ["p1", "p2", "p3"].map((p) => withAuthorSlot(async () => { active++; await g.p; active-- }, p))
+  await Promise.resolve(); await Promise.resolve()
+  expect(active).toBe(3)
+  expect(walkPoolStats().activeAuthors).toBe(3)
+  expect(walkPoolStats().authorActive).toBe(true)
+  g.open(); await Promise.all(runs)
+  expect(walkPoolStats().activeAuthors).toBe(0)
+  expect(walkPoolStats().busy).toBe(0)
+})
+
+test("T1: pool full -> a 4th recording fails fast, a 4th replay queues", async () => {
+  const g = gate()
+  const runs = ["p1", "p2", "p3"].map((p) => withAuthorSlot(async () => { await g.p }, p))
+  await Promise.resolve()
+  await expect(withAuthorSlot(async () => "x", "p4")).rejects.toBeInstanceOf(AuthorBusyError)
+  const replay = withWalkSlot(async () => "replayed", "p4")
+  await Promise.resolve()
+  expect(walkPoolStats().queuedWalks).toBe(1)
+  g.open(); await Promise.all(runs)
+  expect(await replay).toBe("replayed")
+})
+
+test("T1: per-project cap 1 -> a 2nd recording for the same project fails fast", async () => {
+  _resetWalkPoolForTest(3, 10, 1)
+  const g = gate()
+  const first = withAuthorSlot(async () => { await g.p }, "p1")
+  await Promise.resolve()
+  await expect(withAuthorSlot(async () => "x", "p1")).rejects.toBeInstanceOf(AuthorBusyError)
+  expect(await withAuthorSlot(async () => "other", "p2")).toBe("other")
+  g.open(); await first
+})
+
+test("T1: cancelCurrentAuthor aborts only its own session among three", async () => {
+  const g = gate()
+  const signals: Record<string, AbortSignal | null> = {}
+  const runs = ["s1", "s2", "s3"].map((sid, i) => withAuthorSlot(async () => {
+    setCurrentAuthorSessionId(sid)
+    signals[sid] = getCurrentAuthorAbortSignal()
+    await g.p
+  }, `p${i}`))
+  await Promise.resolve(); await Promise.resolve()
+  expect(cancelCurrentAuthor("s2")).toBe(true)
+  expect(signals.s1?.aborted).toBe(false)
+  expect(signals.s2?.aborted).toBe(true)
+  expect(signals.s3?.aborted).toBe(false)
+  expect(cancelCurrentAuthor("nope")).toBe(false)
+  g.open(); await Promise.all(runs)
+})
+
+test("T1: a throwing recording frees its slot and its author count", async () => {
+  await expect(withAuthorSlot(async () => { throw new Error("boom") }, "p1")).rejects.toThrow("boom")
+  expect(walkPoolStats().activeAuthors).toBe(0)
+  expect(isWalkInFlight()).toBe(false)
+})
+
+test("T1: outside any slot the author helpers are inert", () => {
+  expect(getCurrentAuthorAbortSignal()).toBeNull()
+  expect(cancelCurrentAuthor("s1")).toBe(false)
 })
 
 // ── KLA-100 cancel helpers ─────────────────────────────────────────────────────
@@ -256,4 +324,13 @@ test("a PDF render can run concurrently while a walk holds the walk slot", async
   // Release the walk slot
   releaseWalk()
   expect(await walkSlot).toBe("walk-done")
+})
+
+test("busyBody: every busy error maps to {error, code} and is still a WalkBusyError (T5)", () => {
+  const cases: [WalkBusyError, string][] = [[new WalkBusyError(), "queue_full"], [new AuthorBusyError(), "slots_busy"], [new TrailBusyError(), "autosim_running"], [new AccountBusyError("alice"), "account_busy"]]
+  for (const [e, code] of cases) {
+    expect(e instanceof WalkBusyError).toBe(true)
+    expect(busyBody(e)).toEqual({ error: e.message, code })
+  }
+  expect(busyBody(new AccountBusyError("alice")).error).toContain("alice")
 })

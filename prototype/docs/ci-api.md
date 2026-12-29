@@ -30,7 +30,7 @@ curl -s -X POST \
 ```
 
 Returns HTTP 202 immediately — the walk runs in the background.  
-Returns HTTP 409 if a walk is already in progress (retry after ~2 min).
+Returns HTTP 409 when the run can't start yet (retry after ~2 min). The body is `{ "error": "...", "code": "..." }` where `code` is `queue_full` (every slot and the queue are busy), `autosim_running` (this AutoSim is already running) or `account_busy` (a test account it uses is in use by another AutoSim).
 
 ## 3. Poll for the verdict
 
@@ -93,7 +93,7 @@ done
 **Auth**: `Authorization: Bearer <kci_token>`  
 **Query**: `?project=<project-id>` (required unless token is project-bound)  
 **Response 202**: `{ "runId": "walk_..." }`  
-**Response 409**: another walk is already running
+**Response 409**: `{ error, code }`, where `code` is `queue_full`, `autosim_running` or `account_busy` (see above)
 
 ### `GET /api/ci/runs/:runId`
 **Auth**: `Authorization: Bearer <kci_token>`  

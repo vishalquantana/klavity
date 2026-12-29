@@ -8,7 +8,8 @@
 // pre-created runId so the run_steps / replay / verdict all land on the runId the caller holds.
 // Vision (Tier-2) is OFF in realWalk; a flagged Trail (the regression demo) opts in via a custom
 // deps.walk that calls walkTrail with a vision resolver.
-import { withWalkSlot, WalkBusyError, CHROMIUM_PROD_ARGS, setCurrentWalkRunId, getCurrentWalkAbortSignal } from "./trails-browser"
+import { trailAccountNames } from "./trails-creds"
+import { withWalkSlot, claimTrail, leaseAccounts, WalkBusyError, CHROMIUM_PROD_ARGS, setCurrentWalkRunId, getCurrentWalkAbortSignal } from "./trails-browser"
 import { ToolError } from "./mcp/tool-error"
 import { getTrail, startWalkOwned, finishWalk, getWalk, type WalkTrigger } from "./trails"
 import { walkTrail, walkTrailWithBrowserRetry } from "./trails-runner"
@@ -113,6 +114,9 @@ export async function runWalkNow(
 
   const trigger = deps?.trigger ?? "manual"
   const environmentName = deps?.environmentName ?? null
+  // Parallel AutoSims T3: named test accounts this replay logs in with. Read BEFORE the claims below so
+  // claim, lease and slot entry run in one tick.
+  const accountNames = await trailAccountNames(projectId, trailId)
 
   // KLA-547: count PRIOR trail_runs rows BEFORE startWalk inserts this run's row — after the insert
   // a genuine first walk would already see itself (count >= 1) and the milestone could never fire.
@@ -126,9 +130,15 @@ export async function runWalkNow(
   let rejectStart!: (err: unknown) => void
   const started = new Promise<string>((res, rej) => { resolveStarted = res; rejectStart = rej })
 
-  // withWalkSlot throws WalkBusyError SYNCHRONOUSLY (in this turn) when the slot is held, so a 2nd
-  // concurrent runWalkNow rejects on `slotHeld` before it ever resolves `started`. On a free slot the
-  // promise runs the whole walk in the background; we only await `started`.
+  // Parallel AutoSims T2: one run per trail, queued or running. Claimed in the same tick as the slot
+  // request (no await between), released when the slot promise settles, whatever the outcome.
+  const releaseTrail = claimTrail(projectId, trailId)
+  // T3: one run per named test account; a queued run keeps its lease until it has run.
+  let releaseAccounts: () => void
+  try { releaseAccounts = leaseAccounts(projectId, accountNames) } catch (e) { releaseTrail(); throw e }
+
+  // withWalkSlot throws WalkBusyError when this project's queue is full; otherwise it runs the walk
+  // now or once a slot frees. We only await `started` (resolved once the run row exists).
   const slotHeld = withWalkSlot(async () => {
     let runId: string
     let ownerId: string | null = null   // R8 Step B: this execution's ownership token (never logged)
@@ -179,6 +189,7 @@ export async function runWalkNow(
   // late finalize can't raise an unhandled rejection (the inner try/catch already finalized the run).
   slotHeld.catch((err) => { rejectStart(err) })
   slotHeld.then(() => {}, () => {})
+  slotHeld.finally(() => { releaseAccounts(); releaseTrail() }).catch(() => {})
 
   const runId = await started
   return { runId }

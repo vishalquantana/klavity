@@ -143,7 +143,7 @@ test("DEV-04/05: queue records each test case one after another (waiting out a b
   const { ap, saved, tcIds } = await setup()
   const runId = await runs.createRun(P, ap, tcIds, { docId: saved.docId, createdBy: "qa@x.test" })
   await expect(runs.createRun(P, ap, tcIds, { createdBy: "x" })).rejects.toThrow("already in progress")
-  const { deps, calls } = fakeDeps()
+  const { deps, calls } = fakeDeps({ workers: 1 })   // one worker: strict order (parallel runs: T4 tests below)
   await runs.kickRun(P, runId, deps)
   const run = await runs.getRun(P, ap, runId)
   expect(run!.status).toBe("done")
@@ -182,6 +182,7 @@ test("blocked / error outcomes and cancelling a run", async () => {
   let runId = await runs.createRun(P, ap, tcIds, { createdBy: null })
   let n = 0
   const { deps } = fakeDeps({
+    workers: 1,   // the gate's call order decides which item is blocked
     preflightRecord: async () => (n++ === 1 ? "AutoSim limit reached" : null),
     getAuthorSession: async () => ({ status: "needs_auth", steps: [{ idx: 0, url: "https://app.test/login", op: "navigate", rationale: "", ok: true }] }),
   })
@@ -258,6 +259,7 @@ test("Stop during a recording: an orphaned drive is not waited on; a live one ge
     const runId = await runs.createRun(P, ap, tcIds, { createdBy: null })
     let polls = 0, cancelCalls = 0
     const { deps } = fakeDeps({
+      workers: 1,   // poll/cancel counts below are for one drive at a time
       runAuthor: async () => ({ sessionId: "auth_forever_" + live }),
       getAuthorSession: async () => {
         if (++polls === 2) await db.execute({ sql: "UPDATE autosim_requirement_runs SET status='cancelling' WHERE id=?", args: [runId] })
@@ -273,4 +275,107 @@ test("Stop during a recording: an orphaned drive is not waited on; a live one ge
     // orphaned → stops right after the cancel is seen; live → only after the ~30s grace (fake clock)
     expect(polls).toBe(live ? 13 : 2)
   }
+})
+
+// ── Parallel AutoSims T4: up to 3 items at once, each claimed exactly once ─────────────────────────
+async function setupN(n: number) {
+  const ap = await asp.createAutosimProject(P, { name: "SiteN " + Math.random() })
+  const ids: string[] = []
+  for (let i = 0; i < n; i++) {
+    const id = "tcn_" + crypto.randomUUID()
+    await db.execute({
+      sql: `INSERT INTO autosim_test_cases (id,project_id,autosim_project_id,name,description,start_url,status,expected_result,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      args: [id, P, ap, "Case " + i, "1. Open the page\n2. Check it", "https://app.test/", "active", "Shown", Date.now(), Date.now()],
+    })
+    // Each case already has an AutoSim, so the run replays it (runWalk).
+    await db.execute({ sql: "INSERT INTO trails (id,project_id,name,base_url,status,test_case_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)", args: ["trl_" + id, P, "x", "https://app.test", "active", id, 1, 1] })
+    ids.push(id)
+  }
+  return { ap, ids }
+}
+
+// Replays that stay "running" until released; tracks how many run at once.
+function gatedReplays() {
+  const state = { running: 0, max: 0, started: [] as string[], done: new Set<string>(), cancelled: [] as string[] }
+  const over: Partial<import("./requirement-runs").RunnerDeps> = {
+    runWalk: async (_p, trailId) => { state.started.push(trailId); state.running++; state.max = Math.max(state.max, state.running); return { runId: "walk_" + trailId } },
+    getWalk: async (_p, wid) => (state.done.has(wid) ? { status: "green" } : { status: "running" }),
+    cancelWalk: (wid) => { state.cancelled.push(wid); state.done.add(wid); state.running--; return true },
+  }
+  const finish = (wid: string) => { if (!state.done.has(wid)) { state.done.add(wid); state.running-- } }
+  return { state, over, finish }
+}
+const tick = () => new Promise((r) => setTimeout(r, 5))
+
+test("T4: six items, three workers: never more than 3 running, each item run exactly once", async () => {
+  const { ap, ids } = await setupN(6)
+  const runId = await runs.createRun(P, ap, ids, { createdBy: null })
+  const g = gatedReplays()
+  const { deps } = fakeDeps({ ...g.over, sleep: async () => { await tick() } })
+  const done = runs.kickRun(P, runId, deps)
+  for (let i = 0; i < 200 && g.state.started.length < 3; i++) await tick()
+  expect(g.state.started.length).toBe(3)                       // exactly 3 started while all are held
+  expect(g.state.running).toBe(3)
+  // Release one at a time; a worker picks up the next item each time.
+  for (let k = 0; k < 6; k++) {
+    for (let i = 0; i < 200 && g.state.started.length <= k; i++) await tick()
+    g.finish("walk_" + g.state.started[k])
+  }
+  await done
+  expect(g.state.max).toBe(3)
+  expect([...g.state.started].sort()).toEqual(ids.map((id) => "trl_" + id).sort())   // each exactly once
+  const run = (await runs.getRun(P, ap, runId))!
+  expect(run.status).toBe("done")
+  expect(run.items!.every((i) => i.status === "passed")).toBe(true)
+})
+
+test("T4: workers=1 keeps strict position order", async () => {
+  const { ap, ids } = await setupN(4)
+  const runId = await runs.createRun(P, ap, ids, { createdBy: null })
+  const { deps, calls } = fakeDeps({ workers: 1 })
+  await runs.kickRun(P, runId, deps)
+  expect(calls.walk).toEqual(ids.map((id) => "trl_" + id))
+})
+
+test("T4: Stop while three run cancels the three by id and the queued rest; the run ends cancelled", async () => {
+  const { ap, ids } = await setupN(5)
+  const runId = await runs.createRun(P, ap, ids, { createdBy: null })
+  const g = gatedReplays()
+  const { deps } = fakeDeps({ ...g.over, sleep: async () => { await tick() } })
+  const done = runs.kickRun(P, runId, deps)
+  for (let i = 0; i < 200 && g.state.started.length < 3; i++) await tick()
+  expect(await runs.cancelRun(P, ap, runId)).toBe(true)
+  await done
+  expect(g.state.started.length).toBe(3)                        // nothing new started after Stop
+  expect(g.state.cancelled.length).toBe(3)
+  const run = (await runs.getRun(P, ap, runId))!
+  expect(run.status).toBe("cancelled")
+  expect(run.items!.map((i) => i.status).sort()).toEqual(["cancelled", "cancelled", "cancelled", "cancelled", "cancelled"])
+})
+
+test("T4: a busy slot is retried, not failed, with three workers", async () => {
+  const { ap, ids } = await setupN(3)
+  const runId = await runs.createRun(P, ap, ids, { createdBy: null })
+  let busy = 3
+  const { deps, calls } = fakeDeps({
+    runWalk: async (_p, trailId) => { if (busy-- > 0) { const e = new Error("busy"); e.name = "WalkBusyError"; throw e } calls.walk.push(trailId); return { runId: "walk_" + trailId } },
+  })
+  await runs.kickRun(P, runId, deps)
+  expect(calls.walk.length).toBe(3)
+  expect((await runs.getRun(P, ap, runId))!.items!.every((i) => i.status === "passed")).toBe(true)
+})
+
+test("T4: restart mid-run: running items re-queue, every item finishes exactly once", async () => {
+  const { ap, ids } = await setupN(4)
+  const runId = await runs.createRun(P, ap, ids, { createdBy: null })
+  await db.execute({ sql: "UPDATE autosim_requirement_runs SET status='running' WHERE id=?", args: [runId] })
+  await db.execute({ sql: "UPDATE autosim_requirement_run_items SET status='running' WHERE run_id=? AND position < 2", args: [runId] })
+  // What resumeRequirementRuns does to this run's items on boot:
+  await db.execute({ sql: "UPDATE autosim_requirement_run_items SET status='queued', started_at=NULL WHERE project_id=? AND run_id=? AND status='running'", args: [P, runId] })
+  const { deps, calls } = fakeDeps()
+  await runs.kickRun(P, runId, deps)
+  expect([...calls.walk].sort()).toEqual(ids.map((id) => "trl_" + id).sort())
+  const run = (await runs.getRun(P, ap, runId))!
+  expect(run.status).toBe("done")
+  expect(run.items!.every((i) => i.status === "passed" && i.finishedAt != null)).toBe(true)
 })

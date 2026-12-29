@@ -7,7 +7,8 @@
 //     carries the steps + preconditions + expected result + requirement, so the drive's own "done"
 //     verifier checks the expected result before it may finish (DEV-04).
 //   • test case already has an AutoSim → REPLAY it (runWalkNow) — the recorded script, incl. its asserts.
-//   • The server allows one AutoSim recording at a time: a busy slot (WalkBusyError/AuthorBusyError)
+//   • Up to KLAV_REQ_RUN_WORKERS (default 3) items run at once (parallel AutoSims T4); each worker
+//     claims its next item atomically. A busy slot or test account (any WalkBusyError/AuthorBusyError)
 //     is waited out (polled), never failed.
 //   • Then VALIDATE (DEV-05): an LLM compares the expected result with the evidence the run left (last
 //     page text, step log, the drive's own verification) → passed / failed / blocked + observed
@@ -31,6 +32,9 @@ const SESSION_MAX_MS = 60 * 60_000       // a single recording may take long; ca
 const WALK_MAX_MS = 30 * 60_000
 const CANCEL_GRACE_MS = 30_000          // after Stop: how long the current AutoSim may take to wind down
 const JUDGE_MODEL = process.env.KLAV_REQ_JUDGE_MODEL || "openai/gpt-4o-mini"
+// Parallel AutoSims T4: how many test cases of ONE run are worked on at once (each takes its own
+// AutoSim slot; when the pool is full a worker just waits out the busy error). Clamped to 1..3.
+const RUN_WORKERS = Math.max(1, Math.min(3, Math.floor(Number(process.env.KLAV_REQ_RUN_WORKERS)) || 3))
 
 // ── Objective handed to the AutoSim (DEV-04) ──────────────────────────────────────────────────────
 export function buildObjective(tc: Pick<TestCase, "description" | "preconditions" | "expectedResult">, req?: { ref: string; title: string } | null): string {
@@ -236,6 +240,8 @@ export interface RunnerDeps {
   judge(input: Parameters<typeof judgeAgainstExpected>[0]): Promise<Validation>
   sleep(ms: number): Promise<void>
   now(): number
+  /** Parallel AutoSims T4: items worked on at once for this run (default KLAV_REQ_RUN_WORKERS, 3). */
+  workers?: number
 }
 
 let _defaultDeps: RunnerDeps | null = null
@@ -282,8 +288,31 @@ export function kickRun(projectId: string, runId: string, deps?: Partial<RunnerD
   })().catch(e => console.error(`[requirement-runs] run ${runId} crashed:`, e?.message || e)).finally(() => _active.delete(runId))
 }
 
+/** Atomically take the next queued item of a run (lowest position). One statement, so two workers can never take the same item. */
+async function claimNextItem(projectId: string, runId: string, now: number): Promise<RunItem | null> {
+  const r = await db!.execute({
+    sql: `UPDATE autosim_requirement_run_items SET status='running', started_at=?
+          WHERE project_id=? AND id = (SELECT id FROM autosim_requirement_run_items WHERE project_id=? AND run_id=? AND status='queued' ORDER BY position LIMIT 1)
+            AND status='queued' RETURNING *`,
+    args: [now, projectId, projectId, runId],
+  })
+  return r.rows.length ? rowToItem(r.rows[0]) : null
+}
+
 async function processRun(projectId: string, runId: string, d: RunnerDeps): Promise<void> {
   await db!.execute({ sql: `UPDATE autosim_requirement_runs SET status='running', started_at=COALESCE(started_at,?) WHERE project_id=? AND id=? AND status='queued'`, args: [d.now(), projectId, runId] })
+  const run = await db!.execute({ sql: `SELECT created_by FROM autosim_requirement_runs WHERE project_id=? AND id=?`, args: [projectId, runId] })
+  const actor = (run.rows[0] as any)?.created_by ?? null
+  // T4: each worker claims and runs items until the run leaves 'running' (Stop) or nothing is queued.
+  const worker = async () => {
+    for (;;) {
+      if ((await runStatusNow(projectId, runId)) !== "running") return
+      const item = await claimNextItem(projectId, runId, d.now())
+      if (!item) return
+      await runItem(projectId, runId, item, actor, d)
+    }
+  }
+  const workers = Math.max(1, Math.min(3, Math.floor(d.workers ?? RUN_WORKERS) || 1))
   for (;;) {
     const st = await runStatusNow(projectId, runId)
     if (!st || st === "done" || st === "cancelled") return
@@ -294,15 +323,15 @@ async function processRun(projectId: string, runId: string, d: RunnerDeps): Prom
       ], "write")
       return
     }
-    const next = await db!.execute({ sql: `SELECT * FROM autosim_requirement_run_items WHERE project_id=? AND run_id=? AND status='queued' ORDER BY position LIMIT 1`, args: [projectId, runId] })
-    if (!next.rows.length) {
+    await Promise.all(Array.from({ length: workers }, worker))
+    // Workers are done: either nothing is queued, or the run left 'running' (handled on the next pass).
+    const left = await db!.execute({ sql: `SELECT 1 FROM autosim_requirement_run_items WHERE project_id=? AND run_id=? AND status='queued' LIMIT 1`, args: [projectId, runId] })
+    if (!left.rows.length) {
       await db!.execute({ sql: `UPDATE autosim_requirement_runs SET status='done', finished_at=? WHERE project_id=? AND id=? AND status IN ('running','queued')`, args: [d.now(), projectId, runId] })
       // A cancel that landed after the last item finished still ends as "cancelled" on the next pass.
       if ((await runStatusNow(projectId, runId)) === "cancelling") continue
       return
     }
-    const run = await db!.execute({ sql: `SELECT created_by FROM autosim_requirement_runs WHERE project_id=? AND id=?`, args: [projectId, runId] })
-    await runItem(projectId, runId, rowToItem(next.rows[0]), (run.rows[0] as any)?.created_by ?? null, d)
   }
 }
 

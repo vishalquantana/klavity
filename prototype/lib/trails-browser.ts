@@ -7,6 +7,10 @@
 // it no longer blocks or fills up other projects' queues. Per-slot context (AbortController, runId) is
 // propagated via AsyncLocalStorage so callers inside a slot see THEIR walk's signal/runId.
 //
+// Recordings (withAuthorSlot, parallel AutoSims T1) take one slot of this same pool and FAIL FAST with
+// AuthorBusyError when it cannot admit them; their author session id is the slot's runId, so cancel,
+// abort signal and live watch are per session. Replays queue. Set KLAV_WALK_CONCURRENCY=3 for 3 at once.
+//
 // This replaces the old single global FIFO waiter list (the "global browser slot") where one project's
 // burst of walks would sit ahead of every other project in one shared queue and serialize globally.
 //
@@ -19,15 +23,36 @@
 // state is correct + simplest. Running >1 worker process would need a DB advisory lock / persisted queue.
 import { AsyncLocalStorage } from "node:async_hooks"
 
+/** Why a run could not start (parallel AutoSims T5). Returned as `code` in every 409 so the UI and CI clients can tell them apart. */
+export type BusyCode = "queue_full" | "slots_busy" | "autosim_running" | "account_busy"
+
 export class WalkBusyError extends Error {
+  code: BusyCode = "queue_full"
   constructor(msg = "Walk queue is full — try again shortly") { super(msg); this.name = "WalkBusyError" }
 }
 
 export class AuthorBusyError extends WalkBusyError {
-  constructor(msg = "An AutoSim authoring session is already running — try again shortly") {
+  constructor(msg = "Another AutoSim is already running and no slot is free — try again in a minute") {
     super(msg)
     this.name = "AuthorBusyError"
+    this.code = "slots_busy"
   }
+}
+
+/** Parallel AutoSims T2: this AutoSim (trail) is already queued or running. Named WalkBusyError so every
+ *  existing busy handler (409 routes, the requirement-run retry loop) treats it as busy. */
+export class TrailBusyError extends WalkBusyError {
+  constructor(msg = "This AutoSim is already running — wait for it to finish") { super(msg); this.name = "WalkBusyError"; this.code = "autosim_running" }
+}
+
+/** Parallel AutoSims T3: a named test account this run logs in with is leased by another run. */
+export class AccountBusyError extends WalkBusyError {
+  constructor(name: string) { super(`Test account "${name}" is in use by another AutoSim — try again when it finishes`); this.name = "WalkBusyError"; this.code = "account_busy" }
+}
+
+/** The 409 body for a busy error: its own message (says which of the four reasons) and its code. */
+export function busyBody(e: WalkBusyError): { error: string; code: BusyCode } {
+  return { error: e.message, code: e.code }
 }
 
 export class PdfBusyError extends Error {
@@ -65,10 +90,36 @@ const _rrOrder: string[] = []
 // AFTER this one in _rrOrder, so a project that just ran is deprioritised vs. everyone else — even
 // projects that only joined the rotation after it started running. null = start from the front.
 let _lastServedKey: string | null = null
-let _authorActive = false
-// KLA-151: per-session author cancel mechanism (mirrors cancelCurrentWalk for the author slot).
-let _authorAc: AbortController | null = null
-let _authorSessionId: string | null = null
+// Parallel AutoSims T1: recordings in flight. Each one holds a walk slot whose ALS context carries its own
+// AbortController and (as runId) its author session id, so there is no process-wide author state.
+// ponytail: per-process count, like the pool itself; a blue/green overlap runs two pools.
+let _authorCount = 0
+// Parallel AutoSims T2: trails with a run queued or in flight, keyed project + trail.
+// ponytail: per-process; during a blue/green overlap the other process has its own set.
+const _trailsInFlight = new Set<string>()
+
+/** Claim a trail for one run. Sync; throws TrailBusyError if it is already queued or running. Returns an idempotent release. */
+export function claimTrail(projectId: string, trailId: string): () => void {
+  const k = `${projectId}\u0000${trailId}`
+  if (_trailsInFlight.has(k)) throw new TrailBusyError()
+  _trailsInFlight.add(k)
+  let done = false
+  return () => { if (!done) { done = true; _trailsInFlight.delete(k) } }
+}
+
+// Parallel AutoSims T3: named test accounts leased by a queued or running run, keyed project + account name.
+// ponytail: per-process lease; a blue/green overlap has two sets. Move to a DB row with a heartbeat if that bites.
+const _leasedAccounts = new Set<string>()
+
+/** Lease every named account or none. Sync; throws AccountBusyError naming the first busy one. Returns an idempotent release. */
+export function leaseAccounts(projectId: string, names: string[]): () => void {
+  const keys = [...new Set(names.filter(Boolean))].map((n) => `${projectId}\u0000${n}`)
+  const busy = keys.find((k) => _leasedAccounts.has(k))
+  if (busy) throw new AccountBusyError(busy.slice(busy.indexOf("\u0000") + 1))
+  for (const k of keys) _leasedAccounts.add(k)
+  let done = false
+  return () => { if (!done) { done = true; for (const k of keys) _leasedAccounts.delete(k) } }
+}
 
 // ── PDF serializing queue (KLAVITYKLA-207) ───────────────────────────────────────────────────────
 // INDEPENDENT of the walk pool. PDF renders queue behind each other but never contend with walk/
@@ -78,15 +129,12 @@ let _pdfRunning = false
 let _pdfTimeoutMs = Math.max(1000, parseInt(process.env.KLAV_PDF_QUEUE_TIMEOUT_MS ?? "60000", 10) || 60000)
 const _pdfWaiters: Array<{ resolve: () => void; reject: (e: Error) => void }> = []
 
-/** Register the running author session so cancelCurrentAuthor can find it. Called inside the slot. */
-export function setCurrentAuthorSessionId(sid: string): void { _authorSessionId = sid }
-/** AbortSignal for the current author drive; null when no session is running. */
-export function getCurrentAuthorAbortSignal(): AbortSignal | null { return _authorAc?.signal ?? null }
-/** Signal the currently-running author session to stop at the next step boundary. */
-export function cancelCurrentAuthor(sessionId: string): boolean {
-  if (_authorSessionId === sessionId && _authorAc) { _authorAc.abort(); return true }
-  return false
-}
+/** Register the running author session (as this slot's runId) so cancelCurrentAuthor can find it. Called inside the slot. */
+export function setCurrentAuthorSessionId(sid: string): void { setCurrentWalkRunId(sid) }
+/** AbortSignal for the author drive in THIS slot; null outside a slot. */
+export function getCurrentAuthorAbortSignal(): AbortSignal | null { return getCurrentWalkAbortSignal() }
+/** Signal the author session `sessionId` to stop at its next step boundary. False when it is not running here. */
+export function cancelCurrentAuthor(sessionId: string): boolean { return cancelCurrentWalk(sessionId) }
 
 /**
  * Reset pool limits — for use in tests only. Optional perProject caps how many slots one project may
@@ -103,6 +151,8 @@ export function _resetWalkPoolForTest(concurrency: number, maxQueue: number, per
   _perProjectWaiters.clear()
   _rrOrder.length = 0
   _lastServedKey = null
+  _trailsInFlight.clear()
+  _leasedAccounts.clear()
 }
 
 /** Number of queued (not-yet-running) waiters for a project — tests/introspection only. */
@@ -116,9 +166,7 @@ export function activeWalksForProject(projectId?: string | null): number {
 }
 
 export function _resetAuthorAdmissionForTest(): void {
-  _authorActive = false
-  _authorAc = null
-  _authorSessionId = null
+  _authorCount = 0
 }
 
 /**
@@ -144,7 +192,8 @@ export function isWalkInFlight(): boolean { return _active > 0 }
  * mid-flight by a slot flip.
  *   activeWalks  — walks/AutoSim runs currently executing (holding a slot)
  *   queuedWalks  — waiters admitted to the queue but not yet started
- *   authorActive — a Trail-author drive is in flight
+ *   authorActive — at least one Trail-author drive is in flight
+ *   activeAuthors — how many author drives are in flight (each also holds one of activeWalks)
  *   pdfActive    — a PDF render is in flight
  *   busy         — total unit of in-flight+queued work; 0 means safe to stop this slot
  */
@@ -152,13 +201,15 @@ export function walkPoolStats(): {
   activeWalks: number
   queuedWalks: number
   authorActive: boolean
+  activeAuthors: number
   pdfActive: boolean
   busy: number
 } {
   let queued = 0
   for (const arr of _perProjectWaiters.values()) queued += arr.length
-  const busy = _active + queued + (_authorActive ? 1 : 0) + (_pdfRunning ? 1 : 0)
-  return { activeWalks: _active, queuedWalks: queued, authorActive: _authorActive, pdfActive: _pdfRunning, busy }
+  // A recording already counts in _active (it holds a walk slot), so it is not added again.
+  const busy = _active + queued + (_pdfRunning ? 1 : 0)
+  return { activeWalks: _active, queuedWalks: queued, authorActive: _authorCount > 0, activeAuthors: _authorCount, pdfActive: _pdfRunning, busy }
 }
 
 /** runId registered in the CURRENT slot (null outside a slot or before setCurrentWalkRunId). */
@@ -291,20 +342,20 @@ export async function withWalkSlot<T>(fn: () => Promise<T>, projectId?: string |
 }
 
 /**
- * Authoring is deliberately stricter than generic walks on the 1GB box: only one author drive may be
- * active or waiting for the browser slot at a time. A second request fails fast instead of creating a
- * poll session that might later spawn another local Chromium under load.
+ * Run an author drive (recording) in one slot of the shared walk pool, keyed by project. Recordings
+ * FAIL FAST: when the pool cannot admit this project right now, AuthorBusyError is thrown instead of
+ * queueing, so no hidden poll session ever waits for a browser (callers such as requirement runs retry).
+ * The check and the slot entry happen in the same tick (withWalkSlot admits synchronously when
+ * _canAdmit is true), so two concurrent calls can never both pass on the last free slot.
+ * Inside fn, setCurrentAuthorSessionId / getCurrentAuthorAbortSignal / cancelCurrentAuthor act on THIS slot.
  */
-export async function withAuthorSlot<T>(fn: () => Promise<T>): Promise<T> {
-  if (_authorActive) throw new AuthorBusyError()
-  _authorActive = true
-  _authorAc = new AbortController()
+export async function withAuthorSlot<T>(fn: () => Promise<T>, projectId?: string | null): Promise<T> {
+  if (!_canAdmit(projectId || DEFAULT_PROJECT_KEY)) throw new AuthorBusyError()
+  _authorCount++
   try {
-    return await fn()
+    return await withWalkSlot(fn, projectId)
   } finally {
-    _authorActive = false
-    _authorAc = null
-    _authorSessionId = null
+    _authorCount--
   }
 }
 

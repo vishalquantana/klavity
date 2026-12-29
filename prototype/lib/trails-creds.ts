@@ -5,11 +5,23 @@
 import { getTestAccountSecret, getTestAccountByName, setTestAccountOtpCode } from "./test-accounts"
 import { extractObjectiveOtp } from "./objective-otp"
 import { decryptSecret } from "./crypto"
-import { getAutosimAuthConfigEncrypted } from "./db"
+import { db, getAutosimAuthConfigEncrypted } from "./db"
 import { getTestOtpGate } from "./test-otp-gate"
 
 export const CRED_RE = /\{\{cred:([a-z0-9_-]{1,40}):(email|password|otp|token)\}\}/g
 export const AUTOSIM_AUTH_CRED_RE = /\{\{autosim_auth:(email|secret|otp|link)\}\}/g
+
+/** Parallel AutoSims T3: the named test accounts a trail's recorded steps log in with ({{cred:<name>:…}}).
+ *  The project-wide login ({{autosim_auth:…}}) is deliberately not included: every run of a project may use it. */
+export async function trailAccountNames(projectId: string, trailId: string): Promise<string[]> {
+  const r = await db!.execute({
+    sql: `SELECT action_value FROM trail_steps WHERE project_id=? AND trail_id=? AND action_value LIKE '%{{cred:%'`,
+    args: [projectId, trailId],
+  })
+  const out = new Set<string>()
+  for (const row of r.rows as any[]) for (const m of String(row.action_value ?? "").matchAll(CRED_RE)) out.add(m[1])
+  return [...out].sort()
+}
 
 export function hasCredRef(v: string): boolean {
   CRED_RE.lastIndex = 0
