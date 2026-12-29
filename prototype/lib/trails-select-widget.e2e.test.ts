@@ -2,7 +2,7 @@
 import { test, expect, beforeAll, afterAll } from "bun:test"
 import { chromium, type Browser, type Page } from "playwright"
 import { selectOptionAnyWidget } from "./trails-click"
-import { krefSnapshotBody, selectCheckBody, targetCheckBody } from "./trails-browser-page"
+import { krefSnapshotBody, selectCheckBody, targetCheckBody, SELECTED_OPTION } from "./trails-browser-page"
 
 const FIXTURE = `<!doctype html><body>
   <select id="jurisdiction" style="display:none"><option value="">Select</option><option value="AK">Alaska</option></select>
@@ -66,4 +66,13 @@ test("targetCheck: a field matches its unlinked sibling label, never a neighbour
   expect(await ok("#pn", "Project Name")).toBe(true)
   expect(await ok("#pn", "project_name")).toBe(true)
   expect(await ok("#a", "Two")).toBe(false)
+})
+
+// A dropdown that already shows the requested option is not picked again: re-picking fires its change handler, and apps reset the
+// fields that depend on it (Charantra: re-picking User Type "Investor" blanked Investor Deal). The author reads the chosen option first.
+test("SELECTED_OPTION reads a native select's chosen option, and null for anything else", async () => {
+  await page.setContent(`<select id="ut"><option value="">Select type...</option><option value="inv"> Investor </option></select><input id="t" value="x">`)
+  await page.selectOption("#ut", "inv")
+  expect(await page.locator("#ut").evaluate(SELECTED_OPTION)).toEqual({ value: "inv", text: "Investor" })
+  expect(await page.locator("#t").evaluate(SELECTED_OPTION)).toBeNull()
 })
