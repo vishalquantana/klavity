@@ -1377,5 +1377,12 @@
     "excerpt": "Vibe coded app file upload bugs cluster in three places: browser-only validation, host request-body limits, and storage writes with no cleanup.",
     "category": "Guides",
     "date": "2026-12-28"
+  },
+  {
+    "slug": "ai-regression-testing",
+    "title": "AI Regression Testing: Catch Breakages Before Clients",
+    "excerpt": "AI regression testing generates, runs and repairs the checks that prove existing features still work after a change - without a QA hire.",
+    "category": "Guides",
+    "date": "2026-12-29"
   }
 ]

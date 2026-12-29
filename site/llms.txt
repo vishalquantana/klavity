@@ -3,6 +3,7 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+- [AI Regression Testing: Catch Breakages Before Clients](https://klavity.in/blog/ai-regression-testing) — AI regression testing generates, runs and repairs the checks that prove existing features still work after a change - without a QA hire.
 - [Vibe Coded App File Upload Bugs: Find and Fix Them](https://klavity.in/blog/vibe-coded-app-file-upload-bugs) — Vibe coded app file upload bugs cluster in three places: browser-only validation, host request-body limits, and storage writes with no cleanup.
 - [AI QA for Checkout Flows: Catch Payment Bugs Early](https://klavity.in/blog/ai-qa-for-checkout-flows) — AI QA for checkout flows runs real test purchases on every build - declines, 3-D Secure, coupons and webhooks - so payment bugs never reach buyers.
 - [What Is AI Pair Programming? Definition and QA Risks](https://klavity.in/blog/what-is-ai-pair-programming) — AI pair programming means writing code alongside an AI assistant in your editor. Here's what it is, how it differs from human pairing, and what breaks.
