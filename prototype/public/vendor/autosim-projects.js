@@ -998,7 +998,7 @@
     '#aspUxBg .ux-form{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-height:0}',
     '#aspUxBg .ux-fl{font-size:12.5px;font-weight:600;margin-top:6px;display:flex;align-items:center;gap:6px}',
     '#aspUxBg .ux-tag{font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:5px;background:rgba(99,102,241,.1);color:var(--indigo)}#aspUxBg .ux-tag.warn{background:rgba(217,131,36,.15);color:var(--amber)}',
-    '#aspUxBg input[type=url],#aspUxBg .ux-name,#aspUxBg select,#aspUxBg textarea{font:13.5px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}',
+    '#aspUxBg input[type=url],#aspUxBg #uxNewGroup,#aspUxBg .ux-name,#aspUxBg select,#aspUxBg textarea{font:13.5px var(--body);color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}',
     '#aspUxBg .ux-name{padding:5px 8px;flex:1;min-width:0;font-weight:600}',
     '#aspUxBg textarea{resize:vertical;min-height:90px}',
     '#aspUxBg .ux-radios{display:grid;gap:6px}#aspUxBg .ux-radio{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer;font-size:13px}',
@@ -1022,8 +1022,8 @@
     '#aspUxBg .ux-lead{font-size:13px}',
     '#aspUxBg .ux-radio{border-radius:10px;padding:10px 12px}#aspUxBg .ux-radio:has(input:checked){border-color:var(--paper);background:var(--ink-3)}',
     '#aspUxBg .ux-radio input,#aspUxBg .ux-rhead input[type=checkbox],#aspUxBg .ux-allready input{accent-color:var(--paper)}',
-    '#aspUxBg input[type=url],#aspUxBg .ux-name,#aspUxBg select,#aspUxBg textarea{font-size:13px}',
-    '#aspUxBg input[type=url]:focus,#aspUxBg .ux-name:focus,#aspUxBg select:focus,#aspUxBg textarea:focus{outline:none;border-color:var(--paper)}',
+    '#aspUxBg input[type=url],#aspUxBg #uxNewGroup,#aspUxBg .ux-name,#aspUxBg select,#aspUxBg textarea{font-size:13px}',
+    '#aspUxBg input[type=url]:focus,#aspUxBg #uxNewGroup:focus,#aspUxBg .ux-name:focus,#aspUxBg select:focus,#aspUxBg textarea:focus{outline:none;border-color:var(--paper)}',
     '#aspUxBg .ux-fl{font-size:12.5px;font-weight:700}',
     '#aspUxBg .ux-app{grid-template-columns:1fr 1fr;gap:10px}#aspUxBg .ux-app .ux-radio{align-items:center}@media (max-width:480px){#aspUxBg .ux-app{grid-template-columns:1fr}}',
     '#aspUxBg .ux-list{border-radius:10px}#aspUxBg .ux-rhead{padding:8px 12px}',
@@ -1147,11 +1147,18 @@
             : '<label for="' + id + '">' + esc(f.label) + (f.required ? ' *' : '') + '</label>') + ctl +
           (f.hint ? '<div class="muted">' + esc(f.hint) + '</div>' : '') + '</div>'
       }).join('')
-    // showIf: { key, value } — shown (and validated/submitted) only while that radio has that value.
+    // showIf: { key, value } — shown (and validated/submitted) only while that radio or dropdown has that value.
     var radioVal = function (key) { var c = document.querySelector('input[name="mf_' + key + '"]:checked'); return c ? c.value : '' }
-    var shown = function (f) { return !f.showIf || radioVal(f.showIf.key) === f.showIf.value }
+    var shown = function (f) { return !f.showIf || (radioVal(f.showIf.key) || $('mf_' + f.showIf.key).value) === f.showIf.value }
     var sync = function () { (opts.fields || []).forEach(function (f) { if (f.showIf) $('fld_' + f.key).style.display = shown(f) ? '' : 'none' }) }
     $('aspModalBody').querySelectorAll('input[type=radio]').forEach(function (r) { r.addEventListener('change', sync) })
+    ;(opts.fields || []).filter(function (f) { return f.type === 'select' }).forEach(function (f) {
+      $('mf_' + f.key).addEventListener('change', function () {
+        sync()
+        var opened = opts.fields.find(function (x) { return x.showIf && x.showIf.key === f.key && shown(x) })
+        if (opened) $('mf_' + opened.key).focus()   // e.g. "+ Add group" → straight to typing its name
+      })
+    })
     // bindDropdown reports a pick and nothing more, so the chosen value is held here and the
     // tick moved by hand — there is no element to read it back off at submit time.
     var ddVals = {}
@@ -2406,12 +2413,16 @@
     if (tc.group !== WIZ_NEW_GROUP) return
     var name = (tc.newGroup || '').trim()
     if (!wiz.standalone) { tc.group = name; tc.newGroup = ''; return }
+    tc.group = await groupIdByName(name); tc.newGroup = ''
+  }
+  // The open module's group with this name (any letter case), created now if there is none. Returns its id.
+  async function groupIdByName(name) {
     var same = cur.groups.find(function (g) { return g.name.toLowerCase() === name.toLowerCase() })
     if (!same) {
       var made = await api('POST', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/groups', { name: name })
       same = made.group; cur.groups.push(same)
     }
-    tc.group = same.id; tc.newGroup = ''
+    return same.id
   }
   function wizStep3() {
     var tc = wiz.tc = wiz.tc || { name: '', url: '', steps: '', exec: 'none', group: 'Regression', status: 'active', category: 'functional' }
@@ -2926,12 +2937,14 @@
           key: 'test_account_id', label: 'Credentials (reference name)', type: 'select', showIf: { key: 'exec', value: 'creds' },
           value: curCred ? curCred.id : (accs[0] && accs[0].id), options: accs.map(function (a) { return { value: a.id, label: credLabel(a) } })
         },
-        { key: 'group_id', label: 'Group', type: 'select', value: tc ? (tc.groupId || '') : (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), options: [{ value: '', label: 'No group' }].concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } })) },
+        { key: 'group_id', label: 'Group', type: 'select', value: tc ? (tc.groupId || '') : (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : ''), options: [{ value: '', label: 'No group' }].concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } }), [{ value: WIZ_NEW_GROUP, label: '+ Add group' }]) },
+        { key: 'new_group', label: 'New group name', required: true, max: 80, placeholder: 'e.g. Checkout', showIf: { key: 'group_id', value: WIZ_NEW_GROUP } },
         { key: 'category', label: 'Category', type: 'select', value: tc ? (tc.category || 'functional') : 'functional', options: Object.keys(CATEGORY).map(function (k) { return { value: k, label: CATEGORY[k] } }) },
         { key: 'status', label: 'Status', type: 'select', value: tc ? tc.status : 'active', options: [{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }, { value: 'archived', label: 'Archived' }] },
       ],
       submit: async function (v) {
-        v.group_id = v.group_id || null
+        v.group_id = v.group_id === WIZ_NEW_GROUP ? await groupIdByName(v.new_group) : v.group_id || null
+        delete v.new_group
         v.test_account_id = v.exec === 'creds' ? v.test_account_id : null
         delete v.exec
         if (tc) await api('PATCH', apBase + '/test-cases/' + encodeURIComponent(tc.id), v); else await api('POST', apBase + '/test-cases', v)
@@ -4093,6 +4106,10 @@
         uxSyncSel(); return
       }
       if (t.name === 'uxExec' || t.name === 'uxApp' || t.id === 'uxCred' || t.id === 'uxGroup' || t.id === 'uxStatus') uxReadShared()
+      if (t.id === 'uxGroup') {
+        var adding = t.value === WIZ_NEW_GROUP; $('uxNewGroupWrap').style.display = adding ? '' : 'none'
+        if (adding) $('uxNewGroup').focus()
+      }
       if (t.name === 'uxExec' || t.name === 'uxApp') uxDraw()
     })
     body.addEventListener('input', function (e) {
@@ -4101,7 +4118,7 @@
         ux.edits[id] = ux.edits[id] || {}; ux.edits[id][t.getAttribute('data-ux-f')] = t.value
         uxSyncRow(id)
       }
-      else if (t.id === 'uxUrl') uxReadShared()
+      else if (t.id === 'uxUrl' || t.id === 'uxNewGroup') uxReadShared()
     })
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('show')) uxRequestClose() })
   }
@@ -4231,12 +4248,15 @@
   }
   function uxReadShared() {
     var exec = document.querySelector('input[name="uxExec"]:checked'), app = document.querySelector('input[name="uxApp"]:checked')
+    // Not on the details step (e.g. "Try Again" after a lost connection): keep the choices already made there.
+    if (ux.shared && !$('uxGroup')) return
     ux.shared = {
       app: app ? app.value : (ux.shared && ux.shared.app) || '',   // required: no default
       url: $('uxUrl') ? $('uxUrl').value.trim() : (ux.shared && ux.shared.url) || '',
       exec: exec ? exec.value : 'none',
       cred: $('uxCred') ? $('uxCred').value : '',
       group: $('uxGroup') ? $('uxGroup').value : '',
+      newGroup: $('uxNewGroup') ? $('uxNewGroup').value.trim() : '',
       status: $('uxStatus') ? $('uxStatus').value : 'active',
       setup: cur.project.setupSteps || PX4_SETUP,   // PX4 steps (not shown to the user)
     }
@@ -4419,7 +4439,15 @@
     }
     if (sh.exec === 'creds' && !sh.cred) { ux.err = 'Pick the credentials to use.'; return uxDraw() }
     if (sh.app !== 'px4' && sh.app !== 'other') { ux.err = 'Choose which application this is: PX4 or Other.'; return uxDraw() }
+    if (sh.group === WIZ_NEW_GROUP && !sh.newGroup) { ux.err = 'Enter a name for the new group.'; uxDraw(); $('uxNewGroup').focus(); return }
     ux.err = ''; ux.step = 'creating'; ux.created = []; ux.failed = []; uxDraw()
+    // "+ Add group": make the group first. If that fails nothing has been added yet, so go back to the form with the reason.
+    if (sh.group === WIZ_NEW_GROUP) {
+      var opened = ux
+      try { sh.group = await groupIdByName(sh.newGroup); sh.newGroup = '' }
+      catch (e) { if (ux === opened) { ux.step = 'details'; ux.err = 'The new group was not created: ' + e.message; uxDraw() } return }
+      if (ux !== opened) return
+    }
     // PX4 → its setup steps go in front of every test case; any other application → none.
     // Remembered on the project so the next upload pre-selects the same choice.
     var setup = sh.app === 'px4' ? String(sh.setup || '').trim() : ''
@@ -4801,8 +4829,10 @@
           '<div class="ux-radios"><label class="ux-radio"><input type="radio" name="uxExec" value="none"' + (sh.exec !== 'creds' ? ' checked' : '') + '><span><b>Without credentials</b><span class="muted">Public pages only. No login step.</span></span></label>' +
           '<label class="ux-radio"><input type="radio" name="uxExec" value="creds"' + (sh.exec === 'creds' ? ' checked' : '') + (accs.length ? '' : ' disabled') + '><span><b>With credentials</b><span class="muted">' + (accs.length ? 'The AutoSim logs in with the credentials below.' : 'Add credentials in the Credentials tab first.') + '</span></span></label></div>' +
           (sh.exec === 'creds' && accs.length ? '<select id="uxCred" aria-label="Credentials">' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === sh.cred ? ' selected' : '') + '>' + esc(credLabel(a)) + '</option>' }).join('') + '</select>' : '') +
-          '<div class="ux-two"><div><label class="ux-fl" for="uxGroup">Group</label><select id="uxGroup"><option value="">No group</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === sh.group ? ' selected' : '') + '>' + esc(g.name) + '</option>' }).join('') + '</select></div>' +
+          '<div class="ux-two"><div><label class="ux-fl" for="uxGroup">Group</label><select id="uxGroup"><option value="">No group</option>' + cur.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === sh.group ? ' selected' : '') + '>' + esc(g.name) + '</option>' }).join('') + '<option value="' + WIZ_NEW_GROUP + '"' + (sh.group === WIZ_NEW_GROUP ? ' selected' : '') + '>+ Add group</option></select></div>' +
           '<div><label class="ux-fl" for="uxStatus">Status</label><select id="uxStatus">' + [['active', 'Active'], ['draft', 'Draft']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sh.status ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') + '</select></div></div>' +
+          // KD-3112: "+ Add group" reveals this input; the group is created when the test cases are added.
+          '<div id="uxNewGroupWrap"' + (sh.group === WIZ_NEW_GROUP ? '' : ' style="display:none"') + '><label class="ux-fl" for="uxNewGroup">New group name *</label><input id="uxNewGroup" maxlength="80" autocomplete="off" placeholder="e.g. Checkout" value="' + esc(sh.newGroup || '') + '"></div>' +
           '<div class="ux-fl">Test cases to add <span class="ux-tag">' + sel.length + '</span></div>' +
           '<div class="ux-list">' + sel.map(function (s) { return uxRow(s, false) }).join('') + '</div>' +
           '</div>',
