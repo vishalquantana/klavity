@@ -457,6 +457,8 @@ export async function authorTrail(
     watchdog?: { tickMs?: number; abortMs?: number }
     /** R1 (tests only): override the 15s bound on persistence hooks (onStep / onCheckpoint). */
     saveTimeoutMs?: number
+  /** Test seam: longest wait for one step's best-effort picture (default 12s). */
+  stepShotTimeoutMs?: number
     /**
      * KLA-57: prior checkpoint to resume from. Browser navigates to checkpoint.lastUrl and the
      * drive loop continues from checkpoint.stepIdx with accumulated traj/history/cost.
@@ -756,6 +758,9 @@ export async function authorTrail(
   // A step picture is best effort, but its upload had no time limit: object storage that hung for 90s made the watchdog end a
   // healthy run (local Charantra run, step 10). Bounded like every other wait, so a slow upload only loses that one picture.
   const SHOT_UPLOAD_MS = 20_000
+  // KD-3334: taking the picture had no enforced limit either, so one Chrome never returned ended a run whose step had worked.
+  const STEP_SHOT_MS = opts.stepShotTimeoutMs ?? 12_000
+  const stepShot = (pg: BrowserPage) => bounded(pg.screenshotJpeg(45, 10_000), STEP_SHOT_MS, "step screenshot")
   const uploadShot = (bytes: Uint8Array) =>
     bounded(opts.shotUploader ? opts.shotUploader(bytes, "image/jpeg") : uploadScreenshotMeta(bytes, "image/jpeg"), SHOT_UPLOAD_MS, "screenshot upload")
 
@@ -941,7 +946,7 @@ export async function authorTrail(
       trajNotes[0] = `Open ${req.baseUrl}`
       // The loop below only screenshots steps it runs, so the opening page gets its own (best effort).
       try {
-        const b64 = await named("step screenshot", () => page.screenshotJpeg(45, 10_000))
+        const b64 = await stepShot(page)
         if (b64) {
           const bytes = Buffer.from(b64, "base64")
           trajShots[0] = (await uploadShot(bytes)).key
@@ -1857,7 +1862,7 @@ export async function authorTrail(
               const safeSelector = a.selector && isKrefSelector(a.selector) ? dekref(a.selector) : a.selector
               entry.ok = true
               try {
-                const b64 = await named("step screenshot", () => page.screenshotJpeg(45, 10_000))
+                const b64 = await stepShot(page)
                 if (b64 && b64.length > 0) {
                   try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
                   const bytes = Buffer.from(b64, "base64")
@@ -1926,7 +1931,7 @@ export async function authorTrail(
           history.push(`${a.op}${safeSelector ? " " + safeSelector : ""} — FAILED: ${safeMsg}${syntaxHint}`)
           if (misses >= MAX_CONSECUTIVE_MISSES) {
           try {
-            const b64 = await named("step screenshot", () => page.screenshotJpeg(45, 10_000))
+            const b64 = await stepShot(page)
             if (b64 && b64.length > 0) {
               try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
               const bytes = Buffer.from(b64, "base64")
@@ -1943,7 +1948,7 @@ export async function authorTrail(
       if (a.op === "click" || a.op === "navigate") { try { await named("post-action network settle", () => page.settleNetwork(POST_ACTION_SETTLE_MS)) } catch { /* best effort */ } }
       if (entry.ok && traj.length) trajNotes[traj.length - 1] ??= entry.rationale
       try {
-        const b64 = await named("step screenshot", () => page.screenshotJpeg(45, 10_000))
+        const b64 = await stepShot(page)
         if (b64 && b64.length > 0) {
           try { opts.onLiveFrame?.(`data:image/jpeg;base64,${b64}`) } catch {}
           const bytes = Buffer.from(b64, "base64")
