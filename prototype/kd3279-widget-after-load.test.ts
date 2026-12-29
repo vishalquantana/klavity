@@ -18,7 +18,9 @@ test("klavAfterLoad waits for a real interaction or a 5 s timer after load", () 
   const a = html.indexOf("window.klavAfterLoad = function")
   const body = html.slice(a, html.indexOf("</script>", a))
   for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) expect(body).toContain(`"${ev}"`)
-  expect(body).toContain("setTimeout(go, 5000)")
+  // 5 s unless the caller passes its own delay (the on-demand stylesheet uses 8 s)
+  expect(body).toContain("ms == null ? 5000 : ms")
+  expect(body).toContain("setTimeout(go, wait)")
 })
 
 test("the explicit Report-a-bug entry still mounts the widget immediately", () => {
