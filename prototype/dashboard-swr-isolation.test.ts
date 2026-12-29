@@ -21,7 +21,7 @@ function extractFn(src: string, startSig: string): string {
   throw new Error("unbalanced braces from: " + startSig)
 }
 function line(re: RegExp): string {
-  const m = HTML.match(re)
+  const m = HTML.match(new RegExp(re.source.replace(/^\^/, "^\\s*"), re.flags))   // the page's script is indented
   if (!m) throw new Error("line not found: " + re)
   return m[0]
 }
@@ -104,11 +104,11 @@ function page(b: Browser, opts: { search?: string; state?: any } = {}) {
   `
   const names = ["__initialState", "fetchWithTimeout", "kbar", "location", "localStorage", "sessionStorage", "document", "history", "render",
     "mergeLocalEdits", "maybeOpenDeepLinkTicket", "renderRegressionBanner", "loadViewData", "mountReportWidget", "schedulePrefetch",
-    "clearStuckSkeletons", "safeRender", "renderSwitcher", "$", "setTimeout", "Date"]
+    "clearStuckSkeletons", "safeRender", "renderSwitcher", "$", "setTimeout", "Date", "carryClientOnlyState", "mergeLocalSimEdits"]
   const vals = [opts.state ?? null, fetchWithTimeout, { start() {}, done() {} }, loc, b.localStorage, b.sessionStorage, b.document, history,
     () => { const s = api?.getState(); rendered.push(s ? (s.active ? s.active.id : "(empty)") : null) },
     (d: any) => d, () => {}, () => undefined, () => { boot.loadViewData++ }, () => { boot.mountReportWidget++ }, () => { boot.schedulePrefetch++ },
-    () => {}, (_l: string, fn: () => void) => fn(), () => {}, (_k: string) => lead, (fn: () => void) => { fn(); return 0 }, { now: () => Date.now() }]
+    () => {}, (_l: string, fn: () => void) => fn(), () => {}, (_k: string) => lead, (fn: () => void) => { fn(); return 0 }, { now: () => Date.now() }, () => {}, (d: any) => d]
   api = new Function(...names, body)(...vals)
   return { ...api, loc, pending, calls, rendered, lead, boot }
 }
@@ -318,7 +318,7 @@ test("refreshAll(): an authoritative EMPTY response also replaces cache-derived 
 })
 
 test("the boot purge is a top-level statement that runs BEFORE the first cache read (source order)", () => {
-  const purgeCall = HTML.search(/^swrBootPurge\(\)\s*$/m)
+  const purgeCall = HTML.search(/^\s*swrBootPurge\(\)\s*$/m)
   expect(purgeCall).toBeGreaterThan(-1)
   expect(purgeCall).toBeGreaterThan(HTML.indexOf("function swrBootPurge("))
   expect(purgeCall).toBeLessThan(HTML.indexOf("async function load("))
