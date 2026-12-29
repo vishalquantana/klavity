@@ -2317,7 +2317,7 @@
     }
     var msg = ''
     if (r.status === 'error') msg = '<div class="mw-rmsg bad">' + esc(r.error) + '</div>'
-    else if (done && !good) msg = '<div class="mw-rmsg bad">Stopped: ' + esc(r.stall || r.status) + '. ' + (r.canResume ? 'Resume from checkpoint continues from where it stopped.' : 'The test case is saved - open it to refine the steps and record again.') + (r.resumeErr ? ' <b>Could not resume: ' + esc(r.resumeErr) + '</b>' : '') + '</div><div class="mw-rhint">Refine the objective above and hit Run test case again.</div>'
+    else if (done && !good) msg = '<div class="mw-rmsg bad">Stopped: ' + esc(String(r.stall || r.status).replace(/\.\s*$/, '')) + '. ' + (r.canResume ? 'Resume from checkpoint continues from where it stopped.' : 'The test case is saved - open it to refine the steps and record again.') + (r.resumeErr ? ' <b>Could not resume: ' + esc(r.resumeErr) + '</b>' : '') + '</div><div class="mw-rhint">Refine the objective above and hit Run test case again.</div>'
     else if (good) msg = '<div class="mw-rmsg ok">AutoSim created (draft)' + (r.verdict ? ' \u00B7 verification: <b>' + esc(String(r.verdict).toUpperCase()) + '</b>' : '') + '.</div>' +
       // The recording steps above can all be Completed while the follow-up script replay (verification) fails: say why.
       (String(r.verdict).toLowerCase() === 'red' && r.redCause ? '<div class="mw-rmsg bad">' + (r.redCause.authoredStep ? 'Replay failed at: ' + esc(r.redCause.authoredStep) + '. ' : '') + esc(r.redCause.explanation || '') + (r.redCause.remedy ? ' <b>' + esc(r.redCause.remedy) + '</b>' : '') + '</div>' : '')
