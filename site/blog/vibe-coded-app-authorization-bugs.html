@@ -1,0 +1,185 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Coded App Authorization Bugs: What to Check First · Klavity</title>
+<meta name="description" content="Vibe coded app authorization bugs happen when an app checks who you are but never what you may touch. The common leaks, and how to test for them.">
+<link rel="canonical" href="https://klavity.in/blog/vibe-coded-app-authorization-bugs">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="Vibe Coded App Authorization Bugs: What to Check First"><meta property="og:description" content="Vibe coded app authorization bugs happen when an app checks who you are but never what you may touch. The common leaks, and how to test for them.">
+<meta property="og:url" content="https://klavity.in/blog/vibe-coded-app-authorization-bugs"><meta property="og:image" content="https://klavity.in/blog/vibe-coded-app-authorization-bugs.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Vibe Coded App Authorization Bugs: What to Check First"><meta name="twitter:description" content="Vibe coded app authorization bugs happen when an app checks who you are but never what you may touch. The common leaks, and how to test for them."><meta name="twitter:image" content="https://klavity.in/blog/vibe-coded-app-authorization-bugs.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Vibe Coded App Authorization Bugs: What to Check First","description":"Vibe coded app authorization bugs happen when an app checks who you are but never what you may touch. The common leaks, and how to test for them.","datePublished":"2026-12-30","dateModified":"2026-12-30","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/vibe-coded-app-authorization-bugs.svg"}},"mainEntityOfPage":"https://klavity.in/blog/vibe-coded-app-authorization-bugs","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"Vibe Coded App Authorization Bugs: What to Check First","item":"https://klavity.in/blog/vibe-coded-app-authorization-bugs"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/vibe-coded-app-authorization-bugs"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the difference between authentication and authorization bugs?","acceptedAnswer":{"@type":"Answer","text":"Authentication bugs let the wrong person in. Authorization bugs let a legitimately logged-in person reach data or actions that are not theirs. AI coding tools handle authentication well because it has a standard shape, and handle authorization badly because the rules depend entirely on your data model."}},{"@type":"Question","name":"What is an IDOR bug?","acceptedAnswer":{"@type":"Answer","text":"An insecure direct object reference: an endpoint takes a record ID from the URL or body and returns the record without checking that it belongs to the session user. Changing the ID exposes someone else's data. OWASP ranks this class, Broken Object Level Authorization, as API1 in its API Security Top 10."}},{"@type":"Question","name":"Is Row Level Security enough to secure a Supabase app?","acceptedAnswer":{"@type":"Answer","text":"Only if it is actually enabled and the policies restrict rows meaningfully. The browser holds a public anon key, so RLS is the security boundary. A table with RLS off is open through that key, and a permissive using (true) policy is equally open."}},{"@type":"Question","name":"How do I test authorization in an app I vibe coded?","acceptedAnswer":{"@type":"Answer","text":"You cannot do it with one account. Create two users in different organisations plus one admin, open a record as user A, then request that exact ID as user B — by direct API call, not just through the UI. Repeat for read, update, delete, list, search and export routes."}},{"@type":"Question","name":"Why do these bugs survive until launch?","acceptedAnswer":{"@type":"Answer","text":"Because a missing ownership check makes an app work better, not worse. Every query returns data and nothing errors. With a single test account, 'my records' and 'all records' return the same result, so the bug is undetectable until a second real user exists."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-30</div>
+    <h1>Vibe Coded App Authorization Bugs: What to Check First</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">7 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Two user sessions requesting the same record ID; one is allowed, the other should be denied">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <rect x="48" y="40" width="280" height="150" rx="12" fill="#f5f0e8" fill-opacity="0.04" stroke="#6366f1" stroke-opacity="0.45"/>
+  <circle cx="72" cy="62" r="4" fill="#4ade80"/>
+  <circle cx="86" cy="62" r="4" fill="#f5f0e8" fill-opacity="0.25"/>
+  <circle cx="100" cy="62" r="4" fill="#f5f0e8" fill-opacity="0.25"/>
+  <line x1="48" y1="80" x2="328" y2="80" stroke="#6366f1" stroke-opacity="0.35"/>
+  <circle cx="80" cy="112" r="14" fill="#4ade80" fill-opacity="0.25" stroke="#4ade80"/>
+  <circle cx="80" cy="107" r="4.5" fill="#4ade80"/>
+  <path d="M72 120a8 8 0 0 1 16 0" fill="none" stroke="#4ade80" stroke-width="2"/>
+  <rect x="108" y="102" width="130" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.5"/>
+  <rect x="108" y="118" width="86" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.22"/>
+  <rect x="80" y="148" width="200" height="7" rx="3.5" fill="#6366f1" fill-opacity="0.65"/>
+  <rect x="48" y="232" width="280" height="150" rx="12" fill="#f5f0e8" fill-opacity="0.04" stroke="#f87171" stroke-opacity="0.5"/>
+  <circle cx="72" cy="254" r="4" fill="#f87171"/>
+  <circle cx="86" cy="254" r="4" fill="#f5f0e8" fill-opacity="0.25"/>
+  <circle cx="100" cy="254" r="4" fill="#f5f0e8" fill-opacity="0.25"/>
+  <line x1="48" y1="272" x2="328" y2="272" stroke="#f87171" stroke-opacity="0.3"/>
+  <circle cx="80" cy="304" r="14" fill="#f87171" fill-opacity="0.22" stroke="#f87171"/>
+  <circle cx="80" cy="299" r="4.5" fill="#f87171"/>
+  <path d="M72 312a8 8 0 0 1 16 0" fill="none" stroke="#f87171" stroke-width="2"/>
+  <rect x="108" y="294" width="130" height="8" rx="4" fill="#f5f0e8" fill-opacity="0.5"/>
+  <rect x="108" y="310" width="110" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.22"/>
+  <rect x="80" y="340" width="200" height="7" rx="3.5" fill="#f87171" fill-opacity="0.65"/>
+  <polyline points="336,150 420,150 420,196" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-opacity="0.8"/>
+  <polyline points="336,342 420,342 420,246" fill="none" stroke="#f87171" stroke-width="2.5" stroke-opacity="0.8" stroke-dasharray="7 6"/>
+  <rect x="368" y="196" width="104" height="50" rx="10" fill="#6366f1" fill-opacity="0.2" stroke="#6366f1" stroke-width="1.6"/>
+  <rect x="386" y="214" width="68" height="6" rx="3" fill="#6366f1"/>
+  <rect x="386" y="228" width="44" height="5" rx="2.5" fill="#f5f0e8" fill-opacity="0.35"/>
+  <line x1="472" y1="221" x2="548" y2="221" stroke="#6366f1" stroke-width="2.5"/>
+  <rect x="548" y="150" width="204" height="142" rx="12" fill="#f5f0e8" fill-opacity="0.05" stroke="#6366f1" stroke-opacity="0.5"/>
+  <line x1="548" y1="184" x2="752" y2="184" stroke="#6366f1" stroke-opacity="0.4"/>
+  <rect x="570" y="202" width="118" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.45"/>
+  <path d="M706 198l9 9 14-16" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="570" y="232" width="118" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.45"/>
+  <path d="M708 230l18 18M726 230l-18 18" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round"/>
+  <rect x="570" y="262" width="90" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.2"/>
+  <path d="M636 60v-8a14 14 0 0 1 28 0v8" fill="none" stroke="#6366f1" stroke-width="2.6"/>
+  <rect x="624" y="60" width="52" height="40" rx="8" fill="#6366f1" fill-opacity="0.22" stroke="#6366f1" stroke-width="1.8"/>
+  <circle cx="650" cy="78" r="5" fill="#6366f1"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Vibe coded app authorization bugs are missing ownership checks: the login works, but an endpoint returns any record whose ID you put in the URL. Broken Access Control is ranked A01 in the OWASP Top 10 (2021), and it is the most likely serious flaw in an AI-generated app because it is invisible while you are the only user. Derive the user from the session, never from the request, and test with two accounts.</div>
+    <div class="prose"><p><strong>Vibe coded app authorization bugs</strong> happen when an app correctly checks <em>who</em> you are and then forgets to check <em>what you are allowed to touch</em>. The generated code looks complete — there is a login, a session, protected routes — but the endpoint that loads a record takes an ID from the URL and returns the row without asking whether it belongs to the person asking. Broken Access Control is ranked A01, the top category, in the OWASP Top 10 (2021), and it is the single most likely serious flaw in an app built quickly with Cursor, Bolt, Lovable, Replit or v0.</p>
+
+<h2>What is the difference between authentication and authorization?</h2>
+<p>Authentication answers "is this person who they claim to be." Authorization answers "is this person allowed to read, change or delete this specific thing." AI coding assistants are good at the first because it has a clear, well-documented shape: a sign-in form, a provider SDK, a session cookie. The second has no universal shape at all — it depends entirely on your data model, your roles, and which rows belong to whom, none of which a model can infer from a prompt like "add a dashboard where users can see their invoices."</p>
+<p>So the typical generated app ends up with solid authentication and almost no authorization. Every logged-in user can reach every logged-in user's data. If you have already worked through <a href="/blog/vibe-coded-app-authentication-bugs">vibe-coded app authentication bugs</a>, this is the layer directly behind it, and it is the one that leaks records rather than merely annoying people.</p>
+
+<h2>What are the most common vibe coded app authorization bugs?</h2>
+<p>These recur across generated codebases regardless of which tool produced them.</p>
+<ul>
+<li><strong>Insecure direct object references (IDOR).</strong> The endpoint is <code>/api/invoices/:id</code>, the handler fetches by <code>id</code>, and nothing compares the record's owner to the session user. Change <code>842</code> to <code>841</code> in the URL and you read someone else's invoice. OWASP's API Security Top 10 ranks this class — Broken Object Level Authorization — as API1, its highest API risk.</li>
+<li><strong>Authorization enforced only in the UI.</strong> The "Delete" button renders behind <code>{user.role === 'admin' &amp;&amp; ...}</code>, and the delete endpoint checks nothing. Hiding a control hides it from honest users only; the route is still live for anyone who opens a terminal.</li>
+<li><strong>Trusting a role claim the client can set.</strong> Generated code reads a role out of a decoded JWT or out of a user-editable profile row. A JWT payload is base64, not encrypted — anyone can read it, and if your server does not verify the signature and source of a claim, anyone can assert it.</li>
+<li><strong>Mass assignment on update.</strong> The handler spreads the request body straight into the update: <code>update({ ...req.body })</code>. A user who adds <code>"role": "admin"</code> or <code>"user_id": "&lt;someone else&gt;"</code> to the payload promotes themselves or reassigns the record. Allow-list the fields a user may set instead of accepting whatever arrives.</li>
+<li><strong>Row Level Security disabled or unpolicied.</strong> In Supabase the browser holds a public anon key, so the database's own policies are the security boundary. A table with RLS switched off is readable and writable through that public key by anyone who finds your project URL. A table with RLS on but no policies returns nothing, which usually gets "fixed" with a permissive <code>using (true)</code> policy — the same hole with extra steps.</li>
+<li><strong>Firestore rules left in test mode.</strong> Test-mode rules allow open reads and writes and carry an expiry date. Apps shipped on them are wide open until the day they abruptly stop working.</li>
+<li><strong>Authorization only in middleware.</strong> Middleware is a convenient single checkpoint, which is exactly why it is a single point of failure. Next.js CVE-2025-29927 let a crafted internal header skip middleware entirely; apps that enforced access there and nowhere else had no second line of defence.</li>
+<li><strong>Tenant leakage in shared tables.</strong> Multi-tenant queries that filter by a <code>team_id</code> taken from the request rather than from the session let one organisation read another's data by changing a parameter.</li>
+<li><strong>Unprotected list endpoints.</strong> Detail routes get a check and the collection route that returns <em>all</em> rows for an admin table gets forgotten. The same applies to export, search and webhook endpoints.</li>
+</ul>
+
+<h2>Why do AI coding tools get authorization wrong?</h2>
+<p>Three structural reasons, and none of them are fixed by better prompting alone.</p>
+<p>First, authorization is invisible when it is missing. A broken login breaks the demo; a missing ownership check makes the demo work <em>better</em>, because every query returns data. Nothing in local testing fails, so nothing signals a problem — this is the same blindness behind <a href="/blog/vibe-coded-app-database-bugs">vibe-coded app database bugs</a>.</p>
+<p>Second, you are almost always the only user while you build. With one account, "show my invoices" and "show all invoices" return identical results. The bug is undetectable until a second account exists, which is usually after launch.</p>
+<p>Third, models reproduce tutorial code, and tutorials deliberately omit access control to stay short. The generated handler is a faithful copy of a quick-start that assumed you would add the ownership check yourself.</p>
+
+<h2>Where should authorization checks actually live?</h2>
+<table>
+<thead><tr><th>Layer</th><th>What generated code usually does</th><th>What it should do</th></tr></thead>
+<tbody>
+<tr><td>UI</td><td>Hides buttons by role — and stops there</td><td>Hide for usability only; assume it is bypassed</td></tr>
+<tr><td>Route / middleware</td><td>Checks a session exists</td><td>Check session, but never as the only gate</td>
+</tr>
+<tr><td>Handler</td><td>Fetches by ID from the URL</td><td>Fetch scoped to the session's user or tenant</td></tr>
+<tr><td>Write payload</td><td>Spreads the whole request body</td><td>Allow-list editable fields; ignore the rest</td></tr>
+<tr><td>Database</td><td>RLS off, or <code>using (true)</code></td><td>RLS on with per-row owner and tenant policies</td></tr>
+<tr><td>Identity</td><td>Reads role from the token or profile row</td><td>Resolve role server-side from trusted storage</td></tr>
+</tbody>
+</table>
+<p>The rule worth internalising: <strong>derive the identity from the session, never from the request.</strong> Most IDOR bugs disappear when the query filters on a user ID the client cannot influence.</p>
+
+<h2>How do you test authorization in a vibe coded app?</h2>
+<p>You cannot test access control with one account. Create two ordinary users in different organisations plus one admin, then work through this list — most of it takes under an hour.</p>
+<ol>
+<li>As user A, open a record and note its ID. Log in as user B and request that exact ID. You should get a 403 or 404, not the record.</li>
+<li>Repeat with a direct API call, not just the UI, for every resource type: read, update and delete.</li>
+<li>As a non-admin, call each admin endpoint directly. Hidden buttons are not a defence.</li>
+<li>Add an unexpected field — <code>role</code>, <code>user_id</code>, <code>team_id</code>, <code>is_paid</code> — to an update payload and confirm the server ignores it.</li>
+<li>List every table and confirm RLS is enabled, then read each policy and ask which row it actually restricts.</li>
+<li>Log out, then replay a previously successful authenticated request with the session cookie removed.</li>
+<li>Change a tenant or organisation identifier in a request to one you do not belong to.</li>
+<li>Hit the collection, search and export routes, not only the detail routes.</li>
+</ol>
+<p>Record what you find as a reusable pass, not a one-off audit — AI-assisted refactors reintroduce these bugs when a handler gets rewritten, which is why they belong in your <a href="/blog/vibe-coding-qa-checklist">vibe coding QA checklist</a> rather than in your memory.</p>
+
+<h2>How does Klavity catch authorization bugs?</h2>
+<p>Access-control failures are quiet, so the hard part is noticing them at all. <a href="/sims">Sims</a> drives AI personas through your app as <em>different users</em> — the two-account comparison above, run automatically — because a persona that holds user B's session and reaches user A's record surfaces a leak no single-user walkthrough can. <a href="/snap">Snap</a> captures the failing request, its status code and the response body in one right-click, so "I can see data that isn't mine" arrives as evidence rather than a claim. <a href="/autosim">AutoSim</a> keeps the cross-account checks running as E2E tests after the next refactor moves the handler. For how the three fit together, see the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+<p>Authorization is the one category where a bug found by a user is often also a disclosure you have to report. It is worth an hour of adversarial testing before launch, every launch.</p>
+<p><a href="/onboarding"><strong>Try Klavity free</strong></a> and run a second-account pass over your app before your users do it for you.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Derive the user ID from the session, never from the request</li><li>Test every resource with two accounts, via the API not the UI</li><li>Allow-list editable fields instead of spreading the request body</li><li>Confirm RLS is on and each policy restricts real rows</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is the difference between authentication and authorization bugs?</summary><p>Authentication bugs let the wrong person in. Authorization bugs let a legitimately logged-in person reach data or actions that are not theirs. AI coding tools handle authentication well because it has a standard shape, and handle authorization badly because the rules depend entirely on your data model.</p></details><details><summary>What is an IDOR bug?</summary><p>An insecure direct object reference: an endpoint takes a record ID from the URL or body and returns the record without checking that it belongs to the session user. Changing the ID exposes someone else's data. OWASP ranks this class, Broken Object Level Authorization, as API1 in its API Security Top 10.</p></details><details><summary>Is Row Level Security enough to secure a Supabase app?</summary><p>Only if it is actually enabled and the policies restrict rows meaningfully. The browser holds a public anon key, so RLS is the security boundary. A table with RLS off is open through that key, and a permissive using (true) policy is equally open.</p></details><details><summary>How do I test authorization in an app I vibe coded?</summary><p>You cannot do it with one account. Create two users in different organisations plus one admin, open a record as user A, then request that exact ID as user B — by direct API call, not just through the UI. Repeat for read, update, delete, list, search and export routes.</p></details><details><summary>Why do these bugs survive until launch?</summary><p>Because a missing ownership check makes an app work better, not worse. Every query returns data and nothing errors. With a single test account, 'my records' and 'all records' return the same result, so the bug is undetectable until a second real user exists.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

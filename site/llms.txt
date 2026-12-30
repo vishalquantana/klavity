@@ -3,6 +3,7 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+- [Vibe Coded App Authorization Bugs: What to Check First](https://klavity.in/blog/vibe-coded-app-authorization-bugs) — Vibe coded app authorization bugs happen when an app checks who you are but never what you may touch. The common leaks, and how to test for them.
 - [AI Regression Testing: Catch Breakages Before Clients](https://klavity.in/blog/ai-regression-testing) — AI regression testing generates, runs and repairs the checks that prove existing features still work after a change - without a QA hire.
 - [Vibe Coded App File Upload Bugs: Find and Fix Them](https://klavity.in/blog/vibe-coded-app-file-upload-bugs) — Vibe coded app file upload bugs cluster in three places: browser-only validation, host request-body limits, and storage writes with no cleanup.
 - [AI QA for Checkout Flows: Catch Payment Bugs Early](https://klavity.in/blog/ai-qa-for-checkout-flows) — AI QA for checkout flows runs real test purchases on every build - declines, 3-D Secure, coupons and webhooks - so payment bugs never reach buyers.

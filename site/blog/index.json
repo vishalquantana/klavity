@@ -1384,5 +1384,12 @@
     "excerpt": "AI regression testing generates, runs and repairs the checks that prove existing features still work after a change - without a QA hire.",
     "category": "Guides",
     "date": "2026-12-29"
+  },
+  {
+    "slug": "vibe-coded-app-authorization-bugs",
+    "title": "Vibe Coded App Authorization Bugs: What to Check First",
+    "excerpt": "Vibe coded app authorization bugs happen when an app checks who you are but never what you may touch. The common leaks, and how to test for them.",
+    "category": "Guides",
+    "date": "2026-12-30"
   }
 ]
