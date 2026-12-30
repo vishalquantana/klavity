@@ -80,7 +80,7 @@
     }
     // KD-3279: the stylesheet is served in two parts. The part Overview's first paint needs is a normal blocking <link>; the rest
     // (other views, modals, wizards: ~65% of the CSS) is only announced as <meta name="klav-rest-css"> and fetched here, on the first
-    // interaction, when a view other than Overview is opened, or 8 s after load. A page that does not start on a plain Overview
+    // interaction or when a view other than Overview is opened (8 s after load it is only prefetched). A page that does not start on a plain Overview
     // (another view, a ticket, a deep link, a Sim page) loads it as a blocking <link> instead (klavRestBoot, right after the stylesheet).
     window.klavRestCss = function () {
       if (window.__klavRest) return window.__klavRest
@@ -99,7 +99,17 @@
       var q = new URLSearchParams(location.search), plain = /^\/(dashboard)?\/?$/.test(location.pathname) && /^#?(overview)?$/.test(location.hash)
       q.forEach(function (_, k) { if (k !== "project") plain = false })
       if (document.querySelector('meta[name="klav-boot-ticket"]')) plain = false
-      if (plain) { window.klavAfterLoad(window.klavRestCss, 8000); return }
+      if (plain) {
+        // Overview does not need the rest of the CSS. The first interaction applies it. With none, 8 s after load it is only
+        // PREFETCHED (downloaded into the cache, not applied), so a visitor who then opens another view gets it instantly,
+        // while an idle Overview never parses or applies CSS it does not use.
+        var evs = ["pointerdown", "keydown", "wheel", "touchstart"]
+        var apply = function () { evs.forEach(function (e) { removeEventListener(e, apply, true) }); window.klavRestCss() }
+        evs.forEach(function (e) { addEventListener(e, apply, { capture: true, passive: true }) })
+        var warm = function () { setTimeout(function () { var l = document.createElement("link"); l.rel = "prefetch"; l.as = "style"; l.href = m.content; document.head.appendChild(l) }, 8000) }
+        if (document.readyState === "complete") warm(); else addEventListener("load", warm)
+        return
+      }
       window.__klavRest = Promise.resolve(); window.__klavRestDone = true
       document.write('<link rel="stylesheet" href="' + m.content + '">')
     }
