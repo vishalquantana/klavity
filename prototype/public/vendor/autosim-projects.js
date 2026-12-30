@@ -843,6 +843,8 @@
     '#aspModWiz .mw-runpane{border-color:rgba(99,102,241,.55);box-shadow:0 0 0 3px rgba(99,102,241,.12)}',
     '#aspModWiz .mw-rhead{padding:20px 24px}#aspModWiz .mw-rtitle h3{font-size:21px}#aspModWiz .mw-rstate{font-size:13px;color:var(--paper-dim);text-align:right;line-height:1.4;margin-right:6px}',
     '#aspModWiz .mw-pause{display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:12px}',
+    // KD-3099: Pause / Continue. While paused nothing spins, so the run does not look busy.
+    '#aspModWiz .mw-pause:disabled{opacity:.6;cursor:default}#aspModWiz .mw-pause.go{background:var(--indigo);color:#fff}#aspModWiz .mw-ricon.held{background:var(--amber)}#aspModWiz .mw-step.held .mw-sic.spin,#aspModWiz .mw-step.held .mw-ai.spin{animation:none}',
     '#aspModWiz .mw-rbody{padding:18px 24px;gap:14px}#aspModWiz .mw-rbody h4{font:700 22px var(--display);margin:10px 0 0}',
     '#aspModWiz .mw-barrow{display:flex;align-items:center;gap:14px}#aspModWiz .mw-barrow .mw-bar{flex:1;height:12px}#aspModWiz .mw-barrow .mw-bar i{transition:width .5s}#aspModWiz .mw-barrow b{font:700 14px var(--body);min-width:40px;text-align:right}',
     '#aspModWiz .mw-counts{gap:34px;align-items:center;padding-bottom:14px;border-bottom:1px solid var(--line)}#aspModWiz .mw-counts>span{display:inline-flex;align-items:center;gap:8px;color:var(--paper)}',
@@ -871,7 +873,7 @@
     // KD-3209: the New test case form (step 3) minimizes too. Its right side gets the run view's header bar (title + Minimize) in the same
     // bordered pane, so both screens look alike. Minimized it becomes the same card as the run view; the typed input stays in the (hidden) form.
     '#aspModWiz .mw-prevpane .mw-prev{flex:1;min-height:0;height:auto;border:0;border-radius:0;background:rgba(99,102,241,.04)}#aspModWiz.mw-min .mw:not(.mw-running) .mw-left,#aspModWiz.mw-min .mw-prevpane .mw-prev{display:none}#aspModWiz.mw-min .mw-right{display:block}',
-    '#aspModWiz.mw-min .mw-rstate,#aspModWiz.mw-min #mwRunCancel,#aspModWiz.mw-min .mw-rfoot,#aspModWiz.mw-min .mw-rbody>:not(.mw-barrow){display:none}#aspModWiz.mw-min .mw-rbody{padding:0 14px 12px;overflow:visible}#aspModWiz.mw-min .mw-barrow .mw-bar{height:8px}',
+    '#aspModWiz.mw-min .mw-rstate,#aspModWiz.mw-min #mwRunPause,#aspModWiz.mw-min #mwRunCancel,#aspModWiz.mw-min .mw-rfoot,#aspModWiz.mw-min .mw-rbody>:not(.mw-barrow){display:none}#aspModWiz.mw-min .mw-rbody{padding:0 14px 12px;overflow:visible}#aspModWiz.mw-min .mw-barrow .mw-bar{height:8px}',
     '#aspModWiz .mw-report{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:12px;background:var(--ink)}#aspModWiz .mw-rsum{display:flex;gap:28px;flex-wrap:wrap}#aspModWiz .mw-rsum>div{display:grid;gap:4px}#aspModWiz .mw-rsum span{font-size:12px;color:var(--paper-dim)}#aspModWiz .mw-rsum b{font:700 14.5px var(--body)}',
     '#aspModWiz .mw-ract{display:flex;gap:10px;flex-wrap:wrap}#aspModWiz .mw-pdf{display:inline-flex;align-items:center;gap:7px}',
     '#aspModWiz .mw-verdict{font-size:13.5px}#aspModWiz .mw-verdict b{font-weight:800}#aspModWiz .v-green{color:var(--green)}#aspModWiz .v-red{color:var(--rose)}#aspModWiz .v-amber{color:var(--amber)}#aspModWiz .mw-sharemsg{font-size:12.5px;align-self:center}#aspModWiz .mw-activated{color:var(--green);font-weight:700;align-self:center}',
@@ -1989,17 +1991,45 @@
       await new Promise(function (r) { setTimeout(r, wiz.run.cancelling ? 400 : 2000) })
       if (wiz.gen !== gen || wiz.step !== 4) return
       try {
-        var s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0
+        var asked = Date.now(), s = await api('GET', '/api/trails/author/' + encodeURIComponent(wiz.run.sid)); fails = 0; s.askedAt = asked
         if (wiz.gen !== gen) return
         wizApply(s, gen)
         wizRender4()
       } catch (err) { if (++fails >= (err.network ? 10 : 5)) { wiz.run.status = 'error'; wiz.run.error = err.message; wizRender4() } }
     }
   }
+  // KD-3099: Pause / Continue. r.pause is '' | 'pausing' (asked, the action in progress is finishing) | 'paused', as the server
+  // reports it. r.pausedMs is this session's paused time; r.pausedBase that of the sessions before a "Resume from checkpoint".
+  function runApplyPause(r, s) {
+    if (s.id && r.pauseSid && r.pauseSid !== s.id) { r.pausedBase = (r.pausedBase || 0) + (r.pausedMs || 0); r.pausedMs = 0 }
+    if (s.id) r.pauseSid = s.id
+    if (s.status === 'running' && s.askedAt && s.askedAt < (r.pauseAt || 0)) return   // asked before the last click on Pause / Continue: out of date
+    if (s.pausedMs != null) { r.pausedMs = s.pausedMs; r.pauseSeen = Date.now() }
+    if (!r.pauseBusy) r.pause = s.status === 'running' ? s.pauseState || '' : ''
+  }
+  // The run's own clock: it stands still while the run is paused. Every time shown in the run view is measured on it.
+  function runNow(r) { return (r.pause === 'paused' && r.pauseSeen || Date.now()) - (r.pausedBase || 0) - (r.pausedMs || 0) }
+  // s: the object the next redraw reads the pause state from. redraw() returns false when another run is shown by then.
+  async function runTogglePause(r, s, sid, redraw) {
+    if (r.pauseBusy || r.status !== 'running' || r.pause === 'pausing') return
+    var was = r.pause || '', go = was === 'paused', d = null
+    r.pauseBusy = true; r.pause = go ? '' : 'pausing'; redraw()
+    try { d = await api('POST', '/api/trails/author/' + encodeURIComponent(sid) + (go ? '/continue' : '/pause')) }
+    catch (e) { r.pause = was; if (e.status !== 409) toast((go ? 'Could not continue the run: ' : 'Could not pause the run: ') + e.message, true) }   // 409: it just ended, the next poll shows the result
+    r.pauseBusy = false; r.pauseAt = Date.now()
+    var show = function (x) { s.pauseState = x.pauseState; s.pausedMs = x.pausedMs; s.askedAt = 0; runApplyPause(r, { status: 'running', pauseState: x.pauseState, pausedMs: x.pausedMs }); return redraw() }
+    if (!d || r.status !== 'running') { redraw(); return }
+    // An action is on the page right now: look again shortly (not at the next 2s poll), so "paused" shows as soon as it is.
+    for (var i = 0; show(d) !== false && r.pause === 'pausing' && r.status === 'running' && i < 60; i++) {
+      await new Promise(function (f) { setTimeout(f, 300) })
+      try { d = await api('GET', '/api/trails/author/' + encodeURIComponent(sid)) } catch (e) { return }
+      if (d.status !== 'running' || r.pauseBusy) return   // ended meanwhile: the normal poll shows the result
+    }
+  }
   // Copies a polled /api/trails/author/:id session into wiz.run.
   function wizApply(s, gen) {
-    wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs
-    if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = Date.now(); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
+    wiz.run.steps = s.steps || []; wiz.run.limitMs = s.limitMs; runApplyPause(wiz.run, s)
+    if (s.status !== 'running') { wiz.run.status = s.status; wiz.run.stall = s.stallReason; wiz.run.verdict = s.verificationVerdict; wiz.run.redCause = s.redCause || null; wiz.run.vRunId = s.verificationRunId || ''; wiz.run.canResume = s.resumable === true && !!s.resumeTargetId; wiz.run.resumeTarget = s.resumeTargetId || ''; wiz.run.trailId = s.trailId || ''; wiz.run.endedAt = runNow(wiz.run); if (s.status === 'crystallized' && wiz.run.vRunId) wizLoadResult(gen) }
   }
   // KD-3209 (refresh): a browser refresh used to drop the run view, and the dashboard's old New AutoSim dialog then
   // reattached to the run instead (unlocked form, not linked to the test case). The run view now remembers its run in
@@ -2066,7 +2096,7 @@
       var gen = wiz.gen = (wiz.gen || 0) + 1
       // Keep the steps already completed (with their actions and screenshots): they are not run again, the resumed session only continues.
       r.prior = (r.prior || []).concat((r.steps || []).filter(function (a) { return a.op !== 'resumed' }).map(function (a) { return Object.assign({}, a, { _sid: r.sid }) }))
-      r.resumeFrom = stoppedOn ? stoppedOn.i : 0; r.resumeAt = Date.now(); r.seen = {}
+      r.resumeFrom = stoppedOn ? stoppedOn.i : 0; r.resumeAt = runNow(r); r.seen = {}
       r.steps = []   // they are in r.prior now; the resumed session's own log arrives with the next poll
       r.sid = d.sessionId; r.status = 'running'; r.canResume = false; r.error = ''; r.stall = ''; r.endedAt = null
       var T = r.stepT || {}, ks = Object.keys(T).map(Number).sort(function (x, y) { return y - x }); if (ks.length && T[ks[0]].e != null) delete T[ks[0]].e   // re-open the step that stopped
@@ -2117,7 +2147,7 @@
     } finally { r.cancelAsking = false }
     if (!ok || wiz.run !== r || r.status !== 'running') return
     var sid = r.sid, gen = wiz.gen
-    r.status = 'failed'; r.stall = 'cancelled by user'; r.canResume = false; r.endedAt = Date.now()
+    r.status = 'failed'; r.stall = 'cancelled by user'; r.canResume = false; r.endedAt = runNow(r)
     wizRender4()
     api('POST', '/api/trails/author/' + encodeURIComponent(sid) + '/cancel').catch(function (e) {
       if (e && e.status === 409) return   // already finished on its own
@@ -2127,13 +2157,13 @@
   }
   function wizTick() {
     var el = $('mwElapsed'); if (!el || !wiz.run) return
-    var end = wiz.run.endedAt || Date.now(), sec = Math.max(0, Math.floor((end - wiz.run.startedAt) / 1000))
+    var end = wiz.run.endedAt || runNow(wiz.run), sec = Math.max(0, Math.floor((end - wiz.run.startedAt) / 1000))
     // KD-3248: once the saved result is in, show its duration (rounded like fmtDur) so it matches the Duration column.
     var saved = wiz.run.result && wiz.run.result.durationMs
     if (saved != null) sec = Math.round(saved / 1000)
     el.textContent = fmtClock(sec * 1000)
     var T = wiz.run.stepT || {}
-    document.querySelectorAll('#aspModWiz [data-mws]').forEach(function (e) { var t = T[e.getAttribute('data-mws')]; if (t && t.s != null && t.e == null) e.textContent = fmtClock(Date.now() - t.s) })
+    document.querySelectorAll('#aspModWiz [data-mws]').forEach(function (e) { var t = T[e.getAttribute('data-mws')]; if (t && t.s != null && t.e == null) e.textContent = fmtClock(runNow(wiz.run) - t.s) })
   }
   // The run view is rebuilt on every poll (~2s). Put the scroll position back so scrolling down to follow
   // the log, or to read a step, does not jump to the top.
@@ -2179,6 +2209,7 @@
     setRunHtml(pane, wizRunHtml())
     wizBindWin(pane)
     pane.querySelectorAll('[data-mwstep]').forEach(function (b) { b.onclick = function () { var k = b.dataset.mwstep; wiz.run.open[k] = b.getAttribute('aria-expanded') !== 'true'; wizRender4() } })
+    if ($('mwRunPause')) $('mwRunPause').onclick = function () { var r = wiz.run; runTogglePause(r, {}, r.sid, function () { if (wiz.run !== r || wiz.step !== 4) return false; wizRender4() }) }
     if ($('mwRunCancel')) $('mwRunCancel').onclick = wizCancelRun
     if ($('mwRunResume')) $('mwRunResume').onclick = wizResume
     if ($('mwRunEdit')) $('mwRunEdit').onclick = wizEditSteps
@@ -2222,6 +2253,8 @@
   var WIZ_CHEV_UP = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>'
   var WIZ_CHEV_DN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
   var WIZ_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'
+  var WIZ_PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+  var WIZ_PLAY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>'
   var WIZ_X_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
   var WIZ_EXPAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>'
   var WIZ_EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
@@ -2236,7 +2269,7 @@
     // showing Step 1 until the first new action arrives. The first tagged action then decides where the run really is - if the AI
     // had to start over (for example the login was lost) that is shown as it is.
     var groups = defs.map(function (t, i) { return { i: i, title: t, acts: [], status: 'pending' } }), hadPrior = !!(r.prior && r.prior.length), prev = hadPrior ? 0 : Math.min(n - 1, r.resumeFrom || 0), afterResume = false, curStarted = false
-    var now = Date.now(); r.seen = r.seen || {}
+    var now = runNow(r); r.seen = r.seen || {}
     var lastT = r.resumeAt || r.startedAt
     st.forEach(function (a) {
       if (a.op === 'resumed') return   // placeholder rows a resumed session starts with (one per earlier action): not work
@@ -2266,7 +2299,7 @@
     return groups
   }
   function wizRunHtml() {
-    var r = wiz.run, running = r.status === 'running' || r.status === 'starting'
+    var r = wiz.run, running = r.status === 'running' || r.status === 'starting', held = running && r.pause === 'paused'
     var done = !running, good = r.status === 'crystallized', groups = wizGroups(), n = groups.length
     var nDone = groups.filter(function (g) { return g.status === 'done' }).length
     var nRun = groups.filter(function (g) { return g.status === 'run' }).length
@@ -2275,15 +2308,16 @@
     var curG = groups.filter(function (g) { return g.status === 'run' || g.status === 'fail' })[0]
     var pct = Math.round((nDone + (nRun ? 0.5 : 0)) / n * 100); if (good) pct = 100
     if (running) clearInterval(wiz.tick), wiz.tick = setInterval(wizTick, 1000); else clearInterval(wiz.tick)
-    var head = '<div class="mw-rhead"><span class="' + (running ? 'mw-spin' : good ? 'mw-ricon ok' : 'mw-ricon bad') + '">' + (running ? '' : good ? WIZ_CHECK : '!') + '</span>' +
-      '<div class="mw-rtitle"><h3>' + (running ? 'Running test case' : good ? 'Test case recorded' : r.status === 'error' ? 'Could not run' : 'Run stopped') + '</h3><div>' + esc(wiz.tc.name) + '</div></div>' +
-      '<div class="mw-rstate">' + (running ? 'Running ...<br>Step ' + (curG ? curG.i + 1 : 1) + ' of ' + n : '') + '</div>' +
-      (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Cancel run</button>' : '') + wizWinBtns() + '</div>'
+    var head = '<div class="mw-rhead"><span class="' + (held ? 'mw-ricon held' : running ? 'mw-spin' : good ? 'mw-ricon ok' : 'mw-ricon bad') + '">' + (held ? WIZ_PAUSE : running ? '' : good ? WIZ_CHECK : '!') + '</span>' +
+      '<div class="mw-rtitle"><h3>' + (held ? 'Test case paused' : running ? 'Running test case' : good ? 'Test case recorded' : r.status === 'error' ? 'Could not run' : 'Run stopped') + '</h3><div>' + esc(wiz.tc.name) + '</div></div>' +
+      '<div class="mw-rstate">' + (running ? (held ? 'Paused' : r.pause === 'pausing' ? 'Pausing ...' : 'Running ...') + '<br>Step ' + (curG ? curG.i + 1 : 1) + ' of ' + n : '') + '</div>' +
+      (r.status === 'running' && r.sid ? '<button type="button" class="mw-pause' + (held ? ' go' : '') + '" id="mwRunPause"' + (r.pause === 'pausing' ? ' disabled title="Finishing the current action"' : '') + '>' + (held ? WIZ_PLAY + 'Continue' : WIZ_PAUSE + (r.pause === 'pausing' ? 'Pausing...' : 'Pause')) + '</button>' : '') +
+      (running && r.sid ? '<button type="button" class="mw-pause" id="mwRunCancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Cancel run</button>' : '') + wizWinBtns() + '</div>'
     var bar = '<div class="mw-barrow"><div class="mw-bar' + (good ? ' ok' : nFail ? ' bad' : '') + '"><i style="width:' + pct + '%"></i></div><b>' + pct + '%</b></div>' +
-      '<div class="mw-counts"><span class="c-ok"><i class="ci ok">' + WIZ_CHECK + '</i>' + nDone + ' Completed</span>' + (nRun ? '<span class="c-run"><i class="ci run"></i>' + nRun + ' In Progress</span>' : '') + (nFail ? '<span class="c-bad"><i class="ci bad">' + WIZ_X_ICON + '</i>' + nFail + ' Failed</span>' : '') +
+      '<div class="mw-counts"><span class="c-ok"><i class="ci ok">' + WIZ_CHECK + '</i>' + nDone + ' Completed</span>' + (nRun ? '<span class="c-run"><i class="ci run"></i>' + nRun + (held ? ' Paused</span>' : ' In Progress</span>') : '') + (nFail ? '<span class="c-bad"><i class="ci bad">' + WIZ_X_ICON + '</i>' + nFail + ' Failed</span>' : '') +
       '<span class="c-pend"><i class="ci pend"></i>' + nPend + ' Pending</span><span class="mw-vdiv"></span><span class="mw-el">Elapsed time: <b id="mwElapsed">00:00:00</b></span></div>'
     var P = encodeURIComponent(pid())
-    var LBL = { done: 'Completed', run: 'In Progress', fail: 'Failed', pending: 'Pending' }
+    var LBL = { done: 'Completed', run: held ? 'Paused' : 'In Progress', fail: 'Failed', pending: 'Pending' }
     var rows = groups.map(function (g) {
       var open = g.i in r.open ? !!r.open[g.i] : g.status === 'run' || g.status === 'fail'
       if (g.status === 'pending') open = false
@@ -2295,11 +2329,11 @@
       var shot = shotAct ? '<img src="' + shotUrl + '" alt="Screen after step ' + (g.i + 1) + '" loading="lazy"><a class="mw-expand" href="' + shotUrl + '" target="_blank" rel="noopener" aria-label="Open screenshot full size" title="Open full size">' + WIZ_EXPAND + '</a>' : '<div class="mw-noshot">' + (g.status === 'run' ? 'Waiting for the next screenshot...' : 'No screenshot for this step.') + '</div>'
       var list = g.acts.map(function (a) {
         return '<li class="' + (a.ok ? 'ok' : 'bad') + '"><span class="mw-ai">' + (a.ok ? WIZ_CHECK : WIZ_X_ICON) + '</span><span class="mw-at">' + esc(wizDesc(a)) + (a.error ? '<em> - ' + esc(a.error) + '</em>' : '') + '</span><span class="mw-atime">' + fmtClock(a.dur || 0) + '</span></li>'
-      }).join('') + (!g.acts.length && g.status === 'done' ? '<li class="ok"><span class="mw-ai">' + WIZ_CHECK + '</span><span class="mw-at">' + (g.i === 0 ? 'Opened ' + esc(wiz.tc.url) : 'Completed') + '</span><span class="mw-atime">' + fmtClock(((r.stepT[g.i] || {}).e || 0) - ((r.stepT[g.i] || {}).s || 0)) + '</span></li>' : '') + (g.status === 'run' ? '<li class="run"><span class="mw-ai spin"></span><span class="mw-at">Working on the next action ...</span><span class="mw-prog">In progress</span></li>' : '')
-      return '<div class="mw-step ' + (g.status === 'done' ? 'pass' : g.status) + '"><button type="button" class="mw-srow" data-mwstep="' + g.i + '" aria-expanded="' + open + '"' + (g.status === 'pending' ? ' disabled' : '') + '>' +
+      }).join('') + (!g.acts.length && g.status === 'done' ? '<li class="ok"><span class="mw-ai">' + WIZ_CHECK + '</span><span class="mw-at">' + (g.i === 0 ? 'Opened ' + esc(wiz.tc.url) : 'Completed') + '</span><span class="mw-atime">' + fmtClock(((r.stepT[g.i] || {}).e || 0) - ((r.stepT[g.i] || {}).s || 0)) + '</span></li>' : '') + (g.status === 'run' ? '<li class="run"><span class="mw-ai spin"></span><span class="mw-at">' + (held ? 'Paused. Press Continue to go on from here.' : 'Working on the next action ...') + '</span><span class="mw-prog">' + LBL.run + '</span></li>' : '')
+      return '<div class="mw-step ' + (g.status === 'done' ? 'pass' : g.status) + (held && g.status === 'run' ? ' held' : '') + '"><button type="button" class="mw-srow" data-mwstep="' + g.i + '" aria-expanded="' + open + '"' + (g.status === 'pending' ? ' disabled' : '') + '>' +
         '<span class="mw-sic' + (g.status === 'run' ? ' spin' : '') + '">' + (g.status === 'done' ? WIZ_CHECK : g.status === 'fail' ? WIZ_X_ICON : '') + '</span>' +
         '<span class="mw-stext"><b>Step ' + (g.i + 1) + ' \u00B7 ' + esc(g.title) + '</b><span>' + esc(sub) + '</span></span>' +
-        '<span class="mw-badge ' + (g.status === 'done' ? 'pass' : g.status) + '">' + LBL[g.status] + '</span><span class="mw-stime" data-mws="' + g.i + '">' + (t.s != null ? fmtClock((t.e || Date.now()) - t.s) : '') + '</span>' +
+        '<span class="mw-badge ' + (g.status === 'done' ? 'pass' : g.status) + '">' + LBL[g.status] + '</span><span class="mw-stime" data-mws="' + g.i + '">' + (t.s != null ? fmtClock((t.e || runNow(r)) - t.s) : '') + '</span>' +
         '<span class="mw-chev">' + (open ? WIZ_CHEV_UP : WIZ_CHEV_DN) + '</span></button>' +
         (open ? '<div class="mw-sbody"><div class="mw-sgrid"><ul class="mw-alist">' + (list || (g.status === 'run' ? '<li class="run"><span class="mw-ai spin"></span><span class="mw-at">Starting ...</span><span class="mw-prog">In progress</span></li>' : '<li><span class="mw-at">No actions were needed.</span></li>')) + '</ul><div class="mw-shot">' + shot + '</div></div></div>' : '') + '</div>'
     }).join('')
@@ -2344,16 +2378,17 @@
   window.klavRunPane = function (box, s, ctx) {
     var keep = wiz
     try {
-      var st = box._rp && box._rp.sid === s.sessionId ? box._rp.state : null
+      var sid = s.sessionId || s.id   // KD-3099: the API returns `id`; without it the header's Pause and Cancel never showed in this dialog
+      var st = box._rp && box._rp.sid === sid ? box._rp.state : null
       if (!st) {
-        st = { step: 4, tc: { name: '', url: '', steps: '' }, run: { sid: s.sessionId, steps: [], open: {}, startedAt: s.createdAt || Date.now() } }
-        box._rp = { sid: s.sessionId, state: st }
+        st = { step: 4, tc: { name: '', url: '', steps: '' }, run: { sid: sid, steps: [], open: {}, startedAt: s.createdAt || Date.now() } }
+        box._rp = { sid: sid, state: st }
       }
       st.tc.name = ctx.name || ''; st.tc.url = ctx.url || ''; st.tc.steps = ctx.objective || ''
       var r = st.run
-      r.status = s.status || 'running'; r.steps = s.steps || []; r.limitMs = s.limitMs; r.stall = ctx.stall || s.stallReason || ''
+      r.status = s.status || 'running'; r.steps = s.steps || []; r.limitMs = s.limitMs; runApplyPause(r, s); r.stall = ctx.stall || s.stallReason || ''
       r.verdict = s.verificationVerdict; r.redCause = s.redCause || null; r.vRunId = s.verificationRunId || ''; r.canResume = !!s.checkpoint; r.trailId = s.trailId || ''
-      r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = Date.now()
+      r.error = s.error || ''; if (r.status !== 'running' && r.status !== 'starting' && !r.endedAt) r.endedAt = runNow(r)
       // KD-3209: Minimize / Maximize here too. The dialog's backdrop carries the state (mw-min), so a resumed run
       // (a new session) keeps it; the dialog clears it when it closes or opens again.
       var bg = box.closest('.modal-bg'), modal = box.closest('.modal')
@@ -2372,13 +2407,14 @@
       })
       clearInterval(st.tick); st.tick = null   // wizRunHtml arms a global tick for the wizard; this dialog runs its own below
       var tickNt = function () {
-        var el = box.querySelector('#mwElapsed'); if (el) el.textContent = fmtClock((r.endedAt || Date.now()) - r.startedAt)
-        box.querySelectorAll('[data-mws]').forEach(function (e) { var t = (r.stepT || {})[e.getAttribute('data-mws')]; if (t && t.s != null && t.e == null) e.textContent = fmtClock(Date.now() - t.s) })
+        var el = box.querySelector('#mwElapsed'); if (el) el.textContent = fmtClock((r.endedAt || runNow(r)) - r.startedAt)
+        box.querySelectorAll('[data-mws]').forEach(function (e) { var t = (r.stepT || {})[e.getAttribute('data-mws')]; if (t && t.s != null && t.e == null) e.textContent = fmtClock(runNow(r) - t.s) })
       }
       tickNt(); clearInterval(box._rpTick)
       if (r.status === 'running' || r.status === 'starting') box._rpTick = setInterval(tickNt, 1000)
       box.querySelectorAll('[data-mwstep]').forEach(function (b) { b.onclick = function () { var k = b.dataset.mwstep; r.open[k] = b.getAttribute('aria-expanded') !== 'true'; window.klavRunPane(box, s, ctx) } })
       var hook = function (id, fn) { var el = box.querySelector('#' + id); if (el && fn) el.onclick = function () { fn(el) } }
+      hook('mwRunPause', function () { runTogglePause(r, s, sid, function () { if (!box.querySelector('#mwRunPause') || !box._rp || box._rp.sid !== sid) return false; window.klavRunPane(box, s, ctx) }) })
       hook('mwRunCancel', ctx.onCancel); hook('mwRunResume', ctx.onResume); hook('mwRunDraft', ctx.onDraft); hook('mwRunActivate', ctx.onActivate); hook('mwRunClose', ctx.onClose)
     } finally { wiz = keep }
   }

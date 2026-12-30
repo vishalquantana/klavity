@@ -447,6 +447,22 @@ test("POST /api/trails/author/:id/resume ownership: another project's session is
   expect(await childCount(id)).toBe(0)
 })
 
+test("KD-3099 POST /api/trails/author/:id/pause and /continue: project-scoped, and 409 when this server is not driving the run", async () => {
+  const id = await seedResumable("pause_done", { status: "stalled" })
+  const live = `auth_pause_orphan_${ts}`; const now = Date.now()
+  await rawExec(`INSERT INTO author_sessions (id,project_id,name,objective,base_url,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+    [live, PROJECT_ID, live, "some long enough objective", "https://example.com/start", "running", ADMIN_EMAIL, now, now])
+  const post = (sid: string, act: string, p = pid, cookie: string | null = adminCookie) =>
+    fetch(`${base}/api/trails/author/${sid}/${act}?project=${p}`, { method: "POST", headers: cookie ? { cookie } : {} })
+  for (const act of ["pause", "continue"]) {
+    expect((await post(id, act)).status).toBe(409)
+    expect((await post(live, act)).status).toBe(409)
+    expect((await post(live, act, otherPid, otherCookie)).status).toBe(404)
+    expect((await post(live, act, pid, null)).status).toBe(401)
+  }
+  await rawExec(`UPDATE author_sessions SET status='failed' WHERE id=?`, [live])
+})
+
 test("GET session is project-scoped (IDOR)", async () => {
   const r = await fetch(`${base}/api/trails/author?project=${pid}`, {
     method: "POST", headers: { cookie: adminCookie, "content-type": "application/json" },
