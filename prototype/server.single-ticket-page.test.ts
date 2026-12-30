@@ -110,7 +110,13 @@ test("GET /t/:ref serves the dashboard with the ticket booted full-page for a me
   const r = await get(`/t/${FID}`, SID)
   expect(r.status).toBe(200)
   expect(r.headers.get("content-type") || "").toContain("text/html")
-  expect(r.headers.get("cache-control") || "").toContain("no-store")
+  // KD-3279: revalidated on every load (after the access check) instead of no-store, so Back/Forward Cache works and an unchanged page is a 304.
+  expect(r.headers.get("cache-control")).toBe("private, max-age=0, must-revalidate")
+  const etag = r.headers.get("etag")!
+  const again = await fetch(`${BASE}/t/${FID}`, { headers: { Cookie: `klav_session=${SID}`, "If-None-Match": etag } })
+  expect(again.status).toBe(304)
+  const anon = await fetch(`${BASE}/t/${FID}`, { headers: { "If-None-Match": etag }, redirect: "manual" })
+  expect(anon.status).not.toBe(304)   // the validator never bypasses the access check
   const html = await r.text()
   // KD-229: a member gets the dashboard shell at this URL (so a reload of the in-dashboard full ticket
   // page stays in the dashboard), not the standalone page.

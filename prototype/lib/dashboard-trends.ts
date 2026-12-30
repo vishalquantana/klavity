@@ -77,7 +77,7 @@ export async function dashboardTrends(
   const sinceMs = utcDayStart(nowMs) - (days - 1) * DAY_MS
 
   // reports + findings, keyed on created_at.
-  const r1 = await client.execute({
+  const q1 = client.execute({
     sql: `SELECT strftime('%Y-%m-%d', CAST(created_at AS REAL) / 1000, 'unixepoch') AS day,
                  COUNT(*) AS n_reports,
                  SUM(CASE WHEN suggested_bug_json IS NOT NULL AND suggested_bug_json != '' THEN 1 ELSE 0 END) AS n_findings
@@ -86,15 +86,8 @@ export async function dashboardTrends(
           GROUP BY day`,
     args: [projectId, sinceMs],
   })
-  for (const row of r1.rows as any[]) {
-    const b = axis.get(String(row.day))
-    if (!b) continue
-    b.reports = Number(row.n_reports ?? 0)
-    b.findings = Number(row.n_findings ?? 0)
-  }
-
   // regressions — resolved reports that reappeared, keyed on the recur day (last_seen_at).
-  const r2 = await client.execute({
+  const q2 = client.execute({
     sql: `SELECT strftime('%Y-%m-%d', CAST(last_seen_at AS REAL) / 1000, 'unixepoch') AS day,
                  COUNT(*) AS n_regr
           FROM feedback
@@ -105,6 +98,14 @@ export async function dashboardTrends(
           GROUP BY day`,
     args: [projectId, sinceMs],
   })
+  const [r1, r2] = await Promise.all([q1, q2])   // independent reads: one wait, not two
+  for (const row of r1.rows as any[]) {
+    const b = axis.get(String(row.day))
+    if (!b) continue
+    b.reports = Number(row.n_reports ?? 0)
+    b.findings = Number(row.n_findings ?? 0)
+  }
+
   for (const row of r2.rows as any[]) {
     const b = axis.get(String(row.day))
     if (!b) continue
