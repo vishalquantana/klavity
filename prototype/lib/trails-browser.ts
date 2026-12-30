@@ -69,6 +69,7 @@ let _authorActive = false
 // KLA-151: per-session author cancel mechanism (mirrors cancelCurrentWalk for the author slot).
 let _authorAc: AbortController | null = null
 let _authorSessionId: string | null = null
+let _authorPause: AuthorPauseControl | null = null
 
 // ── PDF serializing queue (KLAVITYKLA-207) ───────────────────────────────────────────────────────
 // INDEPENDENT of the walk pool. PDF renders queue behind each other but never contend with walk/
@@ -77,6 +78,50 @@ let _authorSessionId: string | null = null
 let _pdfRunning = false
 let _pdfTimeoutMs = Math.max(1000, parseInt(process.env.KLAV_PDF_QUEUE_TIMEOUT_MS ?? "60000", 10) || 60000)
 const _pdfWaiters: Array<{ resolve: () => void; reject: (e: Error) => void }> = []
+
+// ── KD-3099: user Pause / Continue ───────────────────────────────────────────────────────────────
+// A paused drive is still a RUNNING drive: it waits, in place, in front of its next action with the same browser open, so
+// Continue goes on from exactly there. State is in-process, like cancel, because only the process driving the browser can hold it.
+// Pause takes effect AT ONCE unless an action is on the page at that moment: the AI thinking, reading the page or saving progress
+// change nothing in the app, so they may finish behind an already paused run. The drive never starts an action while paused.
+/** "pausing" = asked, the action on the page is still finishing; "paused" = nothing more happens on the page until Continue. */
+export type AuthorPauseState = "pausing" | "paused"
+export interface AuthorPauseControl {
+  request(on: boolean): void
+  requested(): boolean
+  /** Called by the drive around everything that changes the page (click, type, navigate, ...) and once it has nothing left to pause. */
+  acting(on: boolean): void
+  state(): AuthorPauseState | null
+  /** Total paused time so far, including the pause in progress. */
+  pausedMs(): number
+}
+export function createAuthorPauseControl(): AuthorPauseControl {
+  let wanted = false, busy = false, since: number | null = null, total = 0
+  const update = () => {
+    if (wanted && !busy) since ??= Date.now()
+    else if (since != null) { total += Date.now() - since; since = null }
+  }
+  return {
+    request(on) { wanted = on; update() },
+    requested: () => wanted,
+    acting(on) { busy = on; update() },
+    state: () => (!wanted ? null : busy ? "pausing" : "paused"),
+    pausedMs: () => total + (since != null ? Date.now() - since : 0),
+  }
+}
+/** Pause control of the current author drive; null when no session is running. */
+export function getCurrentAuthorPauseControl(): AuthorPauseControl | null { return _authorPause }
+/** Pause (true) or continue (false) the running author session. False when this process is not driving that session. */
+export function setCurrentAuthorPaused(sessionId: string, on: boolean): boolean {
+  if (_authorSessionId !== sessionId || !_authorPause) return false
+  _authorPause.request(on)
+  return true
+}
+/** What the run view shows for a live session; null when this process is not driving it. */
+export function currentAuthorPause(sessionId: string): { pauseState: AuthorPauseState | null; pausedMs: number } | null {
+  if (_authorSessionId !== sessionId || !_authorPause) return null
+  return { pauseState: _authorPause.state(), pausedMs: _authorPause.pausedMs() }
+}
 
 /** Register the running author session so cancelCurrentAuthor can find it. Called inside the slot. */
 export function setCurrentAuthorSessionId(sid: string): void { _authorSessionId = sid }
@@ -118,6 +163,7 @@ export function activeWalksForProject(projectId?: string | null): number {
 export function _resetAuthorAdmissionForTest(): void {
   _authorActive = false
   _authorAc = null
+  _authorPause = null
   _authorSessionId = null
 }
 
@@ -299,11 +345,13 @@ export async function withAuthorSlot<T>(fn: () => Promise<T>): Promise<T> {
   if (_authorActive) throw new AuthorBusyError()
   _authorActive = true
   _authorAc = new AbortController()
+  _authorPause = createAuthorPauseControl()
   try {
     return await fn()
   } finally {
     _authorActive = false
     _authorAc = null
+    _authorPause = null
     _authorSessionId = null
   }
 }
