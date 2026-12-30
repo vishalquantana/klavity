@@ -159,7 +159,7 @@ import { runRoutePreflight } from "./lib/author-preflight-route"
 import { buildJourney } from "./lib/trail-journey"
 import { getAuthorSessionByTrail, ResumeConflictError, resumeEligibilityError, resumabilityOf, runAuthorNow, getAuthorSession, getActiveAuthorSession, listStalledAuthorSessions, listNeedsAuthSessionsForAutoResume, AUTOSIM_DEADLINE_MS_DEFAULT } from "./lib/trails-author"
 import { userFacingStallReason, userFacingResumeError } from "./lib/author-checkpoint"
-import { WalkBusyError, cancelCurrentWalk, abortAllWalks, cancelCurrentAuthor, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
+import { WalkBusyError, cancelCurrentWalk, abortAllWalks, cancelCurrentAuthor, setCurrentAuthorPaused, currentAuthorPause, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
 import { mintShareToken, resolveShareToken, renderWalkPdf, revokeShareToken, listShareTokens, extendShareToken, recordShareView, checkSharePasscode } from "./lib/trails-share"
 import { gatherWalkReport } from "./lib/trails-report"
 import { handleMcpMessage } from "./lib/mcp/rpc"
@@ -12390,6 +12390,18 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         return json({ ok: signalled, queued: !signalled })
       }
     }
+    // POST /api/trails/author/:sessionId/pause | /continue — KD-3099: hold the live drive in front of its next action / let it go on.
+    // Not the same as /resume below, which starts a NEW session from a stopped run's checkpoint.
+    {
+      const authorPauseMatch = path.match(/^\/api\/trails\/author\/([^/]+)\/(pause|continue)$/)
+      if (req.method === "POST" && authorPauseMatch) {
+        const sessionId = authorPauseMatch[1]
+        const s = await getAuthorSession(projectId, sessionId)
+        if (!s) return json({ error: "Not found" }, 404)
+        if (s.status !== "running" || !setCurrentAuthorPaused(sessionId, authorPauseMatch[2] === "pause")) return json({ error: "This run is no longer in progress." }, 409)
+        return json({ ok: true, ...currentAuthorPause(sessionId) })
+      }
+    }
     // POST /api/trails/author/:sessionId/resume — KLA-152: resume a stalled session from its checkpoint.
     {
       const resumeMatch = path.match(/^\/api\/trails\/author\/([^/]+)\/resume$/)
@@ -12463,7 +12475,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       const rz = await resumabilityOf(projectId, s)
       let wording: { status: string; checkpoint?: unknown } = s
       if (rz.resumable && rz.resumeTargetId !== s.id) wording = (await getAuthorSession(projectId, rz.resumeTargetId!)) ?? s   // the parent decides the wording
-      return json({ ...s, stallReason: userFacingStallReason(s.stallReason, wording), resumable: rz.resumable, resumeTargetId: rz.resumeTargetId, limitMs: AUTOSIM_DEADLINE_MS_DEFAULT })
+      return json({ ...s, stallReason: userFacingStallReason(s.stallReason, wording), resumable: rz.resumable, resumeTargetId: rz.resumeTargetId, limitMs: AUTOSIM_DEADLINE_MS_DEFAULT, ...(s.status === "running" ? currentAuthorPause(s.id) : null) })
     }
 
     // GET /api/trails/:id/journey - the recorded JOURNEY of a Trail: what the authoring run actually did (executed / skipped / failed

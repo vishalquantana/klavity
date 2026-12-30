@@ -41504,17 +41504,19 @@
               for (var i = 0; i < 200; i++) {
                 await new Promise(function (res) { setTimeout(res, ntCancelling ? 400 : 2000) })
                 if (myGen !== ntPollGen) return
-                var r; try { r = await fetch("/api/trails/author/" + sessionId + projQ()) } catch (e) { ntFailCount++; if (ntFailCount < 6) { await new Promise(function (res) { setTimeout(res, ntFailCount * 1000) }); continue } break }
+                var ntAsked = Date.now(), r; try { r = await fetch("/api/trails/author/" + sessionId + projQ()) } catch (e) { ntFailCount++; if (ntFailCount < 6) { await new Promise(function (res) { setTimeout(res, ntFailCount * 1000) }); continue } break }
                 if (myGen !== ntPollGen) return
                 if (!r.ok) { if (r.status === 401) { location.href = "/login"; break } ntFailCount++; if (ntFailCount < 6) continue; break }
                 ntFailCount = 0
                 var s = await r.json(); if (myGen !== ntPollGen) return
+                s.askedAt = ntAsked
                 if (s.status !== "running") ntRunningSessionId = null
+                if (s.pauseState) i--   // KD-3099: a paused run must not use up this loop's polls
                 var html = (s.steps || []).map(function (st) { return stepLine(st, sessionId) }).join("")
                 if (s.status === "running") {
                   if (window.klavRunPane) {
                     window.klavRunPane(box, s, ntPaneCtx(s))
-                    if (ntCancelling) { var ntCb0 = document.getElementById("mwRunCancel"); if (ntCb0) { ntCb0.disabled = true; ntCb0.textContent = "Cancelling…" } }
+                    if (ntCancelling) { var ntCb0 = document.getElementById("mwRunCancel"); if (ntCb0) { ntCb0.disabled = true; ntCb0.textContent = "Cancelling…" } var ntPb0 = document.getElementById("mwRunPause"); if (ntPb0) ntPb0.disabled = true }
                     continue
                   }
                   var ntElapsed = s.createdAt ? fmtSec(Math.floor((Date.now() - s.createdAt) / 1000)) : "";
