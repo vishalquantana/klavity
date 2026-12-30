@@ -4117,7 +4117,8 @@
       font-weight: 500;
       font-size: 32px;
       line-height: 1;
-      letter-spacing: -.02em
+      letter-spacing: -.02em;
+      min-height: 32px   /* KD-3279: the placeholder bar is shorter than a number; without this the row grows when the data lands */
     }
 
     .stat .l {
@@ -4213,6 +4214,19 @@
     .trend-chart {
       width: 100%;
       overflow: visible
+    }
+
+    /* KD-3279: reserve the chart's height (210 px svg + its line box) from the first paint so the trends arriving
+       does not push everything below it down. A project with no activity centres its message in the same space. */
+    #trendChart {
+      min-height: 215px
+    }
+
+    #trendChart>.trend-empty {
+      min-height: 215px;
+      display: flex;
+      align-items: center;
+      justify-content: center
     }
 
     .trend-chart .tc-pt {
