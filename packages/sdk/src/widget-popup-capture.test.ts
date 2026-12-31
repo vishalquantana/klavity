@@ -107,6 +107,27 @@ describe("KD-3220 — right-click on an open dropdown / tooltip", () => {
     expect(safeToPngViewport).toHaveBeenCalledTimes(1)
   })
 
+  // "Unable to Capture Screenshots of Popup Windows": a modal dialog is reported as broken while it's open,
+  // but dialogs commonly close on any outside click — including the click that reaches our menu/composer —
+  // so without this the composer's own (later) capture shows the page with the dialog already gone.
+  it("snapshots the page the moment the menu opens over an open modal dialog, and Report a Bug uses that shot", async () => {
+    await mountOnce(); ensureHost(); closeAll(); await wait400()
+    document.body.insertAdjacentHTML("beforeend", `<div role="dialog" aria-modal="true" aria-label="Settle Remittances"><button id="save">Save</button></div>`)
+    rightClick(document.getElementById("save")!)
+    expect(safeToPngViewport).toHaveBeenCalledTimes(1)     // taken at menu-open, BEFORE the reporter clicks anything
+    // the page's dialog closes (outside-click dismiss) as soon as the reporter clicks our menu — the shot is already taken
+    document.querySelector('[role="dialog"]')!.remove()
+    const report = Array.from(menu()!.querySelectorAll("button")).find((b) => /Report a Bug/.test(b.textContent || ""))!
+    report.click()
+    await tick(12)
+    let seeded = false
+    for (const el of Array.from(document.body.querySelectorAll("div")) as HTMLElement[]) {
+      if (el.shadowRoot && el.shadowRoot.innerHTML.includes(PRE_SHOT)) seeded = true
+    }
+    expect(seeded).toBe(true)
+    expect(safeToPngViewport).toHaveBeenCalledTimes(1)
+  })
+
   it("nothing open → no early snapshot when the menu opens (existing capture-on-open path)", async () => {
     await mountOnce(); ensureHost()
     closeAll(); await wait400()

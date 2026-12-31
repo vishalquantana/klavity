@@ -298,6 +298,20 @@ describe("links inside an open dropdown / menu / tooltip (KD-3220)", () => {
     host.remove()
   })
 
+  // "Can't screenshot popup windows": a modal dialog closes on outside click same as a dropdown does, so it
+  // needs the same early-pre-shot treatment — covered via the shared TRANSIENT_POPUP_SELECTOR.
+  it("isInTransientPopup also recognises modal dialogs: role=dialog/alertdialog, aria-modal, and <dialog open>", () => {
+    const host = mk(`
+      <div role="dialog" aria-label="Settle Remittances"><button id="rd">Save</button></div>
+      <div role="alertdialog"><button id="rad">Confirm</button></div>
+      <div aria-modal="true"><button id="am">OK</button></div>
+      <dialog open><button id="do">Close</button></dialog>
+      <dialog><button id="dc">Hidden</button></dialog>`)
+    for (const id of ["rd", "rad", "am", "do"]) expect(isInTransientPopup(document.getElementById(id))).toBe(true)
+    expect(isInTransientPopup(document.getElementById("dc"))).toBe(false)   // a <dialog> with no "open" isn't showing
+    host.remove()
+  })
+
   it("isLinkTarget is false for a link inside an open dropdown, still true for an ordinary page link", () => {
     const host = mk(`<div class="dropdown-menu"><a id="opt" href="/x"><span id="optc">Option</span></a></div><p><a id="plain" href="/y">Read more</a></p>`)
     expect(isLinkTarget(document.getElementById("opt"))).toBe(false)

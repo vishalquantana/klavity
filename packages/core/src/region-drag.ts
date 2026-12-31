@@ -68,9 +68,16 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 // antd, Bootstrap tooltips) plus the common markers of libraries that don't set a role (Bootstrap dropdowns,
 // Popper / Floating UI / Radix / Tippy portals). Deliberately NO class-substring matches: a page-level class like
 // <html class="has-tooltips"> would otherwise make every link on the page look like it sits in a popup.
+//
+// Also covers real modal dialogs — reported as "can't screenshot popup windows": a modal commonly closes on any
+// outside click (backdrop click / focus-out), so the very click that reaches our FAB/menu to start a report closes
+// it first, and the capture that follows shows the page WITHOUT the dialog. [role="dialog"]/[role="alertdialog"]
+// and aria-modal="true" are the ARIA-standard ways a library marks one (Bootstrap, MUI, Radix, Headless UI, Chakra,
+// antd all set one of these), and dialog[open] catches the native <dialog> element.
 export const TRANSIENT_POPUP_SELECTOR = [
   '[role="menu"]', '[role="menuitem"]', '[role="menuitemcheckbox"]', '[role="menuitemradio"]',
   '[role="listbox"]', '[role="option"]', '[role="tooltip"]',
+  '[role="dialog"]', '[role="alertdialog"]', '[aria-modal="true"]', 'dialog[open]',
   '.dropdown-menu', '.dropdown-content', '.dropdown-item',
   '[data-popper-placement]', '[data-radix-popper-content-wrapper]', '[data-tippy-root]',
 ].join(",")
