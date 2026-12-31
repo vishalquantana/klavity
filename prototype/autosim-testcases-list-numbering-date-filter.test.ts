@@ -2,6 +2,8 @@
 // column and had no way to filter by creation date — only "All groups" and "Any status".
 // KD follow-up: the "Any time/Today/Last 7/30 days" preset dropdown was removed per request — the
 // exact-date picker below (search icon + native date input) is the only date filter now.
+// KD follow-up #2: the exact-day picker became a range — "From" and "To" — per a later Figma
+// screenshot asking for both ends, not one exact day.
 import { test, expect } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -14,26 +16,29 @@ const helper = (name: string) => {
   return js.slice(s, i + 1)
 }
 
-// ── The "Created" date filter: the exact day alone ──────────────────────────────────────────
+// ── The "Created" date filter: a From/To range ─────────────────────────────────────────────────
 test("filter bar: the Any time/Today/Last 7/30 days presets stay removed", () => {
   // Removed on master (2068bd5a) and that reached tcFiltered through this merge cleanly. This
-  // branch still had the range pills, setting a tcState.date nothing read \u2014 they went with it.
+  // branch still had the range pills, setting a tcState.date nothing read — they went with it.
+  // \b excludes the later, legitimate tcState.dateFrom/dateTo (the From/To range below), while
+  // still catching the old stray tcState.date the removed presets used to set.
   expect(js).not.toContain("mbDropdownHtml('tcwhen'")
   expect(js).not.toContain("TC_WHEN_OPTS")
   expect(js).not.toContain("data-cal-range")
   expect(js).not.toContain("tcDateCutoff")
-  expect(js).not.toContain("tcState.date")
+  expect(js).not.toMatch(/\btcState\.date\b/)
 })
 
 test("filter bar: the date filter is initialized from, and wired to, tcState like group/status", () => {
-  expect(js).toContain("c.iso === tcState.customDate")        // the chosen day opens marked
-  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }")
+  expect(js).toContain("c.iso === from ? ' is-from' : ''")      // the chosen start opens marked
+  expect(js).toContain("c.iso === to ? ' is-to' : ''")          // and so does the chosen end
+  expect(js).toContain("var tcState = { q: '', group: 'all', status: 'all', category: 'all', dateFrom: '', dateTo: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }")
 })
 
-// ── Calendar date picker: a search-styled, typeable+pickable exact-date field ─────────────────────
-test("filter bar: an exact-date field on the bar, opening a month grid of our own", () => {
+// ── Calendar date picker: a search-styled, typeable+pickable date-range field ────────────────────────
+test("filter bar: a date-range field on the bar, opening a month grid of our own", () => {
   // <input type="date"> opens the operating system's picker, which no stylesheet can reach. The
-  // field is now a button plus our own calendar; it still filters on an exact created date.
+  // field is now a button plus our own calendar; it filters on a created-date range.
   const bar = js.slice(js.indexOf("function drawTestCases("), js.indexOf('<div id="aspTcList">'))
   expect(bar).toContain("tcDateFieldHtml()")
   expect(bar).not.toContain('type="date"')
@@ -45,18 +50,72 @@ test("the picker can't be set to a future date (max = today)", () => {
   expect(js).toContain("function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }")
 })
 
-test("picking a day in the grid is what sets the filter", () => {
+test("the From and To chips pick which end of the range a day click sets", () => {
+  // One grid, two ends: a chip click chooses which field a day sets next, instead of two
+  // separate calendars taking up twice the toolbar's width for the same job.
+  expect(js).toContain("function tcCalChipHtml(field, label, value)")
+  expect(js).toContain("data-cal-field=")
   const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
-  expect(pick).toContain("tcState.customDate = b.getAttribute('data-cal-pick')")
+  expect(pick).toContain("if (tcCalField === 'to') {")
+  expect(pick).toContain("tcState.dateTo = iso")
+  expect(pick).toContain("tcState.dateFrom = iso")
 })
 
-test("the calendar offers Clear and Today, so the filter can be undone without guessing", () => {
-  // The old search-icon button was the one explicit way to apply a typed date; with a month grid
-  // the day itself is the action, and these two cover the other intents.
+test("picking From first automatically lines up To as the next field, so a range takes two plain clicks", () => {
+  const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
+  expect(pick).toContain("if (!tcState.dateTo) tcCalField = 'to'")
+})
+
+test("picking a day stops the click from bubbling, or the popover closes itself right back up", () => {
+  // paint() repaints the grid on every pick, which replaces the clicked button's own DOM node
+  // before the click finishes bubbling. Measured live: without stopPropagation, the document-
+  // level click-away listener saw the now-detached original target, its #aspRoot [data-tc-menu]
+  // .closest() check failed, and it force-closed the popover after every single day picked —
+  // From alone worked, but there was never a chance to go on and pick To.
+  const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
+  expect(pick).toMatch(/b\.onclick = function \(e\) \{[\s\S]*?e\.stopPropagation\(\)/)
+})
+
+test("picking a day never leaves From after To: the other end swaps or clamps to match", () => {
+  // Without this, picking a "To" before an existing "From" (or vice versa) would silently filter
+  // on an inverted, always-empty range instead of doing what a date-range picker is expected to do.
+  const pick = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
+  expect(pick).toContain("if (tcState.dateFrom && tcState.dateFrom > iso) tcState.dateFrom = iso")
+  expect(pick).toContain("if (tcState.dateTo && tcState.dateTo < iso) tcState.dateTo = iso")
+})
+
+test("each end can be cleared on its own, without resetting the other", () => {
+  expect(js).toContain("data-cal-field-clear=")
+  const clear = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-field-clear]')"), js.indexOf("pop.querySelectorAll('[data-cal-pick]')"))
+  expect(clear).toContain("if (b.getAttribute('data-cal-field-clear') === 'from') tcState.dateFrom = ''; else tcState.dateTo = ''")
+})
+
+test("the calendar offers Clear and Today, so the whole filter can be undone or jumped to now without guessing", () => {
   expect(js).toContain("data-cal-clear")
   expect(js).toContain("data-cal-today")
-  const clear = js.slice(js.indexOf("[data-cal-clear]')"), js.indexOf("[data-cal-today]')"))
-  expect(clear).toContain("tcState.customDate = ''")
+  const clear = js.slice(js.indexOf("pop.querySelector('[data-cal-clear]')"), js.indexOf("pop.querySelector('[data-cal-today]')"))
+  expect(clear).toContain("tcState.dateFrom = ''; tcState.dateTo = ''")
+  const today = js.slice(js.indexOf("pop.querySelector('[data-cal-today]')"), js.indexOf("paint()\n    root.querySelector"))
+  // Today is a complete, one-day decision — it sets both ends, not just one.
+  expect(today).toContain("tcState.dateFrom = iso; tcState.dateTo = iso")
+})
+
+// ── A range outgrows the field's shared toolbar width ──────────────────────────────────────────
+test("a long From–To range ellipsizes in its field instead of spilling onto the button next to it", () => {
+  // Measured live: the field's box was always correctly capped at the same width as its toolbar
+  // neighbors — it was the unclipped TEXT that painted straight past the button's edge and over
+  // "Collapse all" next to it, which read as a misaligned/overflowing toolbar even though no
+  // element had actually grown.
+  expect(js).toContain("'#aspRoot .tc-date-l{min-width:0;overflow:hidden;text-overflow:ellipsis}'")
+  const btnRule = js.slice(js.indexOf("'#aspRoot .tc-date-btn{"), js.indexOf("'#aspRoot .tc-date-l{"))
+  expect(btnRule).toContain("overflow:hidden")
+})
+
+test("the full range still reads on hover once it's truncated, via the button's title", () => {
+  const field = js.slice(js.indexOf("function tcDateFieldHtml("), js.indexOf("function tcCalChipHtml("))
+  expect(field).toContain("title=\"' + esc(label) + '\"")
+  const refresh = js.slice(js.indexOf("function tcDateRefresh("), js.indexOf("function bindTcDateField("))
+  expect(refresh).toContain("root.querySelector('.tc-date-btn').setAttribute('title', label)")
 })
 
 test("search icon is defined and the date-search field has polished, theme-aware CSS (not the bare default browser look)", () => {
@@ -65,6 +124,7 @@ test("search icon is defined and the date-search field has polished, theme-aware
   expect(js).toContain("'#aspRoot .asp-datesearch:focus-within{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.16)}'")
   expect(js).toContain("color-scheme:dark light")
 })
+
 
 // ── Table: a numbering column ──────────────────────────────────────────────────────────────────────
 test("every row carries a STABLE id, which supersedes the old positional '#' column", () => {
@@ -105,28 +165,51 @@ test("created and updated survive the loss of their columns, on the row's id lin
   expect(js).not.toContain("<th>Created</th><th>Updated</th>")
 })
 
-// ── Date filter actually applied to the row list ──────────────────────────────────────────────────
+
+// ── Date filter actually applied to the row list ───────────────────────────────────────────────────
 test("the custom-date range is used to filter test cases by createdAt", () => {
   const rows = helper("tcFiltered") + helper("tcTableHtml")
-  expect(rows).toContain("var customRange = tcCustomDateRange(tcState.customDate)")
+  expect(rows).toContain("var customRange = tcCustomDateRange(tcState.dateFrom, tcState.dateTo)")
   expect(rows).toContain("return !customRange || (t.createdAt >= customRange[0] && t.createdAt < customRange[1])")
 })
 
-// ── tcCustomDateRange (pure helper) ───────────────────────────────────────────────────────────────
+// ── tcCustomDateRange (pure helper) ───────────────────────────────────────────────────────
 const customFnStart = js.indexOf("function tcCustomDateRange(")
 let ci = js.indexOf("{", customFnStart), cdepth = 0
 for (; ci < js.length; ci++) { if (js[ci] === "{") cdepth++; else if (js[ci] === "}" && --cdepth === 0) break }
-const tcCustomDateRange = new Function(js.slice(customFnStart, ci + 1) + "; return tcCustomDateRange")() as (s: string) => [number, number] | null
+const tcCustomDateRange = new Function(js.slice(customFnStart, ci + 1) + "; return tcCustomDateRange")() as (from: string, to: string) => [number, number] | null
 
-test("an empty or invalid custom date disables the exact-date filter", () => {
-  expect(tcCustomDateRange("")).toBeNull()
-  expect(tcCustomDateRange("not-a-date")).toBeNull()
+test("no From and no To disables the range filter entirely", () => {
+  expect(tcCustomDateRange("", "")).toBeNull()
+  expect(tcCustomDateRange("not-a-date", "")).toBeNull()
+  expect(tcCustomDateRange("", "not-a-date")).toBeNull()
 })
 
-test("a picked date covers exactly that local calendar day, start inclusive and end exclusive", () => {
-  const [start, end] = tcCustomDateRange("2026-03-05")!
+test("From alone filters from that local calendar day onward, with no upper bound", () => {
+  const [start, end] = tcCustomDateRange("2026-03-05", "")!
   const expectedStart = new Date(2026, 2, 5).getTime()   // March 5, local midnight
   expect(start).toBe(expectedStart)
-  expect(end).toBe(expectedStart + 86400000)
+  expect(end).toBe(Infinity)
+})
+
+test("To alone filters up to and including that local calendar day, with no lower bound", () => {
+  const [start, end] = tcCustomDateRange("", "2026-03-05")!
+  const expectedEnd = new Date(2026, 2, 6).getTime()   // the START of the NEXT day: end-exclusive
+  expect(start).toBe(-Infinity)
+  expect(end).toBe(expectedEnd)
+})
+
+test("From and To together cover every local calendar day the range spans, start inclusive and end exclusive", () => {
+  const [start, end] = tcCustomDateRange("2026-03-05", "2026-03-07")!
+  const expectedStart = new Date(2026, 2, 5).getTime()
+  const expectedEnd = new Date(2026, 2, 8).getTime()   // one day PAST the 7th: the 7th itself still counts
+  expect(start).toBe(expectedStart)
+  expect(end).toBe(expectedEnd)
+  expect(end - start).toBe(3 * 86400000)
+})
+
+test("a single day (From === To) still covers exactly that one day", () => {
+  const [start, end] = tcCustomDateRange("2026-03-05", "2026-03-05")!
+  const expectedStart = new Date(2026, 2, 5).getTime()
   expect(end - start).toBe(86400000)
 })

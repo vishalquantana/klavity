@@ -8,7 +8,7 @@
 (function () {
   var PAGE = 12
   var listState = { q: '', sort: 'updated', page: 1, view: 'cards', env: 'all' }   // view: Cards | Table, remembered per browser
-  var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }
+  var tcState = { q: '', group: 'all', status: 'all', category: 'all', dateFrom: '', dateTo: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }
   var TC_VIEW_KEY = 'klav.testcases.view'   // Grouped | Flat, remembered per browser
   var tcSel = {}          // id -> true for each selected test case; pruned to what the filters show
   var tcHost = 'aspTab'   // where the test case table was last rendered: its own half of the
@@ -419,7 +419,11 @@
     // Our own date field and month grid: an <input type=date> opens the OS picker, which no
     // stylesheet can reach, so it always looks like a different product than the page around it.
     '#aspRoot .tc-date{position:relative;display:inline-flex;flex-shrink:0}',
-    '#aspRoot .tc-date-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:var(--ink-2);border:1px solid var(--line);border-radius:8px;font:500 13px var(--body);color:var(--paper);cursor:pointer;white-space:nowrap}',
+    '#aspRoot .tc-date-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:var(--ink-2);border:1px solid var(--line);border-radius:8px;font:500 13px var(--body);color:var(--paper);cursor:pointer;white-space:nowrap;overflow:hidden}',
+    // A From\u2013To range easily outgrows the width every other filter on this bar is held to.
+    // Without this, the label never grows the button itself (max-width already caps that) \u2014
+    // it just paints straight past the button's own edge and over whatever sits to its right.
+    '#aspRoot .tc-date-l{min-width:0;overflow:hidden;text-overflow:ellipsis}',
     '#aspRoot .tc-date-btn:hover{border-color:var(--paper-faint)}',
     '#aspRoot .tc-date.open .tc-date-btn{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.14)}',
     '#aspRoot .tc-date-btn>svg{color:var(--paper-faint);flex-shrink:0}',
@@ -431,6 +435,21 @@
     // The filter bar IS the selection bar, minus the sticky footer position: same black pill,
     // same white pills, same filled-indigo for the one in effect.
     '#aspRoot .tc-cal{padding:12px;width:266px}',
+    // From/To: which end of the range the next day you click sets. Picking From first and
+    // leaving To empty advances here automatically; re-clicking a chip switches it back.
+    '#aspRoot .tc-cal-range{display:flex;gap:6px;margin-bottom:10px}',
+    '#aspRoot .tc-cal-chip{flex:1;min-width:0;display:flex;align-items:stretch;background:var(--ink-3);border:1px solid var(--line);border-radius:7px}',
+    '#aspRoot .tc-cal-chip.is-active{border-color:var(--indigo);box-shadow:0 0 0 2px rgba(99,102,241,.16)}',
+    // .tc-cal-chip-b/-x are both <button>s inside .tc-menu-pop, which already styles EVERY button
+    // in here for its menu-item rows (width:100%, gap:9px, padding:8px 10px) at one class + one
+    // type \u2014 higher specificity than a single class alone, so these two lost that fight and
+    // rendered at the menu row's box model instead of their own. The extra .tc-cal ancestor class
+    // is what actually wins it (same fix as .tc-cal .tc-cal-r for the same kind of collision).
+    '#aspRoot .tc-cal .tc-cal-chip-b{flex:1;min-width:0;width:auto;display:flex;flex-direction:column;gap:1px;border:0;background:none;padding:5px 8px;text-align:left;cursor:pointer}',
+    '#aspRoot .tc-cal-chip-l{font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--paper-faint)}',
+    '#aspRoot .tc-cal-chip-v{font:500 12.5px var(--body);color:var(--paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '#aspRoot .tc-cal .tc-cal-chip-x{flex:0 0 auto;width:auto;border:0;background:none;padding:0 7px;color:var(--paper-faint);cursor:pointer;display:flex;align-items:center}',
+    '#aspRoot .tc-cal .tc-cal-chip-x:hover{color:var(--paper)}',
     '#aspRoot .tc-cal-head{display:flex;align-items:center;gap:4px;margin-bottom:8px}',
     '#aspRoot .tc-cal-head b{flex:1;font:600 13px var(--body);color:var(--paper);white-space:nowrap}',
     '#aspRoot .tc-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}',
@@ -440,8 +459,11 @@
     '#aspRoot .tc-cal-d:hover:not(:disabled){background:var(--ink-3)}',
     '#aspRoot .tc-cal-d:disabled{color:var(--paper-faint);opacity:.45;cursor:default}',
     '#aspRoot .tc-cal-d.is-today{box-shadow:inset 0 0 0 1px var(--line);font-weight:700}',
-    '#aspRoot .tc-cal-d.is-on{background:var(--indigo);color:#fff;font-weight:700}',
-    '#aspRoot .tc-cal-d.is-on:hover{background:var(--indigo)}',
+    // A day BETWEEN the two ends reads as part of the range without competing with them for
+    // attention \u2014 From/To stay the only two fully filled cells in the grid.
+    '#aspRoot .tc-cal-d.is-in-range{background:rgba(99,102,241,.14);border-radius:0}',
+    '#aspRoot .tc-cal-d.is-from,#aspRoot .tc-cal-d.is-to{background:var(--indigo);color:#fff;font-weight:700}',
+    '#aspRoot .tc-cal-d.is-from:hover,#aspRoot .tc-cal-d.is-to:hover{background:var(--indigo)}',
     '#aspRoot .tc-cal-out{color:var(--paper-faint);opacity:.4}',
     '#aspRoot .tc-cal-foot{display:flex;justify-content:space-between;margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}',
     '#aspRoot .tc-cal-foot button{border:0;background:none;padding:2px 4px;font:600 12.5px var(--body);color:var(--indigo);cursor:pointer}',
@@ -3089,19 +3111,37 @@
   // ── Date filter ───────────────────────────────────────────────────────────────
   // A month grid of our own. <input type="date"> opens the operating system's picker, which no
   // stylesheet can reach, so it would always look like a different product than the page it is on.
-  var tcCal = { year: 0, month: 0 }   // the month the grid is showing, not the chosen day
+  var tcCal = { year: 0, month: 0 }   // the month the grid is showing, not either chosen day
+  var tcCalField = 'from'   // which end of the range the next day clicked in the grid sets
   var TC_DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
   var TC_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
   function tcIso(y, m, d) { return y + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + d).slice(-2) }
-  function tcDateLabel(iso) {
-    if (!iso) return 'Any date'
+  function tcDateShort(iso) {
     var p = String(iso).split('-')
     return p.length === 3 ? Number(p[2]) + ' ' + TC_MONTHS[Number(p[1]) - 1].slice(0, 3) + ' ' + p[0] : iso
   }
+  function tcDateLabel(from, to) {
+    if (!from && !to) return 'Any date'
+    if (from && !to) return 'From ' + tcDateShort(from)
+    if (!from && to) return 'Until ' + tcDateShort(to)
+    return from === to ? tcDateShort(from) : tcDateShort(from) + ' – ' + tcDateShort(to)
+  }
   function tcDateFieldHtml() {
-    return '<div class="tc-date" data-tc-menu><button type="button" class="tc-date-btn tc-menu-btn" aria-haspopup="dialog" aria-expanded="false">' +
-      mbSvg(IC.calendar, 15) + '<span class="tc-date-l">' + esc(tcDateLabel(tcState.customDate)) + '</span></button>' +
+    // title: a 2-Dec range easily outgrows the field's shared toolbar width (the same cap every
+    // other filter respects) — the label ellipsizes there, so the full range still reads on hover.
+    var label = tcDateLabel(tcState.dateFrom, tcState.dateTo)
+    return '<div class="tc-date" data-tc-menu><button type="button" class="tc-date-btn tc-menu-btn" aria-haspopup="dialog" aria-expanded="false" title="' + esc(label) + '">' +
+      mbSvg(IC.calendar, 15) + '<span class="tc-date-l">' + esc(label) + '</span></button>' +
       '<div class="tc-menu-pop tc-cal" role="dialog" aria-label="Filter by created date" hidden></div></div>'
+  }
+  /** A From/To chip for the range header: its own value, a click to make it the active end, and
+   *  (once set) an \u00d7 to clear just that one end without touching the other. */
+  function tcCalChipHtml(field, label, value) {
+    return '<div class="tc-cal-chip' + (tcCalField === field ? ' is-active' : '') + '">' +
+      '<button type="button" class="tc-cal-chip-b" data-cal-field="' + field + '" aria-label="Set the ' + label.toLowerCase() + ' date">' +
+      '<span class="tc-cal-chip-l">' + label + '</span><span class="tc-cal-chip-v">' + (value ? esc(tcDateShort(value)) : '—') + '</span></button>' +
+      (value ? '<button type="button" class="tc-cal-chip-x" data-cal-field-clear="' + field + '" aria-label="Clear ' + label.toLowerCase() + ' date">' +
+        mbSvg('<path d="M18 6 6 18M6 6l12 12"/>', 11) + '</button>' : '') + '</div>'
   }
   /** The visible month, as a grid. Days outside it are shown faint so the weeks stay whole. */
   function tcCalHtml() {
@@ -3109,17 +3149,21 @@
     var first = new Date(y, m, 1), lead = first.getDay()
     var days = new Date(y, m + 1, 0).getDate(), prevDays = new Date(y, m, 0).getDate()
     var today = new Date(), todayIso = tcIso(today.getFullYear(), today.getMonth(), today.getDate())
+    var from = tcState.dateFrom, to = tcState.dateTo
     var cells = []
     for (var i = 0; i < lead; i++) cells.push({ d: prevDays - lead + 1 + i, out: true })
     for (var d = 1; d <= days; d++) cells.push({ d: d, iso: tcIso(y, m, d) })
     while (cells.length % 7) cells.push({ d: cells.length - lead - days + 1, out: true })
-    return '<div class="tc-cal-head"><b>' + TC_MONTHS[m] + ' ' + y + '</b>' +
+    return '<div class="tc-cal-range">' + tcCalChipHtml('from', 'From', from) + tcCalChipHtml('to', 'To', to) + '</div>' +
+      '<div class="tc-cal-head"><b>' + TC_MONTHS[m] + ' ' + y + '</b>' +
       '<button type="button" class="asp-ibtn" data-cal-step="-1" aria-label="Previous month">' + mbSvg('<path d="m15 18-6-6 6-6"/>', 15) + '</button>' +
       '<button type="button" class="asp-ibtn" data-cal-step="1" aria-label="Next month">' + mbSvg('<path d="m9 18 6-6-6-6"/>', 15) + '</button></div>' +
       '<div class="tc-cal-grid">' + TC_DOW.map(function (w) { return '<span class="tc-cal-dow">' + w + '</span>' }).join('') +
       cells.map(function (c) {
         if (c.out) return '<span class="tc-cal-out">' + c.d + '</span>'
-        var cls = 'tc-cal-d' + (c.iso === tcState.customDate ? ' is-on' : '') + (c.iso === todayIso ? ' is-today' : '')
+        var inRange = !!(from && to && c.iso > from && c.iso < to)
+        var cls = 'tc-cal-d' + (c.iso === from ? ' is-from' : '') + (c.iso === to ? ' is-to' : '') +
+          (inRange ? ' is-in-range' : '') + (c.iso === todayIso ? ' is-today' : '')
         var future = c.iso > todayIso
         return '<button type="button" class="' + cls + '" data-cal-pick="' + c.iso + '"' + (future ? ' disabled' : '') + '>' + c.d + '</button>'
       }).join('') + '</div>' +
@@ -3127,15 +3171,18 @@
   }
   function tcDateRefresh() {
     var root = document.querySelector('#aspRoot .tc-date'); if (!root) return
-    root.querySelector('.tc-date-l').textContent = tcDateLabel(tcState.customDate)
-    root.classList.toggle('is-set', !!tcState.customDate)
+    var label = tcDateLabel(tcState.dateFrom, tcState.dateTo)
+    root.querySelector('.tc-date-l').textContent = label
+    root.querySelector('.tc-date-btn').setAttribute('title', label)
+    root.classList.toggle('is-set', !!(tcState.dateFrom || tcState.dateTo))
   }
   function bindTcDateField(onPick) {
     var root = document.querySelector('#aspRoot .tc-date'); if (!root) return
     var pop = root.querySelector('.tc-cal')
-    var seed = tcState.customDate ? tcState.customDate.split('-') : null
+    var seed = (tcState.dateFrom || tcState.dateTo || '').split('-')
     var now = new Date()
-    tcCal = seed ? { year: Number(seed[0]), month: Number(seed[1]) - 1 } : { year: now.getFullYear(), month: now.getMonth() }
+    tcCal = seed.length === 3 ? { year: Number(seed[0]), month: Number(seed[1]) - 1 } : { year: now.getFullYear(), month: now.getMonth() }
+    tcCalField = 'from'
     var paint = function () {
       pop.innerHTML = tcCalHtml()
       pop.querySelectorAll('[data-cal-step]').forEach(function (b) {
@@ -3146,12 +3193,44 @@
           paint()
         }
       })
-      pop.querySelectorAll('[data-cal-pick]').forEach(function (b) {
-        b.onclick = function () { tcState.customDate = b.getAttribute('data-cal-pick'); tcMenuCloseAll(null); tcDateRefresh(); onPick() }
+      // Picking From or To never closes the popover — a range needs two picks, and the second
+      // one has nowhere to come from once the first click already tore the dialog down.
+      pop.querySelectorAll('[data-cal-field]').forEach(function (b) {
+        b.onclick = function (e) { e.stopPropagation(); tcCalField = b.getAttribute('data-cal-field'); paint() }
       })
-      pop.querySelector('[data-cal-clear]').onclick = function () { tcState.customDate = ''; tcMenuCloseAll(null); tcDateRefresh(); onPick() }
+      pop.querySelectorAll('[data-cal-field-clear]').forEach(function (b) {
+        b.onclick = function (e) {
+          e.stopPropagation()
+          if (b.getAttribute('data-cal-field-clear') === 'from') tcState.dateFrom = ''; else tcState.dateTo = ''
+          tcDateRefresh(); onPick(); paint()
+        }
+      })
+      pop.querySelectorAll('[data-cal-pick]').forEach(function (b) {
+        b.onclick = function (e) {
+          // paint() below replaces this very button's DOM node before the click finishes
+          // bubbling. Without stopPropagation, the document-level click-away listener sees a
+          // detached e.target, fails its #aspRoot [data-tc-menu] .closest() check, and closes
+          // the popover right back up — on every single day picked, before the repaint is seen.
+          e.stopPropagation()
+          var iso = b.getAttribute('data-cal-pick')
+          if (tcCalField === 'to') {
+            tcState.dateTo = iso
+            if (tcState.dateFrom && tcState.dateFrom > iso) tcState.dateFrom = iso   // keep From <= To
+          } else {
+            tcState.dateFrom = iso
+            if (tcState.dateTo && tcState.dateTo < iso) tcState.dateTo = iso         // keep From <= To
+            if (!tcState.dateTo) tcCalField = 'to'   // a fresh range: line up the other end next
+          }
+          tcDateRefresh(); onPick(); paint()
+        }
+      })
+      pop.querySelector('[data-cal-clear]').onclick = function () {
+        tcState.dateFrom = ''; tcState.dateTo = ''; tcCalField = 'from'
+        tcMenuCloseAll(null); tcDateRefresh(); onPick()
+      }
       pop.querySelector('[data-cal-today]').onclick = function () {
-        var t = new Date(); tcState.customDate = tcIso(t.getFullYear(), t.getMonth(), t.getDate())
+        var t = new Date(), iso = tcIso(t.getFullYear(), t.getMonth(), t.getDate())
+        tcState.dateFrom = iso; tcState.dateTo = iso; tcCalField = 'from'
         tcMenuCloseAll(null); tcDateRefresh(); onPick()
       }
     }
@@ -3216,13 +3295,23 @@
     drawTcRows()
   }
   function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
-  // The exact-date picker (<input type="date">, value "YYYY-MM-DD") → [start, end) of that local calendar day.
-  function tcCustomDateRange(dateStr) {
-    if (!dateStr) return null
-    var d = new Date(dateStr + 'T00:00:00')
-    if (isNaN(d.getTime())) return null
-    var start = d.getTime()
-    return [start, start + 86400000]
+  // From/To ("YYYY-MM-DD" each, either may be blank) → [start, end) spanning every local calendar
+  // day the range covers. A blank end leaves that side open, so "From" alone still filters and
+  // "To" alone still filters, just as picking only one end on the grid always has.
+  function tcCustomDateRange(from, to) {
+    if (!from && !to) return null
+    var start = -Infinity, end = Infinity
+    if (from) {
+      var df = new Date(from + 'T00:00:00')
+      if (isNaN(df.getTime())) return null
+      start = df.getTime()
+    }
+    if (to) {
+      var dt = new Date(to + 'T00:00:00')
+      if (isNaN(dt.getTime())) return null
+      end = dt.getTime() + 86400000
+    }
+    return [start, end]
   }
   var TC_PAGE = 20
   /** The test cases the toolbar's filters leave visible. Both views read from this one list, so
@@ -3238,7 +3327,7 @@
   }
   function tcFiltered() {
     var q = tcState.q.trim().toLowerCase()
-    var customRange = tcCustomDateRange(tcState.customDate)
+    var customRange = tcCustomDateRange(tcState.dateFrom, tcState.dateTo)
     // "Search test cases or groups" is what the box promises, so a group name has to match its
     // whole section. Without this, typing a group's name returned nothing at all.
     var groupHit = q ? tcGroupMatches(q) : null

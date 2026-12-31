@@ -1046,7 +1046,7 @@ const tc = (id: string, groupId: string | null, trails = 1) => ({ id, name: "Cas
   seq: 0, runsFinished: 0, runsPassed: 0, lastRunAt: null })
 const tcCur = (testCases: any[], groups: any[] = [{ id: "g1", name: "Checkout" }, { id: "g2", name: "Auth" }]) =>
   ({ project: { id: "asp_x" }, projectId: "p", groups, testCases, accounts: [] })
-const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", customDate: "", page: 1, view: "grouped", collapsed: {}, navOpen: false, ...o })
+const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", dateFrom: "", dateTo: "", page: 1, view: "grouped", collapsed: {}, navOpen: false, ...o })
 
 // ── the search box searches groups too, as it says it does ──────────────────────────────────
 test("searching a group's name returns that group's test cases", () => {
@@ -1429,7 +1429,9 @@ test("the date filter is the exact day alone: the Any time presets stay removed"
   // Master removed the "filter by any time" (2068bd5a) and that reached tcFiltered cleanly, so
   // the range pills this branch had were setting a tcState.date nothing read. Removed with it.
   expect(js).not.toContain("TC_WHEN_OPTS")
-  expect(js).not.toContain("tcState.date")
+  // \b excludes the later, legitimate tcState.dateFrom/dateTo (a range replaced the single exact
+  // day), while still catching the old stray tcState.date the removed presets used to set.
+  expect(js).not.toMatch(/\btcState\.date\b/)
   expect(js).not.toContain("data-cal-range")
   expect(js).not.toContain("tcDateCutoff")
   expect(rule(".tc-cal .tc-cal-r")).toBe("")
@@ -1440,7 +1442,22 @@ test("the calendar is ours: a month grid, not the operating system's picker", ()
   expect(js).toContain("data-cal-step=")
   expect(js).toContain("data-cal-clear")
   expect(js).toContain("data-cal-today")
-  expect(rule(".tc-cal-d.is-on")).toContain("background:var(--indigo)")
+  expect(rule(".tc-cal-d.is-from")).toContain("background:var(--indigo)")
+  expect(rule(".tc-cal-d.is-in-range")).toContain("rgba(99,102,241")
+})
+test("the From/To chips beat .tc-menu-pop's own button styling, not lose to it", () => {
+  // .tc-menu-pop already styles EVERY button inside it, for its menu-item rows, at one class +
+  // one type selector \u2014 higher specificity than a chip selector with just one class. Measured
+  // live before this fix: the chips rendered at the menu row's box model (width:100%, gap:9px,
+  // padding:8px 10px) instead of their own compact one \u2014 From ballooned to a sliver and the ×
+  // button to nearly the whole chip. A bare .tc-cal-chip-b/-x rule can't win that fight; it needs
+  // the same extra .tc-cal ancestor class .tc-cal-r already needed for the identical collision.
+  expect(js).not.toContain("'#aspRoot .tc-cal-chip-b{")
+  expect(js).not.toContain("'#aspRoot .tc-cal-chip-x{")
+  expect(rule(".tc-cal .tc-cal-chip-b")).toContain("width:auto")
+  expect(rule(".tc-cal .tc-cal-chip-b")).toContain("gap:1px")
+  expect(rule(".tc-cal .tc-cal-chip-x")).toContain("width:auto")
+  expect(rule(".tc-cal .tc-cal-chip-x")).toContain("flex:0 0 auto")
 })
 test("a future date cannot be chosen, and today is marked", () => {
   const src = js.slice(js.indexOf("function tcCalHtml("), js.indexOf("function tcDateRefresh("))
@@ -1448,11 +1465,40 @@ test("a future date cannot be chosen, and today is marked", () => {
   expect(src).toContain("(future ? ' disabled' : '')")
   expect(src).toContain("is-today")
 })
-test("the date button says which date is in effect", () => {
-  const L = new Function(decl("var TC_MONTHS = [", "[", "]") + "\n" + decl("function tcDateLabel(") + "; return tcDateLabel")()
-  expect(L("2026-12-22")).toBe("22 Dec 2026")
-  expect(L("")).toBe("Any date")
-  expect(L(null)).toBe("Any date")
+test("the date button says which part of the range is in effect", () => {
+  const L = new Function(decl("var TC_MONTHS = [", "[", "]") + "\n" + decl("function tcDateShort(") + "\n" +
+    decl("function tcDateLabel(") + "; return tcDateLabel")()
+  expect(L("", "")).toBe("Any date")
+  expect(L(null, null)).toBe("Any date")
+  expect(L("2026-12-22", "")).toBe("From 22 Dec 2026")     // only a start picked yet
+  expect(L("", "2026-12-22")).toBe("Until 22 Dec 2026")    // only an end picked
+  expect(L("2026-12-01", "2026-12-22")).toBe("1 Dec 2026 – 22 Dec 2026")
+  expect(L("2026-12-22", "2026-12-22")).toBe("22 Dec 2026")   // a one-day range reads as one date
+})
+test("From and To are two separate, independently clearable fields in the popover", () => {
+  // The old picker set one exact day. The Figma calls for a range, so the popover now shows both
+  // ends as their own chips \u2014 click one to make it the active end, \u00d7 to clear just that one.
+  const src = js.slice(js.indexOf("function tcCalChipHtml("), js.indexOf("function tcCalHtml("))
+  expect(src).toContain("data-cal-field=")
+  expect(src).toContain("data-cal-field-clear=")
+  const html = js.slice(js.indexOf("function tcCalHtml("), js.indexOf("function tcDateRefresh("))
+  expect(html).toContain("tcCalChipHtml('from', 'From', from)")
+  expect(html).toContain("tcCalChipHtml('to', 'To', to)")
+  const bind = js.slice(js.indexOf("function bindTcDateField("), js.indexOf("function tcNavHtml("))
+  expect(bind).toContain("if (!tcState.dateTo) tcCalField = 'to'")   // picking From first lines up To next
+  // Picking a day never force-closes the dialog \u2014 unlike Clear/Today, which are complete
+  // decisions on their own and still snap it shut, exactly as the old single-day picker did.
+  const pickBlock = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
+  expect(pickBlock).not.toContain("tcMenuCloseAll")
+  const clearBlock = js.slice(js.indexOf("pop.querySelector('[data-cal-clear]')"), js.indexOf("pop.querySelector('[data-cal-today]')"))
+  expect(clearBlock).toContain("tcMenuCloseAll(null)")
+  const todayBlock = js.slice(js.indexOf("pop.querySelector('[data-cal-today]')"), js.indexOf("paint()\n    root.querySelector('.tc-date-btn')"))
+  expect(todayBlock).toContain("tcMenuCloseAll(null)")
+})
+test("the range never leaves From after To: picking out of order swaps/clamps the other end", () => {
+  const bind = js.slice(js.indexOf("function bindTcDateField("), js.indexOf("function tcNavHtml("))
+  expect(bind).toContain("if (tcState.dateFrom && tcState.dateFrom > iso) tcState.dateFrom = iso")
+  expect(bind).toContain("if (tcState.dateTo && tcState.dateTo < iso) tcState.dateTo = iso")
 })
 
 // ── selection ────────────────────────────────────────────────────────────────────────────────
