@@ -1,0 +1,236 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Bug Triage: How to Sort, Route and Prioritize Bugs · Klavity</title>
+<meta name="description" content="AI bug triage uses models to deduplicate, score and route incoming bug reports automatically, so the right developer sees the right bug first.">
+<link rel="canonical" href="https://klavity.in/blog/ai-bug-triage">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="AI Bug Triage: How to Sort, Route and Prioritize Bugs"><meta property="og:description" content="AI bug triage uses models to deduplicate, score and route incoming bug reports automatically, so the right developer sees the right bug first.">
+<meta property="og:url" content="https://klavity.in/blog/ai-bug-triage"><meta property="og:image" content="https://klavity.in/blog/ai-bug-triage.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AI Bug Triage: How to Sort, Route and Prioritize Bugs"><meta name="twitter:description" content="AI bug triage uses models to deduplicate, score and route incoming bug reports automatically, so the right developer sees the right bug first."><meta name="twitter:image" content="https://klavity.in/blog/ai-bug-triage.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"AI Bug Triage: How to Sort, Route and Prioritize Bugs","description":"AI bug triage uses models to deduplicate, score and route incoming bug reports automatically, so the right developer sees the right bug first.","datePublished":"2026-12-31","dateModified":"2026-12-31","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/ai-bug-triage.svg"}},"mainEntityOfPage":"https://klavity.in/blog/ai-bug-triage","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"AI Bug Triage: How to Sort, Route and Prioritize Bugs","item":"https://klavity.in/blog/ai-bug-triage"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/ai-bug-triage"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is AI bug triage?","acceptedAnswer":{"@type":"Answer","text":"AI bug triage is the use of AI models to automatically deduplicate incoming bug reports, assign severity and priority, tag the affected component and route each report to its owner, with a human confirming or overriding the result."}},{"@type":"Question","name":"Can AI triage bugs without a human reviewing them?","acceptedAnswer":{"@type":"Answer","text":"Partly. Deduplication suggestions, component tagging and evidence enrichment are low-risk to automate. Release priority, closing or merging tickets, and anything touching authentication, payments or customer data should always keep a human in the loop."}},{"@type":"Question","name":"Why does AI bug triage fail?","acceptedAnswer":{"@type":"Answer","text":"Two reasons. First, poor input: a model given a one-line report with no screenshot, console log or environment can only guess. Second, unreviewed output: AI triage fails by being fluent and wrong, which looks like a healthy queue until the wrong bug ships."}},{"@type":"Question","name":"How do you measure whether AI bug triage is working?","acceptedAnswer":{"@type":"Answer","text":"Track override rate by category, how many times a ticket is reassigned before reaching the right person, time to first developer action, and the share of reports marked unreproducible. Tickets processed per hour is a vanity metric."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Guides · 2026-12-31</div>
+    <h1>AI Bug Triage: How to Sort, Route and Prioritize Bugs</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">8 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="AI bug triage: incoming bug reports sorted into critical, routed and duplicate lanes">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <rect x="0" y="0" width="800" height="4" fill="#6366f1" fill-opacity="0.5"/>
+
+  <rect x="44" y="70" width="150" height="54" rx="9" fill="#f5f0e8" fill-opacity="0.06" stroke="#f5f0e8" stroke-opacity="0.18"/>
+  <circle cx="66" cy="97" r="5" fill="#f87171"/>
+  <rect x="80" y="93" width="92" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.28"/>
+
+  <rect x="44" y="144" width="150" height="54" rx="9" fill="#f5f0e8" fill-opacity="0.06" stroke="#f5f0e8" stroke-opacity="0.18"/>
+  <circle cx="66" cy="171" r="5" fill="#f87171"/>
+  <rect x="80" y="167" width="74" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.28"/>
+
+  <rect x="44" y="218" width="150" height="54" rx="9" fill="#f5f0e8" fill-opacity="0.06" stroke="#f5f0e8" stroke-opacity="0.18"/>
+  <circle cx="66" cy="245" r="5" fill="#f87171"/>
+  <rect x="80" y="241" width="86" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.28"/>
+
+  <rect x="44" y="292" width="150" height="54" rx="9" fill="#f5f0e8" fill-opacity="0.06" stroke="#f5f0e8" stroke-opacity="0.18"/>
+  <circle cx="66" cy="319" r="5" fill="#f87171"/>
+  <rect x="80" y="315" width="68" height="7" rx="3.5" fill="#f5f0e8" fill-opacity="0.28"/>
+
+  <polyline points="202,97 250,97 250,188" fill="none" stroke="#6366f1" stroke-width="2" stroke-opacity="0.55"/>
+  <polyline points="202,171 250,171 250,198" fill="none" stroke="#6366f1" stroke-width="2" stroke-opacity="0.55"/>
+  <polyline points="202,245 250,245 250,222" fill="none" stroke="#6366f1" stroke-width="2" stroke-opacity="0.55"/>
+  <polyline points="202,319 250,319 250,232" fill="none" stroke="#6366f1" stroke-width="2" stroke-opacity="0.55"/>
+  <line x1="250" y1="210" x2="298" y2="210" stroke="#6366f1" stroke-width="2.5"/>
+
+  <path d="M300 210 L352 142 L452 142 L504 210 L452 278 L352 278 Z" fill="#6366f1" fill-opacity="0.16" stroke="#6366f1" stroke-width="2.5"/>
+  <circle cx="402" cy="210" r="31" fill="none" stroke="#6366f1" stroke-width="2" stroke-opacity="0.6"/>
+  <rect x="384" y="197" width="36" height="6" rx="3" fill="#f5f0e8" fill-opacity="0.5"/>
+  <rect x="384" y="210" width="24" height="6" rx="3" fill="#f5f0e8" fill-opacity="0.3"/>
+
+  <polyline points="508,196 556,196 556,112 598,112" fill="none" stroke="#f87171" stroke-width="2.5"/>
+  <polyline points="508,210 598,210" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+  <polyline points="508,224 556,224 556,308 598,308" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+
+  <rect x="602" y="86" width="154" height="52" rx="9" fill="#f87171" fill-opacity="0.12" stroke="#f87171" stroke-opacity="0.65"/>
+  <circle cx="628" cy="112" r="11" fill="none" stroke="#f87171" stroke-width="2.5"/>
+  <line x1="628" y1="106" x2="628" y2="113" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="628" cy="118" r="1.8" fill="#f87171"/>
+  <rect x="650" y="108" width="86" height="7" rx="3.5" fill="#f87171" fill-opacity="0.6"/>
+
+  <rect x="602" y="184" width="154" height="52" rx="9" fill="#6366f1" fill-opacity="0.14" stroke="#6366f1" stroke-opacity="0.75"/>
+  <circle cx="628" cy="210" r="11" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+  <circle cx="628" cy="210" r="4" fill="#6366f1"/>
+  <rect x="650" y="206" width="72" height="7" rx="3.5" fill="#6366f1" fill-opacity="0.7"/>
+
+  <rect x="602" y="282" width="154" height="52" rx="9" fill="#4ade80" fill-opacity="0.1" stroke="#4ade80" stroke-opacity="0.6"/>
+  <polyline points="620,308 626,315 637,300" fill="none" stroke="#4ade80" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="650" y="304" width="80" height="7" rx="3.5" fill="#4ade80" fill-opacity="0.55"/>
+
+  <rect x="44" y="372" width="712" height="2" rx="1" fill="#f5f0e8" fill-opacity="0.08"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>AI bug triage automates three decisions on every incoming report: is it a duplicate, how urgent is it, and who owns it. Deduplication, component tagging and enrichment are safe to automate; release priority and anything touching security or payments still needs a human. The metric that matters is override rate, not tickets processed.</div>
+    <div class="prose"><p><strong>AI bug triage</strong> is the use of AI models to process incoming bug reports automatically &mdash; deduplicating them against existing tickets, assigning severity and priority, tagging the affected component, and routing each one to the person who owns that part of the codebase. Instead of a human reading every new report to decide "is this new, how bad is it, who fixes it," the model makes a first-pass call on all three and a human confirms or overrides. The goal is not to remove judgment from the process; it is to stop good bug reports from sitting untouched in a queue because nobody had an hour to sort them.</p>
+
+<h2>What is AI bug triage, exactly?</h2>
+
+<p>Triage is three separate decisions bundled into one chore, and it helps to name them separately:</p>
+
+<ul>
+<li><strong>Is this a duplicate?</strong> Five people reporting one broken checkout button should become one ticket with five signals attached, not five tickets competing for attention.</li>
+<li><strong>How urgent is it?</strong> Severity (how badly it breaks things) and priority (how soon it should be fixed) are different axes, and conflating them is the most common triage mistake. We covered that distinction in <a href="/blog/severity-vs-priority-how-to-classify-a-bug">severity vs priority</a>.</li>
+<li><strong>Who owns it?</strong> A CSS overflow on mobile and a failing Stripe webhook go to different people, and guessing wrong costs a full reassignment cycle.</li>
+</ul>
+
+<p>AI bug triage applies a model to each of those three decisions using the report's text, its screenshot, the console and network log attached to it, and the history of tickets the team has already closed. Everything else about the workflow &mdash; the tracker, the sprint, the review &mdash; stays the same.</p>
+
+<h2>Why does bug triage break down for agencies and small teams?</h2>
+
+<p>Triage fails for a structural reason, not a discipline one: the person best qualified to triage a bug is usually the person least able to spare the time. In a web agency that is the dev lead; in a two-person startup it is the founder who also writes the code.</p>
+
+<p>Three failure patterns show up again and again:</p>
+
+<ul>
+<li><strong>The backlog becomes a graveyard.</strong> Reports accumulate faster than anyone sorts them, so the queue stops being read at all and genuinely urgent bugs are discovered only when a client escalates.</li>
+<li><strong>Severity gets set by who is shouting.</strong> Without a consistent rubric, the loudest stakeholder's cosmetic complaint outranks a silent data-integrity bug.</li>
+<li><strong>Half the queue is unreproducible.</strong> A report that says "the form is broken" costs more time to investigate than to fix, which is why capture quality upstream matters so much &mdash; see <a href="/blog/reduce-cannot-reproduce-bug-tickets">how to reduce "cannot reproduce" tickets</a>.</li>
+</ul>
+
+<p>That last point is the one most teams get backwards. AI triage is only as good as what it is triaging. A model given a bare sentence of prose can do little more than guess; a model given a screenshot, the DOM selector, the console errors, the failed network calls and the browser and viewport can make a defensible call.</p>
+
+<h2>What does AI bug triage do that manual triage does not?</h2>
+
+<table>
+<thead>
+<tr><th>Triage step</th><th>Manual process</th><th>AI bug triage</th></tr>
+</thead>
+<tbody>
+<tr><td>Deduplication</td><td>Relies on someone remembering a similar ticket exists</td><td>Compares against the whole closed and open history every time</td></tr>
+<tr><td>Severity</td><td>Varies by who is on duty and how busy they are</td><td>Applies one rubric consistently to every report</td></tr>
+<tr><td>Routing</td><td>Often defaults to the lead, who reassigns later</td><td>Maps the affected component or route to its owner on the first pass</td></tr>
+<tr><td>Speed</td><td>Batched &mdash; whenever someone gets to the queue</td><td>Runs on arrival, so urgency is visible immediately</td></tr>
+<tr><td>Judgment calls</td><td>Context-rich; knows the client and the contract</td><td>Weak on business context; needs a human to override</td></tr>
+<tr><td>Failure mode</td><td>Backlog stalls, nothing moves</td><td>Confidently wrong labels, if nobody reviews them</td></tr>
+</tbody>
+</table>
+
+<p>Read that last row carefully, because it is the honest trade. Manual triage fails by stalling; AI triage fails by being fluent and wrong. A stalled queue is visible. A queue full of plausible, incorrect severity labels is not &mdash; and it is more dangerous, because people trust it.</p>
+
+<h2>What should AI decide on its own, and what still needs a human?</h2>
+
+<p>A practical split, based on how much the cost of being wrong is recoverable:</p>
+
+<h3>Safe to automate</h3>
+<ul>
+<li><strong>Deduplication suggestions.</strong> Linking a new report to a likely duplicate is cheap to undo.</li>
+<li><strong>Component and route tagging.</strong> Derived from the URL, the DOM selector and the stack trace &mdash; largely mechanical.</li>
+<li><strong>Enrichment.</strong> Attaching the browser, viewport, console errors and failed requests needs no judgment at all.</li>
+<li><strong>Reproduction-readiness scoring.</strong> Flagging that a report lacks the steps or evidence a developer will need, before it reaches the developer.</li>
+</ul>
+
+<h3>Keep a human in the loop</h3>
+<ul>
+<li><strong>Priority against a release.</strong> Whether a bug blocks Friday's launch depends on the contract and the client relationship, which the model cannot see.</li>
+<li><strong>Closing anything.</strong> Never let automated triage close or silently merge a report. Suggest, do not delete.</li>
+<li><strong>Security and data-loss calls.</strong> Anything touching authentication, payments or customer data deserves human eyes regardless of what the label says.</li>
+</ul>
+
+<h2>How do you set up AI bug triage without creating new noise?</h2>
+
+<ol>
+<li><strong>Fix capture first.</strong> Triage quality is bounded by report quality. If your reports arrive as Slack messages and screenshots with no technical context, improve intake before you automate sorting. A structured capture tool like <a href="/snap">Snap</a> attaches the console log, network activity, DOM selector and environment to every report at the moment it is filed.</li>
+<li><strong>Write the rubric down.</strong> Define what S1 through S4 mean for your team in plain sentences. The model needs the same definition your humans use, and writing it down usually exposes that your humans never agreed either.</li>
+<li><strong>Start in suggest-only mode.</strong> Let AI label and route for a few weeks while a human confirms each one. You will learn where it is reliable and where it is not without paying for its mistakes.</li>
+<li><strong>Make every label auditable.</strong> Each AI decision should carry a one-line reason. A severity badge with no reasoning behind it is a number nobody can argue with, which is the opposite of useful.</li>
+<li><strong>Review the overrides, not the agreements.</strong> The tickets a human changed are your entire training signal. If one category gets overridden constantly, that category is not ready to automate.</li>
+</ol>
+
+<h2>How does Klavity approach AI bug triage?</h2>
+
+<p>Klavity treats triage as downstream of evidence. <a href="/snap">Snap</a> turns a right-click into a structured report carrying the screenshot, the exact element, console errors, failed network calls and the full environment &mdash; which is the input AI triage needs to be worth anything. <a href="/sims">Sims</a> runs AI personas through real user journeys and files what breaks, so the queue contains bugs found before a client found them. <a href="/autosim">AutoSim</a> turns confirmed bugs into self-healing end-to-end tests, which closes the loop: a triaged bug becomes a regression that cannot quietly return.</p>
+
+<p>If you are building the wider picture, the <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a> covers where triage sits relative to detection, testing and release. For the detection half specifically, see <a href="/blog/ai-bug-detection">AI bug detection</a>.</p>
+
+<h2>How do you know whether AI bug triage is actually working?</h2>
+
+<p>Avoid vanity measures like "tickets triaged per hour" &mdash; that number improves whether or not the labels are right. Watch these instead, measured against your own baseline before you started:</p>
+
+<ul>
+<li><strong>Override rate, by category.</strong> How often a human changes the AI's severity or assignee. Falling over time means the rubric is landing; stuck high in one category means stop automating that category.</li>
+<li><strong>Reassignment count.</strong> How many hands a ticket passes through before the right person has it. This is the clearest sign routing is working.</li>
+<li><strong>Time to first developer action.</strong> Not time to close &mdash; time until someone qualified actually looked. Triage's job is to shorten that gap.</li>
+<li><strong>Share of reports marked unreproducible.</strong> If this stays high, your problem is capture, not triage, and no model will fix it.</li>
+</ul>
+
+<p>One caution worth stating plainly: automated triage makes a queue look healthy before it is. Labels appear, tickets move, dashboards go green &mdash; and none of that means the right bug reached the right developer. The override rate is the metric that tells you the truth. If nobody is reviewing overrides, you have not automated triage; you have automated the appearance of it.</p>
+
+<h2>Try it on your next client site</h2>
+
+<p>Good triage starts with reports worth triaging. Klavity captures bugs with the evidence a developer needs to act on the first read, and surfaces what breaks before your client does.</p>
+
+<p><a href="/onboarding"><strong>Scan your next client site free &rarr;</strong></a></p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Split triage into three decisions: duplicate, urgency, owner</li><li>Fix bug capture quality before automating triage</li><li>Run AI triage in suggest-only mode for the first few weeks</li><li>Track override rate by category, not tickets processed</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is AI bug triage?</summary><p>AI bug triage is the use of AI models to automatically deduplicate incoming bug reports, assign severity and priority, tag the affected component and route each report to its owner, with a human confirming or overriding the result.</p></details><details><summary>Can AI triage bugs without a human reviewing them?</summary><p>Partly. Deduplication suggestions, component tagging and evidence enrichment are low-risk to automate. Release priority, closing or merging tickets, and anything touching authentication, payments or customer data should always keep a human in the loop.</p></details><details><summary>Why does AI bug triage fail?</summary><p>Two reasons. First, poor input: a model given a one-line report with no screenshot, console log or environment can only guess. Second, unreviewed output: AI triage fails by being fluent and wrong, which looks like a healthy queue until the wrong bug ships.</p></details><details><summary>How do you measure whether AI bug triage is working?</summary><p>Track override rate by category, how many times a ticket is reassigned before reaching the right person, time to first developer action, and the share of reports marked unreproducible. Tickets processed per hour is a vanity metric.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2026</span> Klavity</span>
+</div></footer></body></html>

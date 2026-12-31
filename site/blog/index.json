@@ -1391,5 +1391,12 @@
     "excerpt": "Vibe coded app authorization bugs happen when an app checks who you are but never what you may touch. The common leaks, and how to test for them.",
     "category": "Guides",
     "date": "2026-12-30"
+  },
+  {
+    "slug": "ai-bug-triage",
+    "title": "AI Bug Triage: How to Sort, Route and Prioritize Bugs",
+    "excerpt": "AI bug triage uses models to deduplicate, score and route incoming bug reports automatically, so the right developer sees the right bug first.",
+    "category": "Guides",
+    "date": "2026-12-31"
   }
 ]
