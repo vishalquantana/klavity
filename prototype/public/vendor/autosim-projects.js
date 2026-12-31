@@ -356,6 +356,9 @@
     '#aspRoot .tc-panel{padding:16px}',
     '#aspRoot .tc-menu{position:relative;display:inline-flex}',
     '#aspRoot .tc-menu-pop{position:absolute;z-index:30;top:calc(100% + 4px);right:0;min-width:172px;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px rgba(25,20,15,.16);padding:5px}',
+    // Opens upward when there is no room below: the pop keeps its right edge, swaps which
+    // edge of the trigger it hangs from.
+    '#aspRoot .tc-menu-pop.drop-up{top:auto;bottom:calc(100% + 4px)}',
     '#aspRoot .tc-menu-pop[hidden]{display:none}',
     '#aspRoot .tc-menu-pop button{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;text-align:left;font:500 13px var(--body);color:var(--paper);padding:8px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}',
     '#aspRoot .tc-menu-pop button:hover,#aspRoot .tc-menu-pop button:focus-visible{background:var(--ink-3);outline:none}',
@@ -669,6 +672,11 @@
     '#aspRoot .asp-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font:600 13px var(--body);color:var(--paper-dim);cursor:pointer;white-space:nowrap}',
     '#aspRoot .asp-tab[aria-selected=true]{color:var(--paper);border-bottom-color:var(--indigo)}',
     '#aspRoot .table-wrap{overflow-x:auto;background:var(--ink-2);border:1px solid var(--line);border-radius:18px}',
+    // overflow-x:auto above leaves overflow-y unset, which the spec then computes as auto too
+    // (CSS2.1 11.1.1) — so the wrap clips a row's open menu the moment it reaches past the
+    // table's own box, which for a short table is almost immediately. bindTcMenus lifts it for
+    // exactly as long as one is open, the same way .tc-group already does for its rounded corners.
+    '#aspRoot .table-wrap.menu-open{overflow:visible}',
     '#aspRoot table{width:100%;border-collapse:collapse;font-size:13.5px}',
     '#aspRoot th{text-align:left;font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint);padding:10px;border-bottom:1px solid var(--line)}',
     // The test case list's headings, to the Figma's own spec: 700, 12px, uppercase, no
@@ -3614,6 +3622,9 @@
     document.querySelectorAll('#aspRoot .tc-group.menu-open').forEach(function (sec) {
       if (!sec.querySelector('[data-tc-menu].open')) sec.classList.remove('menu-open')
     })
+    document.querySelectorAll('#aspRoot .table-wrap.menu-open').forEach(function (tw) {
+      if (!tw.querySelector('[data-tc-menu].open')) tw.classList.remove('menu-open')
+    })
   }
   document.addEventListener('click', function (e) {
     if (!e.target.closest || !e.target.closest('#aspRoot [data-tc-menu]')) tcMenuCloseAll(null)
@@ -3634,6 +3645,18 @@
         // cut off — the whole menu on a collapsed group, the lower half on the last row.
         // Let the section overflow only while one of its menus is open.
         var sec = m.closest && m.closest('.tc-group'); if (sec) sec.classList.toggle('menu-open', open)
+        // A row's menu also sits inside .table-wrap itself, which clips independently of the
+        // section around it (its own box ends right at the table's edge, not the section's) —
+        // give it the same temporary escape.
+        var tw = m.closest && m.closest('.table-wrap'); if (tw) tw.classList.toggle('menu-open', open)
+        // Both of those only stop the ANCESTORS from clipping; the popup can still run past the
+        // browser viewport itself (table-wrap/tc-group can grow as tall as the content needs —
+        // the viewport cannot). Flip it upward when there is nowhere to go down: measured against
+        // the viewport, at open time, not guessed from the row's position on the page.
+        if (open) {
+          var r = btn.getBoundingClientRect(), fits = window.innerHeight - r.bottom >= pop.offsetHeight + 8
+          pop.classList.toggle('drop-up', !fits)
+        }
       }
       m.onkeydown = function (e) { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); tcMenuCloseAll(null); btn.focus() } }
       pop.querySelectorAll('[role=menuitem]').forEach(function (i) { i.addEventListener('click', function () { tcMenuCloseAll(null) }) })
