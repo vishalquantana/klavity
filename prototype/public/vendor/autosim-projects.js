@@ -673,6 +673,7 @@
     // The test case list's headings, to the Figma's own spec: 700, 12px, uppercase, no
     // letter-spacing, #64748B. A heading is a label for the column, not content — it stays
     // lighter than the values under it, which carry the ink.
+    '#aspRoot .tc-table{table-layout:fixed}',
     '#aspRoot .tc-table th{font:700 12px var(--body);letter-spacing:0;color:#64748B}',
     '#aspRoot td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}',
     '#aspRoot tr:last-child td{border-bottom:none}',
@@ -3532,13 +3533,19 @@
   }
   function tcTableHtml(rows, showGroup) {
     var allOn = rows.length > 0 && rows.every(function (t) { return tcSel[t.id] })
+    // Percentage of the table's own width, not of its content: a group with a one-word test
+    // case name must size its "Test case & ID" column the same as a group with a long one, or
+    // the columns stop lining up the moment two group tables disagree on what their widest cell is.
+    var W = showGroup
+      ? { name: 22, url: 18, group: 9, cred: 13, status: 8, rate: 14, act: 13 }
+      : { name: 25, url: 21, group: 0, cred: 15, status: 9, rate: 15, act: 12 }
     return '<div class="table-wrap"><table class="tc-table"><thead><tr>' +
       '<th class="tc-ck"><input type="checkbox" aria-label="Select all shown"' + (allOn ? ' checked' : '') +
       ' data-tc-pickall="' + esc(rows.map(function (t) { return t.id }).join(',')) + '"></th>' +
-      '<th>Test case &amp; ID</th><th>Start URL &amp; environment</th>' +
-      (showGroup ? '<th>Group</th>' : '') +
-      '<th>Login credentials</th><th>Status</th><th>AutoSims pass rate</th>' +
-      '<th class="tc-actions-h">Actions / Run</th></tr></thead><tbody>' +
+      '<th style="width:' + W.name + '%">Test case &amp; ID</th><th style="width:' + W.url + '%">Start URL &amp; environment</th>' +
+      (showGroup ? '<th style="width:' + W.group + '%">Group</th>' : '') +
+      '<th style="width:' + W.cred + '%">Login credentials</th><th style="width:' + W.status + '%">Status</th><th style="width:' + W.rate + '%">AutoSims pass rate</th>' +
+      '<th class="tc-actions-h" style="width:' + W.act + '%">Actions / Run</th></tr></thead><tbody>' +
       rows.map(function (t) {
         // Created from an uploaded requirements document (Upload & Extract) → AI badge.
         var ai = t.requirementId ? '<span class="asp-ai" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : ''

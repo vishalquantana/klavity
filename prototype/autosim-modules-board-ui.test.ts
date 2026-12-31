@@ -1116,8 +1116,8 @@ test("both views show the same test cases: the toggle changes shape, never conte
 })
 test("the Group column appears in the flat table and not inside a group section", () => {
   const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
-  expect(T.tcTableHtml(T.tcFiltered(), true)).toContain("<th>Group</th>")
-  expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain("<th>Group</th>")
+  expect(T.tcTableHtml(T.tcFiltered(), true)).toContain(">Group</th>")
+  expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain(">Group</th>")
   // and the move-to-group control goes with it, so a row never offers it twice
   expect(T.tcTableHtml(T.tcFiltered(), true)).toContain("tc-gchip")
   expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain("tc-gchip")
@@ -1669,6 +1669,36 @@ test("each tab carries the design's own glyph, and the label matches its casing"
 
 
 // ── the list's columns, as the Figma lays them out ──────────────────────────────────────────
+test("every column gets a declared width, so two groups' tables cannot disagree on one", () => {
+  // Grouped View renders one <table> per group (tcGroupedHtml calls tcTableHtml once per
+  // section), and a native <table>'s default table-layout:auto sizes each one from only ITS OWN
+  // rows \u2014 a short URL in one group and a long one in the next literally cannot end up the same
+  // width unless the width is DECLARED, not left for the browser to infer from content.
+  expect(rule(".tc-table")).toContain("table-layout:fixed")
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const grouped = T.tcTableHtml(T.tcFiltered(), false)
+  const widths = [...grouped.matchAll(/<th[^>]*style="width:(\d+)%"[^>]*>/g)].map((m) => Number(m[1]))
+  expect(widths.length).toBe(6)                 // every column but the checkbox and Group
+  expect(widths.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(100)
+  // Two groups with very different content must still declare the identical set of widths \u2014
+  // the actual guarantee the bug report needed: the same column, the same width, every time.
+  const T2 = tcSandbox(tcCur([tc("b", "g2")], [{ id: "g2", name: "A very much longer group name" }]), tcSt())
+  const other = T2.tcTableHtml(T2.tcFiltered(), false)
+  const widthsB = [...other.matchAll(/<th[^>]*style="width:(\d+)%"[^>]*>/g)].map((m) => Number(m[1]))
+  expect(widthsB).toEqual(widths)
+})
+test("the flat table's extra Group column gets its own declared share, not the grouped tables'", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const flat = T.tcTableHtml(T.tcFiltered(), true)
+  const grouped = T.tcTableHtml(T.tcFiltered(), false)
+  expect(flat).toContain('<th style="width:9%">Group</th>')
+  // Flat still sums sanely on its own; it does not have to match the grouped set, since a flat
+  // table and a grouped-section table never sit side by side needing to line up with each other.
+  const widthsFlat = [...flat.matchAll(/<th[^>]*style="width:(\d+)%"[^>]*>/g)].map((m) => Number(m[1]))
+  expect(widthsFlat.length).toBe(7)
+  expect(widthsFlat.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(100)
+  expect(widthsFlat).not.toEqual([...grouped.matchAll(/<th[^>]*style="width:(\d+)%"[^>]*>/g)].map((m) => Number(m[1])))
+})
 test("the list heads the six design columns, in order", () => {
   const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
   const head = T.tcTableHtml(T.tcFiltered(), false)
