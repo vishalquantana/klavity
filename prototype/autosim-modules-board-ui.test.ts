@@ -1610,7 +1610,25 @@ test("Change Category sets a category, and offers only real ones", () => {
   // "All categories" is a filter value; setting it would write a category that does not exist.
   expect(src).not.toContain("tcCategoryOpts()")
   expect(src).not.toContain("'all'")
-  expect(src).toContain("picked[0].category || 'functional'")   // opens on what is already set
+  expect(src).toContain("tcCommonValue(function (t) { return t.category || 'functional' }, 'functional')")
+})
+test("a bulk modal opens on the group/status/category the selection already shares, not a blind default", () => {
+  // Screenshot that reported this: two test cases already in "tttt", Move to Group opened on
+  // "Ungrouped" instead \u2014 it ignored what was already true and showed a value neither row had.
+  // tcSelBarHtml only renders the bar; the dropdown's starting value is built later, in the
+  // click handler, from the actual picked rows \u2014 that is where this has to be checked.
+  const src = js.slice(js.indexOf("function bindTcSelection("), js.indexOf("function tcCsv("))
+  expect(src).toContain("value: tcCommonValue(function (t) { return t.groupId || '' }, '')")
+  expect(src).toContain("value: tcCommonValue(function (t) { return t.status }, 'active')")
+  expect(src).toContain("value: tcCommonValue(function (t) { return t.category || 'functional' }, 'functional')")
+  // The helper itself: agreement \u2192 the shared value; disagreement \u2192 the fallback, never a guess.
+  const at = src.indexOf("var tcCommonValue = function")
+  const helper = src.slice(at, src.indexOf("}\n", at) + 100)
+  expect(helper).toContain("picked.every(function (t) { return get(t) === first }) ? first : fallback")
+  // Defined ahead of every field that reads it, and reads the SAME `picked` the bar was built
+  // from \u2014 not a second, possibly stale, lookup of the selection.
+  expect(at).toBeGreaterThan(-1)
+  expect(at).toBeLessThan(src.indexOf("data-sel-move"))
 })
 test("each bulk action is wired to the API the single-row action already uses", () => {
   const src = js.slice(js.indexOf("function bindTcSelection("), js.indexOf("function tcCsv("))
@@ -2142,6 +2160,19 @@ test("Ungrouped gets Add test case but no rename/delete: it is not a real group"
   expect(bar).toContain("tc-addmenu")
   expect(bar).not.toContain("data-gedit")
   expect(bar).not.toContain("data-gdel")
+  // The whole cluster (Add Test case, Run Group, menu) is right-aligned as one unit via
+  // margin-left:auto, so a section missing its \u22ee is narrower than one that has it \u2014 and
+  // being right-aligned, a NARROWER cluster starts further right. Without a same-size stand-in,
+  // Add Test case and Run Group land at a different x in every section that lacks the real menu,
+  // and the bars stop lining up with each other (the actual bug report: Charantra and Smoke's
+  // buttons sat left of Ungrouped's, because only Ungrouped has no \u22ee to take up that space).
+  expect(bar).toContain('<span class="tc-group-spacer" aria-hidden="true"></span>')
+  expect(rule(".tc-group-spacer")).toContain("width:32px")
+  expect(rule(".tc-group-spacer")).toContain("height:32px")
+  // The real menu button it stands in for is the same 32\u00d732\u00d7: a mismatch would silently
+  // reopen the gap this exists to close.
+  expect(rule(".asp-ibtn")).toContain("width:32px")
+  expect(rule(".asp-ibtn")).toContain("height:32px")
 })
 test("an open menu is not clipped by the section it sits in", () => {
   // .tc-group is overflow:hidden to round the table's corners into the section. That also cuts

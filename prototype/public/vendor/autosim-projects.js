@@ -462,6 +462,7 @@
     '#aspRoot .tc-group-bar:hover{background:rgba(99,102,241,.07)}',
     '#aspRoot .tc-group-head{display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:none;padding:12px 16px;cursor:pointer;font:inherit;text-align:left}',
     '#aspRoot .tc-group-acts{display:flex;align-items:center;gap:6px;padding-right:12px;flex-shrink:0;margin-left:auto}',
+    '#aspRoot .tc-group-spacer{width:32px;height:32px;flex-shrink:0}',
     '#aspRoot .tc-group-head>svg{color:var(--paper-faint);flex-shrink:0;transition:transform .15s}',
     '#aspRoot .tc-group.is-shut .tc-group-head>svg{transform:rotate(-90deg)}',
     '#aspRoot .tc-group-n{font:600 13.5px var(--body);color:var(--paper)}',
@@ -3357,17 +3358,27 @@
         b.disabled = false; b.innerHTML = was
       }
     }
+    /** The value every picked row already shares, or `fallback` when they do not all agree —
+     *  a bulk modal opens on what is ALREADY true (here, “tttt” when both selected test cases
+     *  are already in it) rather than defaulting blind, but still gives up cleanly on a mixed
+     *  selection rather than guessing which one to show. */
+    var tcCommonValue = function (get, fallback) {
+      var first = get(picked[0])
+      return picked.every(function (t) { return get(t) === first }) ? first : fallback
+    }
     host.querySelector('[data-sel-move]').onclick = function () {
       openForm({
         title: 'Move ' + plural(picked.length, 'test case') + ' to a group', okLabel: 'Move',
-        fields: [{ key: 'group_id', label: 'Group', type: 'dd', value: '', options: [{ value: '', label: 'Ungrouped' }].concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } })) }],
+        fields: [{ key: 'group_id', label: 'Group', type: 'dd', value: tcCommonValue(function (t) { return t.groupId || '' }, ''),
+          options: [{ value: '', label: 'Ungrouped' }].concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } })) }],
         submit: function (v) { return bulk('moved', function (t) { return moveTestCase(t, v.group_id) }) },
       })
     }
     host.querySelector('[data-sel-status]').onclick = function () {
       openForm({
         title: 'Change status of ' + plural(picked.length, 'test case'), okLabel: 'Change status',
-        fields: [{ key: 'status', label: 'Status', type: 'dd', value: 'active', options: [{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }, { value: 'archived', label: 'Archived' }] }],
+        fields: [{ key: 'status', label: 'Status', type: 'dd', value: tcCommonValue(function (t) { return t.status }, 'active'),
+          options: [{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }, { value: 'archived', label: 'Archived' }] }],
         submit: function (v) {
           return bulk('updated', function (t) { return api('PATCH', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/test-cases/' + encodeURIComponent(t.id), { status: v.status }) })
         },
@@ -3378,7 +3389,7 @@
         title: 'Change category of ' + plural(picked.length, 'test case'), okLabel: 'Change category',
         // Built from CATEGORY, the same source the chips and the filter read, so the three
         // cannot offer different sets. 'All categories' is a filter, never a value to set.
-        fields: [{ key: 'category', label: 'Category', type: 'dd', value: picked[0].category || 'functional',
+        fields: [{ key: 'category', label: 'Category', type: 'dd', value: tcCommonValue(function (t) { return t.category || 'functional' }, 'functional'),
           options: Object.keys(CATEGORY).map(function (k) { return { value: k, label: CATEGORY[k] } }) }],
         submit: function (v) {
           return bulk('updated', function (t) { return api('PATCH', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/test-cases/' + encodeURIComponent(t.id), { category: v.category }) })
@@ -3444,14 +3455,17 @@
         '<button type="button" class="tc-gbtn tc-run" data-tc-run="' + esc(g.key) + '"' +
         ' title="Run every test case in ' + esc(g.name) + '">' + mbSvg(IC.play, 12) + 'Run Group</button>' +
         // Rename and delete move into the overflow menu rather than disappearing: Ungrouped is not
-        // a real group, so it gets no menu at all.
+        // a real group, so it gets no menu at all. A section WITHOUT one still reserves its exact
+        // width, though: this bar is right-aligned as one cluster, so a missing ⋮ does not just
+        // leave a gap — it shifts Add Test case and Run Group to a different x than every section
+        // that has one, and the row of sections stops lining up with itself.
         (g.id
           ? '<div class="tc-menu" data-tc-menu><button type="button" class="asp-ibtn tc-menu-btn" aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More actions for group ' + esc(g.name) + '">' + mbSvg(IC.dots, 16) + '</button>' +
             '<div class="tc-menu-pop" role="menu" hidden>' +
             '<button type="button" role="menuitem" data-gedit="' + esc(g.id) + '">' + mbSvg(IC.pencil, 14) + 'Rename group</button>' +
             '<button type="button" role="menuitem" class="is-bad" data-gdel="' + esc(g.id) + '">' + mbSvg(IC.trash, 14) + 'Delete group</button>' +
             '</div></div>'
-          : '') +
+          : '<span class="tc-group-spacer" aria-hidden="true"></span>') +
         '</div></div>' +
         (open ? tcTableHtml(shown, false) +
           (g.rows.length > shown.length
