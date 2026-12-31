@@ -429,7 +429,7 @@ test("the table colours the figure and its caption by the module's verdict", () 
 })
 test("the module table has a tinted header band and the design's corner radius", () => {
   // Both classes in the selector: the element is <div class="table-wrap mb-table">, and a plain
-  // "#aspRoot .mb-table" ties with "#aspRoot .table-wrap" \u2014 declared later, radius 18px \u2014 and
+  // "#aspRoot .mb-table" ties with "#aspRoot .table-wrap" — declared later, radius 18px — and
   // loses. The 14px the old rule asked for had never once been applied; measured 18px.
   expect(rule(".table-wrap.mb-table")).toContain("border-radius:8px")
   expect(rule(".mb-table")).not.toContain("border-radius")
@@ -644,7 +644,7 @@ test("the two overview panels are one row of equal height", () => {
 })
 test("the scrollbar itself is hidden; scrolling still works", () => {
   // Same pattern #aspUxBg .ux-body already uses: scrollbar-width:none covers Firefox, the
-  // ::-webkit-scrollbar rule covers Chrome/Safari/Edge. overflow-y stays auto \u2014 neither hides
+  // ::-webkit-scrollbar rule covers Chrome/Safari/Edge. overflow-y stays auto — neither hides
   // scrolling itself, only the bar's own track and thumb.
   const r = rule(".md-prows")
   expect(r).toContain("overflow-y:auto")
@@ -654,7 +654,7 @@ test("the scrollbar itself is hidden; scrolling still works", () => {
 })
 test("the rows sit centred in that leftover height, not pinned to the top of it", () => {
   // Module Details can run much taller than a handful of rows (a long description, several
-  // metadata lines) \u2014 measured 40px above and 40px below the row list in that case, not 80px
+  // metadata lines) — measured 40px above and 40px below the row list in that case, not 80px
   // left dangling underneath it.
   const mid = rule(".md-prows-mid")
   expect(mid).toContain("flex:1")
@@ -711,7 +711,7 @@ test("prose, points, then more prose: each run gets its own block", () => {
 })
 test("a blank line ends one block and starts a new one, even of the same kind", () => {
   // Without the reset, two separate bullet lists written apart (a note, then a second list)
-  // would silently merge into one list \u2014 or two prose paragraphs into one run-on paragraph.
+  // would silently merge into one list — or two prose paragraphs into one run-on paragraph.
   const lists = M.mdDescHtml("- a\n- b\n\n- c\n- d")
   expect((lists.match(/<ul class="md-desc-list">/g) || []).length).toBe(2)
   const paras = M.mdDescHtml("First paragraph.\n\nSecond paragraph.")
@@ -777,7 +777,7 @@ test("Groups and Test Cases share one tab, in the design's order, with Drafts pr
   expect(src).toContain("[WORK_TAB, 'Groups & Test cases', p.groupCount + p.testCaseCount, IC.folder]")
   expect(src).toContain("['overview', 'Overview'")
   expect(src).toContain("['credentials', 'Credentials'")
-  expect(src).toContain("['drafts', 'Execution History'")   // renamed on request; same tab, same body
+  expect(src).toContain("['drafts', 'Drafted Test Cases'")   // renamed on request; same tab, same body
   expect(src).not.toContain("'Test Case Groups'")       // folded into the merged tab
 })
 test("every old tab URL still resolves, so saved links and in-page jumps keep working", () => {
@@ -965,7 +965,7 @@ test("the list page keeps its AUTOSIMS eyebrow, and the test case page keeps its
 
 test("the Modules header follows the design: indigo eyebrow, sans heading, smaller lead", () => {
   // The eyebrow gets its own class. .asp-crumbs also paints the "/" separators on every other
-  // page, and those stay grey \u2014 colouring the shared rule would turn them all indigo.
+  // page, and those stay grey — colouring the shared rule would turn them all indigo.
   expect(rule(".asp-eyebrow")).toContain("color:var(--indigo)")
   expect(rule(".asp-crumbs")).toContain("color:var(--paper-faint)")
   // Sans, like the module detail page's h1 already was: the serif was the odd one out.
@@ -994,7 +994,7 @@ test("the Modules controls row is shorter than the test case toolbar, and only t
   expect(rule(".mb-bar .mb-dd-btn")).toContain("height:34px")
   expect(rule(".mb-dd-btn")).toContain("height:40px")          // the shared one is untouched
   expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("height:40px")
-  // White track, so only the active half carries the tint \u2014 the reverse of the shared default.
+  // White track, so only the active half carries the tint — the reverse of the shared default.
   const seg = rule(".mb-bar .mb-seg")
   expect(seg).toContain("background:var(--ink-2)")
   expect(seg).toContain("border-color:var(--line)")
@@ -1003,7 +1003,7 @@ test("the Modules controls row is shorter than the test case toolbar, and only t
   expect(rule(".mb-seg")).toContain("background:rgba(99,102,241,.07)")
 })
 test("the runs box is named for what it reports", () => {
-  // AUTOSIM RUNS while it shows a run figure \u2014 a pass rate, or how many are queued \u2014 and
+  // AUTOSIM RUNS while it shows a run figure — a pass rate, or how many are queued — and
   // AUTOSIMS while it shows how many exist. Both labels are in the design.
   const src = js.slice(js.indexOf("function moduleCardHtml("), js.indexOf("function moduleTableHtml("))
   expect(src).toContain("autosimTile(p).tone === 'idle' ? 'AutoSims' : 'AutoSim runs'")
@@ -1046,7 +1046,7 @@ const tc = (id: string, groupId: string | null, trails = 1) => ({ id, name: "Cas
   seq: 0, runsFinished: 0, runsPassed: 0, lastRunAt: null })
 const tcCur = (testCases: any[], groups: any[] = [{ id: "g1", name: "Checkout" }, { id: "g2", name: "Auth" }]) =>
   ({ project: { id: "asp_x" }, projectId: "p", groups, testCases, accounts: [] })
-const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", customDate: "", page: 1, view: "grouped", collapsed: {}, navOpen: false, ...o })
+const tcSt = (o: any = {}) => ({ q: "", group: "all", status: "all", category: "all", dateFrom: "", dateTo: "", page: 1, view: "grouped", collapsed: {}, navOpen: false, ...o })
 
 // ── the search box searches groups too, as it says it does ──────────────────────────────────
 test("searching a group's name returns that group's test cases", () => {
@@ -1116,8 +1116,8 @@ test("both views show the same test cases: the toggle changes shape, never conte
 })
 test("the Group column appears in the flat table and not inside a group section", () => {
   const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
-  expect(T.tcTableHtml(T.tcFiltered(), true)).toContain("<th>Group</th>")
-  expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain("<th>Group</th>")
+  expect(T.tcTableHtml(T.tcFiltered(), true)).toContain(">Group</th>")
+  expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain(">Group</th>")
   // and the move-to-group control goes with it, so a row never offers it twice
   expect(T.tcTableHtml(T.tcFiltered(), true)).toContain("tc-gchip")
   expect(T.tcTableHtml(T.tcFiltered(), false)).not.toContain("tc-gchip")
@@ -1349,7 +1349,7 @@ test("the \u22ee sits on the same line as the rest of the bar", () => {
 test("the controls fill the row, and a wrapped one still cannot run away with it", () => {
   // Flat view has one control fewer than grouped, so a 160px cap left the row ending in a gap:
   // measured 189px of empty bar after the \u22ee at 1680. The cap is only there to stop a control
-  // that WRAPS \u2014 the lone flex item on its line \u2014 taking the whole width: it was 1142px once.
+  // that WRAPS — the lone flex item on its line — taking the whole width: it was 1142px once.
   // 280 is wide enough that both views fill to 1920, and narrow enough that a wrapped one is sane.
   expect(rule(".tc-bar>.mb-dd,#aspRoot .tc-bar>.tc-date,#aspRoot .tc-bar>.btn")).toContain("max-width:280px")
   // Measured, gap after the last control: flat 0 at 1280/1366/1440/1680/1920; grouped 0 from 1366.
@@ -1429,7 +1429,9 @@ test("the date filter is the exact day alone: the Any time presets stay removed"
   // Master removed the "filter by any time" (2068bd5a) and that reached tcFiltered cleanly, so
   // the range pills this branch had were setting a tcState.date nothing read. Removed with it.
   expect(js).not.toContain("TC_WHEN_OPTS")
-  expect(js).not.toContain("tcState.date")
+  // \b excludes the later, legitimate tcState.dateFrom/dateTo (a range replaced the single exact
+  // day), while still catching the old stray tcState.date the removed presets used to set.
+  expect(js).not.toMatch(/\btcState\.date\b/)
   expect(js).not.toContain("data-cal-range")
   expect(js).not.toContain("tcDateCutoff")
   expect(rule(".tc-cal .tc-cal-r")).toBe("")
@@ -1440,7 +1442,22 @@ test("the calendar is ours: a month grid, not the operating system's picker", ()
   expect(js).toContain("data-cal-step=")
   expect(js).toContain("data-cal-clear")
   expect(js).toContain("data-cal-today")
-  expect(rule(".tc-cal-d.is-on")).toContain("background:var(--indigo)")
+  expect(rule(".tc-cal-d.is-from")).toContain("background:var(--indigo)")
+  expect(rule(".tc-cal-d.is-in-range")).toContain("rgba(99,102,241")
+})
+test("the From/To chips beat .tc-menu-pop's own button styling, not lose to it", () => {
+  // .tc-menu-pop already styles EVERY button inside it, for its menu-item rows, at one class +
+  // one type selector \u2014 higher specificity than a chip selector with just one class. Measured
+  // live before this fix: the chips rendered at the menu row's box model (width:100%, gap:9px,
+  // padding:8px 10px) instead of their own compact one \u2014 From ballooned to a sliver and the ×
+  // button to nearly the whole chip. A bare .tc-cal-chip-b/-x rule can't win that fight; it needs
+  // the same extra .tc-cal ancestor class .tc-cal-r already needed for the identical collision.
+  expect(js).not.toContain("'#aspRoot .tc-cal-chip-b{")
+  expect(js).not.toContain("'#aspRoot .tc-cal-chip-x{")
+  expect(rule(".tc-cal .tc-cal-chip-b")).toContain("width:auto")
+  expect(rule(".tc-cal .tc-cal-chip-b")).toContain("gap:1px")
+  expect(rule(".tc-cal .tc-cal-chip-x")).toContain("width:auto")
+  expect(rule(".tc-cal .tc-cal-chip-x")).toContain("flex:0 0 auto")
 })
 test("a future date cannot be chosen, and today is marked", () => {
   const src = js.slice(js.indexOf("function tcCalHtml("), js.indexOf("function tcDateRefresh("))
@@ -1448,11 +1465,40 @@ test("a future date cannot be chosen, and today is marked", () => {
   expect(src).toContain("(future ? ' disabled' : '')")
   expect(src).toContain("is-today")
 })
-test("the date button says which date is in effect", () => {
-  const L = new Function(decl("var TC_MONTHS = [", "[", "]") + "\n" + decl("function tcDateLabel(") + "; return tcDateLabel")()
-  expect(L("2026-12-22")).toBe("22 Dec 2026")
-  expect(L("")).toBe("Any date")
-  expect(L(null)).toBe("Any date")
+test("the date button says which part of the range is in effect", () => {
+  const L = new Function(decl("var TC_MONTHS = [", "[", "]") + "\n" + decl("function tcDateShort(") + "\n" +
+    decl("function tcDateLabel(") + "; return tcDateLabel")()
+  expect(L("", "")).toBe("Any date")
+  expect(L(null, null)).toBe("Any date")
+  expect(L("2026-12-22", "")).toBe("From 22 Dec 2026")     // only a start picked yet
+  expect(L("", "2026-12-22")).toBe("Until 22 Dec 2026")    // only an end picked
+  expect(L("2026-12-01", "2026-12-22")).toBe("1 Dec 2026 – 22 Dec 2026")
+  expect(L("2026-12-22", "2026-12-22")).toBe("22 Dec 2026")   // a one-day range reads as one date
+})
+test("From and To are two separate, independently clearable fields in the popover", () => {
+  // The old picker set one exact day. The Figma calls for a range, so the popover now shows both
+  // ends as their own chips \u2014 click one to make it the active end, \u00d7 to clear just that one.
+  const src = js.slice(js.indexOf("function tcCalChipHtml("), js.indexOf("function tcCalHtml("))
+  expect(src).toContain("data-cal-field=")
+  expect(src).toContain("data-cal-field-clear=")
+  const html = js.slice(js.indexOf("function tcCalHtml("), js.indexOf("function tcDateRefresh("))
+  expect(html).toContain("tcCalChipHtml('from', 'From', from)")
+  expect(html).toContain("tcCalChipHtml('to', 'To', to)")
+  const bind = js.slice(js.indexOf("function bindTcDateField("), js.indexOf("function tcNavHtml("))
+  expect(bind).toContain("if (!tcState.dateTo) tcCalField = 'to'")   // picking From first lines up To next
+  // Picking a day never force-closes the dialog \u2014 unlike Clear/Today, which are complete
+  // decisions on their own and still snap it shut, exactly as the old single-day picker did.
+  const pickBlock = js.slice(js.indexOf("pop.querySelectorAll('[data-cal-pick]')"), js.indexOf("pop.querySelector('[data-cal-clear]')"))
+  expect(pickBlock).not.toContain("tcMenuCloseAll")
+  const clearBlock = js.slice(js.indexOf("pop.querySelector('[data-cal-clear]')"), js.indexOf("pop.querySelector('[data-cal-today]')"))
+  expect(clearBlock).toContain("tcMenuCloseAll(null)")
+  const todayBlock = js.slice(js.indexOf("pop.querySelector('[data-cal-today]')"), js.indexOf("paint()\n    root.querySelector('.tc-date-btn')"))
+  expect(todayBlock).toContain("tcMenuCloseAll(null)")
+})
+test("the range never leaves From after To: picking out of order swaps/clamps the other end", () => {
+  const bind = js.slice(js.indexOf("function bindTcDateField("), js.indexOf("function tcNavHtml("))
+  expect(bind).toContain("if (tcState.dateFrom && tcState.dateFrom > iso) tcState.dateFrom = iso")
+  expect(bind).toContain("if (tcState.dateTo && tcState.dateTo < iso) tcState.dateTo = iso")
 })
 
 // ── selection ────────────────────────────────────────────────────────────────────────────────
@@ -1532,7 +1578,7 @@ test("Run Selected is the one filled action, Delete the one red one", () => {
   const html = T.tcSelBarHtml(1, { name: "Case a" })
   expect((html.match(/tc-selbar-go/g) || []).length).toBe(1)
   expect(rule(".tc-selbar button.tc-selbar-go")).toContain("background:var(--indigo)")
-  // Red at rest, not only under the pointer \u2014 the design colours the label itself.
+  // Red at rest, not only under the pointer — the design colours the label itself.
   expect(rule(".tc-selbar button.is-bad")).toContain("color:var(--rose)")
   expect(CSS.some((r: string) => r.startsWith('[data-theme="dark"] #aspRoot .tc-selbar button.is-bad{'))).toBe(true)
 })
@@ -1605,12 +1651,30 @@ test("Change Category sets a category, and offers only real ones", () => {
   expect(src).toContain("{ category: v.category }")
   expect(src).toContain("api('PATCH', '/api/autosim-projects/'")
   expect(src).toContain("bulk('updated'")
-  // From CATEGORY, the one source the chips and the filter also read \u2014 three lists cannot drift.
+  // From CATEGORY, the one source the chips and the filter also read — three lists cannot drift.
   expect(src).toContain("Object.keys(CATEGORY).map")
   // "All categories" is a filter value; setting it would write a category that does not exist.
   expect(src).not.toContain("tcCategoryOpts()")
   expect(src).not.toContain("'all'")
-  expect(src).toContain("picked[0].category || 'functional'")   // opens on what is already set
+  expect(src).toContain("tcCommonValue(function (t) { return t.category || 'functional' }, 'functional')")
+})
+test("a bulk modal opens on the group/status/category the selection already shares, not a blind default", () => {
+  // Screenshot that reported this: two test cases already in "tttt", Move to Group opened on
+  // "Ungrouped" instead — it ignored what was already true and showed a value neither row had.
+  // tcSelBarHtml only renders the bar; the dropdown's starting value is built later, in the
+  // click handler, from the actual picked rows — that is where this has to be checked.
+  const src = js.slice(js.indexOf("function bindTcSelection("), js.indexOf("function tcCsv("))
+  expect(src).toContain("value: tcCommonValue(function (t) { return t.groupId || '' }, '')")
+  expect(src).toContain("value: tcCommonValue(function (t) { return t.status }, 'active')")
+  expect(src).toContain("value: tcCommonValue(function (t) { return t.category || 'functional' }, 'functional')")
+  // The helper itself: agreement \u2192 the shared value; disagreement \u2192 the fallback, never a guess.
+  const at = src.indexOf("var tcCommonValue = function")
+  const helper = src.slice(at, src.indexOf("}\n", at) + 100)
+  expect(helper).toContain("picked.every(function (t) { return get(t) === first }) ? first : fallback")
+  // Defined ahead of every field that reads it, and reads the SAME `picked` the bar was built
+  // from — not a second, possibly stale, lookup of the selection.
+  expect(at).toBeGreaterThan(-1)
+  expect(at).toBeLessThan(src.indexOf("data-sel-move"))
 })
 test("each bulk action is wired to the API the single-row action already uses", () => {
   const src = js.slice(js.indexOf("function bindTcSelection("), js.indexOf("function tcCsv("))
@@ -1669,6 +1733,36 @@ test("each tab carries the design's own glyph, and the label matches its casing"
 
 
 // ── the list's columns, as the Figma lays them out ──────────────────────────────────────────
+test("every column gets a declared width, so two groups' tables cannot disagree on one", () => {
+  // Grouped View renders one <table> per group (tcGroupedHtml calls tcTableHtml once per
+  // section), and a native <table>'s default table-layout:auto sizes each one from only ITS OWN
+  // rows — a short URL in one group and a long one in the next literally cannot end up the same
+  // width unless the width is DECLARED, not left for the browser to infer from content.
+  expect(rule(".tc-table")).toContain("table-layout:fixed")
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const grouped = T.tcTableHtml(T.tcFiltered(), false)
+  const widths = [...grouped.matchAll(/<th[^>]*style="width:(\d+)%"[^>]*>/g)].map((m) => Number(m[1]))
+  expect(widths.length).toBe(6)                 // every column but the checkbox and Group
+  expect(widths.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(100)
+  // Two groups with very different content must still declare the identical set of widths —
+  // the actual guarantee the bug report needed: the same column, the same width, every time.
+  const T2 = tcSandbox(tcCur([tc("b", "g2")], [{ id: "g2", name: "A very much longer group name" }]), tcSt())
+  const other = T2.tcTableHtml(T2.tcFiltered(), false)
+  const widthsB = [...other.matchAll(/<th[^>]*style="width:(\d+)%"[^>]*>/g)].map((m) => Number(m[1]))
+  expect(widthsB).toEqual(widths)
+})
+test("the flat table's extra Group column gets its own declared share, not the grouped tables'", () => {
+  const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
+  const flat = T.tcTableHtml(T.tcFiltered(), true)
+  const grouped = T.tcTableHtml(T.tcFiltered(), false)
+  expect(flat).toContain('<th style="width:9%">Group</th>')
+  // Flat still sums sanely on its own; it does not have to match the grouped set, since a flat
+  // table and a grouped-section table never sit side by side needing to line up with each other.
+  const widthsFlat = [...flat.matchAll(/<th[^>]*style="width:(\d+)%"[^>]*>/g)].map((m) => Number(m[1]))
+  expect(widthsFlat.length).toBe(7)
+  expect(widthsFlat.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(100)
+  expect(widthsFlat).not.toEqual([...grouped.matchAll(/<th[^>]*style="width:(\d+)%"[^>]*>/g)].map((m) => Number(m[1])))
+})
 test("the list heads the six design columns, in order", () => {
   const T = tcSandbox(tcCur([tc("a", "g1")]), tcSt())
   const head = T.tcTableHtml(T.tcFiltered(), false)
@@ -1771,7 +1865,7 @@ test("the last column is the run: when it last ran, a play button, then the menu
   expect(cell.indexOf("data-tc-play")).toBeLessThan(cell.indexOf("data-tc-menu"))
   // never run: an em dash, not a date and not "just now"
   const never = tcSandbox(tcCur([tc("b", "g1")]), tcSt())
-  expect(never.tcTableHtml(never.tcFiltered(), false)).toContain(">\u2014<")
+  expect(never.tcTableHtml(never.tcFiltered(), false)).toContain(">—<")
 })
 test("the row's play button is a placeholder too, and does not call the API", () => {
   const src = js.slice(js.indexOf("host.querySelectorAll('[data-tc-play]')"), js.indexOf("host.querySelectorAll('[data-tc-run]')"))
@@ -2107,11 +2201,24 @@ test("Ungrouped gets Add test case but no rename/delete: it is not a real group"
   // scope to the header bar: the test case rows below it carry their own overflow menus
   const bar = html.slice(html.indexOf("tc-group-bar"), html.indexOf("table-wrap"))
   expect(bar).toContain('data-tc-add=""')
-  // One menu only, and it is the Add one \u2014 there is no group here to rename or delete.
+  // One menu only, and it is the Add one — there is no group here to rename or delete.
   expect((bar.match(/data-tc-menu/g) || []).length).toBe(1)
   expect(bar).toContain("tc-addmenu")
   expect(bar).not.toContain("data-gedit")
   expect(bar).not.toContain("data-gdel")
+  // The whole cluster (Add Test case, Run Group, menu) is right-aligned as one unit via
+  // margin-left:auto, so a section missing its \u22ee is narrower than one that has it — and
+  // being right-aligned, a NARROWER cluster starts further right. Without a same-size stand-in,
+  // Add Test case and Run Group land at a different x in every section that lacks the real menu,
+  // and the bars stop lining up with each other (the actual bug report: Charantra and Smoke's
+  // buttons sat left of Ungrouped's, because only Ungrouped has no \u22ee to take up that space).
+  expect(bar).toContain('<span class="tc-group-spacer" aria-hidden="true"></span>')
+  expect(rule(".tc-group-spacer")).toContain("width:32px")
+  expect(rule(".tc-group-spacer")).toContain("height:32px")
+  // The real menu button it stands in for is the same 32\u00d732\u00d7: a mismatch would silently
+  // reopen the gap this exists to close.
+  expect(rule(".asp-ibtn")).toContain("width:32px")
+  expect(rule(".asp-ibtn")).toContain("height:32px")
 })
 test("an open menu is not clipped by the section it sits in", () => {
   // .tc-group is overflow:hidden to round the table's corners into the section. That also cuts
@@ -2125,6 +2232,36 @@ test("an open menu is not clipped by the section it sits in", () => {
   const close = js.slice(js.indexOf("function tcMenuCloseAll("), js.indexOf("function bindTcMenus("))
   expect(close).toContain("sec.classList.remove('menu-open')")
   expect(close).toContain("!sec.querySelector('[data-tc-menu].open')")
+})
+test("a row menu with no room below opens upward instead of clipping", () => {
+  // .table-wrap sets overflow-x:auto with no overflow-y — CSS then computes the unset axis
+  // as auto too, so a short group's table-wrap clips the popup to little more than its first
+  // item. Measured before the fix: a 1-row group's menu showed only "Open test case".
+  expect(rule(".tc-menu-pop")).toContain("top:calc(100% + 4px)")
+  expect(rule(".tc-menu-pop.drop-up")).toContain("top:auto")
+  expect(rule(".tc-menu-pop.drop-up")).toContain("bottom:calc(100% + 4px)")
+  const bind = js.slice(js.indexOf("function bindTcMenus("), js.indexOf("function bindTcRows("))
+  // Measured against the viewport, at open time — not guessed from the row's position on
+  // the page, since the table can scroll but the viewport is what actually clips.
+  expect(bind).toContain("var r = btn.getBoundingClientRect(), fits = window.innerHeight - r.bottom >= pop.offsetHeight + 8")
+  expect(bind).toContain("pop.classList.toggle('drop-up', !fits)")
+  // The check only runs on open — reopening always re-measures rather than reusing a stale
+  // flag from wherever the page happened to be scrolled last time.
+  expect(bind).toMatch(/if \(open\) \{\s*var r = btn\.getBoundingClientRect/)
+})
+test("a row menu is not clipped by .table-wrap's own box either", () => {
+  // Flipping direction (above) only dodges the VIEWPORT edge. .table-wrap clips independently of
+  // that — its own box ends right at the table's edge, not the viewport's, so a short table (a
+  // 1-row group, or the last row of any group) clipped the popup regardless of which way it
+  // opened. Measured live: with plenty of viewport room below, the popup's own bottom still
+  // landed past table-wrap's bottom — table-wrap was still doing the cutting, not the viewport.
+  expect(rule(".table-wrap.menu-open")).toContain("overflow:visible")
+  const bind = js.slice(js.indexOf("function bindTcMenus("), js.indexOf("function bindTcRows("))
+  expect(bind).toContain("var tw = m.closest && m.closest('.table-wrap'); if (tw) tw.classList.toggle('menu-open', open)")
+  // and it has to come back off, same as .tc-group's own escape does
+  const close = js.slice(js.indexOf("function tcMenuCloseAll("), js.indexOf("function bindTcMenus("))
+  expect(close).toContain("document.querySelectorAll('#aspRoot .table-wrap.menu-open').forEach(function (tw) {")
+  expect(close).toContain("if (!tw.querySelector('[data-tc-menu].open')) tw.classList.remove('menu-open')")
 })
 test("a section's Add Test case offers both ways in, into that section", () => {
   const T = tcSandbox(tcCur([tc("a", "g1"), tc("c", null)]), tcSt())
@@ -2145,11 +2282,11 @@ test("a section's Add Test case offers both ways in, into that section", () => {
   // Upload & Extract's shared step defaults its group from the same place.
   expect(js).toContain("group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : '')")
 })
-test("one Execution History tab, and it is the drafts one renamed", () => {
+test("one Drafted Test Cases tab, and it is the drafts one renamed", () => {
   const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function headActsHtml("))
-  expect(src).toContain("['drafts', 'Execution History', nDrafts || null, IC.history]")
+  expect(src).toContain("['drafts', 'Drafted Test Cases', nDrafts || null, IC.history]")
   expect(src).not.toContain("['history',")
-  expect((src.match(/Execution History/g) || []).length).toBe(1)
+  expect((src.match(/Drafted Test Cases/g) || []).length).toBe(1)
   expect(js).toContain("if (tab === 'drafts') return drawDrafts()")
   // the separate renderer is gone, not left dangling
   expect(js).not.toContain("drawHistory")

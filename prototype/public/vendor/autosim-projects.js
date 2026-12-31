@@ -8,7 +8,7 @@
 (function () {
   var PAGE = 12
   var listState = { q: '', sort: 'updated', page: 1, view: 'cards', env: 'all' }   // view: Cards | Table, remembered per browser
-  var tcState = { q: '', group: 'all', status: 'all', category: 'all', customDate: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }
+  var tcState = { q: '', group: 'all', status: 'all', category: 'all', dateFrom: '', dateTo: '', page: 1, view: 'grouped', collapsed: {}, navOpen: false }
   var TC_VIEW_KEY = 'klav.testcases.view'   // Grouped | Flat, remembered per browser
   var tcSel = {}          // id -> true for each selected test case; pruned to what the filters show
   var tcHost = 'aspTab'   // where the test case table was last rendered: its own half of the
@@ -356,6 +356,9 @@
     '#aspRoot .tc-panel{padding:16px}',
     '#aspRoot .tc-menu{position:relative;display:inline-flex}',
     '#aspRoot .tc-menu-pop{position:absolute;z-index:30;top:calc(100% + 4px);right:0;min-width:172px;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px rgba(25,20,15,.16);padding:5px}',
+    // Opens upward when there is no room below: the pop keeps its right edge, swaps which
+    // edge of the trigger it hangs from.
+    '#aspRoot .tc-menu-pop.drop-up{top:auto;bottom:calc(100% + 4px)}',
     '#aspRoot .tc-menu-pop[hidden]{display:none}',
     '#aspRoot .tc-menu-pop button{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;text-align:left;font:500 13px var(--body);color:var(--paper);padding:8px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}',
     '#aspRoot .tc-menu-pop button:hover,#aspRoot .tc-menu-pop button:focus-visible{background:var(--ink-3);outline:none}',
@@ -416,7 +419,11 @@
     // Our own date field and month grid: an <input type=date> opens the OS picker, which no
     // stylesheet can reach, so it always looks like a different product than the page around it.
     '#aspRoot .tc-date{position:relative;display:inline-flex;flex-shrink:0}',
-    '#aspRoot .tc-date-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:var(--ink-2);border:1px solid var(--line);border-radius:8px;font:500 13px var(--body);color:var(--paper);cursor:pointer;white-space:nowrap}',
+    '#aspRoot .tc-date-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:var(--ink-2);border:1px solid var(--line);border-radius:8px;font:500 13px var(--body);color:var(--paper);cursor:pointer;white-space:nowrap;overflow:hidden}',
+    // A From\u2013To range easily outgrows the width every other filter on this bar is held to.
+    // Without this, the label never grows the button itself (max-width already caps that) \u2014
+    // it just paints straight past the button's own edge and over whatever sits to its right.
+    '#aspRoot .tc-date-l{min-width:0;overflow:hidden;text-overflow:ellipsis}',
     '#aspRoot .tc-date-btn:hover{border-color:var(--paper-faint)}',
     '#aspRoot .tc-date.open .tc-date-btn{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(99,102,241,.14)}',
     '#aspRoot .tc-date-btn>svg{color:var(--paper-faint);flex-shrink:0}',
@@ -428,6 +435,21 @@
     // The filter bar IS the selection bar, minus the sticky footer position: same black pill,
     // same white pills, same filled-indigo for the one in effect.
     '#aspRoot .tc-cal{padding:12px;width:266px}',
+    // From/To: which end of the range the next day you click sets. Picking From first and
+    // leaving To empty advances here automatically; re-clicking a chip switches it back.
+    '#aspRoot .tc-cal-range{display:flex;gap:6px;margin-bottom:10px}',
+    '#aspRoot .tc-cal-chip{flex:1;min-width:0;display:flex;align-items:stretch;background:var(--ink-3);border:1px solid var(--line);border-radius:7px}',
+    '#aspRoot .tc-cal-chip.is-active{border-color:var(--indigo);box-shadow:0 0 0 2px rgba(99,102,241,.16)}',
+    // .tc-cal-chip-b/-x are both <button>s inside .tc-menu-pop, which already styles EVERY button
+    // in here for its menu-item rows (width:100%, gap:9px, padding:8px 10px) at one class + one
+    // type \u2014 higher specificity than a single class alone, so these two lost that fight and
+    // rendered at the menu row's box model instead of their own. The extra .tc-cal ancestor class
+    // is what actually wins it (same fix as .tc-cal .tc-cal-r for the same kind of collision).
+    '#aspRoot .tc-cal .tc-cal-chip-b{flex:1;min-width:0;width:auto;display:flex;flex-direction:column;gap:1px;border:0;background:none;padding:5px 8px;text-align:left;cursor:pointer}',
+    '#aspRoot .tc-cal-chip-l{font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--paper-faint)}',
+    '#aspRoot .tc-cal-chip-v{font:500 12.5px var(--body);color:var(--paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '#aspRoot .tc-cal .tc-cal-chip-x{flex:0 0 auto;width:auto;border:0;background:none;padding:0 7px;color:var(--paper-faint);cursor:pointer;display:flex;align-items:center}',
+    '#aspRoot .tc-cal .tc-cal-chip-x:hover{color:var(--paper)}',
     '#aspRoot .tc-cal-head{display:flex;align-items:center;gap:4px;margin-bottom:8px}',
     '#aspRoot .tc-cal-head b{flex:1;font:600 13px var(--body);color:var(--paper);white-space:nowrap}',
     '#aspRoot .tc-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}',
@@ -437,8 +459,11 @@
     '#aspRoot .tc-cal-d:hover:not(:disabled){background:var(--ink-3)}',
     '#aspRoot .tc-cal-d:disabled{color:var(--paper-faint);opacity:.45;cursor:default}',
     '#aspRoot .tc-cal-d.is-today{box-shadow:inset 0 0 0 1px var(--line);font-weight:700}',
-    '#aspRoot .tc-cal-d.is-on{background:var(--indigo);color:#fff;font-weight:700}',
-    '#aspRoot .tc-cal-d.is-on:hover{background:var(--indigo)}',
+    // A day BETWEEN the two ends reads as part of the range without competing with them for
+    // attention \u2014 From/To stay the only two fully filled cells in the grid.
+    '#aspRoot .tc-cal-d.is-in-range{background:rgba(99,102,241,.14);border-radius:0}',
+    '#aspRoot .tc-cal-d.is-from,#aspRoot .tc-cal-d.is-to{background:var(--indigo);color:#fff;font-weight:700}',
+    '#aspRoot .tc-cal-d.is-from:hover,#aspRoot .tc-cal-d.is-to:hover{background:var(--indigo)}',
     '#aspRoot .tc-cal-out{color:var(--paper-faint);opacity:.4}',
     '#aspRoot .tc-cal-foot{display:flex;justify-content:space-between;margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}',
     '#aspRoot .tc-cal-foot button{border:0;background:none;padding:2px 4px;font:600 12.5px var(--body);color:var(--indigo);cursor:pointer}',
@@ -462,6 +487,7 @@
     '#aspRoot .tc-group-bar:hover{background:rgba(99,102,241,.07)}',
     '#aspRoot .tc-group-head{display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:none;padding:12px 16px;cursor:pointer;font:inherit;text-align:left}',
     '#aspRoot .tc-group-acts{display:flex;align-items:center;gap:6px;padding-right:12px;flex-shrink:0;margin-left:auto}',
+    '#aspRoot .tc-group-spacer{width:32px;height:32px;flex-shrink:0}',
     '#aspRoot .tc-group-head>svg{color:var(--paper-faint);flex-shrink:0;transition:transform .15s}',
     '#aspRoot .tc-group.is-shut .tc-group-head>svg{transform:rotate(-90deg)}',
     '#aspRoot .tc-group-n{font:600 13.5px var(--body);color:var(--paper)}',
@@ -668,11 +694,17 @@
     '#aspRoot .asp-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font:600 13px var(--body);color:var(--paper-dim);cursor:pointer;white-space:nowrap}',
     '#aspRoot .asp-tab[aria-selected=true]{color:var(--paper);border-bottom-color:var(--indigo)}',
     '#aspRoot .table-wrap{overflow-x:auto;background:var(--ink-2);border:1px solid var(--line);border-radius:18px}',
+    // overflow-x:auto above leaves overflow-y unset, which the spec then computes as auto too
+    // (CSS2.1 11.1.1) — so the wrap clips a row's open menu the moment it reaches past the
+    // table's own box, which for a short table is almost immediately. bindTcMenus lifts it for
+    // exactly as long as one is open, the same way .tc-group already does for its rounded corners.
+    '#aspRoot .table-wrap.menu-open{overflow:visible}',
     '#aspRoot table{width:100%;border-collapse:collapse;font-size:13.5px}',
     '#aspRoot th{text-align:left;font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-faint);padding:10px;border-bottom:1px solid var(--line)}',
     // The test case list's headings, to the Figma's own spec: 700, 12px, uppercase, no
     // letter-spacing, #64748B. A heading is a label for the column, not content — it stays
     // lighter than the values under it, which carry the ink.
+    '#aspRoot .tc-table{table-layout:fixed}',
     '#aspRoot .tc-table th{font:700 12px var(--body);letter-spacing:0;color:#64748B}',
     '#aspRoot td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}',
     '#aspRoot tr:last-child td{border-bottom:none}',
@@ -2581,9 +2613,9 @@
     // Counts ride on the tab itself, so the shape of the module is readable without opening each one.
     var TABS = [['overview', 'Overview', null, IC.grid], ['credentials', 'Credentials', cur.accounts.length, IC.key],
       [WORK_TAB, 'Groups & Test cases', p.groupCount + p.testCaseCount, IC.folder],
-      // Renamed on request. What it lists is unchanged: uploaded documents part-way through
-      // becoming test cases, each resumable.
-      ['drafts', 'Execution History', nDrafts || null, IC.history]]
+      // Renamed on request (again). What it lists is unchanged: uploaded documents part-way
+      // through becoming test cases, each resumable.
+      ['drafts', 'Drafted Test Cases', nDrafts || null, IC.history]]
     tab = normTab(tab)   // ?asp_tab=groups | test-cases | requirements all open the merged tab
     if (!TABS.some(function (t) { return t[0] === tab })) tab = 'overview'
     var code = modCode(p)
@@ -3079,19 +3111,37 @@
   // ── Date filter ───────────────────────────────────────────────────────────────
   // A month grid of our own. <input type="date"> opens the operating system's picker, which no
   // stylesheet can reach, so it would always look like a different product than the page it is on.
-  var tcCal = { year: 0, month: 0 }   // the month the grid is showing, not the chosen day
+  var tcCal = { year: 0, month: 0 }   // the month the grid is showing, not either chosen day
+  var tcCalField = 'from'   // which end of the range the next day clicked in the grid sets
   var TC_DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
   var TC_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
   function tcIso(y, m, d) { return y + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + d).slice(-2) }
-  function tcDateLabel(iso) {
-    if (!iso) return 'Any date'
+  function tcDateShort(iso) {
     var p = String(iso).split('-')
     return p.length === 3 ? Number(p[2]) + ' ' + TC_MONTHS[Number(p[1]) - 1].slice(0, 3) + ' ' + p[0] : iso
   }
+  function tcDateLabel(from, to) {
+    if (!from && !to) return 'Any date'
+    if (from && !to) return 'From ' + tcDateShort(from)
+    if (!from && to) return 'Until ' + tcDateShort(to)
+    return from === to ? tcDateShort(from) : tcDateShort(from) + ' – ' + tcDateShort(to)
+  }
   function tcDateFieldHtml() {
-    return '<div class="tc-date" data-tc-menu><button type="button" class="tc-date-btn tc-menu-btn" aria-haspopup="dialog" aria-expanded="false">' +
-      mbSvg(IC.calendar, 15) + '<span class="tc-date-l">' + esc(tcDateLabel(tcState.customDate)) + '</span></button>' +
+    // title: a 2-Dec range easily outgrows the field's shared toolbar width (the same cap every
+    // other filter respects) — the label ellipsizes there, so the full range still reads on hover.
+    var label = tcDateLabel(tcState.dateFrom, tcState.dateTo)
+    return '<div class="tc-date" data-tc-menu><button type="button" class="tc-date-btn tc-menu-btn" aria-haspopup="dialog" aria-expanded="false" title="' + esc(label) + '">' +
+      mbSvg(IC.calendar, 15) + '<span class="tc-date-l">' + esc(label) + '</span></button>' +
       '<div class="tc-menu-pop tc-cal" role="dialog" aria-label="Filter by created date" hidden></div></div>'
+  }
+  /** A From/To chip for the range header: its own value, a click to make it the active end, and
+   *  (once set) an \u00d7 to clear just that one end without touching the other. */
+  function tcCalChipHtml(field, label, value) {
+    return '<div class="tc-cal-chip' + (tcCalField === field ? ' is-active' : '') + '">' +
+      '<button type="button" class="tc-cal-chip-b" data-cal-field="' + field + '" aria-label="Set the ' + label.toLowerCase() + ' date">' +
+      '<span class="tc-cal-chip-l">' + label + '</span><span class="tc-cal-chip-v">' + (value ? esc(tcDateShort(value)) : '—') + '</span></button>' +
+      (value ? '<button type="button" class="tc-cal-chip-x" data-cal-field-clear="' + field + '" aria-label="Clear ' + label.toLowerCase() + ' date">' +
+        mbSvg('<path d="M18 6 6 18M6 6l12 12"/>', 11) + '</button>' : '') + '</div>'
   }
   /** The visible month, as a grid. Days outside it are shown faint so the weeks stay whole. */
   function tcCalHtml() {
@@ -3099,17 +3149,21 @@
     var first = new Date(y, m, 1), lead = first.getDay()
     var days = new Date(y, m + 1, 0).getDate(), prevDays = new Date(y, m, 0).getDate()
     var today = new Date(), todayIso = tcIso(today.getFullYear(), today.getMonth(), today.getDate())
+    var from = tcState.dateFrom, to = tcState.dateTo
     var cells = []
     for (var i = 0; i < lead; i++) cells.push({ d: prevDays - lead + 1 + i, out: true })
     for (var d = 1; d <= days; d++) cells.push({ d: d, iso: tcIso(y, m, d) })
     while (cells.length % 7) cells.push({ d: cells.length - lead - days + 1, out: true })
-    return '<div class="tc-cal-head"><b>' + TC_MONTHS[m] + ' ' + y + '</b>' +
+    return '<div class="tc-cal-range">' + tcCalChipHtml('from', 'From', from) + tcCalChipHtml('to', 'To', to) + '</div>' +
+      '<div class="tc-cal-head"><b>' + TC_MONTHS[m] + ' ' + y + '</b>' +
       '<button type="button" class="asp-ibtn" data-cal-step="-1" aria-label="Previous month">' + mbSvg('<path d="m15 18-6-6 6-6"/>', 15) + '</button>' +
       '<button type="button" class="asp-ibtn" data-cal-step="1" aria-label="Next month">' + mbSvg('<path d="m9 18 6-6-6-6"/>', 15) + '</button></div>' +
       '<div class="tc-cal-grid">' + TC_DOW.map(function (w) { return '<span class="tc-cal-dow">' + w + '</span>' }).join('') +
       cells.map(function (c) {
         if (c.out) return '<span class="tc-cal-out">' + c.d + '</span>'
-        var cls = 'tc-cal-d' + (c.iso === tcState.customDate ? ' is-on' : '') + (c.iso === todayIso ? ' is-today' : '')
+        var inRange = !!(from && to && c.iso > from && c.iso < to)
+        var cls = 'tc-cal-d' + (c.iso === from ? ' is-from' : '') + (c.iso === to ? ' is-to' : '') +
+          (inRange ? ' is-in-range' : '') + (c.iso === todayIso ? ' is-today' : '')
         var future = c.iso > todayIso
         return '<button type="button" class="' + cls + '" data-cal-pick="' + c.iso + '"' + (future ? ' disabled' : '') + '>' + c.d + '</button>'
       }).join('') + '</div>' +
@@ -3117,15 +3171,18 @@
   }
   function tcDateRefresh() {
     var root = document.querySelector('#aspRoot .tc-date'); if (!root) return
-    root.querySelector('.tc-date-l').textContent = tcDateLabel(tcState.customDate)
-    root.classList.toggle('is-set', !!tcState.customDate)
+    var label = tcDateLabel(tcState.dateFrom, tcState.dateTo)
+    root.querySelector('.tc-date-l').textContent = label
+    root.querySelector('.tc-date-btn').setAttribute('title', label)
+    root.classList.toggle('is-set', !!(tcState.dateFrom || tcState.dateTo))
   }
   function bindTcDateField(onPick) {
     var root = document.querySelector('#aspRoot .tc-date'); if (!root) return
     var pop = root.querySelector('.tc-cal')
-    var seed = tcState.customDate ? tcState.customDate.split('-') : null
+    var seed = (tcState.dateFrom || tcState.dateTo || '').split('-')
     var now = new Date()
-    tcCal = seed ? { year: Number(seed[0]), month: Number(seed[1]) - 1 } : { year: now.getFullYear(), month: now.getMonth() }
+    tcCal = seed.length === 3 ? { year: Number(seed[0]), month: Number(seed[1]) - 1 } : { year: now.getFullYear(), month: now.getMonth() }
+    tcCalField = 'from'
     var paint = function () {
       pop.innerHTML = tcCalHtml()
       pop.querySelectorAll('[data-cal-step]').forEach(function (b) {
@@ -3136,12 +3193,44 @@
           paint()
         }
       })
-      pop.querySelectorAll('[data-cal-pick]').forEach(function (b) {
-        b.onclick = function () { tcState.customDate = b.getAttribute('data-cal-pick'); tcMenuCloseAll(null); tcDateRefresh(); onPick() }
+      // Picking From or To never closes the popover — a range needs two picks, and the second
+      // one has nowhere to come from once the first click already tore the dialog down.
+      pop.querySelectorAll('[data-cal-field]').forEach(function (b) {
+        b.onclick = function (e) { e.stopPropagation(); tcCalField = b.getAttribute('data-cal-field'); paint() }
       })
-      pop.querySelector('[data-cal-clear]').onclick = function () { tcState.customDate = ''; tcMenuCloseAll(null); tcDateRefresh(); onPick() }
+      pop.querySelectorAll('[data-cal-field-clear]').forEach(function (b) {
+        b.onclick = function (e) {
+          e.stopPropagation()
+          if (b.getAttribute('data-cal-field-clear') === 'from') tcState.dateFrom = ''; else tcState.dateTo = ''
+          tcDateRefresh(); onPick(); paint()
+        }
+      })
+      pop.querySelectorAll('[data-cal-pick]').forEach(function (b) {
+        b.onclick = function (e) {
+          // paint() below replaces this very button's DOM node before the click finishes
+          // bubbling. Without stopPropagation, the document-level click-away listener sees a
+          // detached e.target, fails its #aspRoot [data-tc-menu] .closest() check, and closes
+          // the popover right back up — on every single day picked, before the repaint is seen.
+          e.stopPropagation()
+          var iso = b.getAttribute('data-cal-pick')
+          if (tcCalField === 'to') {
+            tcState.dateTo = iso
+            if (tcState.dateFrom && tcState.dateFrom > iso) tcState.dateFrom = iso   // keep From <= To
+          } else {
+            tcState.dateFrom = iso
+            if (tcState.dateTo && tcState.dateTo < iso) tcState.dateTo = iso         // keep From <= To
+            if (!tcState.dateTo) tcCalField = 'to'   // a fresh range: line up the other end next
+          }
+          tcDateRefresh(); onPick(); paint()
+        }
+      })
+      pop.querySelector('[data-cal-clear]').onclick = function () {
+        tcState.dateFrom = ''; tcState.dateTo = ''; tcCalField = 'from'
+        tcMenuCloseAll(null); tcDateRefresh(); onPick()
+      }
       pop.querySelector('[data-cal-today]').onclick = function () {
-        var t = new Date(); tcState.customDate = tcIso(t.getFullYear(), t.getMonth(), t.getDate())
+        var t = new Date(), iso = tcIso(t.getFullYear(), t.getMonth(), t.getDate())
+        tcState.dateFrom = iso; tcState.dateTo = iso; tcCalField = 'from'
         tcMenuCloseAll(null); tcDateRefresh(); onPick()
       }
     }
@@ -3206,13 +3295,23 @@
     drawTcRows()
   }
   function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
-  // The exact-date picker (<input type="date">, value "YYYY-MM-DD") → [start, end) of that local calendar day.
-  function tcCustomDateRange(dateStr) {
-    if (!dateStr) return null
-    var d = new Date(dateStr + 'T00:00:00')
-    if (isNaN(d.getTime())) return null
-    var start = d.getTime()
-    return [start, start + 86400000]
+  // From/To ("YYYY-MM-DD" each, either may be blank) → [start, end) spanning every local calendar
+  // day the range covers. A blank end leaves that side open, so "From" alone still filters and
+  // "To" alone still filters, just as picking only one end on the grid always has.
+  function tcCustomDateRange(from, to) {
+    if (!from && !to) return null
+    var start = -Infinity, end = Infinity
+    if (from) {
+      var df = new Date(from + 'T00:00:00')
+      if (isNaN(df.getTime())) return null
+      start = df.getTime()
+    }
+    if (to) {
+      var dt = new Date(to + 'T00:00:00')
+      if (isNaN(dt.getTime())) return null
+      end = dt.getTime() + 86400000
+    }
+    return [start, end]
   }
   var TC_PAGE = 20
   /** The test cases the toolbar's filters leave visible. Both views read from this one list, so
@@ -3228,7 +3327,7 @@
   }
   function tcFiltered() {
     var q = tcState.q.trim().toLowerCase()
-    var customRange = tcCustomDateRange(tcState.customDate)
+    var customRange = tcCustomDateRange(tcState.dateFrom, tcState.dateTo)
     // "Search test cases or groups" is what the box promises, so a group name has to match its
     // whole section. Without this, typing a group's name returned nothing at all.
     var groupHit = q ? tcGroupMatches(q) : null
@@ -3356,17 +3455,27 @@
         b.disabled = false; b.innerHTML = was
       }
     }
+    /** The value every picked row already shares, or `fallback` when they do not all agree —
+     *  a bulk modal opens on what is ALREADY true (here, “tttt” when both selected test cases
+     *  are already in it) rather than defaulting blind, but still gives up cleanly on a mixed
+     *  selection rather than guessing which one to show. */
+    var tcCommonValue = function (get, fallback) {
+      var first = get(picked[0])
+      return picked.every(function (t) { return get(t) === first }) ? first : fallback
+    }
     host.querySelector('[data-sel-move]').onclick = function () {
       openForm({
         title: 'Move ' + plural(picked.length, 'test case') + ' to a group', okLabel: 'Move',
-        fields: [{ key: 'group_id', label: 'Group', type: 'dd', value: '', options: [{ value: '', label: 'Ungrouped' }].concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } })) }],
+        fields: [{ key: 'group_id', label: 'Group', type: 'dd', value: tcCommonValue(function (t) { return t.groupId || '' }, ''),
+          options: [{ value: '', label: 'Ungrouped' }].concat(cur.groups.map(function (g) { return { value: g.id, label: g.name } })) }],
         submit: function (v) { return bulk('moved', function (t) { return moveTestCase(t, v.group_id) }) },
       })
     }
     host.querySelector('[data-sel-status]').onclick = function () {
       openForm({
         title: 'Change status of ' + plural(picked.length, 'test case'), okLabel: 'Change status',
-        fields: [{ key: 'status', label: 'Status', type: 'dd', value: 'active', options: [{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }, { value: 'archived', label: 'Archived' }] }],
+        fields: [{ key: 'status', label: 'Status', type: 'dd', value: tcCommonValue(function (t) { return t.status }, 'active'),
+          options: [{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }, { value: 'archived', label: 'Archived' }] }],
         submit: function (v) {
           return bulk('updated', function (t) { return api('PATCH', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/test-cases/' + encodeURIComponent(t.id), { status: v.status }) })
         },
@@ -3377,7 +3486,7 @@
         title: 'Change category of ' + plural(picked.length, 'test case'), okLabel: 'Change category',
         // Built from CATEGORY, the same source the chips and the filter read, so the three
         // cannot offer different sets. 'All categories' is a filter, never a value to set.
-        fields: [{ key: 'category', label: 'Category', type: 'dd', value: picked[0].category || 'functional',
+        fields: [{ key: 'category', label: 'Category', type: 'dd', value: tcCommonValue(function (t) { return t.category || 'functional' }, 'functional'),
           options: Object.keys(CATEGORY).map(function (k) { return { value: k, label: CATEGORY[k] } }) }],
         submit: function (v) {
           return bulk('updated', function (t) { return api('PATCH', '/api/autosim-projects/' + encodeURIComponent(cur.project.id) + '/test-cases/' + encodeURIComponent(t.id), { category: v.category }) })
@@ -3443,14 +3552,17 @@
         '<button type="button" class="tc-gbtn tc-run" data-tc-run="' + esc(g.key) + '"' +
         ' title="Run every test case in ' + esc(g.name) + '">' + mbSvg(IC.play, 12) + 'Run Group</button>' +
         // Rename and delete move into the overflow menu rather than disappearing: Ungrouped is not
-        // a real group, so it gets no menu at all.
+        // a real group, so it gets no menu at all. A section WITHOUT one still reserves its exact
+        // width, though: this bar is right-aligned as one cluster, so a missing ⋮ does not just
+        // leave a gap — it shifts Add Test case and Run Group to a different x than every section
+        // that has one, and the row of sections stops lining up with itself.
         (g.id
           ? '<div class="tc-menu" data-tc-menu><button type="button" class="asp-ibtn tc-menu-btn" aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More actions for group ' + esc(g.name) + '">' + mbSvg(IC.dots, 16) + '</button>' +
             '<div class="tc-menu-pop" role="menu" hidden>' +
             '<button type="button" role="menuitem" data-gedit="' + esc(g.id) + '">' + mbSvg(IC.pencil, 14) + 'Rename group</button>' +
             '<button type="button" role="menuitem" class="is-bad" data-gdel="' + esc(g.id) + '">' + mbSvg(IC.trash, 14) + 'Delete group</button>' +
             '</div></div>'
-          : '') +
+          : '<span class="tc-group-spacer" aria-hidden="true"></span>') +
         '</div></div>' +
         (open ? tcTableHtml(shown, false) +
           (g.rows.length > shown.length
@@ -3532,13 +3644,19 @@
   }
   function tcTableHtml(rows, showGroup) {
     var allOn = rows.length > 0 && rows.every(function (t) { return tcSel[t.id] })
+    // Percentage of the table's own width, not of its content: a group with a one-word test
+    // case name must size its "Test case & ID" column the same as a group with a long one, or
+    // the columns stop lining up the moment two group tables disagree on what their widest cell is.
+    var W = showGroup
+      ? { name: 22, url: 18, group: 9, cred: 13, status: 8, rate: 14, act: 13 }
+      : { name: 25, url: 21, group: 0, cred: 15, status: 9, rate: 15, act: 12 }
     return '<div class="table-wrap"><table class="tc-table"><thead><tr>' +
       '<th class="tc-ck"><input type="checkbox" aria-label="Select all shown"' + (allOn ? ' checked' : '') +
       ' data-tc-pickall="' + esc(rows.map(function (t) { return t.id }).join(',')) + '"></th>' +
-      '<th>Test case &amp; ID</th><th>Start URL &amp; environment</th>' +
-      (showGroup ? '<th>Group</th>' : '') +
-      '<th>Login credentials</th><th>Status</th><th>AutoSims pass rate</th>' +
-      '<th class="tc-actions-h">Actions / Run</th></tr></thead><tbody>' +
+      '<th style="width:' + W.name + '%">Test case &amp; ID</th><th style="width:' + W.url + '%">Start URL &amp; environment</th>' +
+      (showGroup ? '<th style="width:' + W.group + '%">Group</th>' : '') +
+      '<th style="width:' + W.cred + '%">Login credentials</th><th style="width:' + W.status + '%">Status</th><th style="width:' + W.rate + '%">AutoSims pass rate</th>' +
+      '<th class="tc-actions-h" style="width:' + W.act + '%">Actions / Run</th></tr></thead><tbody>' +
       rows.map(function (t) {
         // Created from an uploaded requirements document (Upload & Extract) → AI badge.
         var ai = t.requirementId ? '<span class="asp-ai" title="Created by AI from an uploaded requirements document">' + ui('spark', 11) + 'AI</span>' : ''
@@ -3593,6 +3711,9 @@
     document.querySelectorAll('#aspRoot .tc-group.menu-open').forEach(function (sec) {
       if (!sec.querySelector('[data-tc-menu].open')) sec.classList.remove('menu-open')
     })
+    document.querySelectorAll('#aspRoot .table-wrap.menu-open').forEach(function (tw) {
+      if (!tw.querySelector('[data-tc-menu].open')) tw.classList.remove('menu-open')
+    })
   }
   document.addEventListener('click', function (e) {
     if (!e.target.closest || !e.target.closest('#aspRoot [data-tc-menu]')) tcMenuCloseAll(null)
@@ -3613,6 +3734,18 @@
         // cut off — the whole menu on a collapsed group, the lower half on the last row.
         // Let the section overflow only while one of its menus is open.
         var sec = m.closest && m.closest('.tc-group'); if (sec) sec.classList.toggle('menu-open', open)
+        // A row's menu also sits inside .table-wrap itself, which clips independently of the
+        // section around it (its own box ends right at the table's edge, not the section's) —
+        // give it the same temporary escape.
+        var tw = m.closest && m.closest('.table-wrap'); if (tw) tw.classList.toggle('menu-open', open)
+        // Both of those only stop the ANCESTORS from clipping; the popup can still run past the
+        // browser viewport itself (table-wrap/tc-group can grow as tall as the content needs —
+        // the viewport cannot). Flip it upward when there is nowhere to go down: measured against
+        // the viewport, at open time, not guessed from the row's position on the page.
+        if (open) {
+          var r = btn.getBoundingClientRect(), fits = window.innerHeight - r.bottom >= pop.offsetHeight + 8
+          pop.classList.toggle('drop-up', !fits)
+        }
       }
       m.onkeydown = function (e) { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); tcMenuCloseAll(null); btn.focus() } }
       pop.querySelectorAll('[role=menuitem]').forEach(function (i) { i.addEventListener('click', function () { tcMenuCloseAll(null) }) })
