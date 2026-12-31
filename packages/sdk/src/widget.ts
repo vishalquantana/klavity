@@ -1,7 +1,7 @@
 // packages/sdk/src/widget.ts
 import { injectSimStyles } from "@klavity/core/sim"
-import { safeToPng, safeToPngWithScale, safeToPngWithQuality, safeToPngFullPage, safeToPngFullPageWithQuality, safeToPngViewport, hasUncapturableEmbeds, fullPageCaptureSize, SIMS_CAPTURE_TIMEOUT_MS } from "./capture"
-import { buildModal, installRegionDrag, isEditableTarget, isLinkTarget, walkRunsInThisTab, type ModalController, type PickedTarget, type CaptureQuality, type ShotCapture } from "@klavity/core/modal"
+import { safeToPng, safeToPngWithScale, safeToPngWithQuality, safeToPngFullPage, safeToPngFullPageWithQuality, safeToPngViewport, hasUncapturableEmbeds, fullPageCaptureSize, SIMS_CAPTURE_TIMEOUT_MS, setFontProxy } from "./capture"
+import { buildModal, installRegionDrag, isEditableTarget, isLinkTarget, isInTransientPopup, TRANSIENT_POPUP_SELECTOR, walkRunsInThisTab, type ModalController, type PickedTarget, type CaptureQuality, type ShotCapture } from "@klavity/core/modal"
 import { safeRemove } from "@klavity/core"
 import { splitForLargeUpload, offloadLargeFiles, fetchTransport, LargeUploadError } from "@klavity/core/large-upload"
 import { cropDataUrl, cumulativeScrollForRect, type Rect } from "@klavity/core/crop"
@@ -64,21 +64,11 @@ const notKlavityChrome = (n: Node): boolean => {
 // maps OUTSIDE the capture (content deep inside a scrolled inner-scroller the DOM render clipped away), the
 // crop is flagged degenerate → suggestSharp so the composer steers the reporter to the pixel-perfect Screen
 // (getDisplayMedia) capture instead of seeding a blank crop.
-export async function captureRegionCrop(rect: Rect, opts?: { forceSnap?: boolean }): Promise<{ dataUrl: string; quality: CaptureQuality; suggestSharp: boolean }> {
-  // KLA-621: PREFER the pixel-perfect Snap frame as the crop source. The DOM render (modern-screenshot) comes
-  // back BLANK/WHITE for canvas + WebGL + cross-origin iframes (PX4 GIS map, canvas charts, embedded frames),
-  // so a region/element crop over that content is useless. We reach for the Snap frame when:
-  //   • forceSnap (the right-click-DRAG path — the founder's #1 use case): ALWAYS take a Snap and crop it to
-  //     the dragged rect. Reuse a live session stream silently (no re-prompt), else establish it with ONE
-  //     getDisplayMedia prompt chained to the drag gesture. It must NEVER re-open the picker for a full page,
-  //     and NEVER hand back a blank DOM render — the crop rect is ALWAYS applied.
-  //   • a share stream is already live this session (reuse it silently), OR
-  //   • the selection provably overlaps uncapturable content (canvas/WebGL/cross-origin iframe).
-  // Otherwise (e.g. the composer Region button on an ordinary page with no stream) the quiet DOM render is
-  // used so we don't surprise the reporter with an unasked-for share prompt. Snap crop → device-pixel accurate
-  // via the frame's real scale.
-  const preferSnap = !!activeSharedStream() || (sharpCaptureSupported() && (!!opts?.forceSnap || selectionNeedsSharp(rect)))
-  if (preferSnap) {
+export async function captureRegionCrop(rect: Rect): Promise<{ dataUrl: string; quality: CaptureQuality; suggestSharp: boolean }> {
+  // KLA-621: crop a pixel-perfect frame when the reporter already shares this tab (after "Retake sharp").
+  // KD-3151: never START a share from here. Canvas, maps and cross-origin frames can be missing from the page
+  // render, so a selection over them carries suggestSharp and the composer offers the exact shot instead.
+  if (activeSharedStream()) {
     const snap = await snapCropForRect(rect)
     if (snap) return { dataUrl: snap, quality: "real-pixel", suggestSharp: false }
     // Snap unavailable/declined → fall through to the DOM render (still better than nothing).
@@ -95,7 +85,7 @@ export async function captureRegionCrop(rect: Rect, opts?: { forceSnap?: boolean
     degenerate = true
     cropped = await cropDataUrl(dataUrl, rect, scrollX, scrollY, scale)
   }
-  const suggestSharp = (!!(blank || partial || degenerate) || hasUncapturableEmbeds()) && sharpCaptureSupported()
+  const suggestSharp = (!!(blank || partial || degenerate) || selectionNeedsSharp(rect)) && sharpCaptureSupported()
   return { dataUrl: cropped, quality, suggestSharp }
 }
 const TOKEN_KEY = "klavity_widget_token"
@@ -579,9 +569,6 @@ export async function acquireDisplayStream(): Promise<MediaStream> {
   })
   _sharedDisplayStream = stream
   _shareBarSettled = watchShareBarSettle()   // KD-3088: the first grab waits for Chrome's sharing bar to settle
-  // snap-share-hint: the reporter just granted a screen-share — remember it so the "click Allow" hover hint on
-  // the FAB stops showing (they know the flow now). Best-effort; private mode / disabled storage is fine.
-  try { localStorage.setItem("klavity_share_ok", "1") } catch { /* noop */ }
   // If the reporter stops sharing from the browser bar, drop our handle so the next capture re-prompts.
   try { stream.getVideoTracks().forEach((t) => t.addEventListener("ended", () => releaseSharedDisplayStream())) } catch { /* noop */ }
   return stream
@@ -822,6 +809,7 @@ export function buildPagesTrail(shots: EvidenceShot[]): string {
 async function mount() {
   const cfg = parseScriptConfig(currentScript())
   if (!cfg.projectId || !cfg.backendUrl) return
+  setFontProxy(cfg.backendUrl)
 
   // G3: start full-fidelity capture — console + fetch/XHR (core) + PerformanceObserver (longtask/paint/resource).
   installCaptureContext(_buffers)
@@ -1419,7 +1407,7 @@ async function mount() {
   // submit and navigate away when the launcher is clicked.
   reportBtn.type = "button"
   reportBtn.className = "kl-launcher-btn"
-  reportBtn.title = "Klavity is active on this page — right-click anywhere or click here to report"
+  reportBtn.title = "Klavity is active on this page — right-click anywhere or click here to report (Alt+Shift+K snaps the screen as it is, open menus and tooltips included)"
   // ── Active/monitoring indicator: a small green status light INSIDE the pill (like a chat "online"
   // dot), immediately left of the bug icon. It deliberately does NOT sit in the top-right corner and
   // does NOT pulse forever — that reads as an unread-notification badge and competed with the real
@@ -1633,7 +1621,7 @@ async function mount() {
       // it, the submit payload carries attachConsole:true and onSubmit includes the captured console logs.
       consoleAttachToggle: true,
       // KD-3151: opening a report never asks to share the tab (this ends KLA-587's on-open share prompt). The
-      // first shot is the rendered viewport; Snap stays one click away for exact pixels, and only then prompts.
+      // first shot is the rendered viewport, and so is Snap. Only "Retake sharp" / "Share tab" prompt, for exact pixels.
       screenCaptureDefault: false,
       // JTBD 1.9: report the capture-quality tag so the composer badges the thumbnail — 'rendered' on the
       // html-to-image path, 'wireframe' when it fell back to the fetch-free painter. Degraded shots get the
@@ -1836,13 +1824,19 @@ async function mount() {
       // KLA-555 (walkthrough mode): thread the composer's onPhase signal into the recorder so it can
       // minimize the composer while recording is ACTIVE and restore it on consent/preview.
       // Opted-in embeds (data-record-mode="window") record in the Klavity recorder WINDOW (record-bridge.ts) so it
-      // survives full page loads; the in-page recordMe() overlay is the fallback when the popup is blocked.
+      // survives full page loads. The camera/mic choice is still asked on the page (recordMe → handOff); the in-page
+      // recorder is the fallback when the popup is blocked.
       // Every other embed uses recordMe() exactly as before.
       onRecord: composerRecord ? ((onPhase?: (phase: 'consent' | 'recording' | 'preview') => void, recOpts?: { purpose?: 'multi' }) => {
         if (!recBridge) return recordMe({ onPhase })
+        // Same camera/mic screen as everywhere else, on the page; the window then only records.
+        if (recordingSupported()) return recordMe({
+          onPhase,
+          consentTip: 'In the next dialog pick <b>the tab you are reporting on</b>. The recording carries on while you move between pages.',
+          handOff: (choice) => recBridge.start(onPhase, recOpts?.purpose, choice),
+        })
         const viaWindow = recBridge.start(onPhase, recOpts?.purpose)
         if (viaWindow) return viaWindow
-        if (recordingSupported()) return recordMe({ onPhase })
         evBanner("Allow pop-ups for this site to use Record me.")
         return Promise.resolve(null)
       }) : undefined,
@@ -2132,7 +2126,32 @@ async function mount() {
   // G5: expose openReport through the module-level ref so window.Klavity.open() works. KLA-412: a bug
   // report starts (or continues) a multi-page evidence session; feature requests stay single-page.
   _openReport = (type = "bug") => { if (type === "feature") openReport("feature"); else void startBugReport() }
-  reportBtn.onclick = () => void startBugReport()
+  // ── KD-3220: LEFT-click on the launcher while a dropdown / menu is open ──
+  // Clicking the FAB is a click OUTSIDE the page's dropdown, so its click-outside / focus-outside handler closes it
+  // before the composer's capture runs. Two layers:
+  //  1. Hover pre-shot: the pointer reaches the FAB before the click, while the dropdown is still open — if one is
+  //     open then, render the viewport right away and use that shot when the click lands.
+  //  2. Shield: keep the FAB's press out of the page (stop propagation of the press/click events, and don't let the
+  //     mousedown move focus), so libraries that close on document mousedown/click or on focusout leave it open.
+  //     Libraries that listen in the capture phase still close it; layer 1 covers those.
+  let hoverShot: { shot: Promise<PreShot | null>; at: number } | null = null
+  reportBtn.addEventListener("pointerenter", () => {
+    hoverShot = pageHasOpenPopup(null) ? { shot: startPreShot(), at: Date.now() } : null
+  })
+  const shieldFromPage = (e: Event) => { const b = (e as MouseEvent).button; if (b === undefined || b === 0) e.stopPropagation() }
+  for (const t of ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend", "click"]) reportBtn.addEventListener(t, shieldFromPage)
+  reportBtn.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return
+    e.preventDefault() // keep focus on the page: focus-outside handlers (Radix, Headless UI) would close the dropdown
+    try { dismissMenuNow() } catch { /* our own right-click menu's outside-mousedown listener no longer sees this press */ }
+  })
+  reportBtn.onclick = () => {
+    const fresh = hoverShot && Date.now() - hoverShot.at < 10_000 ? hoverShot.shot : null
+    hoverShot = null
+    const shot = fresh ?? (pageHasOpenPopup(null) ? startPreShot() : null)
+    if (shot) void shot.then((s) => (s ? reportWithShot(s) : void startBugReport()))
+    else void startBugReport()
+  }
   reportDock.appendChild(reportBtn)
 
   // Right-click anywhere → a small Klavity menu (mirrors the extension's context menu and the
@@ -2160,7 +2179,44 @@ async function mount() {
   // the cursor is positioned over the menu itself. In that case region-drag's isOwnTarget guard
   // returns true and skips onRightDown, so the old menu would linger behind the drag overlay.
   // This capture-phase listener fires before all bubble-phase handlers and before isOwnTarget runs.
-  document.addEventListener("mousedown", (e) => { if (e.button === 2) { try { dismissMenuNow() } catch { /* keep the gesture alive even if a polluted page throws on teardown */ } } }, true)
+  document.addEventListener("mousedown", (e) => { if (e.button === 2) { lastRightTarget = e.target; try { dismissMenuNow() } catch { /* keep the gesture alive even if a polluted page throws on teardown */ } } }, true)
+
+  // ── KD-3220: snapshot an OPEN dropdown / menu / tooltip ──
+  // The default report screenshot is taken AFTER the composer opens. By then the reporter has clicked "Report a
+  // Bug" in our menu — a click OUTSIDE the page's dropdown, so its click-outside handler has closed it — and moved
+  // the mouse off the hovered element, so its tooltip is gone. When the page shows one of these at the moment of
+  // the right-click, render the viewport RIGHT THEN (while it is still open) and hand that shot to the composer.
+  // Ordinary right-clicks (nothing open) keep the existing capture-on-open path, at no extra cost.
+  let lastRightTarget: EventTarget | null = null
+  type PreShot = { dataUrl: string; quality: "rendered" | "wireframe"; suggestSharp: boolean }
+  function popupVisible(el: Element): boolean {
+    const r = el.getBoundingClientRect()
+    if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) return false
+    const cs = getComputedStyle(el)
+    return cs.display !== "none" && cs.visibility !== "hidden" && Number(cs.opacity || "1") > 0.05
+  }
+  function pageHasOpenPopup(target: EventTarget | null): boolean {
+    try {
+      if (isInTransientPopup(target)) return true
+      const found = document.querySelectorAll(TRANSIENT_POPUP_SELECTOR)
+      for (let i = 0; i < found.length && i < 300; i++) if (popupVisible(found[i])) return true
+    } catch { /* never let detection break the menu */ }
+    return false
+  }
+  function startPreShot(): Promise<PreShot | null> {
+    return safeToPngViewport({ filter: notKlavityChrome })
+      .then((r) => { const s = withSharpSuggestion(r); return s.dataUrl ? { dataUrl: s.dataUrl, quality: s.quality, suggestSharp: s.suggestSharp } : null })
+      .catch(() => null)
+  }
+  // Open the composer with an already-taken shot: straight into an open composer (as the active shot), otherwise
+  // (re)open it seeded with the shot — the same two paths the right-click-drag region shot uses.
+  function reportWithShot(s: PreShot) {
+    const capture: ShotCapture = { kind: "viewport" }
+    if (composer && (composer.shadowRoot.host as HTMLElement | null)?.isConnected) {
+      try { composer.addCapturedShot(s.dataUrl, s.quality, { pageUrl: location.href, pagePath: location.pathname }, s.suggestSharp, capture); return } catch { /* fall through to (re)open */ }
+    }
+    void startBugReport({ initialShot: s.dataUrl, initialShotQuality: s.quality, initialShotSuggestSharp: s.suggestSharp, initialShotCapture: capture })
+  }
   // Scoped keyframes for the magical context menu (entrance spring, item stagger, shimmer
   // sweep, icon hover wiggle). Injected once into the widget's shadow root.
   function ensureMenuStyle() {
@@ -2183,6 +2239,9 @@ async function mount() {
     setTimeout(() => { t.style.opacity = "0"; setTimeout(() => safeRemove(t), 250) }, 2400)
   }
   function showMenu(x: number, y: number) {
+    // KD-3220: a dropdown / tooltip is open right now → snapshot it before the reporter's next click closes it.
+    const preShot = pageHasOpenPopup(lastRightTarget) ? startPreShot() : null
+    lastRightTarget = null
     closeMenu()
     ensureMenuStyle()
     const menu = document.createElement("div")
@@ -2334,7 +2393,11 @@ async function mount() {
       }
       menu.append(list, confirmBtn)
     }
-    menu.appendChild(card("zap", "Report a Bug", "Snap the page and tell us what broke.", { primary: true, onClick: () => void startBugReport() }))
+    menu.appendChild(card("zap", "Report a Bug", "Snap the page and tell us what broke.", {
+      primary: true,
+      // KD-3220: use the shot taken while the dropdown/tooltip was still open; if it failed, the normal flow.
+      onClick: () => { if (preShot) void preShot.then((s) => (s ? reportWithShot(s) : void startBugReport())); else void startBugReport() },
+    }))
     menu.appendChild(card("lightbulb", "Request a Feature", "Suggest something you'd love to see.", { onClick: () => openReport("feature") }))
     if (needsConnect) {
       menu.appendChild(card("users", "Sims", "Connect to Klavity to use your Sims on this page.", {
@@ -2413,15 +2476,8 @@ async function mount() {
     let shotQuality: "rendered" | "wireframe" | "real-pixel" | undefined
     let shotSuggestSharp = false
     try {
-      // KLA-621 (founder's #1 use case): right-click-DRAG → take a Snap (pixel-perfect getDisplayMedia frame)
-      // and CROP it to the dragged rect — nothing else. forceSnap guarantees this: reuse a live session stream
-      // silently, else ONE getDisplayMedia prompt chained to this mouseup gesture, then crop to the rect. It
-      // NEVER re-opens the picker for a full page and NEVER hands back a blank DOM render — the crop rect is
-      // always applied, so the canvas GIS map / cross-origin iframes come through as REAL pixels. Only a
-      // declined/unsupported share falls back to the DOM-render crop (which carries the steer-to-Snap nudge if
-      // it's blank). The drag rect itself already painted live during the gesture (installRegionDrag), so there
-      // is ZERO pre-render before the selection — the capture happens only here, after the rect is chosen.
-      const r = await captureRegionCrop(rect, { forceSnap: true })
+      // Crop to the dragged rect and nothing else. KD-3151: no share prompt (see captureRegionCrop).
+      const r = await captureRegionCrop(rect)
       shot = r.dataUrl
       shotQuality = r.quality
       shotSuggestSharp = r.suggestSharp
@@ -2472,6 +2528,7 @@ async function mount() {
       if (onOwnUi(e)) return
       // Keyboard contextmenu (no preceding mousedown) — pressing is false, show menu immediately.
       e.preventDefault()
+      lastRightTarget = e.target
       if (!reportArmed) return
       reportArmed = false
       setTimeout(() => { reportArmed = true }, 400)
@@ -2487,8 +2544,15 @@ async function mount() {
   // is not a click or mousedown, so a page's outside-click dropdown logic never sees it and the dropdown
   // survives. Alt+Shift+S runs the EXACT same entrypoint as clicking the launcher (startBugReport already
   // branches correctly on composer-open/closed/minimized — see #637 above), just without dispatching a click.
+  // KD-3220: Alt+Shift+K is the "Print Screen for Klavity" key (Alt+Shift+S kept as an alias). It snaps the viewport
+  // the INSTANT it is pressed — a key press moves no mouse and clicks nothing, so a hovered tooltip or an open
+  // dropdown is still on screen — then opens the composer with that shot (or adds it to an open composer). Matched
+  // on e.code as well as e.key: on macOS Option+Shift+K types "" (e.key), but e.code is still "KeyK".
+  let hotkeyBusy = false
+  const isReportHotkey = (e: KeyboardEvent) => e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey
+    && (e.code === "KeyK" || e.code === "KeyS" || e.key === "k" || e.key === "K" || e.key === "s" || e.key === "S")
   document.addEventListener("keydown", (e) => {
-    if (!(e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && (e.key === "s" || e.key === "S"))) return
+    if (!isReportHotkey(e)) return
     // This listener is never torn down (the widget has no unmount), so if `mount()` ever ran more than once
     // on the same page (e.g. the embed script got included twice), every past instance's listener is still
     // live. Only the instance whose OWN launcher host is still attached may act — a stale instance reacting
@@ -2501,7 +2565,13 @@ async function mount() {
     // no browser inserts a character into a text field while Alt is held, so Alt+Shift+S can never "steal" a
     // real keystroke the way plain 's' could.
     e.preventDefault()
-    void startBugReport()
+    if (e.repeat || hotkeyBusy) return   // holding the keys down must not stack captures
+    hotkeyBusy = true
+    // Render NOW, before anything (the composer opening, its focus grab) can close the page's popup.
+    void startPreShot()
+      .then((s) => (s ? reportWithShot(s) : void startBugReport()))
+      .catch(() => void startBugReport())
+      .finally(() => { hotkeyBusy = false })
   }, true)
 
   const banner = (text: string) => {

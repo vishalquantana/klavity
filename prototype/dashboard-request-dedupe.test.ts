@@ -47,8 +47,8 @@ const SRC = {
   dashLiveTick: extractFn(HTML, "function dashLiveTick("),
 }
 expect(HTML).toContain("const _dashInflight = new Map()")
-expect(HTML).toContain("let _dashSeq = 0\nlet _dashAppliedSeq = 0")
-expect(HTML).toContain("const DASH_MIN_REFRESH_GAP_MS = 10000\nlet _dashLastAppliedRequestAt = 0")
+expect(HTML).toContain(SRC.seqDecl)
+expect(HTML).toContain(SRC.freshDecl)
 
 type Pending = { url: string; resolve: (status: number, body: any) => void; reject: (e?: any) => void }
 
@@ -125,11 +125,12 @@ function build(opts: { search?: string; stored?: string | null; state?: any; uid
   `
   const names = ["__initialState", "fetchWithTimeout", "kbar", "location", "localStorage", "history", "render", "swrRead", "swrWrite",
     "mergeLocalEdits", "maybeOpenDeepLinkTicket", "renderRegressionBanner", "dashLiveBusy", "renderTriage", "document", "loadViewData",
-    "mountReportWidget", "schedulePrefetch", "clearStuckSkeletons", "safeRender", "renderSwitcher", "$", "setTimeout", "Date", "sessionStorage", "swrInvalidate"]
+    "mountReportWidget", "schedulePrefetch", "clearStuckSkeletons", "safeRender", "renderSwitcher", "$", "setTimeout", "Date", "sessionStorage", "swrInvalidate",
+    "carryClientOnlyState", "mergeLocalSimEdits"]
   const vals = [opts.state ?? null, fetchWithTimeout, kbar, loc, localStorage, history,
     (...a: any[]) => { rendered.push(a) }, () => null, (k: string) => { written.push(k) },
     (d: any) => d, () => { boot.deepLink++ }, () => undefined, () => false, () => {}, docStub, () => { boot.loadViewData++ },
-    () => { boot.mountReportWidget++ }, () => { boot.schedulePrefetch++ }, () => {}, (_l: string, fn: () => void) => fn(), () => {}, (_k: string) => lead, (fn: () => void) => { fn(); return 0 }, { now: () => clock.t }, sessionStore, (k: string) => { invalidated.push(k) }]
+    () => { boot.mountReportWidget++ }, () => { boot.schedulePrefetch++ }, () => {}, (_l: string, fn: () => void) => fn(), () => {}, (_k: string) => lead, (fn: () => void) => { fn(); return 0 }, { now: () => clock.t }, sessionStore, (k: string) => { invalidated.push(k) }, () => {}, (d: any) => d]
   const api = new Function(...names, body)(...vals)
   if (opts.confirmed) api.setConfirmed(true)
   loc.reload = () => { loc.reloaded = (loc.reloaded || 0) + 1 }
@@ -172,7 +173,7 @@ test("the skip check runs BEFORE kbar.start() (and before the sequence stamp) (s
   const skip = f.indexOf("isPoll === true && (_dashInflight.has(reqUrl) || dashFreshEnough())")
   expect(skip).toBeGreaterThan(-1)
   expect(skip).toBeLessThan(f.indexOf("const seq = ++_dashSeq"))
-  expect(skip).toBeLessThan(f.indexOf("\n  kbar.start()\n"))
+  expect(skip).toBeLessThan(f.search(/\n\s*kbar\.start\(\)\n/))
 })
 
 // ── registry lifecycle ──────────────────────────────────────────────────────────────────────────────
@@ -266,7 +267,7 @@ test("mutation call sites are unchanged: refreshAll() / load() are still called 
   expect(HTML).toMatch(/refreshAll\(\)\s+\/\/ triage count \+ checklist tick update/)   // test-report submit
   expect(HTML).toMatch(/Re-fetch dashboard data so the overview count[^\n]*\n\s*refreshAll\(\)/)           // New Ticket
   expect(HTML).toContain('if (typeof load === "function") await load()')   // setPlan
-  expect(HTML).toContain("if(simAdded){ simAdded=false; load(); }")      // Sim added
+  expect(HTML).toContain("if (simAdded) { simAdded = false; load();")      // Sim added
 })
 
 // ── independence of keys ────────────────────────────────────────────────────────────────────────────
@@ -542,11 +543,36 @@ test("ordering: a mutation-triggered load() (setPlan / Sim-added) beats an older
 
 test("KLA-764 pin preserved WITH per-attempt sequencing: stamp sits inside the retry loop's try, before the fetch", () => {
   const fi = SRC.load.indexOf("for (let attempt = 0; attempt < 3; attempt++)")
-  const region = SRC.load.slice(fi, fi + 1600)
-  expect(region.indexOf("stamp(); const r = await fetchWithTimeout(dashUrl)")).toBeGreaterThan(region.indexOf("try {"))
+  const region = SRC.load.slice(fi, fi + 1800)
+  expect(region.indexOf("stamp(); const sent = early && early.res; early = null")).toBeGreaterThan(region.indexOf("try {"))
+  expect(region.indexOf("await fetchWithTimeout(dashUrl)")).toBeGreaterThan(region.indexOf("stamp(); const sent"))
   expect(region).toContain("catch (e) { data = null }")
   expect(HTML.slice(HTML.indexOf("async function load("), HTML.indexOf("function mountReportWidget")).split("stamp()").length - 1).toBe(2)
 })
+
+// ── KD-3192: the request the <head> already sent ──────────────────────────────────────────────────────────
+async function withEarly(take: (url: string) => any, run: () => Promise<void>) {
+  ;(globalThis as any).dashTakeEarly = take
+  try { await run() } finally { delete (globalThis as any).dashTakeEarly }
+}
+test("KD-3192: load() uses the early response and sends no second request", () => withEarly(
+  (url) => (expect(url).toBe(URL_A), { url, at: 999_000, res: Promise.resolve({ status: 200, ok: true, json: async () => GOOD(A) }) }),
+  async () => {
+    const h = build({ search: `?project=${A}` })
+    await h.load()
+    expect(h.calls).toEqual([])
+    expect(h.getState().active.id).toBe(A)
+    expect(h.freshAt()).toBe(999_000)   // freshness counts from when the request was really sent
+  }))
+test("KD-3192: a failed early request falls back to the normal retry", () => withEarly(
+  () => ({ url: URL_A, at: 999_000, res: Promise.reject(new Error("offline")) }),
+  async () => {
+    const h = build({ search: `?project=${A}` })
+    const p = h.load(); await tick()
+    expect(h.calls).toEqual([URL_A])
+    h.pending[0].resolve(200, GOOD(A)); await p
+    expect(h.getState().active.id).toBe(A)
+  }))
 
 // ══ Step 4: minimum background-refresh gap (10s) ═══════════════════════════════════════════════════════════
 const BASE = 1_000_000

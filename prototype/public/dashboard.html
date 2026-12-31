@@ -3,6 +3,24 @@
 
 <head>
   <script src="/project-history.js"></script>
+  <!-- KD-3192: ask for the dashboard data NOW. load() runs at the end of this ~2 MB page, so its request used to wait for all of it to be
+       parsed first. load() picks this response up through dashTakeEarly(), and only when it would have requested the exact same URL
+       (same project rule as dashTargetProjId()); otherwise it fetches as before. Not on Back/Forward: project-history.js may be leaving
+       this page for another project, and this response would set the klav_proj cookie to the wrong one. -->
+  <script>(function () {
+    try {
+      var nav = performance.getEntriesByType("navigation")[0];
+      if (nav && nav.type === "back_forward") return;
+      var boot = document.querySelector('meta[name="klav-boot-ticket"]');
+      var uid = /(?:^|;\s*)klav_uid=([0-9a-f]{32})(?:;|$)/.exec(document.cookie || "");
+      var pid = new URLSearchParams(location.search).get("project") || (boot && boot.getAttribute("data-project")) || localStorage.getItem("klav:dash:last:" + (uid ? uid[1] : ""));
+      var url = "/api/dashboard" + (pid ? "?project=" + encodeURIComponent(pid) : "");
+      var ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort() }, 15000);
+      var res = fetch(url, { signal: ctrl.signal }).finally(function () { clearTimeout(t) });
+      res.catch(function () { });   // load() handles the failure (it retries); never an unhandled rejection
+      window.__klavEarlyDash = { url: url, at: Date.now(), res: res };
+    } catch (e) { }
+  })()</script>
   <script src="/autosim-clarify.js"></script>
   <script type="text/javascript">
     (function (c, l, a, r, i, t, y) {
@@ -2479,7 +2497,7 @@
     }
 
     #drBg .modal {
-      max-width: 660px;
+      max-width: 1040px;
       max-height: 88vh;
       display: flex;
       flex-direction: column
@@ -2518,6 +2536,18 @@
       gap: 8px;
       margin-bottom: 20px
     }
+
+
+    /* KD-3339: split view - Objective / summary on the left, the journey + editable steps on the right */
+    #drBg .dr-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:22px;align-items:start}
+    #drBg .dr-col-obj{position:sticky;top:0}
+    #drBg .dr-col-steps{min-width:0}
+    #drBg .dr-journey-steps:not(:empty),#drBg .dr-steps:not(:empty){margin-bottom:16px}
+    #drBg .dr-journey-steps:not(:empty)::before,#drBg .dr-steps:not(:empty)::before{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:8px}
+    #drBg .dr-journey-steps:not(:empty)::before{content:"Recorded journey steps"}
+    #drBg .dr-steps:not(:empty)::before{content:"Steps to review"}
+    #drBg .dr-journey-steps:not(:empty){border:1px solid var(--line);border-radius:8px;padding:10px}
+    @media(max-width:800px){#drBg .dr-split{grid-template-columns:minmax(0,1fr)}#drBg .dr-col-obj{position:static}}
 
     .dr-step {
       display: flex;
@@ -13790,7 +13820,7 @@
 
     .tkt-rec-video {
       width: 100%;
-      max-height: 600px;
+      max-height: min(600px, 70vh);
       object-fit: contain;
       border-radius: 10px;
       background: #000;
@@ -21871,6 +21901,13 @@
       } catch (e) { }
     }
 
+    // KD-3192: the /api/dashboard request the <head> already sent, if it is the one load() needs. Handed out once.
+    function dashTakeEarly(url) {
+      const early = window.__klavEarlyDash
+      window.__klavEarlyDash = null
+      return early && early.url === url ? early : null
+    }
+
     async function load() {
       // SWR step 1 — instant paint: render the last-cached payload for the target project
       // before the network round-trip. (Only on the first paint; never clobber live state.)
@@ -21894,7 +21931,8 @@
         const pid = dashTargetProjId()
         const dashUrl = "/api/dashboard" + (pid ? "?project=" + encodeURIComponent(pid) : "")
         reqUrl = dashUrl; inflight = dashInflightEnter(dashUrl)   // registered for the whole retry sequence
-        const stamp = () => { reqSeq = ++_dashSeq; reqAt = Date.now() }   // per ACTUAL HTTP attempt (retries + fallback)
+        let early = typeof dashTakeEarly === "function" ? dashTakeEarly(dashUrl) : null   // KD-3192: first attempt only
+        const stamp = () => { reqSeq = ++_dashSeq; reqAt = early ? early.at : Date.now() }   // per ACTUAL HTTP attempt (retries + fallback)
         // KLA-764: a transient network blip or a racey empty payload used to overwrite good state and
         // blank the project switcher to "—" (only browser-Back — via bfcache — could recover it). Retry
         // a hard failure a couple of times before giving up so one flaky fetch can't wipe the switcher.
@@ -21903,7 +21941,8 @@
           // abort — the most common transient failure) retries instead of escaping to the outer catch and
           // failing on the first blip. A resolved-but-error response is handled below the same way.
           try {
-            stamp(); const r = await fetchWithTimeout(dashUrl)
+            stamp(); const sent = early && early.res; early = null
+            const r = sent ? await sent : await fetchWithTimeout(dashUrl)
             if (r.status === 401) { location.href = "/login"; redirected = true; break }
             data = await r.json().catch(() => null)
             // KLA-829: recover from ANY errored project hint — stale/inaccessible id, dead bookmark, or an
@@ -30498,6 +30537,14 @@
             } catch { box.remove() }
           }
 
+          // KD-3192: the board lives on the Tickets view, but every full render() rebuilt it while hidden - the biggest single cost of
+          // opening the dashboard. Entering Tickets paints it itself (setView -> renderTicketsView), so off that view it is left alone.
+          function renderBoardIfShown() {
+            if (document.body.getAttribute("data-view") === "tickets") { renderTicketsKanban(); return }
+            const board = $("ticketsKanban")
+            if (board && board.querySelector(".sk")) board.innerHTML = ""   // else the skeleton backstop would call it "Couldn't load"
+          }
+
           // Overview: flat "Recent tickets" list (unchanged behaviour).
           function renderTickets() {
             const tickets = (state.tickets || []).filter(t => t.status !== "new" && t.status !== "dismissed")
@@ -30505,7 +30552,7 @@
             $("ticketCount").textContent = tickets.length ? tickets.length : ""
             if (!tickets.length) {
               $("tickets").innerHTML = emptyState(kicon('bug', { size: 32 }), "No tickets filed yet. When a Sim spots a bug, it lands here with a tracker link.", "")
-              renderTicketsKanban()
+              renderBoardIfShown()
               return
             }
             const wrap = document.createElement("div")
@@ -30540,9 +30587,8 @@
       <span class="go" aria-label="Expand">›</span>`
               renderRowTitle()
 
-              const detailEl = buildTktDetail(t, admin, () => renderRowTitle())
               const rowCopyIcon = rowEl.querySelector(".copy-ai-icon")
-              if (rowCopyIcon) rowCopyIcon.addEventListener("click", ev => { ev.stopPropagation(); copyTicketToAI(ticketId, rowCopyIcon, detailEl) })
+              if (rowCopyIcon) rowCopyIcon.addEventListener("click", ev => { ev.stopPropagation(); copyTicketToAI(ticketId, rowCopyIcon) })
 
               // Clicking a recent ticket opens it in the single-ticket view (Tickets section).
               rowEl.addEventListener("click", (ev) => {
@@ -30562,7 +30608,7 @@
             })
             $("tickets").innerHTML = ""
             $("tickets").appendChild(wrap)
-            renderTicketsKanban()
+            renderBoardIfShown()
           }
 
           // Tickets view: kanban board grouped by status.
@@ -34263,13 +34309,10 @@
                   })
                 }
 
-                // Detail is built for the "Copy to AI" action; the card itself opens the single-ticket view.
-                // KLA-777: after an edit (e.g. a priority change) also re-render the board so an active filter can
-                // evict/re-bucket the card — renderCard() alone only repaints this one card's metadata in place, so a
-                // ticket changed out of the current filter (High→Low while "High priority" is on) would wrongly linger.
-                const detailEl = buildTktDetail(t, admin, () => { renderCard(); renderTicketsKanban(_tktBoardTickets) })
+                // KD-3192: no detail panel is built per card. It was never shown (a card opens the single-ticket view, whose edits
+                // re-render the board) and the icon's "Copy to AI" confirms with a toast, yet it dominated the board's render time.
                 const cardCopyIcon = cardEl.querySelector(".copy-ai-icon")
-                if (cardCopyIcon) cardCopyIcon.addEventListener("click", ev => { ev.stopPropagation(); copyTicketToAI(ticketId, cardCopyIcon, detailEl) })
+                if (cardCopyIcon) cardCopyIcon.addEventListener("click", ev => { ev.stopPropagation(); copyTicketToAI(ticketId, cardCopyIcon) })
                 // #678: no inline assign on cards anymore — the assignee shows READ-ONLY via kbCardMetaHtml's
                 // "→ email" line, and assignment happens in the ticket detail panel (opened on card click).
 
@@ -39850,13 +39893,20 @@
         <button class="mclose" id="drClose" aria-label="Close">&times;</button>
       </div>
       <div class="dr-body" id="drBody">
-        <div class="dr-trail-name" id="drName"></div>
-        <div class="dr-trail-url" id="drUrl"></div>
-        <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the
-          arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then
-          Activate to start scheduling this AutoSim.</p>
-        <div class="dr-journey" id="drJourney" data-testid="trail-journey"></div>
-        <div class="dr-steps" id="drSteps"></div>
+        <div class="dr-split">
+          <div class="dr-col dr-col-obj">
+            <div class="dr-trail-name" id="drName"></div>
+            <div class="dr-trail-url" id="drUrl"></div>
+            <p class="dr-hint">These are the steps AutoSim recorded. Edit any text or URL inline by clicking it, use the
+              arrows to reorder a step, and delete steps that look wrong. Re-verify to re-run the edited flow live, then
+              Activate to start scheduling this AutoSim.</p>
+            <div class="dr-journey" id="drJourney" data-testid="trail-journey" data-steps-target="drJourneySteps"></div>
+          </div>
+          <div class="dr-col dr-col-steps">
+            <div class="dr-journey-steps" id="drJourneySteps" data-testid="trail-journey-steps"></div>
+            <div class="dr-steps" id="drSteps"></div>
+          </div>
+        </div>
       </div>
       <div class="dr-foot">
         <button class="btn btn-indigo" id="drActivate">Activate AutoSim</button>
@@ -40216,7 +40266,7 @@
             }
             async function openDraftReview(trailId) {
               drState.trailId = trailId; var pid = projParam(); var qs = pid ? "?project=" + encodeURIComponent(pid) : ""
-              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""; if ($("drJourney")) $("drJourney").innerHTML = ""
+              $("drName").textContent = "Loading…"; $("drUrl").textContent = ""; $("drSteps").innerHTML = ""; if ($("drJourney")) klavClearJourney($("drJourney"))
               $("drErr").textContent = ""; $("drErr").classList.add("hide")
               $("drVerifyMsg").textContent = ""; $("drVerifyMsg").style.color = ""
               $("drReverify").disabled = false; $("drReverify").innerHTML = "Re-verify"; drVerifying = false
@@ -41454,17 +41504,19 @@
               for (var i = 0; i < 200; i++) {
                 await new Promise(function (res) { setTimeout(res, ntCancelling ? 400 : 2000) })
                 if (myGen !== ntPollGen) return
-                var r; try { r = await fetch("/api/trails/author/" + sessionId + projQ()) } catch (e) { ntFailCount++; if (ntFailCount < 6) { await new Promise(function (res) { setTimeout(res, ntFailCount * 1000) }); continue } break }
+                var ntAsked = Date.now(), r; try { r = await fetch("/api/trails/author/" + sessionId + projQ()) } catch (e) { ntFailCount++; if (ntFailCount < 6) { await new Promise(function (res) { setTimeout(res, ntFailCount * 1000) }); continue } break }
                 if (myGen !== ntPollGen) return
                 if (!r.ok) { if (r.status === 401) { location.href = "/login"; break } ntFailCount++; if (ntFailCount < 6) continue; break }
                 ntFailCount = 0
                 var s = await r.json(); if (myGen !== ntPollGen) return
+                s.askedAt = ntAsked
                 if (s.status !== "running") ntRunningSessionId = null
+                if (s.pauseState) i--   // KD-3099: a paused run must not use up this loop's polls
                 var html = (s.steps || []).map(function (st) { return stepLine(st, sessionId) }).join("")
                 if (s.status === "running") {
                   if (window.klavRunPane) {
                     window.klavRunPane(box, s, ntPaneCtx(s))
-                    if (ntCancelling) { var ntCb0 = document.getElementById("mwRunCancel"); if (ntCb0) { ntCb0.disabled = true; ntCb0.textContent = "Cancelling…" } }
+                    if (ntCancelling) { var ntCb0 = document.getElementById("mwRunCancel"); if (ntCb0) { ntCb0.disabled = true; ntCb0.textContent = "Cancelling…" } var ntPb0 = document.getElementById("mwRunPause"); if (ntPb0) ntPb0.disabled = true }
                     continue
                   }
                   var ntElapsed = s.createdAt ? fmtSec(Math.floor((Date.now() - s.createdAt) / 1000)) : "";

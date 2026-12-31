@@ -120,7 +120,7 @@ test("contacts feed the @mention and assignee pickers", () => {
 })
 
 test("the dashboard payload sends contacts as their own array, not merged into members", () => {
-  expect(SERVER).toContain("const contacts = (await listProjectContacts(projectId))")
+  expect(SERVER).toContain("const contacts = contactRows.map(")
   expect(SERVER).toContain("members, contacts,")
   // the empty-project early return carries the key too, so the client never reads undefined
   expect(SERVER).toContain("members: [], contacts: [],")

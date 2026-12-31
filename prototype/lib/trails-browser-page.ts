@@ -11,6 +11,39 @@ import { visibleErrorTextsInPage } from "./trails-app-error"
 import type { Fingerprint, NetworkMock as TrailNetworkMock, TrailViewport } from "./trails-types"
 import { KREF_SNAPSHOT_CAP } from "./trails-snapshot"
 import { clickWithTransitionFallback, selectOptionAnyWidget, gotoPastRedirect } from "./trails-click"
+// Runs in the browser: a native <select>'s chosen option, or null for anything that is not one.
+export const SELECTED_OPTION = (e: any): { value: string; text: string } | null => {
+  const o = e && e.tagName === "SELECT" ? e.selectedOptions?.[0] : null
+  return o ? { value: String(o.value), text: String(o.text).trim() } : null
+}
+// Runs in the browser. Native date/time inputs ignore typed keystrokes in ISO form (Chrome splits them into mm/dd/yyyy segments), so
+// Puppeteer's type() left Charantra's Meeting/Start/Due Date empty and the submit failed "Due Date is required". Set the value the
+// way React sees it instead (native setter + input/change), after normalising: "04:20 PM" -> "16:20", "2026-12-25 16:20" -> "...T16:20".
+// true = set, false = the input rejected the value, null = not a date/time input (type it as before).
+export const SET_PICKER_VALUE = (el: any, raw: string): boolean | null => {
+  const t = el && el.tagName === "INPUT" ? String(el.type).toLowerCase() : ""
+  if (!["date", "time", "datetime-local", "month", "week"].includes(t)) return null
+  let v = String(raw).trim()
+  const hm = (x: string) => {
+    const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?$/i.exec(x) || /^(\d{1,2}):(\d{2})(?::(\d{2}))?()$/.exec(x)
+    if (!m) return x
+    let h = Number(m[1]) % (m[4] ? 12 : 24); if (m[4] && /p/i.test(m[4])) h += 12
+    return `${String(h).padStart(2, "0")}:${m[2]}${m[3] ? ":" + m[3] : ""}`
+  }
+  if (t === "time") v = hm(v)
+  if (t === "date") v = v.replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, "$1-$2-$3")
+  if (t === "datetime-local") { const m = /^(\d{4}-\d{2}-\d{2})[ T](.+)$/.exec(v); if (m) v = `${m[1]}T${hm(m[2])}` }
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v)
+  el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }))
+  return el.value !== "" && el.value === v
+}
+// Runs in the browser: the value of the <select>'s option whose value or visible text is `want` (value first), else null.
+export const OPTION_VALUE_FOR = (e: any, want: string): string | null => {
+  const opts = Array.from((e && e.options) || []) as any[]
+  const w = String(want).trim().replace(/\s+/g, " ")
+  const o = opts.find((x) => x.value === want) || opts.find((x) => String(x.text).trim().replace(/\s+/g, " ") === w)
+  return o ? String(o.value) : null
+}
 import { SteelPolicyError, assertSteelEndpointAllowed, detectEnvironment, describeProvider, resolveBrowserProvider, localFallbackAllowed } from "./steel-provider"
 export { SteelPolicyError } from "./steel-provider"
 // KLA-786 (dialog-capture): keep at most the last N captured dialogs per page so an alert-spamming page
@@ -221,7 +254,9 @@ export function krefSnapshotBody(): string {
     const cand = isFormControl(el)
       ? labelFor(el) || el.getAttribute("aria-label") || el.getAttribute("placeholder") ||
         el.getAttribute("name") || el.getAttribute("title") || ""
-      : el.getAttribute("aria-label") || (el as HTMLImageElement).alt || (el.textContent || "").trim() ||
+      // A table row's cells are glued together by textContent ("Task 1vamsi investor demo..."): join them with spaces instead.
+      : el.getAttribute("aria-label") || (el as HTMLImageElement).alt ||
+        (el.tagName === "TR" ? Array.from(el.children).map((c) => (c.textContent || "").trim()).filter(Boolean).join(" ") : (el.textContent || "").trim()) ||
         el.getAttribute("name") || el.getAttribute("title") || ""
     return clean(cand.replace(/\s+/g, " ").slice(0, 80))
   }
@@ -281,10 +316,18 @@ export function krefSnapshotBody(): string {
               const optText = clean((sel.selectedOptions?.[0]?.textContent || "").trim().slice(0, 40))
               if (optText) line += ` {selected: "${optText}"}`
             }
-            else if (typeof iv.value === "string" && iv.value.length) line += ` {filled: ${iv.value.length} chars}`
+            else {
+              // A date/time box is often unlabelled (`textbox ""`), so the model could not tell Start Date from Due Date and re-typed
+              // the one it had already filled (Charantra Create Task). Name it by its field, and show date/time values (never secrets).
+              const f = nameOf(child) ? "" : fieldOf(child)
+              if (f) line += ` {field: "${f}"}`
+              if (typeof iv.value === "string" && iv.value.length)
+                line += /^(date|time|datetime-local|month|week)$/i.test(iv.type || "") ? ` {value: "${clean(iv.value.slice(0, 20))}"}` : ` {filled: ${iv.value.length} chars}`
+            }
           }
           if (role === "combobox" || role === "listbox") line += dropdownInfo(child)
-          if (clickable || INTERACTIVE.has(t) || child.getAttribute("role")) {
+          // Headings get a ref too: they are the natural target of a visibility check ("the Task Detail popup is open").
+          if (clickable || INTERACTIVE.has(t) || child.getAttribute("role") || role === "heading") {
             const ref = `e${++n}`
             child.setAttribute("data-kref", ref)
             line += ` [ref=${ref}]`
@@ -377,6 +420,13 @@ export function targetCheckBody(arg: { selector: string; label: string }): Targe
   const el = document.querySelector(arg.selector)
   if (!el) return { ok: true, html: "", candidates: [] }
   if (!want || names(el).includes(want)) return { ok: true, html: "", candidates: [] }
+  // A clickable row / list item is named by one of its cells ("click the task Task 1" -> the <tr> whose cell reads "Task 1"). Its own
+  // text is the whole row, so it never equals the label - accept it when a cell or child inside it carries the label exactly.
+  if (el.matches("tr, [role=row], li, [role=listitem], [role=option]") && Array.from(el.querySelectorAll("*")).some((c) => names(c).includes(want)))
+    return { ok: true, html: "", candidates: [] }
+  // ...or by the row's own snapshot name, which the snapshot cuts at 80 characters: a label that is the start of the row's text is it.
+  if (el.matches("tr, [role=row]") && want.length >= 3 && [Array.from(el.children).map((c) => c.textContent).join(" "), el.textContent].some((t) => norm(t).startsWith(want)))
+    return { ok: true, html: "", candidates: [] }
   // A checkbox/radio has no visible text, so the model names it by role ("checkbox", "1st check box on the page"). That is a
   // correct description of an <input type=checkbox>, not a mismatch (PX4 Pending Actions rejected it 4 times).
   const inType = el.tagName === "INPUT" ? ((el as HTMLInputElement).type || "").toLowerCase() : ""
@@ -803,6 +853,8 @@ const cap = (s: string, c: number) => (s.length > c ? s.slice(0, c - 20) + "\n�
 // evaluate() is in flight. That is a transient race, not a walk failure: wait a beat and retry on the new page.
 // Caught at the wrong instant, evaluate() can also just hang on the dying context instead of throwing, so each
 // attempt is capped (4 tries × 3s + gaps stays under the author loop's 15s snapshot bound).
+// "Attempted to use detached Frame" is deliberately NOT here (KD-3336): Puppeteer raises it once the tab or browser is gone, so the
+// same page never answers again. The author loop reopens the page instead (see isBrowserGoneError).
 const NAV_RACE_RE = /Execution context was destroyed|Cannot find context with specified id|Inspected target navigated or closed|attempt hung/i
 export async function retryNavRace<T>(fn: () => Promise<T>, tries = 4, attemptMs = 3_000): Promise<T> {
   for (let i = 1; ; i++) {
@@ -847,6 +899,8 @@ export interface BrowserPage {
   fill(selector: string, value: string, timeoutMs: number, sensitive?: boolean): Promise<void>
   /** Current value of an input/textarea (null if it has none / can't be read). Used to avoid re-typing what a field already holds. */
   fieldValue?(selector: string): Promise<string | null>
+  /** A native <select>'s chosen option {value, text}; null for anything else (custom dropdown widgets). */
+  selectedOption?(selector: string): Promise<{ value: string; text: string } | null>
   /** KD-3263: visible error messages on the page. */
   errorTexts?(): Promise<string[]>
   /** Whether a checkbox/radio is currently checked (null if it isn't one / can't be read). Lets a repeated click be skipped only when it WOULD un-select. */
@@ -920,6 +974,8 @@ export interface BrowserHandle {
    * (local/Playwright handles); the caller then just closes normally. After true, close() is a no-op.
    */
   keepAlive?(key: string): Promise<boolean>
+  /** True when another run now owns this browser, so it must be neither reconnected to nor replaced. */
+  takenOver?(): boolean
   /** "local" | "steel:<region>" — for logging/evidence. */
   readonly kind: string
 }
@@ -1004,6 +1060,7 @@ class PlaywrightPage implements BrowserPage {
   async keyPress(selector: string, key: string, timeoutMs: number) { await this.page.locator(selector).press(key, { timeout: timeoutMs }) }
   async clearField(selector: string, timeoutMs: number) { await this.page.locator(selector).clear({ timeout: timeoutMs }) }
   async fieldValue(selector: string) { try { return await this.page.locator(selector).first().inputValue({ timeout: 2_000 }) } catch { return null } }
+  async selectedOption(selector: string) { try { return await this.page.locator(selector).first().evaluate(SELECTED_OPTION, undefined, { timeout: 2_000 }) } catch { return null } }
   async isChecked(selector: string) { try { return await this.page.locator(selector).first().isChecked({ timeout: 2_000 }) } catch { return null } }
   async setInputFiles(selector: string, files: string[], timeoutMs: number) { await this.page.locator(selector).setInputFiles(files, { timeout: timeoutMs }) }
   async waitForSelector(selector: string, timeoutMs: number) { await this.page.locator(selector).first().waitFor({ state: "visible", timeout: timeoutMs }) }
@@ -1170,10 +1227,18 @@ export class PuppeteerPage implements BrowserPage {
   startScreencast(onFrame: (dataUrl: string) => void): Promise<() => Promise<void>> { return startCdpScreencast(this.page, (f) => onFrame(f.dataUrl)) }
   url() { return this.page.url() }
   async goto(url: string, timeoutMs: number) { await this.page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" }) }
-  async screenshotJpeg(quality: number, _timeoutMs: number, opts?: { fullPage?: boolean }) {
-    if (!opts?.fullPage) return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64" })) as string
+  async screenshotJpeg(quality: number, timeoutMs: number, opts?: { fullPage?: boolean }) {
+    // KD-3334: Puppeteer's screenshot() has no timeout option, so a picture Chrome never returned was waited on forever.
+    const shoot = async (extra: { fullPage?: boolean } = {}): Promise<string> => {
+      const shot: Promise<string> = this.page.screenshot({ type: "jpeg", quality, encoding: "base64", ...extra })
+      shot.catch(() => {}) // may fail after we have given up on it (page closed): never an unhandled rejection
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try { return await Promise.race([shot, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`screenshot timed out after ${timeoutMs}ms`)), timeoutMs) })]) }
+      finally { clearTimeout(timer) }
+    }
+    if (!opts?.fullPage) return await shoot()
     const ids = await this.page.evaluate(hideFixedOverlaysBody).catch(() => [] as string[])
-    try { return (await this.page.screenshot({ type: "jpeg", quality, encoding: "base64", fullPage: true })) as string }
+    try { return await shoot({ fullPage: true }) }
     finally { await this.page.evaluate(restoreFixedOverlaysBody, ids).catch(() => {}) }
   }
   async errorTexts() { return await this.page.evaluate(visibleErrorTextsInPage) }
@@ -1206,14 +1271,27 @@ export class PuppeteerPage implements BrowserPage {
   async click(selector: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.click(selector) }
   async fill(selector: string, value: string, timeoutMs: number, sensitive = false) {
     const el = await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs })
-    await el.evaluate(selectAllBody).catch(() => {}) // select existing text so type() replaces it (mirrors fill)
-    await el.type(value)
+    const picked = await el.evaluate(SET_PICKER_VALUE, value).catch(() => null)
+    if (picked === false) throw new Error(`the field did not accept "${value}" (a date field needs yyyy-mm-dd, a time field hh:mm)`)
+    if (picked !== true) {
+      await el.evaluate(selectAllBody).catch(() => {}) // select existing text so type() replaces it (mirrors fill)
+      await el.type(value)
+    }
     if (sensitive) await el.evaluate((node: Element) => node.setAttribute("data-autosim-sensitive", "1")).catch(() => {})
   }
-  async selectOption(selector: string, value: string, timeoutMs: number) { await this.page.waitForSelector(selector, { timeout: timeoutMs }); await this.page.select(selector, value) }
+  async selectOption(selector: string, value: string, timeoutMs: number) {
+    await this.page.waitForSelector(selector, { timeout: timeoutMs })
+    // page.select() matches option VALUES only and silently selects nothing on a miss. The model names options by their visible text
+    // (Charantra's Investor Deal: text "vamsi investor demo", value a UUID), so resolve value-or-label first - as Playwright's
+    // selectOption does - and fail loudly when neither matches, instead of leaving the dropdown unchanged and reporting success.
+    const v = await this.page.$eval(selector, OPTION_VALUE_FOR, value)
+    if (v == null) throw new Error(`the dropdown has no option "${value}"`)
+    await this.page.select(selector, v)
+  }
   async hover(selector: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.hover(selector) }
   async keyPress(selector: string, key: string, timeoutMs: number) { await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs }); await this.page.focus(selector); await this.page.keyboard.press(key) }
   async fieldValue(selector: string) { try { return await this.page.$eval(selector, (e: any) => (typeof e.value === "string" ? e.value : null)) } catch { return null } }
+  async selectedOption(selector: string) { try { return await this.page.$eval(selector, SELECTED_OPTION) } catch { return null } }
   async isChecked(selector: string) { try { return await this.page.$eval(selector, (e: any) => (e.type === "checkbox" || e.type === "radio" ? !!e.checked : null)) } catch { return null } }
   async clearField(selector: string, timeoutMs: number) {
     const el = await this.page.waitForSelector(selector, { visible: true, timeout: timeoutMs })
@@ -1330,6 +1408,7 @@ class PuppeteerHandle implements BrowserHandle {
   readonly kind: string
   private kept = false
   constructor(private browser: any, private release: () => Promise<void>, region: string, private session?: SteelSession) { this.kind = region.startsWith("local") ? region : "steel:" + region }
+  takenOver() { return !!this.session?.replaced?.() }
   async keepAlive(key: string): Promise<boolean> {
     if (!this.session || this.kept) return false
     keepSteelSession(key, this.session); this.kept = true
@@ -1445,6 +1524,8 @@ export interface SteelSession {
   /** The exact ws endpoint to connect to (websocketUrl from the API + apiKey), or null to assemble. */
   connectUrl: string
   release: () => Promise<void>
+  /** True once a newer session replaced this one on a single-browser (self-hosted) Steel: the browser now belongs to that run. */
+  replaced?: () => boolean
 }
 
 /**
@@ -1476,6 +1557,16 @@ export async function connectWithTransientRetry<T>(
 const STEEL_CONNECT_TIMEOUT_MS = Number(process.env.STEEL_CONNECT_TIMEOUT_MS) || 20_000
 
 /**
+ * Longest session `timeout` the Steel plan accepts. The launch plan caps it at 15 minutes and rejects a longer request with 400
+ * `session_timeout_exceeded` (AUTOSIM_MAX_MS=15m + the 60s headroom = 16m failed every run). Raise STEEL_MAX_SESSION_MS after a plan
+ * upgrade (Steel's own ceiling is 6h). When the cap is below the drive deadline Steel closes the browser first instead of the app.
+ */
+export function steelMaxSessionMs(): number {
+  const n = Number(process.env.STEEL_MAX_SESSION_MS)
+  return Math.min(6 * 60 * 60_000, Number.isFinite(n) && n >= 60_000 ? n : 15 * 60_000)
+}
+
+/**
  * Create a Steel session (honoring STEEL_REGION), returning the resolved connect URL + a release fn.
  * Prefers the API-provided `websocketUrl` (region-correct); falls back to `${cdpBase}?apiKey&sessionId`.
  */
@@ -1486,11 +1577,11 @@ export async function createSteelSession(cdpBase: string, key: string, extraMs =
   // Steel's default session timeout is 300000ms (5m). Without this, a Steel browser dies at 5m even
   // when the app-side drive deadline (AUTOSIM_MAX_MS) is longer, so long runs get cut off by a dead
   // socket rather than a clean stall. Match the session timeout to the drive deadline + 60s headroom
-  // so the app's deadline always fires first. Clamp to Steel's [60s, 6h] range.
+  // so the app's deadline always fires first. Clamp to Steel's [60s, plan max] range (see steelMaxSessionMs).
   const driveMs = Number(process.env.AUTOSIM_MAX_MS) || 300_000
   // `extraMs` is the keep-alive window for an authoring run: if it stops resumable its session is left open so a resume can reuse
   // the login. Finished / cancelled runs release at once, so this headroom only ever applies to a session kept for resume.
-  const sessionTimeout = Math.min(6 * 60 * 60_000, Math.max(60_000, driveMs + 60_000 + extraMs))
+  const sessionTimeout = Math.min(steelMaxSessionMs(), Math.max(60_000, driveMs + 60_000 + extraMs))
   const body = JSON.stringify({ ...(region ? { region } : {}), timeout: sessionTimeout })
   // A dropped connection on session create ("The socket connection was closed unexpectedly") killed whole runs with no retry.
   // ponytail: a create whose response was lost may leave an orphan session; Steel reaps it at its own `timeout`.
@@ -1520,7 +1611,7 @@ export async function createSteelSession(cdpBase: string, key: string, extraMs =
   const connectUrl = apiWs
     ? (apiWs.includes("apiKey=") ? apiWs : `${apiWs}${apiWs.includes("?") ? "&" : "?"}apiKey=${key}`)
     : `${cdpBase}?apiKey=${key}&sessionId=${session.id}`
-  return { id: session.id, region: session.region ?? region ?? "remote", connectUrl, release }
+  return { id: session.id, region: session.region ?? region ?? "remote", connectUrl, release, replaced: () => single && latestSingleSteelSessionId !== session.id }
 }
 
 /**

@@ -14,7 +14,7 @@ import { startCdpScreencast } from "./trails-browser-page"
 
 /** The part of RunRecorder this module uses (lets tests inject a fake). */
 export interface RecorderLike {
-  addFrame(dataUrl: string): void
+  addFrame(dataUrl: string, now?: number): void
   readonly frameCount: number
 }
 
@@ -39,6 +39,10 @@ export interface AuthoringRecordingSeams {
 export interface AuthoringRecording {
   /** Attaches the screencast to the authoring page. Does nothing when disabled, already started, or already stopped. */
   start(page: unknown): Promise<void>
+  /** KD-3336: the page was reopened after its tab/browser closed: keep recording the new page into the same video. Never throws. */
+  reattach(page: unknown): Promise<void>
+  /** KD-3099: the user paused / continued the run. Paused time is left out, so the video goes straight on instead of freezing. */
+  setPaused(paused: boolean): void
   /** Stops the screencast. Idempotent: the screencast is stopped exactly once however many times this is called. */
   stop(): Promise<void>
   /** Saves the captured frames against `ctx.runId`. Only for a crystallized run or a stalled run's partial draft (KD-3222). Returns false when nothing was saved. Never throws. */
@@ -53,6 +57,16 @@ export function createAuthoringRecording(seams: AuthoringRecordingSeams = {}): A
   let started = false
   let stopped = false
   let saved = false
+  let pausedAt: number | null = null
+  let skippedMs = 0
+  let heldFrame: string | null = null   // newest picture that arrived while paused: shown on Continue (a still page sends no new one)
+  const feed = (rec: RecorderLike, dataUrl: string) => { if (pausedAt == null) rec.addFrame(dataUrl, Date.now() - skippedMs); else heldFrame = dataUrl }
+  // The authoring page is the app's BrowserPage wrapper, which knows its own underlying page (Playwright or Steel/Puppeteer).
+  const attach = seams.startScreencast ?? ((p: unknown, onFrame: (dataUrl: string) => void) => {
+    const wrapped = p as { startScreencast?: (cb: (dataUrl: string) => void) => Promise<() => Promise<void>> }
+    if (typeof wrapped.startScreencast === "function") return wrapped.startScreencast(onFrame)
+    return startCdpScreencast(p as Parameters<typeof startCdpScreencast>[0], (frame) => onFrame(frame.dataUrl))
+  })
 
   return {
     async start(page: unknown): Promise<void> {
@@ -60,17 +74,30 @@ export function createAuthoringRecording(seams: AuthoringRecordingSeams = {}): A
       started = true
       const next = seams.newRecorder ? seams.newRecorder() : new RunRecorder()
       try {
-        // The authoring page is the app's BrowserPage wrapper, which knows its own underlying page (Playwright or Steel/Puppeteer).
-        const attach = seams.startScreencast ?? ((p: unknown, onFrame: (dataUrl: string) => void) => {
-          const wrapped = p as { startScreencast?: (cb: (dataUrl: string) => void) => Promise<() => Promise<void>> }
-          if (typeof wrapped.startScreencast === "function") return wrapped.startScreencast(onFrame)
-          return startCdpScreencast(p as Parameters<typeof startCdpScreencast>[0], (frame) => onFrame(frame.dataUrl))
-        })
-        stopScreencast = await attach(page, (dataUrl) => next.addFrame(dataUrl))
+        stopScreencast = await attach(page, (dataUrl) => feed(next, dataUrl))
         recorder = next
       } catch (e) {
         // Recording is best-effort: authoring carries on without a video.
         warn("recording not started (authoring continues)", e)
+      }
+    },
+
+    async reattach(page: unknown): Promise<void> {
+      const rec = recorder
+      if (!rec || stopped) return
+      stopScreencast = null // the old screencast ended with its page
+      try {
+        const stop = await attach(page, (dataUrl) => feed(rec, dataUrl))
+        if (stopped) await stop(); else stopScreencast = stop
+      } catch (e) { warn("recording not continued on the reopened page (authoring continues)", e) }
+    },
+
+    setPaused(paused: boolean): void {
+      if (paused) pausedAt ??= Date.now()
+      else if (pausedAt != null) { 
+        skippedMs += Date.now() - pausedAt; pausedAt = null
+        if (heldFrame && recorder && !stopped) feed(recorder, heldFrame)
+        heldFrame = null
       }
     },
 

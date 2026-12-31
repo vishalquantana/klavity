@@ -159,7 +159,7 @@ import { runRoutePreflight } from "./lib/author-preflight-route"
 import { buildJourney } from "./lib/trail-journey"
 import { getAuthorSessionByTrail, ResumeConflictError, resumeEligibilityError, resumabilityOf, runAuthorNow, getAuthorSession, getActiveAuthorSession, listStalledAuthorSessions, listNeedsAuthSessionsForAutoResume, AUTOSIM_DEADLINE_MS_DEFAULT } from "./lib/trails-author"
 import { userFacingStallReason, userFacingResumeError } from "./lib/author-checkpoint"
-import { WalkBusyError, cancelCurrentWalk, abortAllWalks, cancelCurrentAuthor, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
+import { WalkBusyError, cancelCurrentWalk, abortAllWalks, cancelCurrentAuthor, setCurrentAuthorPaused, currentAuthorPause, PdfBusyError, walkPoolStats } from "./lib/trails-browser"
 import { mintShareToken, resolveShareToken, renderWalkPdf, revokeShareToken, listShareTokens, extendShareToken, recordShareView, checkSharePasscode } from "./lib/trails-share"
 import { gatherWalkReport } from "./lib/trails-report"
 import { handleMcpMessage } from "./lib/mcp/rpc"
@@ -286,6 +286,12 @@ const CLARITY_MODEL = process.env.KLAV_CLARITY_MODEL || "google/gemini-3.1-flash
 // only consumed by requests that ACTUALLY spend an LLM call. Overridable for ops.
 const CLARITY_PER_PROJECT_DAY = Number(process.env.KLAV_CLARITY_PROJECT_DAILY || 500)
 const CLARITY_PROJECT_WINDOW = 24 * 60 * 60 * 1000
+// Hosts the /api/font relay may fetch from (public font CDNs only).
+const FONT_RELAY_HOSTS = new Set([
+  "fonts.googleapis.com", "fonts.gstatic.com", "use.fontawesome.com", "maxcdn.bootstrapcdn.com",
+  "stackpath.bootstrapcdn.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "use.typekit.net", "fonts.bunny.net",
+])
+
 // KLA-586 — AI-enhanced bug description ("smart-compose for bug reports"). POST /api/report/enhance turns
 // the reporter's one-liner + the auto-captured SCREENSHOT + URL + picked element into a structured rich
 // draft via a VISION call. The screenshot is a first-class input, so this MUST use a vision-capable model —
@@ -3909,9 +3915,17 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       + "sp.addEventListener('change',function(){try{player.setConfig({speed:Number(sp.value)})}catch(e){}});"
       + "rplRaf=requestAnimationFrame(rplTick);"
       + "}catch(e){}"
-      // Scale the rebuilt recording (typically ~1280px wide) down to fit the modal, mirroring
-      // autosims-walk-report.html. Deferred a beat so layout has settled on the freshly-built iframe.
-      + "setTimeout(function(){try{var wrapper=host.querySelector('.replayer-wrapper'),ifr=host.querySelector('iframe');if(wrapper&&ifr){var iw=ifr.offsetWidth,hw=host.offsetWidth;if(iw>0&&hw>0&&iw>hw){var ratio=hw/iw;wrapper.style.transformOrigin='top left';wrapper.style.transform='scale('+ratio+')';host.style.height=Math.round(ifr.offsetHeight*ratio)+'px'}}}catch(e){}},300);"
+      // Scale the rebuilt recording down to fit the frame's width AND the height left above the control bar.
+      // KD-3306: it used to fit the width only, so on laptop screens the seek bar fell below the frame's fold.
+      // Deferred a beat so layout has settled on the freshly-built iframe; re-run when the frame or recording resizes.
+      + "function rplFit(){try{var wrapper=host.querySelector('.replayer-wrapper'),ifr=host.querySelector('iframe');if(!wrapper||!ifr)return;"
+      + "host.style.overflow='hidden';wrapper.style.transformOrigin='top left';"
+      + "var below=0;for(var n=host.nextElementSibling;n;n=n.nextElementSibling)below+=n.offsetHeight||0;"
+      // Height is the wrapper's: rrweb's cursor element sits above the iframe and pushes it down.
+      // Two passes: the first can remove the frame's scrollbar, which widens the host.
+      + "for(var i=0;i<2;i++){var iw=ifr.offsetWidth,ih=wrapper.offsetHeight,hw=host.clientWidth,room=Math.max(120,window.innerHeight-below);if(!(iw>0&&ih>0&&hw>0))return;"
+      + "var ratio=Math.min(1,hw/iw,room/ih);wrapper.style.transform='scale('+ratio+')';wrapper.style.marginLeft=Math.max(0,Math.floor((hw-iw*ratio)/2))+'px';host.style.height=Math.floor(ih*ratio)+'px'}}catch(e){}}"
+      + "setTimeout(rplFit,300);window.addEventListener('resize',rplFit);try{player.on('resize',function(){setTimeout(rplFit,0)})}catch(e){}"
       // ── Reveal-gate + self-capture override (KLA-759 / replay-blank) ───────────────────────────────────
       // rrweb rebuilds the recorded DOM into a nested iframe but runs NONE of the page's JavaScript. Two
       // classes of problem make the rebuilt DOM (which DOES contain the real content) paint BLANK WHITE:
@@ -4483,6 +4497,25 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         "access-control-allow-origin": "*",
       },
     })
+  }
+
+  // ── font relay for widget screenshots: a site's CSP may block font downloads (PX4 blocks fonts.gstatic.com)
+  // but allow this backend. Only known font hosts and font/CSS responses, so it can't be used as an open proxy. ──
+  if (req.method === "GET" && path === "/api/font") {
+    const cors = { "access-control-allow-origin": "*" }
+    let target: URL
+    try { target = new URL(url.searchParams.get("u") || "") } catch { return new Response("bad url", { status: 400, headers: cors }) }
+    if (target.protocol !== "https:" || !FONT_RELAY_HOSTS.has(target.hostname)) return new Response("host not allowed", { status: 403, headers: cors })
+    try {
+      const upstream = await fetch(target, { redirect: "error", signal: AbortSignal.timeout(8000) })
+      const type = upstream.headers.get("content-type") || ""
+      if (!upstream.ok || !/^(font\/|application\/(font|x-font|vnd\.ms-fontobject|octet-stream)|text\/css)/.test(type)) {
+        return new Response("not a font", { status: 502, headers: cors })
+      }
+      const body = await upstream.arrayBuffer()
+      if (body.byteLength > 5_000_000) return new Response("too large", { status: 413, headers: cors })
+      return new Response(body, { headers: { ...cors, "content-type": type, "cache-control": "public, max-age=604800" } })
+    } catch { return new Response("fetch failed", { status: 502, headers: cors }) }
   }
 
   // ── embeddable widget bundle ──
@@ -12357,6 +12390,18 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         return json({ ok: signalled, queued: !signalled })
       }
     }
+    // POST /api/trails/author/:sessionId/pause | /continue — KD-3099: hold the live drive in front of its next action / let it go on.
+    // Not the same as /resume below, which starts a NEW session from a stopped run's checkpoint.
+    {
+      const authorPauseMatch = path.match(/^\/api\/trails\/author\/([^/]+)\/(pause|continue)$/)
+      if (req.method === "POST" && authorPauseMatch) {
+        const sessionId = authorPauseMatch[1]
+        const s = await getAuthorSession(projectId, sessionId)
+        if (!s) return json({ error: "Not found" }, 404)
+        if (s.status !== "running" || !setCurrentAuthorPaused(sessionId, authorPauseMatch[2] === "pause")) return json({ error: "This run is no longer in progress." }, 409)
+        return json({ ok: true, ...currentAuthorPause(sessionId) })
+      }
+    }
     // POST /api/trails/author/:sessionId/resume — KLA-152: resume a stalled session from its checkpoint.
     {
       const resumeMatch = path.match(/^\/api\/trails\/author\/([^/]+)\/resume$/)
@@ -12430,7 +12475,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
       const rz = await resumabilityOf(projectId, s)
       let wording: { status: string; checkpoint?: unknown } = s
       if (rz.resumable && rz.resumeTargetId !== s.id) wording = (await getAuthorSession(projectId, rz.resumeTargetId!)) ?? s   // the parent decides the wording
-      return json({ ...s, stallReason: userFacingStallReason(s.stallReason, wording), resumable: rz.resumable, resumeTargetId: rz.resumeTargetId, limitMs: AUTOSIM_DEADLINE_MS_DEFAULT })
+      return json({ ...s, stallReason: userFacingStallReason(s.stallReason, wording), resumable: rz.resumable, resumeTargetId: rz.resumeTargetId, limitMs: AUTOSIM_DEADLINE_MS_DEFAULT, ...(s.status === "running" ? currentAuthorPause(s.id) : null) })
     }
 
     // GET /api/trails/:id/journey - the recorded JOURNEY of a Trail: what the authoring run actually did (executed / skipped / failed
@@ -12971,7 +13016,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // Everything below depends only on the resolved project id (+ isAdmin/me), so it runs as ONE
         // parallel wave (each is an indexed query). Only replay/exports need the ticket ids and follow.
         const knownProj = allProjects.find(p => p.id === projectId)
-        const [activeProj, rawMembers, personas, feedbackTicketsRes, activityRows, simObservations, aliasInfo, widgetPing, counts, insights, simObsPerSim] = await Promise.all([
+        const [activeProj, rawMembers, personas, feedbackTicketsRes, activityRows, simObservations, aliasInfo, widgetPing, counts, insights, simObsPerSim, contactRows, reporters] = await Promise.all([
           // projects / active — REAL projects from the projects table (fallback read if not in the list).
           knownProj ? Promise.resolve(knownProj) : projectById(projectId),
           // members — project roster (project_members), mapped to legacy admin|user for the UI.
@@ -13006,6 +13051,10 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
           // KD-2875: per-Sim newest observations + true totals for the Sims page cards (the 36-row query above is project-wide, so it
           // starved any Sim whose reports weren't among the project's newest 36).
           listSimObservationsPerSim(projectId, 3),
+          // KD-3192: these two only need the project id as well, but each used to be its own extra round trip after this wave.
+          listProjectContacts(projectId),
+          // Whole-project reporter list for the "Reported by" filter — never the loaded page's reporters.
+          listProjectReporters(projectId).catch(() => []),
         ])
         const feedbackTickets = feedbackTicketsRes.rows
         const projectName = activeProj?.name || "Default Project"
@@ -13016,7 +13065,7 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // QPQ-31: project CONTACTS ride alongside members so the board can show, @mention and assign a
         // reporter who typed a new address in the composer. These carry NO access - they are not members
         // and are kept in a separate array so nothing mistakes one for a teammate.
-        const contacts = (await listProjectContacts(projectId)).map(c => ({ email: c.email, name: c.name, source: c.source, createdAt: c.createdAt }))
+        const contacts = contactRows.map(c => ({ email: c.email, name: c.name, source: c.source, createdAt: c.createdAt }))
 
         // Index personas for name/role/accent lookups by sim_id.
         const personaById = new Map(personas.map(p => [p.id, p]))
@@ -13149,8 +13198,6 @@ async function handle(req: Request, server: { requestIP?: (r: Request) => { addr
         // KLAVITYKLA-301: honest checklist signals.
         // hasTranscriptSim: at least one Sim with simSource='transcript' exists (step 4).
         // hasSimReaction: at least one sim_id IS NOT NULL feedback row exists (step 1).
-        // Whole-project reporter list for the "Reported by" filter — never the loaded page's reporters.
-        const reporters = await listProjectReporters(projectId).catch(() => [])
         const hasTranscriptSim = personas.some(p => p.simSource === "transcript")
         const hasSimReaction = simObservations.length > 0
         return json(

@@ -20,20 +20,36 @@ const digits = (n: number) => pick("123456789") + Array.from({ length: n - 1 }, 
 // A numeric prefix is part of the requested length: "10 digit phone starting with 9" = 9 + 9 more digits.
 const numberWithPrefix = (prefix: string, n: number) =>
   (/^\d+$/.test(prefix) && prefix.length < n ? prefix + Array.from({ length: n - prefix.length }, () => pick("0123456789")).join("") : prefix + digits(n))
+// "today's date", "tomorrow", "date 7 days from now", "yesterday in dd/mm/yyyy". Default format yyyy-mm-dd.
+const dateFrom = (d: string) => {
+  const m = /(\d{1,4})\s*days?\s*(from now|later|ahead|after|ago|before|back)/.exec(d)
+  const days = m ? Number(m[1]) * (/ago|before|back/.test(m[2]) ? -1 : 1)
+    : /day\s+after\s+tomorrow/.test(d) ? 2 : /day\s+before\s+yesterday/.test(d) ? -2 : /tomorrow/.test(d) ? 1 : /yesterday/.test(d) ? -1 : 0
+  const t = new Date(); t.setDate(t.getDate() + days)
+  const fmt = /\b(?:dd|mm|yyyy)([\/.-])(?:dd|mm)\1(?:dd|yyyy)\b/.exec(d)?.[0] ?? "yyyy-mm-dd"
+  return fmt.replace("yyyy", String(t.getFullYear())).replace("mm", pad(t.getMonth() + 1)).replace("dd", pad(t.getDate()))
+}
 const letters = (n: number) => Array.from({ length: n }, () => pick("abcdefghijklmnopqrstuvwxyz")).join("")
 
-export const GENERATE_EXAMPLES = ["random email id", "random 10 digit phone number", "random 5 digit number", "random 8 letter text", "timestamp", "uuid"]
+export const GENERATE_EXAMPLES = ["random email id", "random 10 digit phone number", "random 5 digit number", "random 8 letter text", "timestamp", "today's date", "uuid"]
 
 /**
  * Turn a plain description into a fresh value, or null when it isn't understood.
  * ponytail: keyword rules, not an LLM — deterministic, free, and really new each run. Add a rule when a description is refused.
  * Understood: email (optional "@domain.com" / "domain x.com"), phone/mobile, "N digit" number, "N letter/character" text,
- * name, timestamp / date time, uuid / guid. Optional "starting with X" / "prefix X" goes in front.
+ * name, timestamp / date time, date (today / tomorrow / yesterday / N days from now|ago, optional dd/mm/yyyy-style format), uuid / guid. Optional "starting with X" / "prefix X" goes in front.
  */
 export function generateFromDescription(desc: string): string | null {
+  // "Task+time stamp" = the literal "Task" followed by a timestamp: each "+" part is generated when understood, else kept as text.
+  // Not after "with"/"prefix", so "phone number starting with +91" keeps its plus.
+  const plus = /^(.*?\S)\s*\+\s*(\S.*)$/.exec(desc)
+  if (plus && !/(with|prefix(?:ed)?)\s*$/i.test(plus[1])) {
+    const parts = [plus[1], plus[2]].map((p) => ({ p: p.trim(), v: generateFromDescription(p) }))
+    return parts.some((x) => x.v != null) ? parts.map((x) => x.v ?? x.p).join("") : null
+  }
   const d = desc.toLowerCase()
   const n = Number(/(\d{1,2})\s*-?\s*(digit|letter|char)/.exec(d)?.[1] ?? 0)
-  const prefix = /(?:starting with|starts with|prefix(?:ed with)?)\s+["']?([A-Za-z0-9_.-]+)/i.exec(desc)?.[1] ?? ""
+  const prefix = /(?:starting with|starts with|prefix(?:ed with)?)\s+["']?([+A-Za-z0-9_.-]+)/i.exec(desc)?.[1] ?? ""
   let v: string | null = null
   if (/e-?mail/.test(d)) {
     const domain = /@([a-z0-9.-]+\.[a-z]{2,})/.exec(d)?.[1] ?? /domain\s+([a-z0-9.-]+\.[a-z]{2,})/.exec(d)?.[1] ?? "example.com"
@@ -41,6 +57,7 @@ export function generateFromDescription(desc: string): string | null {
   }
   else if (/uuid|guid/.test(d)) v = crypto.randomUUID()
   else if (/time\s*stamp|date\s*time/.test(d)) v = timestamp()
+  else if (/\bdates?\b|today|tomorrow|yesterday/.test(d)) v = dateFrom(d)
   else if (/(letter|char|text|string|word)/.test(d)) v = letters(n > 0 && n <= 40 ? n : 8)
   else if (/name/.test(d)) { const l = letters(n > 0 && n <= 40 ? n : 6); v = l[0].toUpperCase() + l.slice(1) }
   else if (/phone|mobile/.test(d)) return numberWithPrefix(prefix, n >= 4 && n <= 15 ? n : 10)

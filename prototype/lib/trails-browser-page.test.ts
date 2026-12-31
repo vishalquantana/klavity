@@ -561,6 +561,29 @@ describe("createSteelSession", () => {
     delete process.env.AUTOSIM_MAX_MS
   })
 
+  test("session timeout never exceeds the Steel plan cap (15m default), also for a kept-for-resume session", async () => {
+    const orig = process.env.STEEL_MAX_SESSION_MS
+    delete process.env.STEEL_MAX_SESSION_MS
+    process.env.AUTOSIM_MAX_MS = "900000" // 15m drive deadline + 60s headroom = 960000 was rejected by the launch plan
+    const captured: { body?: string } = {}
+    mockCreate({ id: "s5", region: "iad" }, captured)
+    await createSteelSession("wss://connect.steel.dev", "KEY123")
+    expect(JSON.parse(captured.body!).timeout).toBe(900000)
+    await createSteelSession("wss://connect.steel.dev", "KEY123", 10 * 60_000)
+    expect(JSON.parse(captured.body!).timeout).toBe(900000)
+    // a paid plan raises the cap with STEEL_MAX_SESSION_MS
+    process.env.STEEL_MAX_SESSION_MS = "3600000"
+    await createSteelSession("wss://connect.steel.dev", "KEY123")
+    expect(JSON.parse(captured.body!).timeout).toBe(960000)
+    // junk / too-small values fall back to the default instead of producing a bad request
+    process.env.STEEL_MAX_SESSION_MS = "abc"
+    await createSteelSession("wss://connect.steel.dev", "KEY123")
+    expect(JSON.parse(captured.body!).timeout).toBe(900000)
+    globalThis.fetch = realFetch
+    delete process.env.AUTOSIM_MAX_MS
+    if (orig === undefined) delete process.env.STEEL_MAX_SESSION_MS; else process.env.STEEL_MAX_SESSION_MS = orig
+  })
+
   test("throws BrowserLaunchError on non-ok session create", async () => {
     delete process.env.STEEL_REGION
     globalThis.fetch = (async () => ({ ok: false, status: 401, statusText: "Unauthorized", text: async () => "bad key" })) as any
@@ -620,6 +643,20 @@ describe("retryNavRace", () => {
 // Autosim "PX4 Valid Login": Puppeteer fill() used a triple-click to select the old text, which selects nothing
 // on some React inputs, so re-typing the email APPENDED it (17 -> 34 -> 68 chars) and Login failed. fill() and
 // clearField() must select-all in the page (selectAllBody) and never rely on a triple-click.
+describe("KD-3334: PuppeteerPage.screenshotJpeg enforces its time limit (hermetic)", () => {
+  test("a picture that never arrives rejects at the limit, and full-page overlays are restored", async () => {
+    let evals = 0
+    const adapter = new PuppeteerPage({ on: () => {}, screenshot: () => new Promise(() => {}), evaluate: async () => { evals++; return [] } } as any)
+    await expect(adapter.screenshotJpeg(45, 50)).rejects.toThrow(/screenshot timed out after 50ms/)
+    await expect(adapter.screenshotJpeg(45, 50, { fullPage: true })).rejects.toThrow(/timed out/)
+    expect(evals).toBe(2) // hidden, then restored
+  })
+  test("a normal picture is returned unchanged", async () => {
+    const adapter = new PuppeteerPage({ on: () => {}, screenshot: async () => "abc", evaluate: async () => [] } as any)
+    expect(await adapter.screenshotJpeg(45, 1_000)).toBe("abc")
+  })
+})
+
 describe("PuppeteerPage.fill replaces existing text (hermetic)", () => {
   function fakePage() {
     const calls: string[] = []

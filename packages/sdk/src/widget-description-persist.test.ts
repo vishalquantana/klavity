@@ -20,6 +20,7 @@ vi.mock("./session-replay", () => ({
   createSessionReplay: vi.fn(() => ({ snapshot: () => [], hasRecording: () => false, start: vi.fn(), stop: vi.fn() })),
 }))
 vi.mock("./capture", () => ({
+  setFontProxy: vi.fn(),
   safeToPng: vi.fn(async () => "data:image/png;base64,AAAA"),
   safeToPngWithScale: vi.fn(async () => ({ dataUrl: "data:image/png;base64,AAAA", scale: 1, quality: "rendered" })),
   safeToPngWithQuality: vi.fn(async () => ({ dataUrl: "data:image/png;base64,AAAA", quality: "rendered" })),
