@@ -2613,9 +2613,9 @@
     // Counts ride on the tab itself, so the shape of the module is readable without opening each one.
     var TABS = [['overview', 'Overview', null, IC.grid], ['credentials', 'Credentials', cur.accounts.length, IC.key],
       [WORK_TAB, 'Groups & Test cases', p.groupCount + p.testCaseCount, IC.folder],
-      // Renamed on request. What it lists is unchanged: uploaded documents part-way through
-      // becoming test cases, each resumable.
-      ['drafts', 'Execution History', nDrafts || null, IC.history]]
+      // Renamed on request (again). What it lists is unchanged: uploaded documents part-way
+      // through becoming test cases, each resumable.
+      ['drafts', 'Drafted Test Cases', nDrafts || null, IC.history]]
     tab = normTab(tab)   // ?asp_tab=groups | test-cases | requirements all open the merged tab
     if (!TABS.some(function (t) { return t[0] === tab })) tab = 'overview'
     var code = modCode(p)

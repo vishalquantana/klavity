@@ -777,7 +777,7 @@ test("Groups and Test Cases share one tab, in the design's order, with Drafts pr
   expect(src).toContain("[WORK_TAB, 'Groups & Test cases', p.groupCount + p.testCaseCount, IC.folder]")
   expect(src).toContain("['overview', 'Overview'")
   expect(src).toContain("['credentials', 'Credentials'")
-  expect(src).toContain("['drafts', 'Execution History'")   // renamed on request; same tab, same body
+  expect(src).toContain("['drafts', 'Drafted Test Cases'")   // renamed on request; same tab, same body
   expect(src).not.toContain("'Test Case Groups'")       // folded into the merged tab
 })
 test("every old tab URL still resolves, so saved links and in-page jumps keep working", () => {
@@ -2282,11 +2282,11 @@ test("a section's Add Test case offers both ways in, into that section", () => {
   // Upload & Extract's shared step defaults its group from the same place.
   expect(js).toContain("group: (tcState.group !== 'all' && tcState.group !== 'none' ? tcState.group : '')")
 })
-test("one Execution History tab, and it is the drafts one renamed", () => {
+test("one Drafted Test Cases tab, and it is the drafts one renamed", () => {
   const src = js.slice(js.indexOf("async function renderProject("), js.indexOf("function headActsHtml("))
-  expect(src).toContain("['drafts', 'Execution History', nDrafts || null, IC.history]")
+  expect(src).toContain("['drafts', 'Drafted Test Cases', nDrafts || null, IC.history]")
   expect(src).not.toContain("['history',")
-  expect((src.match(/Execution History/g) || []).length).toBe(1)
+  expect((src.match(/Drafted Test Cases/g) || []).length).toBe(1)
   expect(js).toContain("if (tab === 'drafts') return drawDrafts()")
   // the separate renderer is gone, not left dangling
   expect(js).not.toContain("drawHistory")
