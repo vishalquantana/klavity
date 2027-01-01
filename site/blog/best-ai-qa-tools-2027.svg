@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Four layers of AI QA tooling in 2027">
+  <rect width="800" height="420" fill="#1e1b2e"/>
+  <rect x="0" y="0" width="800" height="4" fill="#6366f1"/>
+  <circle cx="676" cy="92" r="120" fill="#6366f1" opacity="0.07"/>
+  <rect x="56" y="48" width="240" height="14" rx="7" fill="#f5f0e8" opacity="0.18"/>
+
+  <rect x="56" y="122" width="320" height="56" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="56" y="122" width="5" height="56" rx="2.5" fill="#6366f1"/>
+  <rect x="80" y="138" width="126" height="9" rx="4.5" fill="#f5f0e8" opacity="0.40"/>
+  <rect x="80" y="156" width="190" height="7" rx="3.5" fill="#f5f0e8" opacity="0.16"/>
+  <circle cx="348" cy="150" r="12" fill="#6366f1" opacity="0.28"/>
+  <path d="M342 150l4.5 5 8-9.5" stroke="#4ade80" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="56" y="192" width="320" height="56" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="56" y="192" width="5" height="56" rx="2.5" fill="#6366f1"/>
+  <rect x="80" y="208" width="152" height="9" rx="4.5" fill="#f5f0e8" opacity="0.40"/>
+  <rect x="80" y="226" width="168" height="7" rx="3.5" fill="#f5f0e8" opacity="0.16"/>
+  <circle cx="348" cy="220" r="12" fill="#f87171" opacity="0.22"/>
+  <circle cx="348" cy="220" r="4" fill="#f87171"/>
+
+  <rect x="56" y="262" width="320" height="56" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="56" y="262" width="5" height="56" rx="2.5" fill="#6366f1"/>
+  <rect x="80" y="278" width="118" height="9" rx="4.5" fill="#f5f0e8" opacity="0.40"/>
+  <rect x="80" y="296" width="204" height="7" rx="3.5" fill="#f5f0e8" opacity="0.16"/>
+  <circle cx="348" cy="290" r="12" fill="#6366f1" opacity="0.28"/>
+  <path d="M342 290l4.5 5 8-9.5" stroke="#4ade80" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="56" y="332" width="320" height="56" rx="12" fill="#f5f0e8" opacity="0.05"/>
+  <rect x="56" y="332" width="5" height="56" rx="2.5" fill="#6366f1" opacity="0.45"/>
+  <rect x="80" y="348" width="138" height="9" rx="4.5" fill="#f5f0e8" opacity="0.28"/>
+  <rect x="80" y="366" width="156" height="7" rx="3.5" fill="#f5f0e8" opacity="0.12"/>
+
+  <polyline points="392,150 438,150 438,210 484,210" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.55"/>
+  <polyline points="392,220 460,220 460,210 484,210" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.55"/>
+  <polyline points="392,290 438,290 438,230 484,230" fill="none" stroke="#6366f1" stroke-width="2" opacity="0.55"/>
+  <path d="M478 204l8 6-8 6" fill="#6366f1" opacity="0.8"/>
+
+  <rect x="500" y="132" width="244" height="160" rx="16" fill="#f5f0e8" opacity="0.06"/>
+  <rect x="500" y="132" width="244" height="30" rx="16" fill="#6366f1" opacity="0.20"/>
+  <circle cx="518" cy="147" r="4" fill="#f87171"/>
+  <circle cx="532" cy="147" r="4" fill="#6366f1"/>
+  <circle cx="546" cy="147" r="4" fill="#4ade80"/>
+  <rect x="520" y="182" width="120" height="8" rx="4" fill="#f5f0e8" opacity="0.34"/>
+  <rect x="520" y="204" width="196" height="6" rx="3" fill="#f5f0e8" opacity="0.14"/>
+  <rect x="520" y="248" width="92" height="24" rx="12" fill="#4ade80" opacity="0.22"/>
+  <path d="M534 260l6 7 12-14" stroke="#4ade80" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
