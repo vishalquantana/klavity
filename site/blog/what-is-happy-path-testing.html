@@ -1,0 +1,179 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Is Happy Path Testing? And Why Bugs Slip Past It · Klavity</title>
+<meta name="description" content="Happy path testing verifies the ideal flow where every input is valid and nothing fails. It proves a feature works - not that it holds up.">
+<link rel="canonical" href="https://klavity.in/blog/what-is-happy-path-testing">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Klavity">
+<meta property="og:title" content="What Is Happy Path Testing? And Why Bugs Slip Past It"><meta property="og:description" content="Happy path testing verifies the ideal flow where every input is valid and nothing fails. It proves a feature works - not that it holds up.">
+<meta property="og:url" content="https://klavity.in/blog/what-is-happy-path-testing"><meta property="og:image" content="https://klavity.in/blog/what-is-happy-path-testing.svg">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="What Is Happy Path Testing? And Why Bugs Slip Past It"><meta name="twitter:description" content="Happy path testing verifies the ideal flow where every input is valid and nothing fails. It proves a feature works - not that it holds up."><meta name="twitter:image" content="https://klavity.in/blog/what-is-happy-path-testing.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/kit.css"><script src="/kit.js" defer></script>
+<style>
+.post{max-width:680px;margin:0 auto;padding:40px 22px 80px}
+.post .crumb{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);letter-spacing:.04em;margin-bottom:18px}
+.post h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5.5vw,48px);line-height:1.07;letter-spacing:-.02em;margin:0 0 12px}
+.post-meta{display:flex;align-items:center;gap:0;margin-bottom:28px;flex-wrap:wrap}
+.post-meta .by,.post-meta .rt{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint)}
+.post-meta .rt::before{content:'·';margin:0 10px}
+.post .by{font-family:var(--mono);font-size:12.5px;color:var(--paper-faint);margin-bottom:26px}
+.tldr-box{background:var(--ink-2,#efe9df);border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--indigo));border-radius:14px;padding:18px 20px;margin:0 0 32px;font-size:16.5px;line-height:1.58}
+.tldr-box b{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);display:block;margin-bottom:7px}
+.prose{font-size:17.5px;line-height:1.75;color:var(--paper-dim)}
+.prose h2{font-family:var(--display);font-weight:600;font-size:26px;color:var(--paper);margin:44px 0 10px;line-height:1.18}
+.prose h3{font-weight:700;font-size:19px;color:var(--paper);margin:28px 0 8px}
+.prose p{margin:0 0 16px}.prose ul,.prose ol{margin:0 0 16px;padding-left:22px}.prose li{margin:5px 0}
+.prose a{color:var(--accent-text,var(--indigo));text-decoration:underline}
+.prose strong{color:var(--paper)}
+.bug-card{border:1px solid var(--line);border-radius:16px;padding:26px 26px 18px;margin:32px 0}
+.bug-card h2{margin-top:6px !important;font-size:23px !important}
+.bug-badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.bug-badge::before{content:'';display:inline-block;width:16px;height:1px;background:currentColor;flex-shrink:0}
+.sev-high{border-left:3px solid #ef4444}.sev-high .bug-badge{color:#ef4444}
+.sev-med{border-left:3px solid #f59e0b}.sev-med .bug-badge{color:#b45309}
+.sev-low{border-left:3px solid var(--paper-faint)}.sev-low .bug-badge{color:var(--paper-faint)}
+.illus{margin:18px 0 20px;border-radius:10px;background:var(--ink-2,#efe9df);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:22px 16px}
+.illus svg{display:block;max-width:100%;height:auto}
+.callout{border-radius:0 8px 8px 0;padding:11px 16px;margin:10px 0;font-size:15px;line-height:1.62}
+.callout-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px;font-weight:700}
+.callout-check{background:rgba(99,102,241,.06);border-left:3px solid #6366f1}
+.callout-check .callout-label{color:#6366f1}
+.callout-cause{background:rgba(245,158,11,.07);border-left:3px solid #f59e0b}
+.callout-cause .callout-label{color:#b45309}
+.scan-list{list-style:none;padding:0;margin:16px 0 0;counter-reset:scan}
+.scan-list li{counter-increment:scan;display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6}
+.scan-list li:last-child{border-bottom:none}
+.scan-list li::before{content:counter(scan,'decimal-leading-zero');font-family:var(--mono);font-size:11px;font-weight:700;color:#6366f1;min-width:26px;margin-top:2px}
+.toc-rail{display:none}
+@media(min-width:1140px){.toc-rail{display:block;position:fixed;left:max(16px,calc(50vw - 450px));top:96px;width:156px}.toc-rail-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin-bottom:10px;display:block}.toc-rail a{display:block;color:var(--paper-faint);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line);margin-bottom:2px;font-size:12.5px;line-height:1.45;transition:color .12s,border-color .12s}.toc-rail a:hover,.toc-rail a.toc-active{color:var(--indigo,#6366f1);border-left-color:var(--indigo,#6366f1)}}
+.faq{margin:48px 0 0;border-top:1px solid var(--line);padding-top:30px}
+.faq h2{font-family:var(--display);font-size:26px;margin:0 0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:14px 0}.faq summary{font-weight:600;cursor:pointer;font-size:17px}
+.faq p{margin:10px 0 0;color:var(--paper-dim);line-height:1.6}
+.takeaways{margin:40px 0 0;background:var(--ink-2,#efe9df);border-radius:16px;padding:24px 26px}
+.takeaways h2{font-family:var(--display);font-size:22px;margin:0 0 12px}.takeaways ul{margin:0;padding-left:20px}.takeaways li{margin:8px 0;line-height:1.5}
+.cta{margin:48px 0 0;text-align:center;padding:34px;border:1px solid var(--line);border-radius:18px}
+.cta h2{font-family:var(--display);font-size:24px;margin:0 0 8px}.cta p{color:var(--paper-dim);margin:0 0 18px}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"What Is Happy Path Testing? And Why Bugs Slip Past It","description":"Happy path testing verifies the ideal flow where every input is valid and nothing fails. It proves a feature works - not that it holds up.","datePublished":"2027-01-02","dateModified":"2027-01-02","author":{"@type":"Person","name":"Klavity"},"publisher":{"@type":"Organization","name":"Klavity","logo":{"@type":"ImageObject","url":"https://klavity.in/blog/what-is-happy-path-testing.svg"}},"mainEntityOfPage":"https://klavity.in/blog/what-is-happy-path-testing","inLanguage":"en"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://klavity.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://klavity.in/blog"},{"@type":"ListItem","position":3,"name":"What Is Happy Path Testing? And Why Bugs Slip Past It","item":"https://klavity.in/blog/what-is-happy-path-testing"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1",".tldr-box",".prose > p:first-of-type"]},"url":"https://klavity.in/blog/what-is-happy-path-testing"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is happy path testing?","acceptedAnswer":{"@type":"Answer","text":"Happy path testing verifies the single intended route through a feature, where every input is valid, every step happens in the expected order, and every dependency responds normally. It confirms the feature works when nothing goes wrong, and deliberately excludes error, edge and interruption cases."}},{"@type":"Question","name":"What is the difference between a happy path and an unhappy path?","acceptedAnswer":{"@type":"Answer","text":"The happy path is the main success scenario. Unhappy paths are everything else: invalid or empty input, steps taken out of order or repeated, states such as an expired session or zero records, and dependency failures like a timeout or a 500. Happy paths prove a feature exists; unhappy paths prove it holds up."}},{"@type":"Question","name":"Is happy path testing enough before launch?","acceptedAnswer":{"@type":"Answer","text":"No. A passing happy path suite tells you the intended flow still works, not that the product is stable. Use it as a fast smoke test on every deploy, then derive unhappy paths from it by asking, at each step, what happens if the input is empty, the action repeats, the dependency fails, or the user arrives without completing the previous step."}},{"@type":"Question","name":"Why do AI-generated apps often have only happy path tests?","acceptedAnswer":{"@type":"Answer","text":"Because prompts describe success scenarios. A prompt like 'add a checkout page' specifies the main flow, so the generated code and any generated tests satisfy that flow and stop there. No step in the loop forces anyone to enumerate the exception flows, since no use case listing them was ever written."}}]}</script>
+</head><body style="--accent:var(--indigo);--accent-text:var(--indigo-text)">
+<a class="skip-link" href="#main">Skip to content</a><nav class="nav" aria-label="Primary"><div class="wrap nav-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="nav-links">
+    <a href="/#how">How it works</a><a class="s-snap" href="/snap">Snap</a>
+    <a class="s-sims" href="/sims">Sims</a><a class="s-autosim" href="/autosim">AutoSim</a>
+    <a href="/blog" aria-current="page">Blog</a>
+    <a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="nav-cta"><a class="btn btn-ghost" href="/login">Log in</a><a class="btn btn-primary" href="/onboarding">Get started</a></div>
+</div></nav><main id="main">
+  <article class="post">
+    <div class="crumb"><a href="/blog">Blog</a> · Learn · 2027-01-02</div>
+    <h1>What Is Happy Path Testing? And Why Bugs Slip Past It</h1>
+    <div class="post-meta"><span class="by">Klavity</span><span class="rt">6 min read</span></div>
+    <div class="post-hero" style="margin:0 0 28px;border-radius:14px;overflow:hidden;line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="Happy path flow passing straight through while unhappy paths branch off into bugs">
+  <rect x="0" y="0" width="800" height="420" fill="#1e1b2e"/>
+  <rect x="48" y="44" width="704" height="332" rx="16" fill="#f5f0e8" opacity="0.04"/>
+
+  <line x1="120" y1="150" x2="680" y2="150" stroke="#4ade80" stroke-width="3" stroke-linecap="round"/>
+  <polyline points="664,141 680,150 664,159" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="96" y="126" width="96" height="48" rx="10" fill="#6366f1" opacity="0.22"/>
+  <rect x="96" y="126" width="96" height="48" rx="10" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <rect x="112" y="142" width="48" height="6" rx="3" fill="#f5f0e8" opacity="0.5"/>
+  <rect x="112" y="155" width="30" height="5" rx="2.5" fill="#f5f0e8" opacity="0.28"/>
+
+  <rect x="248" y="126" width="96" height="48" rx="10" fill="#6366f1" opacity="0.22"/>
+  <rect x="248" y="126" width="96" height="48" rx="10" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <rect x="264" y="142" width="48" height="6" rx="3" fill="#f5f0e8" opacity="0.5"/>
+  <rect x="264" y="155" width="30" height="5" rx="2.5" fill="#f5f0e8" opacity="0.28"/>
+
+  <rect x="400" y="126" width="96" height="48" rx="10" fill="#6366f1" opacity="0.22"/>
+  <rect x="400" y="126" width="96" height="48" rx="10" fill="none" stroke="#6366f1" stroke-width="2"/>
+  <rect x="416" y="142" width="48" height="6" rx="3" fill="#f5f0e8" opacity="0.5"/>
+  <rect x="416" y="155" width="30" height="5" rx="2.5" fill="#f5f0e8" opacity="0.28"/>
+
+  <circle cx="600" cy="150" r="26" fill="#4ade80" opacity="0.18"/>
+  <circle cx="600" cy="150" r="26" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  <polyline points="589,150 597,158 612,142" fill="none" stroke="#4ade80" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <path d="M144 174 C144 236 168 268 214 286" fill="none" stroke="#f87171" stroke-width="2.4" stroke-dasharray="7 6" stroke-linecap="round"/>
+  <path d="M296 174 C296 242 318 272 362 292" fill="none" stroke="#f87171" stroke-width="2.4" stroke-dasharray="7 6" stroke-linecap="round"/>
+  <path d="M448 174 C448 242 472 274 516 294" fill="none" stroke="#f87171" stroke-width="2.4" stroke-dasharray="7 6" stroke-linecap="round"/>
+
+  <circle cx="232" cy="296" r="20" fill="#f87171" opacity="0.16"/>
+  <circle cx="232" cy="296" r="20" fill="none" stroke="#f87171" stroke-width="2.2"/>
+  <circle cx="232" cy="296" r="7" fill="none" stroke="#f87171" stroke-width="2.2"/>
+  <line x1="232" y1="283" x2="232" y2="277" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="245" y1="296" x2="253" y2="296" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="211" y1="296" x2="219" y2="296" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/>
+
+  <circle cx="380" cy="302" r="20" fill="#f87171" opacity="0.16"/>
+  <circle cx="380" cy="302" r="20" fill="none" stroke="#f87171" stroke-width="2.2"/>
+  <line x1="372" y1="294" x2="388" y2="310" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="388" y1="294" x2="372" y2="310" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+
+  <circle cx="534" cy="304" r="20" fill="#f87171" opacity="0.16"/>
+  <circle cx="534" cy="304" r="20" fill="none" stroke="#f87171" stroke-width="2.2"/>
+  <rect x="531" y="292" width="6" height="14" rx="3" fill="#f87171"/>
+  <rect x="531" y="311" width="6" height="6" rx="3" fill="#f87171"/>
+
+  <rect x="96" y="338" width="180" height="5" rx="2.5" fill="#f5f0e8" opacity="0.14"/>
+  <rect x="96" y="84" width="120" height="5" rx="2.5" fill="#4ade80" opacity="0.4"/>
+</svg></div>
+<div class="tldr-box"><b>TL;DR</b>Happy path testing verifies the single ideal route through a feature: valid input, correct order, dependencies responding. It is the right smoke test and the wrong release criterion, because most production bugs live in the paths it excludes - empty states, invalid input, expired sessions, double submits and failing third-party calls.</div>
+    <div class="prose"><p><strong>Happy path testing is the practice of verifying the single ideal route through a feature — every input valid, every dependency responding, every step taken in the expected order.</strong> It answers one question: does this work when nothing goes wrong? It is the cheapest test to write and the first one you should have, but it is defined as much by what it excludes as by what it checks. Most production bugs live in the paths a happy path test never visits: empty states, invalid input, expired sessions, double clicks, and third-party calls that time out.</p>
+
+<h2>What is happy path testing in practice?</h2>
+<p>Take a checkout flow. The happy path is: a logged-in user with a valid card adds one in-stock item to the cart, fills the address form correctly, submits once, the payment provider returns success, and the confirmation page renders. A happy path test walks exactly that sequence and asserts the confirmation appears.</p>
+<p>The term comes from use-case modelling, where a specification describes a "main success scenario" alongside explicit alternate and exception flows. Happy path testing covers the first of those three and nothing else. That is not a flaw — it is the definition. The flaw is treating it as coverage.</p>
+
+<h3>Happy path vs unhappy path</h3>
+<table>
+  <tr><th>Dimension</th><th>Happy path</th><th>Unhappy path</th></tr>
+  <tr><td>Input</td><td>Valid, expected format</td><td>Empty, too long, wrong type, emoji, leading spaces</td></tr>
+  <tr><td>Sequence</td><td>Steps in intended order, once</td><td>Back button, refresh mid-submit, double click, resume next day</td></tr>
+  <tr><td>State</td><td>Logged in, permissions correct, data present</td><td>Session expired, wrong role, zero records, deleted record</td></tr>
+  <tr><td>Dependencies</td><td>API returns 200 quickly</td><td>Timeout, 500, rate limit, partial response</td></tr>
+  <tr><td>What it proves</td><td>The feature exists and functions</td><td>The feature holds up</td></tr>
+</table>
+
+<h2>Why does everything pass when real users still hit bugs?</h2>
+<p>Because a passing happy path suite and a stable product are different claims. A happy path test runs on seeded data, a fresh session, a fast network, and a developer who knows the intended order of operations. Real users arrive with none of that. They land mid-flow from an email link, they have one item in a list you only ever tested with five, they tab backwards through a form, they click submit twice because the first click showed no spinner.</p>
+<p>This is the gap behind most "cannot reproduce" tickets. The bug is real, but it lives in a state your tests never construct. We have written about the reporting side of that problem in <a href="/blog/reduce-cannot-reproduce-bug-tickets">how to reduce cannot-reproduce bug tickets</a>; the testing side is the same problem one step earlier.</p>
+
+<h2>Why do AI-generated apps ship happy-path-only?</h2>
+<p>If you build with Cursor, Lovable, Bolt, v0, or Replit, this matters more, for a structural reason: you get working code before you get a specification. A prompt like "add a checkout page" describes a success scenario. The model produces code that satisfies it, and the preview works. Nothing in that loop forces anyone to enumerate the exception flows, because nobody wrote the use case that would have listed them.</p>
+<p>The same applies to AI-generated tests. Ask an assistant to write tests for a component and you will usually get the happy path, sometimes one null check. The tests pass, the coverage number rises, and the suite asserts that the code does what the code does. That is a real risk with generated suites specifically — see <a href="/blog/testing-ai-generated-code">testing AI-generated code</a> for how to tell a genuine assertion from a restatement.</p>
+
+<h2>How do you test beyond the happy path?</h2>
+<p>You do not need a QA department to do this well. You need a short, repeatable derivation from each happy path you already have.</p>
+<ol>
+  <li><strong>Walk your happy path and interrogate each step.</strong> At every step ask four questions: what if this input is empty or malformed? What if it happens twice? What if it is slow or fails? What if the user arrives here without the previous step? Each "what if" with no defined answer is an untested path.</li>
+  <li><strong>Partition your inputs instead of guessing.</strong> Equivalence partitioning — grouping inputs into classes that should behave identically and testing one value from each — and boundary value analysis, which tests the values either side of a limit, are long-standing test design techniques precisely because bugs cluster at edges rather than in the middle of a valid range. One value from each class beats twenty values from the same class. Our <a href="/blog/how-to-test-for-edge-cases-checklist">edge case checklist</a> turns this into a working list.</li>
+  <li><strong>Test states, not just flows.</strong> Empty, one, many, too many; first visit, returning, logged out mid-session; the record another user just deleted. The empty state and the overflowing state are where layouts break and where null handling shows up.</li>
+  <li><strong>Break the dependencies on purpose.</strong> Block the payment provider, return a 500 from your own API, throttle the network in devtools. A flow that has never seen its dependency fail has never been tested for failure — it has only been lucky.</li>
+  <li><strong>Let someone who does not know the intended order try it.</strong> Users who do not share the builder's mental model find a different class of bug. That is the premise behind <a href="/blog/how-ai-personas-catch-bugs-your-test-suite-misses">persona-based testing</a>: the value is in the wrong assumptions, not the extra clicks.</li>
+</ol>
+
+<h2>Where does happy path testing still belong?</h2>
+<p>Keep it. The happy path is the right smoke test: it is fast, it is stable, and it is the first thing to run after a deploy because if it fails, nothing else is worth checking. Run it on every commit, gate your releases on it, and expect it to catch outages rather than defects.</p>
+<p>What it should not be is your release criterion. "All tests pass" means "the intended flow still works" — a useful sentence, and a much narrower one than it sounds. For the wider framework around this, see our <a href="/blog/ai-qa-complete-guide">complete guide to AI QA</a>.</p>
+
+<h2>How does Klavity cover the unhappy paths?</h2>
+<p>Klavity is built around exactly this gap. <a href="/sims">Sims</a> runs AI personas against your site that do not know the intended order — they mistype, skip steps, abandon and return, and submit forms the way real users do, surfacing the alternate flows nobody specified. <a href="/autosim">AutoSim</a> turns the flows worth keeping into self-healing end-to-end tests, so unhappy-path coverage survives the next redesign instead of breaking and getting deleted. And <a href="/snap">Snap</a> gives clients and teammates a right-click bug report that captures the console, network, and exact state, so the unhappy path someone stumbled into arrives reproducible rather than as "the form didn't work."</p>
+<p>The practical sequence is: keep your happy path as a smoke test, derive unhappy paths from it with the four questions above, and automate the ones that would embarrass you in front of a client.</p>
+
+<h2>Try it on your own app</h2>
+<p>Pick your most important flow, write down its happy path, then list every step where an input could be empty, a click could repeat, or a dependency could fail. That list is your real test plan. If you would rather have something walk it for you first, <a href="/onboarding">scan your next client site free</a> and see which paths break before anyone else finds them.</p></div>
+    <section class="takeaways"><h2>Key takeaways</h2><ul><li>Keep the happy path as a smoke test, not a release gate</li><li>Ask at each step: empty, repeated, slow, or skipped?</li><li>Test empty, one, many and deleted states explicitly</li><li>Break dependencies on purpose before users do</li></ul></section><section class="faq"><h2>FAQ</h2><details><summary>What is happy path testing?</summary><p>Happy path testing verifies the single intended route through a feature, where every input is valid, every step happens in the expected order, and every dependency responds normally. It confirms the feature works when nothing goes wrong, and deliberately excludes error, edge and interruption cases.</p></details><details><summary>What is the difference between a happy path and an unhappy path?</summary><p>The happy path is the main success scenario. Unhappy paths are everything else: invalid or empty input, steps taken out of order or repeated, states such as an expired session or zero records, and dependency failures like a timeout or a 500. Happy paths prove a feature exists; unhappy paths prove it holds up.</p></details><details><summary>Is happy path testing enough before launch?</summary><p>No. A passing happy path suite tells you the intended flow still works, not that the product is stable. Use it as a fast smoke test on every deploy, then derive unhappy paths from it by asking, at each step, what happens if the input is empty, the action repeats, the dependency fails, or the user arrives without completing the previous step.</p></details><details><summary>Why do AI-generated apps often have only happy path tests?</summary><p>Because prompts describe success scenarios. A prompt like 'add a checkout page' specifies the main flow, so the generated code and any generated tests satisfy that flow and stop there. No step in the loop forces anyone to enumerate the exception flows, since no use case listing them was ever written.</p></details></section>
+    <section class="cta"><h2>Catch bugs the moment a human sees them</h2><p>Klavity: right-click bug reports, AI personas that review your product, and self-healing tests.</p><a class="btn btn-primary" href="/onboarding">Get started free</a></section>
+  </article></main><footer class="footer"><div class="wrap foot-in">
+  <a class="brand" href="/"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 3C6 7 6 17 10 21"/><path d="M14 3C18 7 18 17 14 21"/><path d="M7.5 8h9M7.5 16h9" stroke-width="1.2" opacity=".5"/></svg></span>Klavity</a>
+  <div class="foot-links"><a href="/">Home</a><a href="/snap">Snap</a><a href="/sims">Sims</a><a href="/autosim">AutoSim</a><a href="/blog">Blog</a><a href="https://github.com/vishalquantana/klav-snap" target="_blank" rel="noopener">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <span class="sp"></span><span class="mono">© <span data-year>2027</span> Klavity</span>
+</div></footer></body></html>

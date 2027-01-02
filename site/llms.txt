@@ -3,6 +3,7 @@
 # Machine-readable content index for LLM crawlers
 
 ## Blog posts
+- [What Is Happy Path Testing? And Why Bugs Slip Past It](https://klavity.in/blog/what-is-happy-path-testing) — Happy path testing verifies the ideal flow where every input is valid and nothing fails. It proves a feature works - not that it holds up.
 - [Best AI QA Tools in 2027: What Changed and What to Buy](https://klavity.in/blog/best-ai-qa-tools-2027) — The best AI QA tools in 2027 still split into four layers: bug capture, AI exploratory agents, self-healing E2E, and production monitoring.
 - [AI Bug Triage: How to Sort, Route and Prioritize Bugs](https://klavity.in/blog/ai-bug-triage) — AI bug triage uses models to deduplicate, score and route incoming bug reports automatically, so the right developer sees the right bug first.
 - [Vibe Coded App Authorization Bugs: What to Check First](https://klavity.in/blog/vibe-coded-app-authorization-bugs) — Vibe coded app authorization bugs happen when an app checks who you are but never what you may touch. The common leaks, and how to test for them.

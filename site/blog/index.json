@@ -1405,5 +1405,12 @@
     "excerpt": "The best AI QA tools in 2027 still split into four layers: bug capture, AI exploratory agents, self-healing E2E, and production monitoring.",
     "category": "Compare",
     "date": "2027-01-01"
+  },
+  {
+    "slug": "what-is-happy-path-testing",
+    "title": "What Is Happy Path Testing? And Why Bugs Slip Past It",
+    "excerpt": "Happy path testing verifies the ideal flow where every input is valid and nothing fails. It proves a feature works - not that it holds up.",
+    "category": "Learn",
+    "date": "2027-01-02"
   }
 ]
